@@ -80,6 +80,8 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.listOrigins();
     case 'listClasses':
       return api.listClasses();
+    case 'listCreationContent':
+      return api.listCreationContent();
     case 'sqliteVersion':
       return api.sqliteVersion();
     default:

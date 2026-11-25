@@ -4,6 +4,7 @@ import type {
   Character,
   CharacterSummary,
   ClassChoice,
+  CreationContent,
   OriginChoices,
 } from '@/models/Character';
 
@@ -40,5 +41,10 @@ export class CharactersService {
   /** Classes, their hit die and their subclasses. */
   listClasses(): Promise<ClassChoice[]> {
     return this.database.listClasses();
+  }
+
+  /** Skills, tools, items, conditions and the background pools. */
+  listCreationContent(): Promise<CreationContent> {
+    return this.database.listCreationContent();
   }
 }

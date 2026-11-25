@@ -81,6 +81,25 @@
         (subclassChanged)="updateSubclass($event)"
       />
     </mat-tab>
+    <mat-tab label="4. Details">
+      <app-character-creator-details
+        [content]="content()"
+        [backgroundAbilities]="backgroundAbilities()"
+        [originFeatChoices]="originFeatChoices()"
+        [backgroundAsi]="character().backgroundAsi"
+        [originFeats]="character().originFeats"
+        [skills]="character().skills"
+        [tools]="character().tools"
+        [items]="character().items"
+        [conditions]="character().conditions"
+        (backgroundAsiChanged)="updateBackgroundAsi($event)"
+        (originFeatsChanged)="updateOriginFeats($event)"
+        (skillsChanged)="updateSkills($event)"
+        (toolsChanged)="updateTools($event)"
+        (itemsChanged)="updateItems($event)"
+        (conditionsChanged)="updateConditions($event)"
+      />
+    </mat-tab>
   </mat-tab-group>
 
   <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">

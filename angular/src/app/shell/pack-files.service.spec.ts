@@ -15,6 +15,13 @@ const database: DatabaseApi = {
   deleteCharacter: async () => true,
   listOrigins: async () => ({ species: [], backgrounds: [] }),
   listClasses: async () => [],
+  listCreationContent: async () => ({
+    skills: [],
+    tools: [],
+    items: [],
+    conditions: [],
+    backgrounds: [],
+  }),
   sqliteVersion: async () => '3.0.0',
 };
 

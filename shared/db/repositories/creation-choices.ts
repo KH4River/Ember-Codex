@@ -1,6 +1,9 @@
 import type {
   BackgroundChoice,
+  BackgroundDetail,
   ClassChoice,
+  ContentChoice,
+  CreationContent,
   OriginChoices,
   SpeciesChoice,
   SpeciesVariantChoice,
@@ -91,4 +94,58 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
       subclasses,
     };
   });
+}
+
+async function choices(port: DatabasePort, table: 'skill' | 'tool' | 'item' | 'condition'): Promise<ContentChoice[]> {
+  const rows = await port.all<OwnedRow>(
+    `SELECT t.slug, t.name, o.slug AS owner
+       FROM "${table}" t LEFT JOIN source o ON o.id = t.source_id
+      ORDER BY o.slug, t.slug`,
+  );
+  return rows.map((row) => ({ ref: reference(row.owner, row.slug), name: row.name }));
+}
+
+async function backgroundDetails(port: DatabasePort): Promise<BackgroundDetail[]> {
+  const backgroundRows = await port.all<OwnedRow>(
+    `SELECT b.id, b.slug, b.name, o.slug AS owner
+       FROM background b LEFT JOIN source o ON o.id = b.source_id
+      ORDER BY o.slug, b.slug`,
+  );
+  const abilityRows = await port.all<{ background_id: number; code: BackgroundDetail['abilities'][number] }>(
+    `SELECT ba.background_id, a.code
+       FROM background_ability ba JOIN ability a ON a.id = ba.ability_id
+      ORDER BY a.id`,
+  );
+  const featRows = await port.all<
+    OwnedRow & { background_id: number }
+  >(
+    `SELECT f.slug, f.name, bof.background_id, o.slug AS owner
+       FROM background_origin_feat bof
+       JOIN feat f ON f.id = bof.feat_id
+       LEFT JOIN source o ON o.id = f.source_id
+      ORDER BY o.slug, f.slug`,
+  );
+
+  return backgroundRows.map((row) => {
+    const abilities: BackgroundDetail['abilities'] = [];
+    for (const ability of abilityRows) {
+      if (ability.background_id === row.id) abilities.push(ability.code);
+    }
+    const originFeats: ContentChoice[] = [];
+    for (const feat of featRows) {
+      if (feat.background_id !== row.id) continue;
+      originFeats.push({ ref: reference(feat.owner, feat.slug), name: feat.name });
+    }
+    return { ref: reference(row.owner, row.slug), abilities, originFeats };
+  });
+}
+
+export async function listCreationContent(port: DatabasePort): Promise<CreationContent> {
+  return {
+    skills: await choices(port, 'skill'),
+    tools: await choices(port, 'tool'),
+    items: await choices(port, 'item'),
+    conditions: await choices(port, 'condition'),
+    backgrounds: await backgroundDetails(port),
+  };
 }

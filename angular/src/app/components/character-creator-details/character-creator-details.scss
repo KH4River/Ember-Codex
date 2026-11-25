@@ -1,0 +1,31 @@
+.step {
+  padding-block: 0.75rem;
+}
+
+.step h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.hint,
+.empty {
+  margin: 0 0 0.5rem;
+  opacity: 0.7;
+}
+
+.checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.35rem 1rem;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.item input {
+  width: 4rem;
+}

@@ -3,6 +3,7 @@ import type {
   Character,
   CharacterSummary,
   ClassChoice,
+  CreationContent,
   OriginChoices,
 } from '../models/Character';
 import type {
@@ -30,6 +31,7 @@ export interface DatabaseApi {
   deleteCharacter(uuid: string): Promise<boolean>;
   listOrigins(): Promise<OriginChoices>;
   listClasses(): Promise<ClassChoice[]>;
+  listCreationContent(): Promise<CreationContent>;
   sqliteVersion(): Promise<string>;
 }
 

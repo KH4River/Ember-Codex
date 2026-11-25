@@ -269,6 +269,28 @@ export interface BackgroundChoice {
   name: string;
 }
 
+export interface ContentChoice {
+  ref: Ref;
+  name: string;
+}
+
+/** What a background offers at creation: the ability pool the three bonuses
+ *  come from, and the Origin feat pool (empty means "a feat of your choice"). */
+export interface BackgroundDetail {
+  ref: Ref;
+  abilities: AbilityCode[];
+  originFeats: ContentChoice[];
+}
+
+/** The remaining creation steps' options, read in one call. */
+export interface CreationContent {
+  skills: ContentChoice[];
+  tools: ContentChoice[];
+  items: ContentChoice[];
+  conditions: ContentChoice[];
+  backgrounds: BackgroundDetail[];
+}
+
 /** The pools a creation step reads. The character file carries refs, not these. */
 export interface OriginChoices {
   species: SpeciesChoice[];

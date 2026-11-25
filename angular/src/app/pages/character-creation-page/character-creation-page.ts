@@ -4,6 +4,7 @@ import { MatAnchor } from '@angular/material/button';
 
 import { CharacterCreatorAbilities } from '@/components/character-creator-abilities/character-creator-abilities';
 import { CharacterCreatorClassSelector } from '@/components/character-creator-class-selector/character-creator-class-selector';
+import { CharacterCreatorDetails } from '@/components/character-creator-details/character-creator-details';
 import { CharacterCreatorOrigin, type OriginSelection } from '@/components/character-creator-origin/character-creator-origin';
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
@@ -12,11 +13,19 @@ import {
   ABILITY_CODES,
   type Character,
   type CharacterAbility,
+  type CharacterBackgroundAsi,
   type CharacterBaseData,
+  type CharacterCondition,
   type CharacterCreationRules,
+  type CharacterItem,
+  type CharacterOriginFeat,
+  type CharacterSkill,
+  type CharacterTool,
   type ClassChoice,
+  type CreationContent,
   type OriginChoices,
 } from '@/models/Character';
+import type { AbilityCode } from '@/models/ContentPack';
 
 @Component({
   selector: 'app-character-creation-page',
@@ -26,6 +35,7 @@ import {
     CharacterCreatorSummary,
     CharacterCreatorClassSelector,
     CharacterCreatorAbilities,
+    CharacterCreatorDetails,
     CharacterCreatorOrigin,
     MatAnchor,
   ],
@@ -41,6 +51,7 @@ export class CharacterCreationPage implements OnInit {
   readonly character = signal<Character>(initialCharacter());
   readonly creationRules = signal<CharacterCreationRules>(initialRules());
   readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
+  readonly content = signal<CreationContent>(emptyContent());
   readonly classes = signal<ClassChoice[]>([]);
   readonly selectedClass = signal<string | null>(null);
   readonly selectedSubclass = signal<string | null>(null);
@@ -65,6 +76,18 @@ export class CharacterCreationPage implements OnInit {
     const con = this.character().abilities.find((entry) => entry.ability === 'CON');
     const modifier = con === undefined ? 0 : Math.floor((con.base - 10) / 2);
     return Math.max(1, chosen.hitDie + modifier);
+  });
+
+  readonly backgroundAbilities = computed<AbilityCode[]>(() => {
+    const background = this.character().background;
+    const detail = this.content().backgrounds.find((entry) => entry.ref === background);
+    return detail?.abilities ?? [];
+  });
+
+  readonly originFeatChoices = computed(() => {
+    const background = this.character().background;
+    const detail = this.content().backgrounds.find((entry) => entry.ref === background);
+    return detail?.originFeats ?? [];
   });
 
   constructor() {
@@ -125,6 +148,30 @@ export class CharacterCreationPage implements OnInit {
     });
   }
 
+  updateBackgroundAsi(backgroundAsi: CharacterBackgroundAsi[]): void {
+    this.character.update((character) => ({ ...character, backgroundAsi }));
+  }
+
+  updateOriginFeats(originFeats: CharacterOriginFeat[]): void {
+    this.character.update((character) => ({ ...character, originFeats }));
+  }
+
+  updateSkills(skills: CharacterSkill[]): void {
+    this.character.update((character) => ({ ...character, skills }));
+  }
+
+  updateTools(tools: CharacterTool[]): void {
+    this.character.update((character) => ({ ...character, tools }));
+  }
+
+  updateItems(items: CharacterItem[]): void {
+    this.character.update((character) => ({ ...character, items }));
+  }
+
+  updateConditions(conditions: CharacterCondition[]): void {
+    this.character.update((character) => ({ ...character, conditions }));
+  }
+
   updateHp(field: 'max' | 'current' | 'temp', value: string): void {
     const amount = Number(value);
     if (!Number.isInteger(amount)) return;
@@ -172,12 +219,14 @@ export class CharacterCreationPage implements OnInit {
 
   private async loadChoices(): Promise<void> {
     try {
-      const [origins, classes] = await Promise.all([
+      const [origins, classes, content] = await Promise.all([
         this.characters.listOrigins(),
         this.characters.listClasses(),
+        this.characters.listCreationContent(),
       ]);
       this.origins.set(origins);
       this.classes.set(classes);
+      this.content.set(content);
     } catch (error) {
       this.problems.set([errorMessage(error)]);
     }
@@ -207,6 +256,10 @@ function initialRules(): CharacterCreationRules {
     ignoreCoinWeight: true,
     obeyMulticlassRequirements: false,
   };
+}
+
+function emptyContent(): CreationContent {
+  return { skills: [], tools: [], items: [], conditions: [], backgrounds: [] };
 }
 
 /** A new character: the placeholder image the creator has always shown, six

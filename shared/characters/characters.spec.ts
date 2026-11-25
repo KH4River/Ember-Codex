@@ -70,6 +70,36 @@ describe('saving and loading a character', () => {
     expect((await loadCharacter(port, milestone.uuid))?.experiencePoints).toBeNull();
   });
 
+  it('writes a row in every character table', async () => {
+    await saveCharacter(port, characterFixture);
+
+    const expected: Record<string, number> = {
+      player_character: 1,
+      character_rule_preference: 1,
+      character_ability: 6,
+      character_background_asi: 3,
+      character_skill: 1,
+      character_tool: 1,
+      character_class: 2,
+      character_grant_pick: 3,
+      character_asi_bonus: 1,
+      character_origin_feat: 1,
+      character_epic_boon: 1,
+      character_granted_spell: 1,
+      character_spell: 1,
+      character_cantrip: 1,
+      character_item: 1,
+      character_condition: 2,
+      character_effect_uses: 1,
+      character_damage_modifier: 5,
+      character_spell_slot_spends: 1,
+    };
+
+    for (const [table, count] of Object.entries(expected)) {
+      expect(await countRows(table), table).toBe(count);
+    }
+  });
+
   it('replaces the child rows instead of duplicating them', async () => {
     await saveCharacter(port, characterFixture);
     await saveCharacter(port, characterFixture);

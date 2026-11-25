@@ -1,0 +1,114 @@
+<section class="step">
+  <h3>Background ability bonuses</h3>
+  <p class="hint">Choose three abilities from the background's list; each adds 1.</p>
+  @if (backgroundAbilities().length === 0) {
+    <p class="empty">Choose a background first.</p>
+  } @else {
+    <div class="checklist">
+      @for (ability of backgroundAbilities(); track ability) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isBackgroundAbility(ability)"
+            (change)="toggleBackgroundAbility(ability, $any($event.target).checked)"
+          />
+          {{ ability }}
+        </label>
+      }
+    </div>
+  }
+</section>
+
+<section class="step">
+  <h3>Origin feat</h3>
+  <mat-form-field subscriptSizing="dynamic">
+    <mat-label>Origin feat</mat-label>
+    <mat-select [value]="originFeat()" (selectionChange)="choseOriginFeat($event.value)">
+      <mat-option [value]="null">No feat</mat-option>
+      @for (feat of originFeatChoices(); track feat.ref) {
+        <mat-option [value]="feat.ref">{{ feat.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+</section>
+
+<section class="step">
+  <h3>Skill proficiencies</h3>
+  @if (content().skills.length === 0) {
+    <p class="empty">No skills are installed.</p>
+  } @else {
+    <div class="checklist">
+      @for (skill of content().skills; track skill.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isSkill(skill.ref)"
+            (change)="toggleSkill(skill.ref, $any($event.target).checked)"
+          />
+          {{ skill.name }}
+        </label>
+      }
+    </div>
+  }
+</section>
+
+<section class="step">
+  <h3>Tool proficiencies</h3>
+  @if (content().tools.length === 0) {
+    <p class="empty">No tools are installed.</p>
+  } @else {
+    <div class="checklist">
+      @for (tool of content().tools; track tool.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isTool(tool.ref)"
+            (change)="toggleTool(tool.ref, $any($event.target).checked)"
+          />
+          {{ tool.name }}
+        </label>
+      }
+    </div>
+  }
+</section>
+
+<section class="step">
+  <h3>Carried items</h3>
+  @if (content().items.length === 0) {
+    <p class="empty">No items are installed.</p>
+  } @else {
+    <div class="checklist">
+      @for (item of content().items; track item.ref) {
+        <label class="item">
+          {{ item.name }}
+          <input
+            type="number"
+            min="0"
+            [value]="itemQuantity(item.ref)"
+            (change)="setItemQuantity(item.ref, $any($event.target).value)"
+          />
+        </label>
+      }
+    </div>
+  }
+</section>
+
+<section class="step">
+  <h3>Conditions</h3>
+  @if (content().conditions.length === 0) {
+    <p class="empty">No conditions are installed.</p>
+  } @else {
+    <div class="checklist">
+      @for (condition of content().conditions; track condition.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isCondition(condition.ref)"
+            (change)="toggleCondition(condition.ref, $any($event.target).checked)"
+          />
+          {{ condition.name }}
+        </label>
+      }
+    </div>
+  }
+</section>

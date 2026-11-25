@@ -2,7 +2,7 @@ import { runMigrations } from '../migrate';
 import { MIGRATIONS } from '../migrations.generated';
 import { FIXTURE_SQL } from '../../testing/pack-fixture';
 import { NodeSqlitePort } from '../../testing/node-sqlite.port';
-import { listClasses, listOrigins } from './creation-choices';
+import { listClasses, listCreationContent, listOrigins } from './creation-choices';
 
 /** A creation selector must offer only content the database has, and it must
  *  offer it by the portable reference the character stores. */
@@ -48,5 +48,27 @@ describe('creation choices', () => {
       { ref: 'my-homebrew/champion', name: 'Champion', unlockLevel: 3 },
     ]);
     expect(classes[1].subclasses).toEqual([]);
+  });
+
+  it('offers the remaining steps with global vocabulary bare and pack rows qualified', async () => {
+    const content = await listCreationContent(port);
+
+    expect(content.skills).toEqual([{ ref: 'my-homebrew/skyriding', name: 'Skyriding' }]);
+    expect(content.tools).toEqual([{ ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" }]);
+    expect(content.items.map((entry) => entry.ref)).toContain('my-homebrew/longsword');
+    expect(content.conditions).toContainEqual({ ref: 'frightened', name: 'Frightened' });
+    expect(content.conditions).toContainEqual({ ref: 'my-homebrew/marked', name: 'Marked' });
+  });
+
+  it('reads the background ability and Origin feat pools', async () => {
+    const content = await listCreationContent(port);
+
+    expect(content.backgrounds).toEqual([
+      {
+        ref: 'my-homebrew/wayfarer',
+        abilities: ['DEX', 'CON', 'WIS'],
+        originFeats: [{ ref: 'my-homebrew/alert', name: 'Alert' }],
+      },
+    ]);
   });
 });

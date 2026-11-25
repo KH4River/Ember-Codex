@@ -95,6 +95,7 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
   });
   ipcMain.handle('database:list-origins', () => api.listOrigins());
   ipcMain.handle('database:list-classes', () => api.listClasses());
+  ipcMain.handle('database:list-creation-content', () => api.listCreationContent());
   ipcMain.handle('database:sqlite-version', () => api.sqliteVersion());
 }
 
