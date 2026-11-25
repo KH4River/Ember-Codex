@@ -58,6 +58,10 @@ export class MainDatabaseApi implements DatabaseApi {
     return this.api.deleteCharacter(uuid);
   }
 
+  exportCharacter(uuid: string): Promise<string> {
+    return this.api.exportCharacter(uuid);
+  }
+
   listOrigins(): Promise<OriginChoices> {
     return this.api.listOrigins();
   }

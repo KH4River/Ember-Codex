@@ -6,6 +6,7 @@ import {
   loadCharacter,
 } from '../db/repositories/characters';
 import { listClasses, listCreationContent, listOrigins } from '../db/repositories/creation-choices';
+import { exportCharacter } from '../characters/exportCharacter';
 import { listPacks } from '../db/repositories/sources';
 import { sqliteVersion } from '../db/sqliteVersion';
 import { saveCharacter } from '../characters/saveCharacter';
@@ -54,6 +55,10 @@ export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseAp
 
     async deleteCharacter(uuid) {
       return deleteCharacter(await port(), uuid);
+    },
+
+    async exportCharacter(uuid) {
+      return exportCharacter(await port(), uuid);
     },
 
     async listOrigins() {

@@ -58,6 +58,10 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.deleteCharacter(uuid));
   }
 
+  exportCharacter(uuid: string): Promise<string> {
+    return this.call((api) => api.exportCharacter(uuid));
+  }
+
   listOrigins(): Promise<OriginChoices> {
     return this.call((api) => api.listOrigins());
   }

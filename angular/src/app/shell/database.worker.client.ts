@@ -93,6 +93,10 @@ export class WorkerDatabaseClient implements DatabaseApi {
     return this.call('deleteCharacter', [uuid]);
   }
 
+  exportCharacter(uuid: string): Promise<string> {
+    return this.call('exportCharacter', [uuid]);
+  }
+
   listOrigins(): Promise<OriginChoices> {
     return this.call('listOrigins', []);
   }

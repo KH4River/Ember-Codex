@@ -9,12 +9,14 @@ import type {
 } from '@/models/Character';
 
 import { DatabaseService } from '@/shell/database.service';
+import { JsonFilesService } from '@/shell/json-files.service';
 
 /** The character feature's entry point: the pages call this and nothing below
  *  it. The renderer never sees a port, a statement or a content id. */
 @Injectable({ providedIn: 'root' })
 export class CharactersService {
   private readonly database = inject(DatabaseService);
+  private readonly files = inject(JsonFilesService);
 
   list(): Promise<CharacterSummary[]> {
     return this.database.listCharacters();
@@ -33,6 +35,13 @@ export class CharactersService {
     return this.database.deleteCharacter(uuid);
   }
 
+  /** Writes the character file through the platform's save/share path. A
+   *  dismissed picker is false, not a failure. */
+  async export(uuid: string, name: string): Promise<boolean> {
+    const contents = await this.database.exportCharacter(uuid);
+    return this.files.saveJson(contents, characterFileName(name));
+  }
+
   /** Species, variants and backgrounds available to a new character. */
   listOrigins(): Promise<OriginChoices> {
     return this.database.listOrigins();
@@ -47,4 +56,11 @@ export class CharactersService {
   listCreationContent(): Promise<CreationContent> {
     return this.database.listCreationContent();
   }
+}
+
+/** A name is not a path: anything it cannot hold becomes `_`. */
+export function characterFileName(name: string): string {
+  const safe = name.replace(/[^A-Za-z0-9._-]/g, '_').trim();
+  if (safe === '' || safe === '_') return 'character.json';
+  return `${safe}.json`;
 }

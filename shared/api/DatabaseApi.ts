@@ -29,6 +29,8 @@ export interface DatabaseApi {
   /** Writes the character and returns its uuid. */
   saveCharacter(character: Character): Promise<string>;
   deleteCharacter(uuid: string): Promise<boolean>;
+  /** The character file as text. */
+  exportCharacter(uuid: string): Promise<string>;
   listOrigins(): Promise<OriginChoices>;
   listClasses(): Promise<ClassChoice[]>;
   listCreationContent(): Promise<CreationContent>;

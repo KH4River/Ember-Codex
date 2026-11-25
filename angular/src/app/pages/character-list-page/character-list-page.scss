@@ -4,6 +4,10 @@
   margin-inline: auto;
 }
 
+.actions {
+  padding-block: 0.75rem;
+}
+
 .character {
   display: flex;
   align-items: center;
@@ -19,9 +23,17 @@
   border-radius: 4px;
 }
 
+.summary {
+  flex: 1;
+}
+
 .meta {
   margin: 0;
   opacity: 0.7;
+}
+
+.notice {
+  color: var(--mat-sys-primary, #2e7d32);
 }
 
 .problems {

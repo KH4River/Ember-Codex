@@ -76,6 +76,8 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.saveCharacter(request.args[0] as Character);
     case 'deleteCharacter':
       return api.deleteCharacter(request.args[0] as string);
+    case 'exportCharacter':
+      return api.exportCharacter(request.args[0] as string);
     case 'listOrigins':
       return api.listOrigins();
     case 'listClasses':
