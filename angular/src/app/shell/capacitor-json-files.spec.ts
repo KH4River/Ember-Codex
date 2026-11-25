@@ -22,16 +22,16 @@ vi.mock('@capacitor/share', () => ({
   Share: { canShare: plugins.canShare, share: plugins.share },
 }));
 
-import { CapacitorPackFilesDriver } from './capacitor-pack-files.driver';
+import { CapacitorJsonFilesDriver } from './capacitor-json-files.driver';
 
-/** The mobile driver against the three plugins' documented shapes. The device
- *  check in unit 11 is what confirms the webPath scheme in practice. */
-describe('CapacitorPackFilesDriver', () => {
-  let driver: CapacitorPackFilesDriver;
+/** The mobile driver against the three plugins' documented shapes. A device
+ *  check is what confirms the webPath scheme in practice. */
+describe('CapacitorJsonFilesDriver', () => {
+  let driver: CapacitorJsonFilesDriver;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    driver = new CapacitorPackFilesDriver();
+    driver = new CapacitorJsonFilesDriver();
   });
 
   afterEach(() => {
@@ -52,7 +52,7 @@ describe('CapacitorPackFilesDriver', () => {
     const fetch = vi.fn(async () => ({ text: async () => '{"format":"ember-codex.pack"}' }));
     vi.stubGlobal('fetch', fetch);
 
-    expect(await driver.openPack()).toEqual({
+    expect(await driver.openJson()).toEqual({
       name: 'homebrew.json',
       contents: '{"format":"ember-codex.pack"}',
     });
@@ -62,7 +62,7 @@ describe('CapacitorPackFilesDriver', () => {
   it('returns null when the picker is dismissed', async () => {
     plugins.pickFiles.mockResolvedValue({ files: [] });
 
-    expect(await driver.openPack()).toBeNull();
+    expect(await driver.openJson()).toBeNull();
   });
 
   it('writes UTF-8 into the cache and shares the file uri', async () => {
@@ -71,7 +71,7 @@ describe('CapacitorPackFilesDriver', () => {
     plugins.getUri.mockResolvedValue({ uri: 'file:///cache/homebrew.json' });
     plugins.share.mockResolvedValue({ activityType: '' });
 
-    expect(await driver.savePack('{}', 'homebrew.json')).toBe(true);
+    expect(await driver.saveJson('{}', 'homebrew.json')).toBe(true);
     expect(plugins.writeFile).toHaveBeenCalledWith({
       path: 'homebrew.json',
       data: '{}',
@@ -87,7 +87,7 @@ describe('CapacitorPackFilesDriver', () => {
   it('does not write or share when the platform cannot share', async () => {
     plugins.canShare.mockResolvedValue({ value: false });
 
-    expect(await driver.savePack('{}', 'homebrew.json')).toBe(false);
+    expect(await driver.saveJson('{}', 'homebrew.json')).toBe(false);
     expect(plugins.writeFile).not.toHaveBeenCalled();
     expect(plugins.share).not.toHaveBeenCalled();
   });
@@ -98,6 +98,6 @@ describe('CapacitorPackFilesDriver', () => {
     plugins.getUri.mockResolvedValue({ uri: 'file:///cache/homebrew.json' });
     plugins.share.mockRejectedValue(new Error('Share canceled'));
 
-    expect(await driver.savePack('{}', 'homebrew.json')).toBe(false);
+    expect(await driver.saveJson('{}', 'homebrew.json')).toBe(false);
   });
 });

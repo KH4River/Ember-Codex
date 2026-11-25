@@ -5,19 +5,19 @@ import type { DatabaseApi } from '../shared/api/DatabaseApi';
 import type { Character } from '../shared/models/Character';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 
-import { readPackFile, writePackFile } from './files';
+import { readJsonFile, writeJsonFile } from './files';
 
-function assertPackText(contents: unknown): asserts contents is string {
+function assertJsonText(contents: unknown): asserts contents is string {
   if (typeof contents !== 'string') {
-    throw new TypeError('pack: contents must be a string');
+    throw new TypeError('file: contents must be a string');
   }
 }
 
-/** The renderer derives the name from the slug, so a path separator must not
+/** The renderer derives the name from a key, so a path separator must not
  *  reach the save dialog. */
-function assertPackName(name: unknown): asserts name is string {
+function assertJsonName(name: unknown): asserts name is string {
   if (typeof name !== 'string' || !/^[A-Za-z0-9._-]+\.json$/.test(name)) {
-    throw new TypeError('pack: the file name must be <key>.json');
+    throw new TypeError('file: the file name must be <name>.json');
   }
 }
 
@@ -57,7 +57,7 @@ function assertImportOptions(options: unknown): asserts options is ImportTextOpt
   }
 }
 
-const PACK_FILTERS = [{ name: 'Pack files', extensions: ['json'] }];
+const JSON_FILTERS = [{ name: 'JSON files', extensions: ['json'] }];
 
 /**
  * The renderer sees these operations only. The SQL and the schema stay in this
@@ -68,7 +68,7 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:list-abilities', () => api.listAbilities());
   ipcMain.handle('database:list-packs', () => api.listPacks());
   ipcMain.handle('database:import-pack', (_event, contents: unknown, options: unknown) => {
-    assertPackText(contents);
+    assertJsonText(contents);
     assertImportOptions(options);
     return api.importPack(contents, options);
   });
@@ -99,31 +99,31 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:sqlite-version', () => api.sqliteVersion());
 }
 
-/** Pack files are read and written here, so the renderer never sees a path. */
-export function registerPackIpc(): void {
-  ipcMain.handle('pack:open', async () => {
+/** JSON files are read and written here, so the renderer never sees a path. */
+export function registerFileIpc(): void {
+  ipcMain.handle('file:open', async () => {
     const result = await dialog.showOpenDialog({
       properties: ['openFile'],
-      filters: PACK_FILTERS,
+      filters: JSON_FILTERS,
     });
     if (result.canceled || result.filePaths.length === 0) {
       return null;
     }
     const path = result.filePaths[0];
-    return { name: basename(path), contents: readPackFile(path) };
+    return { name: basename(path), contents: readJsonFile(path) };
   });
 
-  ipcMain.handle('pack:save', async (_event, contents: unknown, suggestedName: unknown) => {
-    assertPackText(contents);
-    assertPackName(suggestedName);
+  ipcMain.handle('file:save', async (_event, contents: unknown, suggestedName: unknown) => {
+    assertJsonText(contents);
+    assertJsonName(suggestedName);
     const result = await dialog.showSaveDialog({
       defaultPath: join(app.getPath('documents'), suggestedName),
-      filters: PACK_FILTERS,
+      filters: JSON_FILTERS,
     });
     if (result.canceled || !result.filePath) {
       return false;
     }
-    writePackFile(result.filePath, contents);
+    writeJsonFile(result.filePath, contents);
     return true;
   });
 }

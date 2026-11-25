@@ -6,14 +6,14 @@ import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
 
 import { DatabaseService } from '@/shell/database.service';
-import { PackFilesService } from '@/shell/pack-files.service';
+import { JsonFilesService } from '@/shell/json-files.service';
 
 /** The pack feature's entry point: the page and any future extractor call this
  *  and nothing below it. */
 @Injectable({ providedIn: 'root' })
 export class PacksService {
   private readonly database = inject(DatabaseService);
-  private readonly files = inject(PackFilesService);
+  private readonly files = inject(JsonFilesService);
 
   list(): Promise<PackSummary[]> {
     return this.database.listPacks();
@@ -25,7 +25,7 @@ export class PacksService {
 
   /** Null means the user cancelled the picker. */
   async importPicked(options: ImportTextOptions = {}): Promise<PackImportResult | null> {
-    const opened = await this.files.openPack();
+    const opened = await this.files.openJson();
     if (opened === null) {
       return null;
     }
@@ -34,7 +34,7 @@ export class PacksService {
 
   async export(slug: string): Promise<boolean> {
     const contents = await this.database.exportPack(slug);
-    return this.files.savePack(contents, safeFileName(slug));
+    return this.files.saveJson(contents, safeFileName(slug));
   }
 
   remove(slug: string): Promise<PackRemoval> {

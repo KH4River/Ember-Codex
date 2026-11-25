@@ -22,10 +22,10 @@ const api: ElectronApi = {
     listCreationContent: () => ipcRenderer.invoke('database:list-creation-content'),
     sqliteVersion: () => ipcRenderer.invoke('database:sqlite-version'),
   },
-  packFiles: {
-    openPack: () => ipcRenderer.invoke('pack:open'),
-    savePack: (contents, suggestedName) =>
-      ipcRenderer.invoke('pack:save', contents, suggestedName),
+  jsonFiles: {
+    openJson: () => ipcRenderer.invoke('file:open'),
+    saveJson: (contents, suggestedName) =>
+      ipcRenderer.invoke('file:save', contents, suggestedName),
   },
 };
 

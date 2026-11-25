@@ -4,7 +4,7 @@ import type { PackImportResult } from '@/api/DatabaseApi';
 import type { PackFile } from '@/models/ContentPack';
 import type { PackSummary } from '@/models/PackSummary';
 import { DatabaseService } from '@/shell/database.service';
-import { PackFilesService } from '@/shell/pack-files.service';
+import { JsonFilesService } from '@/shell/json-files.service';
 
 import { PacksService, safeFileName } from './packs.service';
 
@@ -18,8 +18,8 @@ describe('PacksService', () => {
     removePack: vi.fn(),
   };
   const files = {
-    openPack: vi.fn(),
-    savePack: vi.fn(),
+    openJson: vi.fn(),
+    saveJson: vi.fn(),
   };
   let service: PacksService;
 
@@ -59,7 +59,7 @@ describe('PacksService', () => {
       providers: [
         PacksService,
         { provide: DatabaseService, useValue: database },
-        { provide: PackFilesService, useValue: files },
+        { provide: JsonFilesService, useValue: files },
       ],
     }).compileComponents();
     service = TestBed.inject(PacksService);
@@ -79,20 +79,20 @@ describe('PacksService', () => {
   });
 
   it('forwards the picked text, and a cancelled picker is null', async () => {
-    files.openPack.mockResolvedValueOnce({ name: 'homebrew.json', contents: '{"pack":true}' });
+    files.openJson.mockResolvedValueOnce({ name: 'homebrew.json', contents: '{"pack":true}' });
     database.importPack.mockResolvedValue(imported);
     expect(await service.importPicked()).toEqual(imported);
 
-    files.openPack.mockResolvedValueOnce(null);
+    files.openJson.mockResolvedValueOnce(null);
     expect(await service.importPicked()).toBeNull();
   });
 
   it('exports through the file seam under the pack key', async () => {
     database.exportPack.mockResolvedValue('{"pack":true}');
-    files.savePack.mockResolvedValueOnce(true);
+    files.saveJson.mockResolvedValueOnce(true);
 
     expect(await service.export('my-homebrew')).toBe(true);
-    expect(files.savePack).toHaveBeenCalledWith('{"pack":true}', 'my-homebrew.json');
+    expect(files.saveJson).toHaveBeenCalledWith('{"pack":true}', 'my-homebrew.json');
   });
 
   it('forwards removal and returns its outcome', async () => {

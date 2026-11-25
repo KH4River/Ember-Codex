@@ -2,13 +2,13 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { FilePicker } from '@capawesome/capacitor-file-picker';
 
-import type { OpenedPack, PackFilesApi } from '@/api/PackFilesApi';
+import type { JsonFilesApi, OpenedJson } from '@/api/JsonFilesApi';
 
 /** Mobile adapter: the system picker for reading, and a cache file handed to
  *  the system share sheet for writing. The app cannot see what the user does
  *  inside that sheet. */
-export class CapacitorPackFilesDriver implements PackFilesApi {
-  async openPack(): Promise<OpenedPack | null> {
+export class CapacitorJsonFilesDriver implements JsonFilesApi {
+  async openJson(): Promise<OpenedJson | null> {
     // Android 9 and older call .json octet-stream, and some document providers
     // do the same on any version.
     const picked = await FilePicker.pickFiles({
@@ -28,7 +28,7 @@ export class CapacitorPackFilesDriver implements PackFilesApi {
     return { name: file.name, contents: await response.text() };
   }
 
-  async savePack(contents: string, suggestedName: string): Promise<boolean> {
+  async saveJson(contents: string, suggestedName: string): Promise<boolean> {
     const { value: canShare } = await Share.canShare();
     if (!canShare) {
       return false;

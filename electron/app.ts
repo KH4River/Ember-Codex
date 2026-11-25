@@ -6,7 +6,7 @@ import { openDatabase } from '../shared/db/openDatabase';
 import { GameDatabase } from './database';
 import { MainDatabaseApi } from './database-api';
 import { ElectronDatabasePort } from './database-port';
-import { registerDatabaseIpc, registerPackIpc } from './ipc';
+import { registerDatabaseIpc, registerFileIpc } from './ipc';
 
 /** Where the Angular dev server runs. Must match the "serve" target. */
 const DEV_SERVER_URL = 'http://localhost:4200/';
@@ -90,7 +90,7 @@ app.whenReady().then(async () => {
   }
 
   registerDatabaseIpc(new MainDatabaseApi(port));
-  registerPackIpc();
+  registerFileIpc();
 
   createWindow();
 

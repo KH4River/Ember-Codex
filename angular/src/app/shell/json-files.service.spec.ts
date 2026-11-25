@@ -1,7 +1,7 @@
 import type { DatabaseApi } from '@/api/DatabaseApi';
 import type { ElectronApi } from '@/api/ElectronApi';
 
-import { PackFilesService } from './pack-files.service';
+import { JsonFilesService } from './json-files.service';
 
 const database: DatabaseApi = {
   listAbilities: async () => [],
@@ -25,25 +25,25 @@ const database: DatabaseApi = {
   sqliteVersion: async () => '3.0.0',
 };
 
-describe('pack file seam', () => {
+describe('JSON file seam', () => {
   afterEach(() => {
     delete window.electronAPI;
   });
 
-  it('picks the Electron channel when the preload exposes pack files', async () => {
-    const openPack = vi.fn(async () => ({ name: 'homebrew.json', contents: '{}' }));
-    const savePack = vi.fn(async () => true);
+  it('picks the Electron channel when the preload exposes JSON files', async () => {
+    const openJson = vi.fn(async () => ({ name: 'homebrew.json', contents: '{}' }));
+    const saveJson = vi.fn(async () => true);
     const api: ElectronApi = {
       rendererReady: () => undefined,
       database,
-      packFiles: { openPack, savePack },
+      jsonFiles: { openJson, saveJson },
     };
     window.electronAPI = api;
 
-    expect(await new PackFilesService().openPack()).toEqual({
+    expect(await new JsonFilesService().openJson()).toEqual({
       name: 'homebrew.json',
       contents: '{}',
     });
-    expect(openPack).toHaveBeenCalled();
+    expect(openJson).toHaveBeenCalled();
   });
 });
