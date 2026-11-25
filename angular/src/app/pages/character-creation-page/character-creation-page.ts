@@ -43,6 +43,7 @@ export class CharacterCreationPage implements OnInit {
   readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
   readonly classes = signal<ClassChoice[]>([]);
   readonly selectedClass = signal<string | null>(null);
+  readonly selectedSubclass = signal<string | null>(null);
   readonly problems = signal<string[]>([]);
   readonly notice = signal<string | null>(null);
   readonly busy = signal(false);
@@ -104,11 +105,24 @@ export class CharacterCreationPage implements OnInit {
 
   updateClass(choice: ClassChoice | null): void {
     this.selectedClass.set(choice?.ref ?? null);
+    this.selectedSubclass.set(null);
     this.character.update((character) => ({
       ...character,
       classes:
         choice === null ? [] : [{ class: choice.ref, level: 1, subclass: null }],
     }));
+  }
+
+  updateSubclass(subclass: string | null): void {
+    this.selectedSubclass.set(subclass);
+    this.character.update((character) => {
+      const classes = character.classes;
+      if (classes.length === 0) return character;
+      return {
+        ...character,
+        classes: [{ ...classes[0], subclass }],
+      };
+    });
   }
 
   updateHp(field: 'max' | 'current' | 'temp', value: string): void {
@@ -179,6 +193,7 @@ export class CharacterCreationPage implements OnInit {
       this.character.set(saved);
       this.creationRules.set(rulesOf(saved));
       this.selectedClass.set(saved.classes[0]?.class ?? null);
+      this.selectedSubclass.set(saved.classes[0]?.subclass ?? null);
     } catch (error) {
       this.problems.set([errorMessage(error)]);
     }

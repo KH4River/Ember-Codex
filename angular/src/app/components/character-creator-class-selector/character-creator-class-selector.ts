@@ -1,11 +1,11 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
 import type { ClassChoice } from '@/models/Character';
 
-/** The class choices come from imported content, so the selector cannot offer
- *  a class the database does not have. */
+/** The class and subclass choices come from imported content, so the selector
+ *  cannot offer a class or subclass the database does not have. */
 @Component({
   selector: 'app-character-creator-class-selector',
   imports: [MatFormFieldModule, MatSelectModule],
@@ -15,9 +15,20 @@ import type { ClassChoice } from '@/models/Character';
 export class CharacterCreatorClassSelector {
   classes = input.required<ClassChoice[]>();
   selected = input<string | null>(null);
+  subclass = input<string | null>(null);
   classChanged = output<ClassChoice | null>();
+  subclassChanged = output<string | null>();
+
+  readonly subclasses = computed(() => {
+    const chosen = this.classes().find((entry) => entry.ref === this.selected());
+    return chosen?.subclasses ?? [];
+  });
 
   choose(ref: string): void {
     this.classChanged.emit(this.classes().find((entry) => entry.ref === ref) ?? null);
+  }
+
+  chooseSubclass(ref: string | null): void {
+    this.subclassChanged.emit(ref);
   }
 }

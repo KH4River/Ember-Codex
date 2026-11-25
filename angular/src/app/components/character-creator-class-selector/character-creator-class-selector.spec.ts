@@ -6,10 +6,17 @@ import { CharacterCreatorClassSelector } from './character-creator-class-selecto
 
 describe('CharacterCreatorClassSelector', () => {
   const classes: ClassChoice[] = [
-    { ref: 'my-homebrew/fighter', name: 'Fighter', hitDie: 10, subclasses: [] },
+    {
+      ref: 'my-homebrew/fighter',
+      name: 'Fighter',
+      hitDie: 10,
+      subclasses: [
+        { ref: 'my-homebrew/champion', name: 'Champion', unlockLevel: 3 },
+      ],
+    },
   ];
 
-  it('reports the chosen class object', async () => {
+  const create = async () => {
     await TestBed.configureTestingModule({
       imports: [CharacterCreatorClassSelector],
     }).compileComponents();
@@ -17,12 +24,24 @@ describe('CharacterCreatorClassSelector', () => {
     const fixture = TestBed.createComponent(CharacterCreatorClassSelector);
     fixture.componentRef.setInput('classes', classes);
     await fixture.whenStable();
+    return fixture;
+  };
 
+  it('reports the chosen class object', async () => {
+    const fixture = await create();
     let emitted: ClassChoice | null | undefined;
     fixture.componentInstance.classChanged.subscribe((value) => (emitted = value));
 
     fixture.componentInstance.choose('my-homebrew/fighter');
 
     expect(emitted).toEqual(classes[0]);
+  });
+
+  it('offers only the subclasses of the chosen class', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('selected', 'my-homebrew/fighter');
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.subclasses()).toEqual(classes[0].subclasses);
   });
 });

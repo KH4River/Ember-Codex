@@ -76,7 +76,9 @@
       <app-character-creator-class-selector
         [classes]="classes()"
         [selected]="selectedClass()"
+        [subclass]="selectedSubclass()"
         (classChanged)="updateClass($event)"
+        (subclassChanged)="updateSubclass($event)"
       />
     </mat-tab>
   </mat-tab-group>
