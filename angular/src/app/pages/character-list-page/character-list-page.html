@@ -15,7 +15,28 @@
 
   <div class="actions">
     <a matButton="filled" routerLink="/character/new">Create a character</a>
+    <button matButton="outlined" type="button" (click)="importPicked()" [disabled]="busy()">
+      Import character
+    </button>
   </div>
+
+  @if (pendingImport(); as pending) {
+    <div class="mode-panel">
+      <p>"{{ pending.installed.name }}" is already stored on this device.</p>
+      <div class="actions">
+        <button matButton="filled" type="button" (click)="replaceInstalled()" [disabled]="busy()">
+          Replace it
+        </button>
+        <button matButton="outlined" type="button" (click)="keepBoth()" [disabled]="busy()">
+          Keep both
+        </button>
+        <button mat-button type="button" (click)="cancelImport()" [disabled]="busy()">
+          Cancel
+        </button>
+      </div>
+      <p class="hint">Keeping both writes a new uuid; the stored character stays as it is.</p>
+    </div>
+  }
 
   @for (character of characters(); track character.uuid) {
     <article class="character">
@@ -30,9 +51,26 @@
           {{ character.species }} · {{ character.background }} · level {{ character.level }}
         </p>
       </div>
-      <button mat-button type="button" (click)="exportCharacter(character)" [disabled]="busy()">
-        Export
-      </button>
+      <div class="actions">
+        <button mat-button type="button" (click)="exportCharacter(character)" [disabled]="busy()">
+          Export
+        </button>
+        <button mat-button type="button" (click)="askToRemove(character)" [disabled]="busy()">
+          Remove
+        </button>
+      </div>
+
+      @if (confirmingRemoval()?.uuid === character.uuid) {
+        <p class="confirm">Remove {{ character.name }}?</p>
+        <div class="actions">
+          <button matButton="filled" type="button" (click)="remove(character)" [disabled]="busy()">
+            Remove
+          </button>
+          <button mat-button type="button" (click)="cancelRemoval()" [disabled]="busy()">
+            Cancel
+          </button>
+        </div>
+      }
     </article>
   } @empty {
     <p>No characters are stored yet.</p>

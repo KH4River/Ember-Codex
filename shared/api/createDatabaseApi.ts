@@ -7,6 +7,7 @@ import {
 } from '../db/repositories/characters';
 import { listClasses, listCreationContent, listOrigins } from '../db/repositories/creation-choices';
 import { exportCharacter } from '../characters/exportCharacter';
+import { importCharacterResult } from '../characters/importCharacterResult';
 import { listPacks } from '../db/repositories/sources';
 import { sqliteVersion } from '../db/sqliteVersion';
 import { saveCharacter } from '../characters/saveCharacter';
@@ -59,6 +60,10 @@ export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseAp
 
     async exportCharacter(uuid) {
       return exportCharacter(await port(), uuid);
+    },
+
+    async importCharacter(contents, options) {
+      return importCharacterResult(await port(), contents, options);
     },
 
     async listOrigins() {

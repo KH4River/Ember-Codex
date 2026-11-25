@@ -1,0 +1,211 @@
+import { runMigrations } from '../db/migrate';
+import { MIGRATIONS } from '../db/migrations.generated';
+import { characterFixture } from '../testing/character-fixture';
+import { FIXTURE_SQL } from '../testing/pack-fixture';
+import { NodeSqlitePort } from '../testing/node-sqlite.port';
+
+import { CharacterImportError, CharacterValidationError } from './errors';
+import { exportCharacter } from './exportCharacter';
+import { importCharacterText } from './importCharacterText';
+import { saveCharacter } from './saveCharacter';
+
+/** A file's journey: export, import into a database that has never seen the
+ *  character, export again. The other cases pin the answers the round trip
+ *  cannot show: an absent pack, a uuid the user already has, and a row the
+ *  database refuses. */
+describe('importing character text', () => {
+  const openPort = async (withContent: boolean): Promise<NodeSqlitePort> => {
+    const port = new NodeSqlitePort();
+    await port.open();
+    await runMigrations(port, MIGRATIONS);
+    if (withContent) await port.exec(FIXTURE_SQL);
+    return port;
+  };
+
+  const countRows = async (port: NodeSqlitePort, table: string): Promise<number> =>
+    (await port.get<{ n: number }>(`SELECT COUNT(*) AS n FROM "${table}"`))!.n;
+
+  const exportedFixture = async (): Promise<string> => {
+    const source = await openPort(true);
+    try {
+      await saveCharacter(source, characterFixture);
+      return await exportCharacter(source, characterFixture.uuid);
+    } finally {
+      await source.close();
+    }
+  };
+
+  const editText = (contents: string, edit: (character: Record<string, unknown>) => void) => {
+    const file = JSON.parse(contents) as { character: Record<string, unknown> };
+    edit(file.character);
+    return JSON.stringify(file);
+  };
+
+  it('gives back the same file after importing into an empty database', async () => {
+    const text = await exportedFixture();
+    const target = await openPort(true);
+    try {
+      const outcome = await importCharacterText(target, text);
+
+      expect(outcome.status).toBe('imported');
+      expect(await exportCharacter(target, characterFixture.uuid)).toBe(text);
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('names the missing pack and writes nothing', async () => {
+    const text = await exportedFixture();
+    const empty = await openPort(false);
+    try {
+      await expect(importCharacterText(empty, text)).rejects.toBeInstanceOf(
+        CharacterImportError,
+      );
+
+      await expect(importCharacterText(empty, text)).rejects.toThrow(
+        /uses "my-homebrew\/elf"; install pack "my-homebrew" first/,
+      );
+      expect(await countRows(empty, 'player_character')).toBe(0);
+    } finally {
+      await empty.close();
+    }
+  });
+
+  it('reports a stored uuid as needs-mode and writes nothing', async () => {
+    const text = await exportedFixture();
+    const target = await openPort(true);
+    try {
+      await importCharacterText(target, text);
+      const revised = editText(text, (character) => {
+        character['name'] = 'Thia Revised';
+      });
+
+      const outcome = await importCharacterText(target, revised);
+
+      expect(outcome.status).toBe('needs-mode');
+      if (outcome.status === 'needs-mode') {
+        expect(outcome.installed).toMatchObject({ uuid: characterFixture.uuid, name: 'Thia' });
+        expect(outcome.contents).toContain('Thia Revised');
+      }
+      expect(await countRows(target, 'player_character')).toBe(1);
+      expect(
+        await target.get<{ name: string }>('SELECT name FROM player_character'),
+      ).toEqual({ name: 'Thia' });
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('keeps the character id on replace and writes a new uuid on keep-both', async () => {
+    const text = await exportedFixture();
+    const target = await openPort(true);
+    try {
+      await importCharacterText(target, text);
+      const before = await target.get<{ id: number }>('SELECT id FROM player_character');
+
+      const revised = editText(text, (character) => {
+        character['name'] = 'Thia Revised';
+      });
+      await importCharacterText(target, revised, { mode: 'replace' });
+      expect(await target.get<{ id: number }>('SELECT id FROM player_character')).toEqual(
+        before,
+      );
+      expect(
+        await target.get<{ name: string }>('SELECT name FROM player_character'),
+      ).toEqual({ name: 'Thia Revised' });
+
+      const kept = await importCharacterText(target, revised, { mode: 'keep-both' });
+      expect(kept.status).toBe('imported');
+      if (kept.status === 'imported') {
+        expect(kept.uuid).not.toBe(characterFixture.uuid);
+      }
+      expect(await countRows(target, 'player_character')).toBe(2);
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('resolves a grant slot by class, level and kind after the class id changed', async () => {
+    const text = await exportedFixture();
+    const target = await openPort(false);
+    try {
+      // A class inserted before the pack shifts every pack class id.
+      await target.run(`INSERT INTO source (slug, name, version) VALUES ('dummy', 'Dummy', '1')`);
+      await target.run(
+        `INSERT INTO class (source_id, slug, name, hit_die, casting_progression)
+         VALUES ((SELECT id FROM source WHERE slug = 'dummy'), 'dummy', 'Dummy', 8, 'none')`,
+      );
+      await target.exec(FIXTURE_SQL);
+
+      const outcome = await importCharacterText(target, text);
+
+      expect(outcome.status).toBe('imported');
+      if (outcome.status === 'imported') {
+        expect(outcome.character.grantPicks).toEqual(characterFixture.grantPicks);
+      }
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('rolls the whole character back when a child row breaks a CHECK', async () => {
+    const text = await exportedFixture();
+    const target = await openPort(true);
+    try {
+      const broken = editText(text, (character) => {
+        const abilities = character['abilities'] as { base: number }[];
+        abilities[0].base = 0;
+      });
+
+      await expect(importCharacterText(target, broken)).rejects.toThrow();
+
+      expect(await countRows(target, 'player_character')).toBe(0);
+      expect(await countRows(target, 'character_ability')).toBe(0);
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('checks the background ability distribution before writing', async () => {
+    const text = await exportedFixture();
+    const target = await openPort(true);
+    try {
+      const broken = editText(text, (character) => {
+        character['backgroundAsi'] = [{ ability: 'DEX', bonus: 1 }];
+      });
+
+      await expect(importCharacterText(target, broken)).rejects.toThrow(
+        /background bonuses|three rows/,
+      );
+      expect(await countRows(target, 'player_character')).toBe(0);
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('rejects malformed text as a validation problem and touches nothing', async () => {
+    const target = await openPort(false);
+    try {
+      await expect(importCharacterText(target, '{"format":')).rejects.toBeInstanceOf(
+        CharacterValidationError,
+      );
+      expect(await countRows(target, 'player_character')).toBe(0);
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('rejects an unknown character key instead of dropping it silently', async () => {
+    const text = await exportedFixture();
+    const target = await openPort(false);
+    try {
+      const typo = editText(text, (character) => {
+        character['spellz'] = [];
+      });
+
+      await expect(importCharacterText(target, typo)).rejects.toThrow(/unknown character key/);
+    } finally {
+      await target.close();
+    }
+  });
+});

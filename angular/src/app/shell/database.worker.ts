@@ -4,6 +4,7 @@ import { createDatabaseApi } from '@/api/createDatabaseApi';
 import type { DatabasePort } from '@/db/DatabasePort';
 import { openDatabase } from '@/db/openDatabase';
 import type { Character } from '@/models/Character';
+import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { ImportTextOptions } from '@/packs/importPackText';
 
 import type { ApiRequest, ApiResponse, ConnectMessage } from './database.protocol';
@@ -78,6 +79,13 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.deleteCharacter(request.args[0] as string);
     case 'exportCharacter':
       return api.exportCharacter(request.args[0] as string);
+    case 'importCharacter': {
+      const [contents, options] = request.args as [
+        string,
+        CharacterImportTextOptions | undefined,
+      ];
+      return api.importCharacter(contents, options);
+    }
     case 'listOrigins':
       return api.listOrigins();
     case 'listClasses':

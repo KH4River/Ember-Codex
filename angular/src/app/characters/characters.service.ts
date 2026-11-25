@@ -7,6 +7,8 @@ import type {
   CreationContent,
   OriginChoices,
 } from '@/models/Character';
+import type { CharacterImportResult } from '@/api/DatabaseApi';
+import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 
 import { DatabaseService } from '@/shell/database.service';
 import { JsonFilesService } from '@/shell/json-files.service';
@@ -40,6 +42,21 @@ export class CharactersService {
   async export(uuid: string, name: string): Promise<boolean> {
     const contents = await this.database.exportCharacter(uuid);
     return this.files.saveJson(contents, characterFileName(name));
+  }
+
+  import(contents: string, options: CharacterImportTextOptions = {}): Promise<CharacterImportResult> {
+    return this.database.importCharacter(contents, options);
+  }
+
+  /** Null means the user cancelled the picker. */
+  async importPicked(
+    options: CharacterImportTextOptions = {},
+  ): Promise<CharacterImportResult | null> {
+    const opened = await this.files.openJson();
+    if (opened === null) {
+      return null;
+    }
+    return this.import(opened.contents, options);
   }
 
   /** Species, variants and backgrounds available to a new character. */

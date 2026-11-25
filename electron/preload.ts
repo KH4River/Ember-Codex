@@ -18,6 +18,8 @@ const api: ElectronApi = {
     saveCharacter: (character) => ipcRenderer.invoke('database:save-character', character),
     deleteCharacter: (uuid) => ipcRenderer.invoke('database:delete-character', uuid),
     exportCharacter: (uuid) => ipcRenderer.invoke('database:export-character', uuid),
+    importCharacter: (contents, options) =>
+      ipcRenderer.invoke('database:import-character', contents, options),
     listOrigins: () => ipcRenderer.invoke('database:list-origins'),
     listClasses: () => ipcRenderer.invoke('database:list-classes'),
     listCreationContent: () => ipcRenderer.invoke('database:list-creation-content'),

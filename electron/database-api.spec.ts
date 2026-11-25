@@ -1,7 +1,9 @@
 import { MainDatabaseApi } from './database-api';
 
 import { openDatabase } from '../shared/db/openDatabase';
+import { characterFixture } from '../shared/testing/character-fixture';
 import { NodeSqlitePort } from '../shared/testing/node-sqlite.port';
+import { SRD_SQL, packFixture } from '../shared/testing/pack-fixture';
 
 /** The desktop API is the boundary the renderer sees: typed operations over
  *  shared repositories, with refusals mapped to data instead of thrown classes. */
@@ -72,5 +74,36 @@ describe('MainDatabaseApi', () => {
 
   it('reports the engine version', async () => {
     expect(await api.sqliteVersion()).toMatch(/^\d+\.\d+\.\d+/);
+  });
+
+  it('saves, lists and exports a character through the typed API', async () => {
+    await port.exec(SRD_SQL);
+    expect((await api.importPack(JSON.stringify(packFixture))).status).toBe('ok');
+
+    expect(await api.saveCharacter(characterFixture)).toBe(characterFixture.uuid);
+
+    expect(await api.listCharacters()).toEqual([
+      expect.objectContaining({ uuid: characterFixture.uuid, name: 'Thia', level: 5 }),
+    ]);
+    expect(await api.exportCharacter(characterFixture.uuid)).toContain(
+      'ember-codex.character',
+    );
+    expect(await api.loadCharacter(characterFixture.uuid)).toEqual(characterFixture);
+  });
+
+  it('returns character import refusals as data instead of throwing', async () => {
+    const invalid = await api.importCharacter('{');
+    expect(invalid.status).toBe('invalid');
+
+    const text = JSON.stringify({
+      format: 'ember-codex.character',
+      formatVersion: 1,
+      character: characterFixture,
+    });
+    const blocked = await api.importCharacter(text);
+    expect(blocked.status).toBe('blocked');
+    if (blocked.status === 'blocked') {
+      expect(blocked.blockers[0]).toContain('install pack "my-homebrew" first');
+    }
   });
 });

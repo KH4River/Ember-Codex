@@ -8,6 +8,7 @@ import type {
 } from '../models/Character';
 import type {
   CharacterImportOutcome,
+  CharacterImportTextOptions,
 } from '../characters/importCharacterText';
 import type { PackSummary } from '../models/PackSummary';
 import type { ImportTextOptions, PackImportOutcome } from '../packs/importPackText';
@@ -31,6 +32,10 @@ export interface DatabaseApi {
   deleteCharacter(uuid: string): Promise<boolean>;
   /** The character file as text. */
   exportCharacter(uuid: string): Promise<string>;
+  importCharacter(
+    contents: string,
+    options?: CharacterImportTextOptions,
+  ): Promise<CharacterImportResult>;
   listOrigins(): Promise<OriginChoices>;
   listClasses(): Promise<ClassChoice[]>;
   listCreationContent(): Promise<CreationContent>;

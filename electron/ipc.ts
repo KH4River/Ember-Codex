@@ -2,6 +2,7 @@ import { app, dialog, ipcMain } from 'electron';
 import { basename, join } from 'node:path';
 
 import type { DatabaseApi } from '../shared/api/DatabaseApi';
+import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
 import type { Character } from '../shared/models/Character';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 
@@ -38,6 +39,21 @@ function assertCharacter(character: unknown): asserts character is Character {
     throw new TypeError('database: a character must be an object');
   }
   assertUuid((character as { uuid?: unknown }).uuid);
+}
+
+function assertCharacterImportOptions(
+  options: unknown,
+): asserts options is CharacterImportTextOptions | undefined {
+  if (options === undefined) {
+    return;
+  }
+  if (typeof options !== 'object' || options === null) {
+    throw new TypeError('database: character import options must be an object');
+  }
+  const mode = (options as { mode?: unknown }).mode;
+  if (mode !== undefined && mode !== 'replace' && mode !== 'keep-both') {
+    throw new TypeError('database: character import mode must be replace or keep-both');
+  }
 }
 
 function assertImportOptions(options: unknown): asserts options is ImportTextOptions | undefined {
@@ -96,6 +112,11 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:export-character', (_event, uuid: unknown) => {
     assertUuid(uuid);
     return api.exportCharacter(uuid);
+  });
+  ipcMain.handle('database:import-character', (_event, contents: unknown, options: unknown) => {
+    assertJsonText(contents);
+    assertCharacterImportOptions(options);
+    return api.importCharacter(contents, options);
   });
   ipcMain.handle('database:list-origins', () => api.listOrigins());
   ipcMain.handle('database:list-classes', () => api.listClasses());

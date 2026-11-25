@@ -1,4 +1,5 @@
 import type { DatabaseApi, PackImportResult } from '@/api/DatabaseApi';
+import type { CharacterImportResult } from '@/api/DatabaseApi';
 import type { Ability } from '@/models/Ability';
 import type {
   Character,
@@ -7,6 +8,7 @@ import type {
   CreationContent,
   OriginChoices,
 } from '@/models/Character';
+import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { PackSummary } from '@/models/PackSummary';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
@@ -95,6 +97,13 @@ export class WorkerDatabaseClient implements DatabaseApi {
 
   exportCharacter(uuid: string): Promise<string> {
     return this.call('exportCharacter', [uuid]);
+  }
+
+  importCharacter(
+    contents: string,
+    options?: CharacterImportTextOptions,
+  ): Promise<CharacterImportResult> {
+    return this.call('importCharacter', [contents, options]);
   }
 
   listOrigins(): Promise<OriginChoices> {

@@ -14,6 +14,7 @@ const database: DatabaseApi = {
   saveCharacter: async (character) => character.uuid,
   deleteCharacter: async () => true,
   exportCharacter: async () => '',
+  importCharacter: async () => ({ status: 'blocked', blockers: [] }),
   listOrigins: async () => ({ species: [], backgrounds: [] }),
   listClasses: async () => [],
   listCreationContent: async () => ({

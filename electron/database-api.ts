@@ -1,4 +1,5 @@
 import type { DatabaseApi, PackImportResult } from '../shared/api/DatabaseApi';
+import type { CharacterImportResult } from '../shared/api/DatabaseApi';
 import { createDatabaseApi } from '../shared/api/createDatabaseApi';
 import type { DatabasePort } from '../shared/db/DatabasePort';
 import type { Ability } from '../shared/models/Ability';
@@ -9,6 +10,7 @@ import type {
   CreationContent,
   OriginChoices,
 } from '../shared/models/Character';
+import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
 import type { PackSummary } from '../shared/models/PackSummary';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 import type { PackRemoval } from '../shared/packs/removePack';
@@ -60,6 +62,13 @@ export class MainDatabaseApi implements DatabaseApi {
 
   exportCharacter(uuid: string): Promise<string> {
     return this.api.exportCharacter(uuid);
+  }
+
+  importCharacter(
+    contents: string,
+    options?: CharacterImportTextOptions,
+  ): Promise<CharacterImportResult> {
+    return this.api.importCharacter(contents, options);
   }
 
   listOrigins(): Promise<OriginChoices> {
