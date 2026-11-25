@@ -13,6 +13,8 @@ const database: DatabaseApi = {
   loadCharacter: async () => null,
   saveCharacter: async (character) => character.uuid,
   deleteCharacter: async () => true,
+  listOrigins: async () => ({ species: [], backgrounds: [] }),
+  listClasses: async () => [],
   sqliteVersion: async () => '3.0.0',
 };
 

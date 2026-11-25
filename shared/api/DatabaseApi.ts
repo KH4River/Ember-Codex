@@ -1,5 +1,10 @@
 import type { Ability } from '../models/Ability';
-import type { Character, CharacterSummary } from '../models/Character';
+import type {
+  Character,
+  CharacterSummary,
+  ClassChoice,
+  OriginChoices,
+} from '../models/Character';
 import type {
   CharacterImportOutcome,
 } from '../characters/importCharacterText';
@@ -23,6 +28,8 @@ export interface DatabaseApi {
   /** Writes the character and returns its uuid. */
   saveCharacter(character: Character): Promise<string>;
   deleteCharacter(uuid: string): Promise<boolean>;
+  listOrigins(): Promise<OriginChoices>;
+  listClasses(): Promise<ClassChoice[]>;
   sqliteVersion(): Promise<string>;
 }
 

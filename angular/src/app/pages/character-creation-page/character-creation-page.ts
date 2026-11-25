@@ -1,12 +1,22 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatTabsModule } from '@angular/material/tabs';
+import { MatAnchor } from '@angular/material/button';
 
+import { CharacterCreatorAbilities } from '@/components/character-creator-abilities/character-creator-abilities';
+import { CharacterCreatorClassSelector } from '@/components/character-creator-class-selector/character-creator-class-selector';
+import { CharacterCreatorOrigin, type OriginSelection } from '@/components/character-creator-origin/character-creator-origin';
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
-import { CharacterCreatorClassSelector } from '@/components/character-creator-class-selector/character-creator-class-selector';
-import { CharacterCreatorAbilities } from '@/components/character-creator-abilities/character-creator-abilities';
-import type { Character, CharacterBaseData, CharacterCreationRules } from '@/models/Character';
-import { MatAnchor } from "@angular/material/button";
+import { CharactersService } from '@/characters/characters.service';
+import {
+  ABILITY_CODES,
+  type Character,
+  type CharacterAbility,
+  type CharacterBaseData,
+  type CharacterCreationRules,
+  type ClassChoice,
+  type OriginChoices,
+} from '@/models/Character';
 
 @Component({
   selector: 'app-character-creation-page',
@@ -16,19 +26,26 @@ import { MatAnchor } from "@angular/material/button";
     CharacterCreatorSummary,
     CharacterCreatorClassSelector,
     CharacterCreatorAbilities,
-    MatAnchor
-],
+    CharacterCreatorOrigin,
+    MatAnchor,
+  ],
   templateUrl: './character-creation-page.html',
   styleUrl: './character-creation-page.scss',
 })
-export class CharacterCreationPage {
+export class CharacterCreationPage implements OnInit {
+  private readonly characters = inject(CharactersService);
+
+  /** The edit route passes the uuid it loaded. A new character has none. */
+  readonly uuid = input<string>();
+
   readonly character = signal<Character>(initialCharacter());
-  readonly creationRules = signal<CharacterCreationRules>({
-    levelingType: 'xp',
-    hpType: 'fixed',
-    ignoreCoinWeight: true,
-    obeyMulticlassRequirements: false,
-  });
+  readonly creationRules = signal<CharacterCreationRules>(initialRules());
+  readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
+  readonly classes = signal<ClassChoice[]>([]);
+  readonly selectedClass = signal<string | null>(null);
+  readonly problems = signal<string[]>([]);
+  readonly notice = signal<string | null>(null);
+  readonly busy = signal(false);
 
   readonly baseData = computed<CharacterBaseData>(() => {
     const character = this.character();
@@ -39,7 +56,28 @@ export class CharacterCreationPage {
     };
   });
 
-  updateBaseData(baseData: CharacterBaseData) {
+  /** 2024: 1st level is the class die plus the CON modifier. */
+  readonly suggestedHp = computed(() => {
+    const classes = this.classes();
+    const chosen = classes.find((entry) => entry.ref === this.selectedClass());
+    if (chosen === undefined) return null;
+    const con = this.character().abilities.find((entry) => entry.ability === 'CON');
+    const modifier = con === undefined ? 0 : Math.floor((con.base - 10) / 2);
+    return Math.max(1, chosen.hitDie + modifier);
+  });
+
+  constructor() {
+    void this.loadChoices();
+  }
+
+  ngOnInit(): void {
+    const uuid = this.uuid();
+    if (uuid !== undefined && uuid !== '') {
+      void this.loadCharacter(uuid);
+    }
+  }
+
+  updateBaseData(baseData: CharacterBaseData): void {
     this.character.update((character) => ({
       ...character,
       name: baseData.name,
@@ -47,13 +85,117 @@ export class CharacterCreationPage {
     }));
   }
 
-  updateRules(rules: CharacterCreationRules) {
+  updateRules(rules: CharacterCreationRules): void {
     this.creationRules.set(rules);
+  }
+
+  updateAbilities(abilities: CharacterAbility[]): void {
+    this.character.update((character) => ({ ...character, abilities }));
+  }
+
+  updateOrigin(selection: OriginSelection): void {
+    this.character.update((character) => ({
+      ...character,
+      species: selection.species,
+      variant: selection.variant,
+      background: selection.background,
+    }));
+  }
+
+  updateClass(choice: ClassChoice | null): void {
+    this.selectedClass.set(choice?.ref ?? null);
+    this.character.update((character) => ({
+      ...character,
+      classes:
+        choice === null ? [] : [{ class: choice.ref, level: 1, subclass: null }],
+    }));
+  }
+
+  updateHp(field: 'max' | 'current' | 'temp', value: string): void {
+    const amount = Number(value);
+    if (!Number.isInteger(amount)) return;
+    this.character.update((character) => ({
+      ...character,
+      hp: { ...character.hp, [field]: amount },
+    }));
+  }
+
+  applySuggestedHp(): void {
+    const max = this.suggestedHp();
+    if (max === null) return;
+    this.character.update((character) => ({
+      ...character,
+      hp: { ...character.hp, max, current: max },
+    }));
+  }
+
+  async save(): Promise<void> {
+    const character = this.character();
+    const problems = missingChoices(character);
+    if (problems.length > 0) {
+      this.problems.set(problems);
+      return;
+    }
+
+    this.busy.set(true);
+    this.problems.set([]);
+    this.notice.set(null);
+    try {
+      const toSave = withRules(character, this.creationRules());
+      const uuid = await this.characters.save(toSave);
+      this.character.set({ ...toSave, uuid });
+      this.notice.set(
+        this.uuid() === undefined || this.uuid() === ''
+          ? 'Saved the character.'
+          : 'Saved your changes.',
+      );
+    } catch (error) {
+      this.problems.set([errorMessage(error)]);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async loadChoices(): Promise<void> {
+    try {
+      const [origins, classes] = await Promise.all([
+        this.characters.listOrigins(),
+        this.characters.listClasses(),
+      ]);
+      this.origins.set(origins);
+      this.classes.set(classes);
+    } catch (error) {
+      this.problems.set([errorMessage(error)]);
+    }
+  }
+
+  private async loadCharacter(uuid: string): Promise<void> {
+    try {
+      const saved = await this.characters.load(uuid);
+      if (saved === null) {
+        this.problems.set([`no character with uuid "${uuid}" is stored`]);
+        return;
+      }
+      this.character.set(saved);
+      this.creationRules.set(rulesOf(saved));
+      this.selectedClass.set(saved.classes[0]?.class ?? null);
+    } catch (error) {
+      this.problems.set([errorMessage(error)]);
+    }
   }
 }
 
-/** A new character: the placeholder image the creator has always shown, and
- *  empty lists for every step that has not run yet. */
+function initialRules(): CharacterCreationRules {
+  return {
+    levelingType: 'xp',
+    hpType: 'fixed',
+    ignoreCoinWeight: true,
+    obeyMulticlassRequirements: false,
+  };
+}
+
+/** A new character: the placeholder image the creator has always shown, six
+ *  ability rows and empty lists for every step that has not run yet. */
 function initialCharacter(): Character {
   return {
     uuid: crypto.randomUUID(),
@@ -72,7 +214,7 @@ function initialCharacter(): Character {
       ignoreCoinWeight: true,
       obeyMulticlassRequirements: false,
     },
-    abilities: [],
+    abilities: ABILITY_CODES.map((ability) => ({ ability, base: 10, proficient: false })),
     backgroundAsi: [],
     skills: [],
     tools: [],
@@ -90,4 +232,43 @@ function initialCharacter(): Character {
     damageModifiers: [],
     spellSlotSpends: [],
   };
+}
+
+/** The rules screen carries the levelling choice; the character stores it as
+ *  an XP total, with NULL meaning milestone. */
+function withRules(character: Character, rules: CharacterCreationRules): Character {
+  return {
+    ...character,
+    rules: {
+      hpType: rules.hpType,
+      hpRollL1: rules.hpRollL1 ?? null,
+      ignoreCoinWeight: rules.ignoreCoinWeight,
+      obeyMulticlassRequirements: rules.obeyMulticlassRequirements,
+    },
+    experiencePoints: rules.levelingType === 'xp' ? (character.experiencePoints ?? 0) : null,
+  };
+}
+
+function rulesOf(character: Character): CharacterCreationRules {
+  return {
+    levelingType: character.experiencePoints === null ? 'milestone' : 'xp',
+    hpType: character.rules.hpType,
+    hpRollL1: character.rules.hpRollL1 ?? undefined,
+    ignoreCoinWeight: character.rules.ignoreCoinWeight,
+    obeyMulticlassRequirements: character.rules.obeyMulticlassRequirements,
+  };
+}
+
+function missingChoices(character: Character): string[] {
+  const problems: string[] = [];
+  if (character.name.trim() === '') problems.push('give the character a name');
+  if (character.species.trim() === '') problems.push('choose a species');
+  if (character.background.trim() === '') problems.push('choose a background');
+  if (character.classes.length === 0) problems.push('choose a class');
+  return problems;
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return 'the character could not be saved';
 }

@@ -17,6 +17,8 @@ const api: ElectronApi = {
     loadCharacter: (uuid) => ipcRenderer.invoke('database:load-character', uuid),
     saveCharacter: (character) => ipcRenderer.invoke('database:save-character', character),
     deleteCharacter: (uuid) => ipcRenderer.invoke('database:delete-character', uuid),
+    listOrigins: () => ipcRenderer.invoke('database:list-origins'),
+    listClasses: () => ipcRenderer.invoke('database:list-classes'),
     sqliteVersion: () => ipcRenderer.invoke('database:sqlite-version'),
   },
   packFiles: {

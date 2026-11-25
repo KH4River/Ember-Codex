@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 
 import type { DatabaseApi, PackImportResult } from '@/api/DatabaseApi';
 import type { Ability } from '@/models/Ability';
-import type { Character, CharacterSummary } from '@/models/Character';
+import type { Character, CharacterSummary, ClassChoice, OriginChoices } from '@/models/Character';
 import type { PackSummary } from '@/models/PackSummary';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
@@ -50,6 +50,14 @@ export class DatabaseService implements DatabaseApi {
 
   deleteCharacter(uuid: string): Promise<boolean> {
     return this.call((api) => api.deleteCharacter(uuid));
+  }
+
+  listOrigins(): Promise<OriginChoices> {
+    return this.call((api) => api.listOrigins());
+  }
+
+  listClasses(): Promise<ClassChoice[]> {
+    return this.call((api) => api.listClasses());
   }
 
   sqliteVersion(): Promise<string> {

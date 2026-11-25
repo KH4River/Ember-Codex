@@ -1,6 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 
-import type { Character, CharacterSummary } from '@/models/Character';
+import type {
+  Character,
+  CharacterSummary,
+  ClassChoice,
+  OriginChoices,
+} from '@/models/Character';
 
 import { DatabaseService } from '@/shell/database.service';
 
@@ -25,5 +30,15 @@ export class CharactersService {
 
   remove(uuid: string): Promise<boolean> {
     return this.database.deleteCharacter(uuid);
+  }
+
+  /** Species, variants and backgrounds available to a new character. */
+  listOrigins(): Promise<OriginChoices> {
+    return this.database.listOrigins();
+  }
+
+  /** Classes, their hit die and their subclasses. */
+  listClasses(): Promise<ClassChoice[]> {
+    return this.database.listClasses();
   }
 }

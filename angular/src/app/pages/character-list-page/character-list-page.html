@@ -1,1 +1,29 @@
-<p>character-list-page works!</p>
+<section class="characters">
+  <h1>Characters</h1>
+
+  @if (problems().length > 0) {
+    <ul class="problems" role="alert">
+      @for (problem of problems(); track problem) {
+        <li>{{ problem }}</li>
+      }
+    </ul>
+  }
+
+  @for (character of characters(); track character.uuid) {
+    <article class="character">
+      @if (character.imageSrc) {
+        <img class="portrait" [src]="character.imageSrc" [alt]="character.imageAltText ?? ''" />
+      }
+      <div>
+        <h2>
+          <a [routerLink]="['/character', character.uuid]">{{ character.name }}</a>
+        </h2>
+        <p class="meta">
+          {{ character.species }} · {{ character.background }} · level {{ character.level }}
+        </p>
+      </div>
+    </article>
+  } @empty {
+    <p>No characters are stored yet. <a routerLink="/character/new">Create one</a>.</p>
+  }
+</section>

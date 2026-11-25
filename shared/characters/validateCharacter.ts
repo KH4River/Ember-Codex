@@ -20,7 +20,8 @@ import type {
   HpType,
   OriginFeatOrigin,
 } from '../models/Character';
-import type { AbilityCode, DamageRelation } from '../models/ContentPack';
+import { ABILITY_CODES } from '../models/Character';
+import type { DamageRelation } from '../models/ContentPack';
 import { CharacterValidationError } from './errors';
 
 /** Phase 1 of importing a character: the file's shape, entirely before any
@@ -183,7 +184,6 @@ class CharacterReader {
 }
 
 /** Packs own these values; the file names them by code. */
-const ABILITY_CODES: readonly AbilityCode[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 const RELATIONS: readonly DamageRelation[] = ['resistant', 'immune', 'vulnerable'];
 const ORIGINS: readonly OriginFeatOrigin[] = ['background', 'species'];
 const HP_TYPES: readonly HpType[] = ['fixed', 'rolled'];

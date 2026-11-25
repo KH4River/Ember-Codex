@@ -2,7 +2,7 @@ import type { DatabaseApi, PackImportResult } from '../shared/api/DatabaseApi';
 import { createDatabaseApi } from '../shared/api/createDatabaseApi';
 import type { DatabasePort } from '../shared/db/DatabasePort';
 import type { Ability } from '../shared/models/Ability';
-import type { Character, CharacterSummary } from '../shared/models/Character';
+import type { Character, CharacterSummary, ClassChoice, OriginChoices } from '../shared/models/Character';
 import type { PackSummary } from '../shared/models/PackSummary';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 import type { PackRemoval } from '../shared/packs/removePack';
@@ -50,6 +50,14 @@ export class MainDatabaseApi implements DatabaseApi {
 
   deleteCharacter(uuid: string): Promise<boolean> {
     return this.api.deleteCharacter(uuid);
+  }
+
+  listOrigins(): Promise<OriginChoices> {
+    return this.api.listOrigins();
+  }
+
+  listClasses(): Promise<ClassChoice[]> {
+    return this.api.listClasses();
   }
 
   sqliteVersion(): Promise<string> {

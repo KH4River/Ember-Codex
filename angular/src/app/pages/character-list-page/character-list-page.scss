@@ -1,0 +1,29 @@
+.characters {
+  width: 80%;
+  min-width: 280px;
+  margin-inline: auto;
+}
+
+.character {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd);
+}
+
+.portrait {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.meta {
+  margin: 0;
+  opacity: 0.7;
+}
+
+.problems {
+  color: var(--mat-sys-error, #b00020);
+}

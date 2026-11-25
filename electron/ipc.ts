@@ -93,6 +93,8 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
     assertUuid(uuid);
     return api.deleteCharacter(uuid);
   });
+  ipcMain.handle('database:list-origins', () => api.listOrigins());
+  ipcMain.handle('database:list-classes', () => api.listClasses());
   ipcMain.handle('database:sqlite-version', () => api.sqliteVersion());
 }
 

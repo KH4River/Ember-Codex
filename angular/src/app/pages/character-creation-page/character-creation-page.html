@@ -3,17 +3,85 @@
     [baseData]="baseData()"
     (dataUpdated)="updateBaseData($event)"
   />
+
+  @if (notice(); as message) {
+    <p class="notice" role="status">{{ message }}</p>
+  }
+
+  @if (problems().length > 0) {
+    <ul class="problems" role="alert">
+      @for (problem of problems(); track problem) {
+        <li>{{ problem }}</li>
+      }
+    </ul>
+  }
+
+  <div class="vitals">
+    <label>
+      Max HP
+      <input
+        type="number"
+        min="1"
+        [value]="character().hp.max"
+        (change)="updateHp('max', $any($event.target).value)"
+      />
+    </label>
+    <label>
+      Current HP
+      <input
+        type="number"
+        min="0"
+        [value]="character().hp.current"
+        (change)="updateHp('current', $any($event.target).value)"
+      />
+    </label>
+    <label>
+      Temporary HP
+      <input
+        type="number"
+        min="0"
+        [value]="character().hp.temp"
+        (change)="updateHp('temp', $any($event.target).value)"
+      />
+    </label>
+
+    @if (suggestedHp(); as suggested) {
+      <button matButton="outlined" type="button" (click)="applySuggestedHp()">
+        Use {{ suggested }} (class die + CON)
+      </button>
+    }
+  </div>
+
   <mat-tab-group>
     <mat-tab label="1. Rules">
       <app-character-creator-rules
         [rules]="creationRules()"
         (ruleUpdated)="updateRules($event)"
       />
-      <app-character-creator-abilities />
+      <app-character-creator-abilities
+        [abilities]="character().abilities"
+        (abilitiesChanged)="updateAbilities($event)"
+      />
     </mat-tab>
-    <mat-tab label="2. Class & Levels">
-      <app-character-creator-class-selector />
+    <mat-tab label="2. Origin">
+      <app-character-creator-origin
+        [choices]="origins()"
+        [species]="character().species"
+        [variant]="character().variant"
+        [background]="character().background"
+        (selectionChanged)="updateOrigin($event)"
+      />
+    </mat-tab>
+    <mat-tab label="3. Class & Levels">
+      <app-character-creator-class-selector
+        [classes]="classes()"
+        [selected]="selectedClass()"
+        (classChanged)="updateClass($event)"
+      />
     </mat-tab>
   </mat-tab-group>
-  <button matButton="outlined">Save character</button>
+
+  <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
+    {{ busy() ? 'Saving…' : 'Save character' }}
+  </button>
 </div>

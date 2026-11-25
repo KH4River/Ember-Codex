@@ -1,13 +1,29 @@
 @if (error()) {
   <p class="error">Could not read the database: {{ error() }}</p>
-} @else {
-  <p class="caption">Abilities (read from the database)</p>
-  <ul class="abilities">
-    @for (ability of abilities(); track ability.id) {
-      <li>
-        {{ ability.name }}
-        <span class="code">{{ ability.code }}</span>
-      </li>
-    }
-  </ul>
 }
+
+<ul class="abilities">
+  @for (ability of abilities(); track ability.ability) {
+    <li class="ability">
+      <label class="score">
+        <span class="name">{{ nameOf(ability.ability) }}</span>
+        <span class="code">{{ ability.ability }}</span>
+        <input
+          type="number"
+          min="1"
+          max="30"
+          [value]="ability.base"
+          (change)="setBase(ability, $any($event.target).value)"
+        />
+      </label>
+      <label class="proficiency">
+        <input
+          type="checkbox"
+          [checked]="ability.proficient"
+          (change)="setProficient(ability, $event)"
+        />
+        Save proficiency
+      </label>
+    </li>
+  }
+</ul>

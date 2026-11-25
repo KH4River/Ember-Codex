@@ -3,3 +3,25 @@
   min-width: 280px;
   margin-inline: auto;
 }
+
+.vitals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding-block: 0.5rem;
+}
+
+.vitals input {
+  width: 5rem;
+  margin-inline-start: 0.25rem;
+}
+
+.notice {
+  color: var(--mat-sys-primary, #2e7d32);
+}
+
+.problems {
+  color: var(--mat-sys-error, #b00020);
+  padding-inline-start: 1.25rem;
+}

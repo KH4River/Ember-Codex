@@ -21,8 +21,9 @@ export const routes: Routes = [
   {
     path: 'character/new',
     component: CharacterCreationPage,
-    children: [
-      
-    ]
+  },
+  {
+    path: 'character/:uuid',
+    component: CharacterCreationPage,
   },
 ];

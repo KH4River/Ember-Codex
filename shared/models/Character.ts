@@ -15,6 +15,16 @@ export type LevelingType = 'xp' | 'milestone';
 export type HpType = 'fixed' | 'rolled';
 export type OriginFeatOrigin = 'background' | 'species';
 
+/** The six codes, in the order the ability table seeds them. */
+export const ABILITY_CODES = [
+  'STR',
+  'DEX',
+  'CON',
+  'INT',
+  'WIS',
+  'CHA',
+] as const satisfies readonly AbilityCode[];
+
 /** What the summary card shows. The image is a URL or path, never a blob. */
 export interface CharacterBaseData {
   name: string;
