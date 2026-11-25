@@ -369,6 +369,19 @@ expectFail('negative hp_current rejected', () =>
 expectFail('hp_current above hp_max rejected', () =>
   ins('UPDATE player_character SET hp_current = 999 WHERE id = ?', pc));
 
+// ---- The image the creator collects ----
+// 002 adds the two columns; without them a save would silently drop the
+// creator's avatar instead of storing the URL it was given.
+expect('a character can store the image the creator collects',
+  columnsOf('player_character').filter((name) => name === 'image_src' || name === 'image_alt_text'),
+  ['image_src', 'image_alt_text']);
+
+ins(`UPDATE player_character SET image_src = ?, image_alt_text = ? WHERE id = ?`,
+  'https://placehold.co/100x100', 'Thia', pc);
+expect('the image URL and alt text round-trip',
+  q('SELECT image_src, image_alt_text FROM player_character WHERE id = ?', pc),
+  { image_src: 'https://placehold.co/100x100', image_alt_text: 'Thia' });
+
 // ---- Generalised grant model ----
 ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'fighter', 'Fighter', 10, 'none')`, src);
 const fighter = idOf('class', 'fighter');

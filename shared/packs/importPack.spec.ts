@@ -358,7 +358,7 @@ describe('importing a pack', () => {
     expect(await port.get<{ n: number }>(`SELECT COUNT(*) AS n FROM source WHERE slug = 'my-homebrew'`)).toEqual({ n: 0 });
     expect(await rowCount('species')).toBe(0);
     const version = await port.get<{ user_version: number }>('PRAGMA user_version');
-    expect(version!.user_version).toBe(1);
+    expect(version!.user_version).toBe(MIGRATIONS.length);
   });
 
   it('looks a damage modifier up instead of inserting a duplicate on re-import', async () => {

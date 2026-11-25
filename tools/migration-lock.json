@@ -1,3 +1,4 @@
 {
-  "001_initial.sql": "9f9675530ed2fb84a64d18fe1ccae8eca3b280b4604a748ddd45c7b82bd5e1f9"
+  "001_initial.sql": "9f9675530ed2fb84a64d18fe1ccae8eca3b280b4604a748ddd45c7b82bd5e1f9",
+  "002_character_image.sql": "3c9db9561b205d9653149bbee92238b2f72d2dc5a03e2fc905f067a90b04b364"
 }
