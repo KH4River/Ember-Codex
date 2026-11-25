@@ -1,4 +1,8 @@
 import type { Ability } from '../models/Ability';
+import type { Character, CharacterSummary } from '../models/Character';
+import type {
+  CharacterImportOutcome,
+} from '../characters/importCharacterText';
 import type { PackSummary } from '../models/PackSummary';
 import type { ImportTextOptions, PackImportOutcome } from '../packs/importPackText';
 import type { PackRemoval } from '../packs/removePack';
@@ -13,6 +17,12 @@ export interface DatabaseApi {
   importPack(contents: string, options?: ImportTextOptions): Promise<PackImportResult>;
   exportPack(slug: string): Promise<string>;
   removePack(slug: string): Promise<PackRemoval>;
+  listCharacters(): Promise<CharacterSummary[]>;
+  /** Null when no character has that uuid. */
+  loadCharacter(uuid: string): Promise<Character | null>;
+  /** Writes the character and returns its uuid. */
+  saveCharacter(character: Character): Promise<string>;
+  deleteCharacter(uuid: string): Promise<boolean>;
   sqliteVersion(): Promise<string>;
 }
 
@@ -20,5 +30,12 @@ export interface DatabaseApi {
  *  back as data the renderer can render without knowing the importer. */
 export type PackImportResult =
   | { status: 'ok'; outcome: PackImportOutcome }
+  | { status: 'invalid'; problems: string[] }
+  | { status: 'blocked'; blockers: string[] };
+
+/** The same mapping for a character file: a thrown refusal becomes data the
+ *  renderer can render without knowing the importer. */
+export type CharacterImportResult =
+  | { status: 'ok'; outcome: CharacterImportOutcome }
   | { status: 'invalid'; problems: string[] }
   | { status: 'blocked'; blockers: string[] };

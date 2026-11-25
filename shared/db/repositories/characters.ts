@@ -1,0 +1,1033 @@
+import type { DatabasePort } from '../DatabasePort';
+import type {
+  Character,
+  CharacterAbility,
+  CharacterAsiBonus,
+  CharacterBackgroundAsi,
+  CharacterCantrip,
+  CharacterClass,
+  CharacterCondition,
+  CharacterDamageModifier,
+  CharacterEffectUses,
+  CharacterEpicBoon,
+  CharacterGrantPick,
+  CharacterGrantedSpell,
+  CharacterItem,
+  CharacterOriginFeat,
+  CharacterSkill,
+  CharacterSpell,
+  CharacterSpellSlotSpend,
+  CharacterSummary,
+  CharacterTool,
+} from '../../models/Character';
+import type { ResolvedCharacter } from '../../characters/resolveCharacter';
+
+/** The character tables, read and written as one row set. Reference strings
+ *  translate to ids here and nowhere else; a caller above this file never sees
+ *  an id. */
+
+/** Every child table, so clearing a character cannot miss one a later
+ *  migration added. The verification harness counts the subtree, because a
+ *  forgotten table would look like a successful save. */
+const CHILD_TABLES = [
+  'character_rule_preference',
+  'character_ability',
+  'character_background_asi',
+  'character_skill',
+  'character_tool',
+  'character_grant_pick',
+  'character_asi_bonus',
+  'character_origin_feat',
+  'character_epic_boon',
+  'character_granted_spell',
+  'character_spell',
+  'character_cantrip',
+  'character_item',
+  'character_condition',
+  'character_effect_uses',
+  'character_damage_modifier',
+  'character_spell_slot_spends',
+  'character_class',
+] as const;
+
+function bool(value: boolean): number {
+  if (value) return 1;
+  return 0;
+}
+
+/** A pack-owned row is `pack/key`; a global row is its bare key. */
+function reference(owner: string | null, slug: string): string {
+  if (owner === null) return slug;
+  return `${owner}/${slug}`;
+}
+
+interface RefRow {
+  slug: string;
+  owner: string | null;
+}
+
+async function refOfId(
+  port: DatabasePort,
+  table: string,
+  id: number | null,
+): Promise<string | null> {
+  if (id === null) return null;
+  const row = await port.get<RefRow>(
+    `SELECT t.slug, o.slug AS owner
+       FROM "${table}" t LEFT JOIN source o ON o.id = t.source_id
+      WHERE t.id = ?`,
+    [id],
+  );
+  if (row === undefined) return null;
+  return reference(row.owner, row.slug);
+}
+
+async function refOfMany(port: DatabasePort, table: string, id: number): Promise<string> {
+  const ref = await refOfId(port, table, id);
+  if (ref === null) throw new Error(`row ${id} in ${table} disappeared while loading`);
+  return ref;
+}
+
+// ---- Listing and deleting ----
+
+export async function listCharacters(port: DatabasePort): Promise<CharacterSummary[]> {
+  return port.all<CharacterSummary>(
+    `SELECT c.uuid, c.name, c.image_src AS imageSrc, c.image_alt_text AS imageAltText,
+            sp.name AS species, b.name AS background,
+            COALESCE(SUM(cc.level), 0) AS level
+       FROM player_character c
+       JOIN species sp ON sp.id = c.species_id
+       JOIN background b ON b.id = c.background_id
+       LEFT JOIN character_class cc ON cc.character_id = c.id
+      GROUP BY c.id
+      ORDER BY c.name, c.uuid`,
+  );
+}
+
+export async function findCharacterId(
+  port: DatabasePort,
+  uuid: string,
+): Promise<number | undefined> {
+  const row = await port.get<{ id: number }>('SELECT id FROM player_character WHERE uuid = ?', [
+    uuid,
+  ]);
+  return row?.id;
+}
+
+/** The row the mode panel shows when an import names a uuid that is already
+ *  stored. Same shape as the list, so the renderer has one card to draw. */
+export async function getCharacterSummary(
+  port: DatabasePort,
+  uuid: string,
+): Promise<CharacterSummary | undefined> {
+  return port.get<CharacterSummary>(
+    `SELECT c.uuid, c.name, c.image_src AS imageSrc, c.image_alt_text AS imageAltText,
+            sp.name AS species, b.name AS background,
+            COALESCE(SUM(cc.level), 0) AS level
+       FROM player_character c
+       JOIN species sp ON sp.id = c.species_id
+       JOIN background b ON b.id = c.background_id
+       LEFT JOIN character_class cc ON cc.character_id = c.id
+      WHERE c.uuid = ?
+      GROUP BY c.id`,
+    [uuid],
+  );
+}
+
+export async function deleteCharacter(port: DatabasePort, uuid: string): Promise<boolean> {
+  const id = await findCharacterId(port, uuid);
+  if (id === undefined) return false;
+  await port.run('DELETE FROM player_character WHERE id = ?', [id]);
+  return true;
+}
+
+// ---- Writing ----
+
+/** Upserts the root row. The caller owns the transaction. */
+export async function writeCharacterRoot(
+  port: DatabasePort,
+  character: Character,
+  resolved: ResolvedCharacter,
+  existingId: number | undefined,
+): Promise<number> {
+  const values = [
+    character.name,
+    character.image.src,
+    character.image.altText,
+    resolved.speciesId,
+    resolved.variantId,
+    resolved.backgroundId,
+    character.experiencePoints,
+    character.hp.max,
+    character.hp.current,
+    character.hp.temp,
+    bool(character.inspiration),
+    character.rests.short,
+    character.rests.long,
+  ];
+
+  if (existingId !== undefined) {
+    await port.run(
+      `UPDATE player_character
+          SET name = ?, image_src = ?, image_alt_text = ?,
+              species_id = ?, variant_id = ?, background_id = ?,
+              experience_points = ?, hp_max = ?, hp_current = ?, hp_temp = ?,
+              inspiration = ?, short_rest_count = ?, long_rest_count = ?,
+              updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+        WHERE id = ?`,
+      [...values, existingId],
+    );
+    return existingId;
+  }
+
+  await port.run(
+    `INSERT INTO player_character
+       (uuid, name, image_src, image_alt_text,
+        species_id, variant_id, background_id,
+        experience_points, hp_max, hp_current, hp_temp,
+        inspiration, short_rest_count, long_rest_count)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [character.uuid, ...values],
+  );
+  const created = await findCharacterId(port, character.uuid);
+  if (created === undefined) throw new Error('the character was inserted but cannot be read back');
+  return created;
+}
+
+/** Deletes every child row so the write below starts from an empty set. The
+ *  root row stays, which is what keeps a replace's database id stable. */
+export async function clearCharacterRows(port: DatabasePort, characterId: number): Promise<void> {
+  for (const table of CHILD_TABLES) {
+    await port.run(`DELETE FROM "${table}" WHERE character_id = ?`, [characterId]);
+  }
+}
+
+export async function writeCharacterRows(
+  port: DatabasePort,
+  characterId: number,
+  character: Character,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  await writeRules(port, characterId, character);
+  await writeAbilities(port, characterId, resolved);
+  await writeBackgroundAsi(port, characterId, resolved);
+  await writeSkills(port, characterId, resolved);
+  await writeTools(port, characterId, resolved);
+  await writeClasses(port, characterId, resolved);
+  await writeGrantPicks(port, characterId, resolved);
+  await writeAsiBonuses(port, characterId, resolved);
+  await writeOriginFeats(port, characterId, resolved);
+  await writeEpicBoons(port, characterId, resolved);
+  await writeGrantedSpells(port, characterId, resolved);
+  await writeSpells(port, characterId, resolved);
+  await writeCantrips(port, characterId, resolved);
+  await writeItems(port, characterId, resolved);
+  await writeConditions(port, characterId, resolved);
+  await writeEffects(port, characterId, resolved);
+  await writeDamageModifiers(port, characterId, resolved);
+  await writeSpellSlotSpends(port, characterId, resolved);
+}
+
+async function writeRules(
+  port: DatabasePort,
+  characterId: number,
+  character: Character,
+): Promise<void> {
+  await port.run(
+    `INSERT INTO character_rule_preference
+       (character_id, hp_type, hp_roll_l1, ignore_coin_weight, obey_multiclass_requirements)
+     VALUES (?, ?, ?, ?, ?)`,
+    [
+      characterId,
+      character.rules.hpType,
+      character.rules.hpRollL1,
+      bool(character.rules.ignoreCoinWeight),
+      bool(character.rules.obeyMulticlassRequirements),
+    ],
+  );
+}
+
+async function writeAbilities(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const ability of resolved.abilities) {
+    await port.run(
+      `INSERT INTO character_ability (character_id, ability_id, base_score, is_proficient)
+       VALUES (?, ?, ?, ?)`,
+      [characterId, ability.abilityId, ability.base, bool(ability.proficient)],
+    );
+  }
+}
+
+async function writeBackgroundAsi(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const asi of resolved.backgroundAsi) {
+    await port.run(
+      'INSERT INTO character_background_asi (character_id, ability_id, bonus) VALUES (?, ?, ?)',
+      [characterId, asi.abilityId, asi.bonus],
+    );
+  }
+}
+
+async function writeSkills(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const skill of resolved.skills) {
+    await port.run(
+      'INSERT INTO character_skill (character_id, skill_id, is_proficient) VALUES (?, ?, ?)',
+      [characterId, skill.skillId, bool(skill.proficient)],
+    );
+  }
+}
+
+async function writeTools(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const tool of resolved.tools) {
+    await port.run(
+      'INSERT INTO character_tool (character_id, tool_id, is_proficient) VALUES (?, ?, ?)',
+      [characterId, tool.toolId, bool(tool.proficient)],
+    );
+  }
+}
+
+async function writeClasses(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const entry of resolved.classes) {
+    await port.run(
+      `INSERT INTO character_class (character_id, class_id, level, subclass_id)
+       VALUES (?, ?, ?, ?)`,
+      [characterId, entry.classId, entry.level, entry.subclassId],
+    );
+  }
+}
+
+async function writeGrantPicks(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const pick of resolved.grantPicks) {
+    await port.run(
+      `INSERT INTO character_grant_pick
+         (character_id, class_id, class_level, grant_kind, pick_no, feat_id, item_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [characterId, pick.classId, pick.level, pick.kind, pick.pickNo, pick.featId, pick.itemId],
+    );
+  }
+}
+
+async function writeAsiBonuses(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const bonus of resolved.asiBonuses) {
+    await port.run(
+      `INSERT INTO character_asi_bonus
+         (character_id, class_id, class_level, pick_no, ability_id, bonus)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [characterId, bonus.classId, bonus.level, bonus.pickNo, bonus.abilityId, bonus.bonus],
+    );
+  }
+}
+
+async function writeOriginFeats(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const feat of resolved.originFeats) {
+    await port.run(
+      'INSERT INTO character_origin_feat (character_id, feat_id, origin) VALUES (?, ?, ?)',
+      [characterId, feat.featId, feat.origin],
+    );
+  }
+}
+
+async function writeEpicBoons(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const boon of resolved.epicBoons) {
+    await port.run(
+      'INSERT INTO character_epic_boon (character_id, feat_id, threshold_xp) VALUES (?, ?, ?)',
+      [characterId, boon.featId, boon.thresholdXp],
+    );
+  }
+}
+
+async function writeGrantedSpells(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const granted of resolved.grantedSpells) {
+    await port.run(
+      'INSERT INTO character_granted_spell (character_id, feature_id, spell_id) VALUES (?, ?, ?)',
+      [characterId, granted.featureId, granted.spellId],
+    );
+  }
+}
+
+async function writeSpells(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const spell of resolved.spells) {
+    await port.run(
+      `INSERT INTO character_spell (character_id, spell_id, class_id, is_prepared)
+       VALUES (?, ?, ?, ?)`,
+      [characterId, spell.spellId, spell.classId, bool(spell.prepared)],
+    );
+  }
+}
+
+async function writeCantrips(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const cantrip of resolved.cantrips) {
+    await port.run(
+      'INSERT INTO character_cantrip (character_id, spell_id, class_id) VALUES (?, ?, ?)',
+      [characterId, cantrip.spellId, cantrip.classId],
+    );
+  }
+}
+
+async function writeItems(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const item of resolved.items) {
+    await port.run(
+      `INSERT INTO character_item
+         (character_id, item_id, quantity, is_equipped, is_attuned)
+       VALUES (?, ?, ?, ?, ?)`,
+      [characterId, item.itemId, item.quantity, bool(item.equipped), bool(item.attuned)],
+    );
+  }
+}
+
+async function writeConditions(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const condition of resolved.conditions) {
+    await port.run(
+      `INSERT INTO character_condition
+         (character_id, condition_id, remaining_rounds, severity)
+       VALUES (?, ?, ?, ?)`,
+      [characterId, condition.conditionId, condition.remainingRounds, condition.severity],
+    );
+  }
+}
+
+async function writeEffects(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const effect of resolved.effects) {
+    await port.run(
+      `INSERT INTO character_effect_uses
+         (character_id, effect_id, uses_spent, short_rest_generation, long_rest_generation)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        characterId,
+        effect.effectId,
+        effect.usesSpent,
+        effect.shortRestGeneration,
+        effect.longRestGeneration,
+      ],
+    );
+  }
+}
+
+async function writeDamageModifiers(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const modifier of resolved.damageModifiers) {
+    await port.run(
+      `INSERT INTO character_damage_modifier
+         (character_id, damage_type_id, relation,
+          species_id, variant_id, feature_id, item_id, conditions_note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        characterId,
+        modifier.damageTypeId,
+        modifier.relation,
+        modifier.speciesId,
+        modifier.variantId,
+        modifier.featureId,
+        modifier.itemId,
+        modifier.conditionsNote,
+      ],
+    );
+  }
+}
+
+async function writeSpellSlotSpends(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const spend of resolved.spellSlotSpends) {
+    await port.run(
+      `INSERT INTO character_spell_slot_spends
+         (character_id, class_id, slot_level, spent, short_rest_generation, long_rest_generation)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        characterId,
+        spend.classId,
+        spend.slotLevel,
+        spend.spent,
+        spend.shortRestGeneration,
+        spend.longRestGeneration,
+      ],
+    );
+  }
+}
+
+// ---- Reading ----
+
+interface CharacterRootRow {
+  id: number;
+  uuid: string;
+  name: string;
+  image_src: string | null;
+  image_alt_text: string | null;
+  species_id: number;
+  variant_id: number | null;
+  background_id: number;
+  experience_points: number | null;
+  hp_max: number;
+  hp_current: number;
+  hp_temp: number;
+  inspiration: number;
+  short_rest_count: number;
+  long_rest_count: number;
+}
+
+export async function loadCharacter(
+  port: DatabasePort,
+  uuid: string,
+): Promise<Character | undefined> {
+  const root = await port.get<CharacterRootRow>(
+    `SELECT id, uuid, name, image_src, image_alt_text,
+            species_id, variant_id, background_id, experience_points,
+            hp_max, hp_current, hp_temp, inspiration,
+            short_rest_count, long_rest_count
+       FROM player_character WHERE uuid = ?`,
+    [uuid],
+  );
+  if (root === undefined) return undefined;
+
+  const id = root.id;
+  return {
+    uuid: root.uuid,
+    name: root.name,
+    image: { src: root.image_src, altText: root.image_alt_text },
+    species: await refOfMany(port, 'species', root.species_id),
+    variant: await refOfId(port, 'species_variant', root.variant_id),
+    background: await refOfMany(port, 'background', root.background_id),
+    experiencePoints: root.experience_points,
+    hp: { max: root.hp_max, current: root.hp_current, temp: root.hp_temp },
+    inspiration: root.inspiration === 1,
+    rests: { short: root.short_rest_count, long: root.long_rest_count },
+    rules: await readRules(port, id),
+    abilities: await readAbilities(port, id),
+    backgroundAsi: await readBackgroundAsi(port, id),
+    skills: await readSkills(port, id),
+    tools: await readTools(port, id),
+    classes: await readClasses(port, id),
+    grantPicks: await readGrantPicks(port, id),
+    asiBonuses: await readAsiBonuses(port, id),
+    originFeats: await readOriginFeats(port, id),
+    epicBoons: await readEpicBoons(port, id),
+    grantedSpells: await readGrantedSpells(port, id),
+    spells: await readSpells(port, id),
+    cantrips: await readCantrips(port, id),
+    items: await readItems(port, id),
+    conditions: await readConditions(port, id),
+    effects: await readEffects(port, id),
+    damageModifiers: await readDamageModifiers(port, id),
+    spellSlotSpends: await readSpellSlotSpends(port, id),
+  };
+}
+
+async function readRules(port: DatabasePort, characterId: number): Promise<Character['rules']> {
+  const row = await port.get<{
+    hpType: Character['rules']['hpType'];
+    hpRollL1: number | null;
+    ignoreCoinWeight: number;
+    obeyMulticlassRequirements: number;
+  }>(
+    `SELECT hp_type AS hpType, hp_roll_l1 AS hpRollL1,
+            ignore_coin_weight AS ignoreCoinWeight,
+            obey_multiclass_requirements AS obeyMulticlassRequirements
+       FROM character_rule_preference WHERE character_id = ?`,
+    [characterId],
+  );
+  if (row === undefined) {
+    return {
+      hpType: 'fixed',
+      hpRollL1: null,
+      ignoreCoinWeight: true,
+      obeyMulticlassRequirements: true,
+    };
+  }
+  return {
+    hpType: row.hpType,
+    hpRollL1: row.hpRollL1,
+    ignoreCoinWeight: row.ignoreCoinWeight === 1,
+    obeyMulticlassRequirements: row.obeyMulticlassRequirements === 1,
+  };
+}
+
+async function readAbilities(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterAbility[]> {
+  const rows = await port.all<{
+    ability: CharacterAbility['ability'];
+    base: number;
+    proficient: number;
+  }>(
+    `SELECT a.code AS ability, ca.base_score AS base, ca.is_proficient AS proficient
+       FROM character_ability ca JOIN ability a ON a.id = ca.ability_id
+      WHERE ca.character_id = ?
+      ORDER BY a.id`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    ability: row.ability,
+    base: row.base,
+    proficient: row.proficient === 1,
+  }));
+}
+
+async function readBackgroundAsi(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterBackgroundAsi[]> {
+  const rows = await port.all<{ ability: CharacterBackgroundAsi['ability']; bonus: number }>(
+    `SELECT a.code AS ability, ba.bonus
+       FROM character_background_asi ba JOIN ability a ON a.id = ba.ability_id
+      WHERE ba.character_id = ?
+      ORDER BY a.id`,
+    [characterId],
+  );
+  return rows;
+}
+
+async function readSkills(port: DatabasePort, characterId: number): Promise<CharacterSkill[]> {
+  const rows = await port.all<RefRow & { proficient: number }>(
+    `SELECT s.slug, o.slug AS owner, cs.is_proficient AS proficient
+       FROM character_skill cs
+       JOIN skill s ON s.id = cs.skill_id
+       LEFT JOIN source o ON o.id = s.source_id
+      WHERE cs.character_id = ?
+      ORDER BY o.slug, s.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    skill: reference(row.owner, row.slug),
+    proficient: row.proficient === 1,
+  }));
+}
+
+async function readTools(port: DatabasePort, characterId: number): Promise<CharacterTool[]> {
+  const rows = await port.all<RefRow & { proficient: number }>(
+    `SELECT t.slug, o.slug AS owner, ct.is_proficient AS proficient
+       FROM character_tool ct
+       JOIN tool t ON t.id = ct.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      WHERE ct.character_id = ?
+      ORDER BY o.slug, t.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    tool: reference(row.owner, row.slug),
+    proficient: row.proficient === 1,
+  }));
+}
+
+async function readClasses(port: DatabasePort, characterId: number): Promise<CharacterClass[]> {
+  const rows = await port.all<
+    RefRow & {
+      class_owner: string | null;
+      level: number;
+      subclass_slug: string | null;
+      subclass_owner: string | null;
+    }
+  >(
+    `SELECT cl.slug, co.slug AS class_owner, cc.level,
+            sub.slug AS subclass_slug, subo.slug AS subclass_owner
+       FROM character_class cc
+       JOIN class cl ON cl.id = cc.class_id
+       LEFT JOIN source co ON co.id = cl.source_id
+       LEFT JOIN subclass sub ON sub.id = cc.subclass_id
+       LEFT JOIN source subo ON subo.id = sub.source_id
+      WHERE cc.character_id = ?
+      ORDER BY co.slug, cl.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    class: reference(row.class_owner, row.slug),
+    level: row.level,
+    subclass:
+      row.subclass_slug === null ? null : reference(row.subclass_owner, row.subclass_slug),
+  }));
+}
+
+async function readGrantPicks(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterGrantPick[]> {
+  const rows = await port.all<
+    RefRow & {
+      class_owner: string | null;
+      class_level: number;
+      grant_kind: string;
+      pick_no: number;
+      feat_slug: string | null;
+      feat_owner: string | null;
+      item_slug: string | null;
+      item_owner: string | null;
+    }
+  >(
+    `SELECT cl.slug, co.slug AS class_owner, p.class_level, p.grant_kind, p.pick_no,
+            f.slug AS feat_slug, fo.slug AS feat_owner,
+            i.slug AS item_slug, io.slug AS item_owner
+       FROM character_grant_pick p
+       JOIN class cl ON cl.id = p.class_id
+       LEFT JOIN source co ON co.id = cl.source_id
+       LEFT JOIN feat f ON f.id = p.feat_id
+       LEFT JOIN source fo ON fo.id = f.source_id
+       LEFT JOIN item i ON i.id = p.item_id
+       LEFT JOIN source io ON io.id = i.source_id
+      WHERE p.character_id = ?
+      ORDER BY co.slug, cl.slug, p.class_level, p.grant_kind, p.pick_no`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    class: reference(row.class_owner, row.slug),
+    level: row.class_level,
+    kind: row.grant_kind,
+    pickNo: row.pick_no,
+    feat: row.feat_slug === null ? null : reference(row.feat_owner, row.feat_slug),
+    item: row.item_slug === null ? null : reference(row.item_owner, row.item_slug),
+  }));
+}
+
+async function readAsiBonuses(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterAsiBonus[]> {
+  const rows = await port.all<
+    RefRow & {
+      class_owner: string | null;
+      class_level: number;
+      pick_no: number;
+      ability: CharacterAsiBonus['ability'];
+      bonus: number;
+    }
+  >(
+    `SELECT cl.slug, co.slug AS class_owner, b.class_level, b.pick_no,
+            a.code AS ability, b.bonus
+       FROM character_asi_bonus b
+       JOIN class cl ON cl.id = b.class_id
+       LEFT JOIN source co ON co.id = cl.source_id
+       JOIN ability a ON a.id = b.ability_id
+      WHERE b.character_id = ?
+      ORDER BY co.slug, cl.slug, b.class_level, b.pick_no, a.code`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    class: reference(row.class_owner, row.slug),
+    level: row.class_level,
+    pickNo: row.pick_no,
+    ability: row.ability,
+    bonus: row.bonus,
+  }));
+}
+
+async function readOriginFeats(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterOriginFeat[]> {
+  const rows = await port.all<RefRow & { origin: CharacterOriginFeat['origin'] }>(
+    `SELECT f.slug, o.slug AS owner, of.origin
+       FROM character_origin_feat of
+       JOIN feat f ON f.id = of.feat_id
+       LEFT JOIN source o ON o.id = f.source_id
+      WHERE of.character_id = ?
+      ORDER BY o.slug, f.slug, of.origin`,
+    [characterId],
+  );
+  return rows.map((row) => ({ feat: reference(row.owner, row.slug), origin: row.origin }));
+}
+
+async function readEpicBoons(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterEpicBoon[]> {
+  const rows = await port.all<RefRow & { threshold_xp: number | null }>(
+    `SELECT f.slug, o.slug AS owner, e.threshold_xp
+       FROM character_epic_boon e
+       JOIN feat f ON f.id = e.feat_id
+       LEFT JOIN source o ON o.id = f.source_id
+      WHERE e.character_id = ?
+      ORDER BY o.slug, f.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    feat: reference(row.owner, row.slug),
+    thresholdXp: row.threshold_xp,
+  }));
+}
+
+async function readGrantedSpells(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterGrantedSpell[]> {
+  const rows = await port.all<{
+    feature_slug: string;
+    feature_owner: string | null;
+    spell_slug: string;
+    spell_owner: string | null;
+  }>(
+    `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
+            s.slug AS spell_slug, so.slug AS spell_owner
+       FROM character_granted_spell g
+       JOIN feature f ON f.id = g.feature_id
+       LEFT JOIN source fo ON fo.id = f.source_id
+       JOIN spell s ON s.id = g.spell_id
+       LEFT JOIN source so ON so.id = s.source_id
+      WHERE g.character_id = ?
+      ORDER BY fo.slug, f.slug, so.slug, s.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    feature: reference(row.feature_owner, row.feature_slug),
+    spell: reference(row.spell_owner, row.spell_slug),
+  }));
+}
+
+async function readSpells(port: DatabasePort, characterId: number): Promise<CharacterSpell[]> {
+  const rows = await port.all<{
+    spell_slug: string;
+    spell_owner: string | null;
+    class_slug: string;
+    class_owner: string | null;
+    prepared: number;
+  }>(
+    `SELECT s.slug AS spell_slug, so.slug AS spell_owner,
+            cl.slug AS class_slug, co.slug AS class_owner, cs.is_prepared AS prepared
+       FROM character_spell cs
+       JOIN spell s ON s.id = cs.spell_id
+       LEFT JOIN source so ON so.id = s.source_id
+       JOIN class cl ON cl.id = cs.class_id
+       LEFT JOIN source co ON co.id = cl.source_id
+      WHERE cs.character_id = ?
+      ORDER BY so.slug, s.slug, co.slug, cl.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    spell: reference(row.spell_owner, row.spell_slug),
+    class: reference(row.class_owner, row.class_slug),
+    prepared: row.prepared === 1,
+  }));
+}
+
+async function readCantrips(port: DatabasePort, characterId: number): Promise<CharacterCantrip[]> {
+  const rows = await port.all<{
+    spell_slug: string;
+    spell_owner: string | null;
+    class_slug: string;
+    class_owner: string | null;
+  }>(
+    `SELECT s.slug AS spell_slug, so.slug AS spell_owner,
+            cl.slug AS class_slug, co.slug AS class_owner
+       FROM character_cantrip cc
+       JOIN spell s ON s.id = cc.spell_id
+       LEFT JOIN source so ON so.id = s.source_id
+       JOIN class cl ON cl.id = cc.class_id
+       LEFT JOIN source co ON co.id = cl.source_id
+      WHERE cc.character_id = ?
+      ORDER BY so.slug, s.slug, co.slug, cl.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    spell: reference(row.spell_owner, row.spell_slug),
+    class: reference(row.class_owner, row.class_slug),
+  }));
+}
+
+async function readItems(port: DatabasePort, characterId: number): Promise<CharacterItem[]> {
+  const rows = await port.all<
+    RefRow & { quantity: number; equipped: number; attuned: number }
+  >(
+    `SELECT i.slug, o.slug AS owner, ci.quantity, ci.is_equipped AS equipped,
+            ci.is_attuned AS attuned
+       FROM character_item ci
+       JOIN item i ON i.id = ci.item_id
+       LEFT JOIN source o ON o.id = i.source_id
+      WHERE ci.character_id = ?
+      ORDER BY o.slug, i.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    item: reference(row.owner, row.slug),
+    quantity: row.quantity,
+    equipped: row.equipped === 1,
+    attuned: row.attuned === 1,
+  }));
+}
+
+async function readConditions(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterCondition[]> {
+  const rows = await port.all<
+    RefRow & { remaining_rounds: number | null; severity: number }
+  >(
+    `SELECT c.slug, o.slug AS owner, x.remaining_rounds, x.severity
+       FROM character_condition x
+       JOIN condition c ON c.id = x.condition_id
+       LEFT JOIN source o ON o.id = c.source_id
+      WHERE x.character_id = ?
+      ORDER BY o.slug, c.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    condition: reference(row.owner, row.slug),
+    remainingRounds: row.remaining_rounds,
+    severity: row.severity,
+  }));
+}
+
+async function readEffects(port: DatabasePort, characterId: number): Promise<CharacterEffectUses[]> {
+  const rows = await port.all<
+    RefRow & {
+      uses_spent: number;
+      short_rest_generation: number;
+      long_rest_generation: number;
+    }
+  >(
+    `SELECT e.slug, o.slug AS owner, u.uses_spent, u.short_rest_generation, u.long_rest_generation
+       FROM character_effect_uses u
+       JOIN effect e ON e.id = u.effect_id
+       LEFT JOIN source o ON o.id = e.source_id
+      WHERE u.character_id = ?
+      ORDER BY o.slug, e.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    effect: reference(row.owner, row.slug),
+    usesSpent: row.uses_spent,
+    shortRestGeneration: row.short_rest_generation,
+    longRestGeneration: row.long_rest_generation,
+  }));
+}
+
+async function readDamageModifiers(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterDamageModifier[]> {
+  const rows = await port.all<{
+    damage_type: string;
+    relation: CharacterDamageModifier['relation'];
+    species_slug: string | null;
+    species_owner: string | null;
+    variant_slug: string | null;
+    variant_owner: string | null;
+    feature_slug: string | null;
+    feature_owner: string | null;
+    item_slug: string | null;
+    item_owner: string | null;
+    conditions_note: string | null;
+  }>(
+    `SELECT dt.slug AS damage_type, dm.relation,
+            sp.slug AS species_slug, spo.slug AS species_owner,
+            v.slug AS variant_slug, vo.slug AS variant_owner,
+            f.slug AS feature_slug, fo.slug AS feature_owner,
+            i.slug AS item_slug, io.slug AS item_owner,
+            dm.conditions_note
+       FROM character_damage_modifier dm
+       JOIN damage_type dt ON dt.id = dm.damage_type_id
+       LEFT JOIN species sp ON sp.id = dm.species_id
+       LEFT JOIN source spo ON spo.id = sp.source_id
+       LEFT JOIN species_variant v ON v.id = dm.variant_id
+       LEFT JOIN source vo ON vo.id = v.source_id
+       LEFT JOIN feature f ON f.id = dm.feature_id
+       LEFT JOIN source fo ON fo.id = f.source_id
+       LEFT JOIN item i ON i.id = dm.item_id
+       LEFT JOIN source io ON io.id = i.source_id
+      WHERE dm.character_id = ?
+      ORDER BY dt.slug, dm.relation, dm.conditions_note`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    damageType: row.damage_type,
+    relation: row.relation,
+    species:
+      row.species_slug === null ? null : reference(row.species_owner, row.species_slug),
+    variant:
+      row.variant_slug === null ? null : reference(row.variant_owner, row.variant_slug),
+    feature:
+      row.feature_slug === null ? null : reference(row.feature_owner, row.feature_slug),
+    item: row.item_slug === null ? null : reference(row.item_owner, row.item_slug),
+    conditionsNote: row.conditions_note,
+  }));
+}
+
+async function readSpellSlotSpends(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterSpellSlotSpend[]> {
+  const rows = await port.all<
+    RefRow & {
+      slot_level: number;
+      spent: number;
+      short_rest_generation: number;
+      long_rest_generation: number;
+    }
+  >(
+    `SELECT cl.slug, co.slug AS owner, s.slot_level, s.spent,
+            s.short_rest_generation, s.long_rest_generation
+       FROM character_spell_slot_spends s
+       JOIN class cl ON cl.id = s.class_id
+       LEFT JOIN source co ON co.id = cl.source_id
+      WHERE s.character_id = ?
+      ORDER BY co.slug, cl.slug, s.slot_level`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    class: reference(row.owner, row.slug),
+    slotLevel: row.slot_level,
+    spent: row.spent,
+    shortRestGeneration: row.short_rest_generation,
+    longRestGeneration: row.long_rest_generation,
+  }));
+}

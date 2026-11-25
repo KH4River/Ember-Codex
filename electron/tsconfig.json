@@ -21,6 +21,7 @@
   "include": [
     "**/*.ts",
     "../shared/api/**/*.ts",
+    "../shared/characters/**/*.ts",
     "../shared/db/**/*.ts",
     "../shared/models/**/*.ts",
     "../shared/packs/**/*.ts"

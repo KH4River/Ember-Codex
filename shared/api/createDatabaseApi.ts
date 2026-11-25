@@ -1,7 +1,13 @@
 import type { DatabasePort } from '../db/DatabasePort';
 import { listAbilities } from '../db/repositories/abilities';
+import {
+  deleteCharacter,
+  listCharacters,
+  loadCharacter,
+} from '../db/repositories/characters';
 import { listPacks } from '../db/repositories/sources';
 import { sqliteVersion } from '../db/sqliteVersion';
+import { saveCharacter } from '../characters/saveCharacter';
 import { exportPack } from '../packs/exportPack';
 import { importPackResult } from '../packs/importPackResult';
 import { removePack } from '../packs/removePack';
@@ -31,6 +37,22 @@ export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseAp
 
     async removePack(slug) {
       return removePack(await port(), slug);
+    },
+
+    async listCharacters() {
+      return listCharacters(await port());
+    },
+
+    async loadCharacter(uuid) {
+      return (await loadCharacter(await port(), uuid)) ?? null;
+    },
+
+    async saveCharacter(character) {
+      return saveCharacter(await port(), character);
+    },
+
+    async deleteCharacter(uuid) {
+      return deleteCharacter(await port(), uuid);
     },
 
     async sqliteVersion() {

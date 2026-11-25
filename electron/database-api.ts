@@ -2,6 +2,7 @@ import type { DatabaseApi, PackImportResult } from '../shared/api/DatabaseApi';
 import { createDatabaseApi } from '../shared/api/createDatabaseApi';
 import type { DatabasePort } from '../shared/db/DatabasePort';
 import type { Ability } from '../shared/models/Ability';
+import type { Character, CharacterSummary } from '../shared/models/Character';
 import type { PackSummary } from '../shared/models/PackSummary';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 import type { PackRemoval } from '../shared/packs/removePack';
@@ -33,6 +34,22 @@ export class MainDatabaseApi implements DatabaseApi {
 
   removePack(slug: string): Promise<PackRemoval> {
     return this.api.removePack(slug);
+  }
+
+  listCharacters(): Promise<CharacterSummary[]> {
+    return this.api.listCharacters();
+  }
+
+  loadCharacter(uuid: string): Promise<Character | null> {
+    return this.api.loadCharacter(uuid);
+  }
+
+  saveCharacter(character: Character): Promise<string> {
+    return this.api.saveCharacter(character);
+  }
+
+  deleteCharacter(uuid: string): Promise<boolean> {
+    return this.api.deleteCharacter(uuid);
   }
 
   sqliteVersion(): Promise<string> {

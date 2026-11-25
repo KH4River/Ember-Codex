@@ -3,6 +3,7 @@
 import { createDatabaseApi } from '@/api/createDatabaseApi';
 import type { DatabasePort } from '@/db/DatabasePort';
 import { openDatabase } from '@/db/openDatabase';
+import type { Character } from '@/models/Character';
 import type { ImportTextOptions } from '@/packs/importPackText';
 
 import type { ApiRequest, ApiResponse, ConnectMessage } from './database.protocol';
@@ -67,6 +68,14 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.exportPack(request.args[0] as string);
     case 'removePack':
       return api.removePack(request.args[0] as string);
+    case 'listCharacters':
+      return api.listCharacters();
+    case 'loadCharacter':
+      return api.loadCharacter(request.args[0] as string);
+    case 'saveCharacter':
+      return api.saveCharacter(request.args[0] as Character);
+    case 'deleteCharacter':
+      return api.deleteCharacter(request.args[0] as string);
     case 'sqliteVersion':
       return api.sqliteVersion();
     default:

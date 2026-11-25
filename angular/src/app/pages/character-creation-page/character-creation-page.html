@@ -1,13 +1,13 @@
 <div class="container">
   <app-character-creator-summary
-    [baseData]="character().baseData"
-    (dataUpdated)="updateInfo('baseData', $event)"
+    [baseData]="baseData()"
+    (dataUpdated)="updateBaseData($event)"
   />
   <mat-tab-group>
     <mat-tab label="1. Rules">
       <app-character-creator-rules
-        [rules]="character().creationRules"
-        (ruleUpdated)="updateInfo('creationRules', $event)"
+        [rules]="creationRules()"
+        (ruleUpdated)="updateRules($event)"
       />
       <app-character-creator-abilities />
     </mat-tab>

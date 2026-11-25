@@ -13,6 +13,10 @@ const api: ElectronApi = {
       ipcRenderer.invoke('database:import-pack', contents, options),
     exportPack: (slug) => ipcRenderer.invoke('database:export-pack', slug),
     removePack: (slug) => ipcRenderer.invoke('database:remove-pack', slug),
+    listCharacters: () => ipcRenderer.invoke('database:list-characters'),
+    loadCharacter: (uuid) => ipcRenderer.invoke('database:load-character', uuid),
+    saveCharacter: (character) => ipcRenderer.invoke('database:save-character', character),
+    deleteCharacter: (uuid) => ipcRenderer.invoke('database:delete-character', uuid),
     sqliteVersion: () => ipcRenderer.invoke('database:sqlite-version'),
   },
   packFiles: {

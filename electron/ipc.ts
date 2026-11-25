@@ -2,6 +2,7 @@ import { app, dialog, ipcMain } from 'electron';
 import { basename, join } from 'node:path';
 
 import type { DatabaseApi } from '../shared/api/DatabaseApi';
+import type { Character } from '../shared/models/Character';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 
 import { readPackFile, writePackFile } from './files';
@@ -24,6 +25,19 @@ function assertSlug(slug: unknown): asserts slug is string {
   if (typeof slug !== 'string' || slug.length === 0) {
     throw new TypeError('database: the pack slug must be a non-empty string');
   }
+}
+
+function assertUuid(uuid: unknown): asserts uuid is string {
+  if (typeof uuid !== 'string' || uuid.length !== 36) {
+    throw new TypeError('database: a character uuid must be a 36-character string');
+  }
+}
+
+function assertCharacter(character: unknown): asserts character is Character {
+  if (typeof character !== 'object' || character === null) {
+    throw new TypeError('database: a character must be an object');
+  }
+  assertUuid((character as { uuid?: unknown }).uuid);
 }
 
 function assertImportOptions(options: unknown): asserts options is ImportTextOptions | undefined {
@@ -65,6 +79,19 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:remove-pack', (_event, slug: unknown) => {
     assertSlug(slug);
     return api.removePack(slug);
+  });
+  ipcMain.handle('database:list-characters', () => api.listCharacters());
+  ipcMain.handle('database:load-character', (_event, uuid: unknown) => {
+    assertUuid(uuid);
+    return api.loadCharacter(uuid);
+  });
+  ipcMain.handle('database:save-character', (_event, character: unknown) => {
+    assertCharacter(character);
+    return api.saveCharacter(character);
+  });
+  ipcMain.handle('database:delete-character', (_event, uuid: unknown) => {
+    assertUuid(uuid);
+    return api.deleteCharacter(uuid);
   });
   ipcMain.handle('database:sqlite-version', () => api.sqliteVersion());
 }

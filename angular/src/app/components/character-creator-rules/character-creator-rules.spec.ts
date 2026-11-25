@@ -11,6 +11,7 @@ describe('CharacterCreatorRules', () => {
   const initialRules: CharacterCreationRules = {
     levelingType: 'xp',
     hpType: 'fixed',
+    ignoreCoinWeight: true,
     obeyMulticlassRequirements: false,
   };
 

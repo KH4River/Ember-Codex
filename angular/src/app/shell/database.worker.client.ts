@@ -1,5 +1,6 @@
 import type { DatabaseApi, PackImportResult } from '@/api/DatabaseApi';
 import type { Ability } from '@/models/Ability';
+import type { Character, CharacterSummary } from '@/models/Character';
 import type { PackSummary } from '@/models/PackSummary';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
@@ -68,6 +69,22 @@ export class WorkerDatabaseClient implements DatabaseApi {
 
   removePack(slug: string): Promise<PackRemoval> {
     return this.call('removePack', [slug]);
+  }
+
+  listCharacters(): Promise<CharacterSummary[]> {
+    return this.call('listCharacters', []);
+  }
+
+  loadCharacter(uuid: string): Promise<Character | null> {
+    return this.call('loadCharacter', [uuid]);
+  }
+
+  saveCharacter(character: Character): Promise<string> {
+    return this.call('saveCharacter', [character]);
+  }
+
+  deleteCharacter(uuid: string): Promise<boolean> {
+    return this.call('deleteCharacter', [uuid]);
   }
 
   sqliteVersion(): Promise<string> {

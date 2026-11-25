@@ -9,6 +9,10 @@ const database: DatabaseApi = {
   importPack: async () => ({ status: 'blocked', blockers: [] }),
   exportPack: async () => '',
   removePack: async () => ({ removed: true }),
+  listCharacters: async () => [],
+  loadCharacter: async () => null,
+  saveCharacter: async (character) => character.uuid,
+  deleteCharacter: async () => true,
   sqliteVersion: async () => '3.0.0',
 };
 

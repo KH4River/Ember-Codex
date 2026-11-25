@@ -1,0 +1,102 @@
+import { runMigrations } from '../db/migrate';
+import { MIGRATIONS } from '../db/migrations.generated';
+import { listCharacters, loadCharacter } from '../db/repositories/characters';
+import { characterFixture } from '../testing/character-fixture';
+import { FIXTURE_SQL } from '../testing/pack-fixture';
+import { NodeSqlitePort } from '../testing/node-sqlite.port';
+
+import { saveCharacter } from './saveCharacter';
+
+/** Persistence is the character tables written and read back as one object.
+ *  The fixture has one row in every table, so a forgotten column shows up as a
+ *  difference here rather than in an export months later. */
+describe('saving and loading a character', () => {
+  let port: NodeSqlitePort;
+
+  const countRows = async (table: string): Promise<number> =>
+    (await port.get<{ n: number }>(`SELECT COUNT(*) AS n FROM "${table}"`))!.n;
+
+  beforeEach(async () => {
+    port = new NodeSqlitePort();
+    await port.open();
+    await runMigrations(port, MIGRATIONS);
+    await port.exec(FIXTURE_SQL);
+  });
+
+  afterEach(async () => {
+    await port.close();
+  });
+
+  it('writes and reads back every table', async () => {
+    await saveCharacter(port, characterFixture);
+
+    expect(await loadCharacter(port, characterFixture.uuid)).toEqual(characterFixture);
+  });
+
+  it('stores the image columns 002 added', async () => {
+    await saveCharacter(port, characterFixture);
+
+    expect(
+      await port.get<{ image_src: string; image_alt_text: string }>(
+        'SELECT image_src, image_alt_text FROM player_character WHERE uuid = ?',
+        [characterFixture.uuid],
+      ),
+    ).toEqual({
+      image_src: 'https://placehold.co/100x100',
+      image_alt_text: 'Thia, a high elf fighter',
+    });
+  });
+
+  it('lists a saved character with its species, background and total level', async () => {
+    await saveCharacter(port, characterFixture);
+
+    expect(await listCharacters(port)).toEqual([
+      {
+        uuid: characterFixture.uuid,
+        name: 'Thia',
+        imageSrc: 'https://placehold.co/100x100',
+        imageAltText: 'Thia, a high elf fighter',
+        species: 'Elf',
+        background: 'Wayfarer',
+        level: 5,
+      },
+    ]);
+  });
+
+  it('keeps milestone levelling as a NULL experience total', async () => {
+    const milestone = { ...characterFixture, experiencePoints: null };
+    await saveCharacter(port, milestone);
+
+    expect((await loadCharacter(port, milestone.uuid))?.experiencePoints).toBeNull();
+  });
+
+  it('replaces the child rows instead of duplicating them', async () => {
+    await saveCharacter(port, characterFixture);
+    await saveCharacter(port, characterFixture);
+
+    expect(await countRows('character_ability')).toBe(6);
+    expect(await countRows('character_grant_pick')).toBe(3);
+    expect(await countRows('player_character')).toBe(1);
+  });
+
+  it('keeps the database id when a character is replaced', async () => {
+    await saveCharacter(port, characterFixture);
+    const before = await port.get<{ id: number }>(
+      'SELECT id FROM player_character WHERE uuid = ?',
+      [characterFixture.uuid],
+    );
+
+    await saveCharacter(port, { ...characterFixture, name: 'Thia Revised' });
+
+    const after = await port.get<{ id: number }>(
+      'SELECT id FROM player_character WHERE uuid = ?',
+      [characterFixture.uuid],
+    );
+    expect(after?.id).toBe(before?.id);
+    expect((await loadCharacter(port, characterFixture.uuid))?.name).toBe('Thia Revised');
+  });
+
+  it('returns undefined for a uuid that is not stored', async () => {
+    expect(await loadCharacter(port, '00000000-0000-4000-8000-000000000000')).toBeUndefined();
+  });
+});
