@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { CharacterCreationPage } from './character-creation-page';
 
@@ -8,9 +9,9 @@ describe('CharacterCreationPage', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [CharacterCreationPage]
-    })
-    .compileComponents();
+      imports: [CharacterCreationPage],
+      providers: [provideRouter([])],
+    }).compileComponents();
 
     fixture = TestBed.createComponent(CharacterCreationPage);
     component = fixture.componentInstance;

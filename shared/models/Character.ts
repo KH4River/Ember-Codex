@@ -250,6 +250,8 @@ export interface ClassChoice {
   ref: Ref;
   name: string;
   hitDie: number;
+  /** The class's two saving-throw proficiencies. */
+  savingThrows: AbilityCode[];
   subclasses: SubclassChoice[];
 }
 

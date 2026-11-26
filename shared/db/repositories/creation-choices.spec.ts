@@ -44,6 +44,7 @@ describe('creation choices', () => {
       'my-homebrew/star-priest',
     ]);
     expect(classes[0].hitDie).toBe(10);
+    expect(classes[0].savingThrows).toEqual(['STR', 'CON']);
     expect(classes[0].subclasses).toEqual([
       { ref: 'my-homebrew/champion', name: 'Champion', unlockLevel: 3 },
     ]);

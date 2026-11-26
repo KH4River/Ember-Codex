@@ -1,33 +1,37 @@
 <div class="origins">
-  <mat-form-field subscriptSizing="dynamic">
-    <mat-label>Species</mat-label>
-    <mat-select [value]="species()" (selectionChange)="choseSpecies($event.value)">
-      @for (choice of choices().species; track choice.ref) {
-        <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
+  @if (choices().species.length === 0) {
+    <p class="empty">No species are installed. Import a content pack first.</p>
+  } @else {
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Species</mat-label>
+      <mat-select [value]="species()" (selectionChange)="choseSpecies($event.value)">
+        @for (choice of choices().species; track choice.ref) {
+          <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
 
-  <mat-form-field subscriptSizing="dynamic">
-    <mat-label>Variant</mat-label>
-    <mat-select
-      [value]="variant()"
-      [disabled]="variants().length === 0"
-      (selectionChange)="choseVariant($event.value)"
-    >
-      <mat-option [value]="null">No variant</mat-option>
-      @for (choice of variants(); track choice.ref) {
-        <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Variant</mat-label>
+      <mat-select
+        [value]="variant()"
+        [disabled]="variants().length === 0"
+        (selectionChange)="choseVariant($event.value)"
+      >
+        <mat-option [value]="null">No variant</mat-option>
+        @for (choice of variants(); track choice.ref) {
+          <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
 
-  <mat-form-field subscriptSizing="dynamic">
-    <mat-label>Background</mat-label>
-    <mat-select [value]="background()" (selectionChange)="choseBackground($event.value)">
-      @for (choice of choices().backgrounds; track choice.ref) {
-        <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Background</mat-label>
+      <mat-select [value]="background()" (selectionChange)="choseBackground($event.value)">
+        @for (choice of choices().backgrounds; track choice.ref) {
+          <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  }
 </div>

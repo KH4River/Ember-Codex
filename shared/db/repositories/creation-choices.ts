@@ -76,6 +76,11 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
        FROM subclass s LEFT JOIN source o ON o.id = s.source_id
       ORDER BY o.slug, s.slug`,
   );
+  const savingThrowRows = await port.all<{ class_id: number; code: ClassChoice['savingThrows'][number] }>(
+    `SELECT cs.class_id, a.code
+       FROM class_saving_throw cs JOIN ability a ON a.id = cs.ability_id
+      ORDER BY a.id`,
+  );
 
   return classRows.map((row) => {
     const subclasses: SubclassChoice[] = [];
@@ -87,10 +92,15 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
         unlockLevel: subclass.unlock_level,
       });
     }
+    const savingThrows: ClassChoice['savingThrows'] = [];
+    for (const savingThrow of savingThrowRows) {
+      if (savingThrow.class_id === row.id) savingThrows.push(savingThrow.code);
+    }
     return {
       ref: reference(row.owner, row.slug),
       name: row.name,
       hitDie: row.hit_die,
+      savingThrows,
       subclasses,
     };
   });

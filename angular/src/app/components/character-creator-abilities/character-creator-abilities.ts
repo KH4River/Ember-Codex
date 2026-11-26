@@ -35,11 +35,6 @@ export class CharacterCreatorAbilities {
     this.emit(ability.ability, { base });
   }
 
-  setProficient(ability: CharacterAbility, event: Event): void {
-    const target = event.target as HTMLInputElement;
-    this.emit(ability.ability, { proficient: target.checked });
-  }
-
   private emit(ability: CharacterAbility['ability'], change: Partial<CharacterAbility>): void {
     this.abilitiesChanged.emit(
       this.abilities().map((entry) =>

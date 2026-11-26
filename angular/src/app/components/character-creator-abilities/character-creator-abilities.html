@@ -15,14 +15,9 @@
           [value]="ability.base"
           (change)="setBase(ability, $any($event.target).value)"
         />
-      </label>
-      <label class="proficiency">
-        <input
-          type="checkbox"
-          [checked]="ability.proficient"
-          (change)="setProficient(ability, $event)"
-        />
-        Save proficiency
+        @if (ability.proficient) {
+          <span class="save">saving throw proficiency</span>
+        }
       </label>
     </li>
   }

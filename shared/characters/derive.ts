@@ -1,0 +1,41 @@
+import type { AbilityCode } from '../models/ContentPack';
+import type { Character, CharacterAbility } from '../models/Character';
+
+/** Rules-derived values that must not be typed in by the player: saving-throw
+ *  proficiency and hit points come from the chosen class and ability scores. */
+
+/** The final score: the base, the background bonuses and every ASI bonus. */
+export function effectiveAbilityScore(character: Character, ability: AbilityCode): number {
+  const base = character.abilities.find((entry) => entry.ability === ability)?.base ?? 10;
+  const background = character.backgroundAsi
+    .filter((entry) => entry.ability === ability)
+    .reduce((sum, entry) => sum + entry.bonus, 0);
+  const asi = character.asiBonuses
+    .filter((entry) => entry.ability === ability)
+    .reduce((sum, entry) => sum + entry.bonus, 0);
+  return base + background + asi;
+}
+
+export function abilityModifier(score: number): number {
+  return Math.floor((score - 10) / 2);
+}
+
+/** 2024 fixes 1st-level HP at the class die plus the CON modifier. */
+export function derivedHpMax(character: Character, hitDie: number): number {
+  const modifier = abilityModifier(effectiveAbilityScore(character, 'CON'));
+  return Math.max(1, hitDie + modifier);
+}
+
+/** A class grants exactly its own saving-throw proficiencies; the player does
+ *  not choose them. Features that grant more are content-level and not part of
+ *  the level-1 creation step. */
+export function applyClassSavingThrows(
+  abilities: readonly CharacterAbility[],
+  savingThrows: readonly AbilityCode[],
+): CharacterAbility[] {
+  const proficient = new Set(savingThrows);
+  return abilities.map((ability) => ({
+    ...ability,
+    proficient: proficient.has(ability.ability),
+  }));
+}

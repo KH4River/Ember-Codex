@@ -4,6 +4,16 @@
     (dataUpdated)="updateBaseData($event)"
   />
 
+  @if (!hasContent()) {
+    <div class="content-warning" role="alert">
+      <p>
+        No character content is installed yet. Species, backgrounds and classes come from
+        content packs, so the selectors stay empty until one is imported.
+      </p>
+      <a matButton="filled" routerLink="/packs">Install a content pack</a>
+    </div>
+  }
+
   @if (notice(); as message) {
     <p class="notice" role="status">{{ message }}</p>
   }
@@ -16,53 +26,14 @@
     </ul>
   }
 
-  <div class="vitals">
-    <label>
-      Max HP
-      <input
-        type="number"
-        min="1"
-        [value]="character().hp.max"
-        (change)="updateHp('max', $any($event.target).value)"
-      />
-    </label>
-    <label>
-      Current HP
-      <input
-        type="number"
-        min="0"
-        [value]="character().hp.current"
-        (change)="updateHp('current', $any($event.target).value)"
-      />
-    </label>
-    <label>
-      Temporary HP
-      <input
-        type="number"
-        min="0"
-        [value]="character().hp.temp"
-        (change)="updateHp('temp', $any($event.target).value)"
-      />
-    </label>
-
-    @if (suggestedHp(); as suggested) {
-      <button matButton="outlined" type="button" (click)="applySuggestedHp()">
-        Use {{ suggested }} (class die + CON)
-      </button>
-    }
-  </div>
-
   <mat-tab-group>
     <mat-tab label="1. Rules">
       <app-character-creator-rules
         [rules]="creationRules()"
         (ruleUpdated)="updateRules($event)"
       />
-      <app-character-creator-abilities
-        [abilities]="character().abilities"
-        (abilitiesChanged)="updateAbilities($event)"
-      />
     </mat-tab>
+
     <mat-tab label="2. Origin">
       <app-character-creator-origin
         [choices]="origins()"
@@ -72,6 +43,7 @@
         (selectionChanged)="updateOrigin($event)"
       />
     </mat-tab>
+
     <mat-tab label="3. Class & Levels">
       <app-character-creator-class-selector
         [classes]="classes()"
@@ -81,7 +53,22 @@
         (subclassChanged)="updateSubclass($event)"
       />
     </mat-tab>
-    <mat-tab label="4. Details">
+
+    <mat-tab label="4. Abilities">
+      <app-character-creator-abilities
+        [abilities]="character().abilities"
+        (abilitiesChanged)="updateAbilities($event)"
+      />
+
+      @if (derivedHp(); as max) {
+        <p class="hint">
+          Hit points: {{ character().hp.current }} / {{ max }} (class hit die + CON).
+          Temporary HP: {{ character().hp.temp }}.
+        </p>
+      }
+    </mat-tab>
+
+    <mat-tab label="5. Details">
       <app-character-creator-details
         [content]="content()"
         [backgroundAbilities]="backgroundAbilities()"
@@ -102,7 +89,15 @@
     </mat-tab>
   </mat-tab-group>
 
-  <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
-    {{ busy() ? 'Saving…' : 'Save character' }}
-  </button>
+  @if (canSave()) {
+    <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
+      {{ busy() ? 'Saving…' : 'Save character' }}
+    </button>
+  } @else if (hasContent()) {
+    <p class="hint">
+      Still needed: {{ missing().join(', ') }}.
+    </p>
+  } @else {
+    <p class="hint">Install a content pack before saving a character.</p>
+  }
 </div>

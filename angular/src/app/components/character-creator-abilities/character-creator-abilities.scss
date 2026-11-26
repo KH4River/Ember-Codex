@@ -32,6 +32,12 @@
   font-size: 0.85em;
 }
 
+.save {
+  opacity: 0.75;
+  font-size: 0.8em;
+  font-style: italic;
+}
+
 .error {
   color: var(--mat-sys-error, #b00020);
 }

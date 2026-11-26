@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatAnchor } from '@angular/material/button';
+import { RouterLink } from '@angular/router';
 
 import { CharacterCreatorAbilities } from '@/components/character-creator-abilities/character-creator-abilities';
 import { CharacterCreatorClassSelector } from '@/components/character-creator-class-selector/character-creator-class-selector';
@@ -9,6 +10,7 @@ import { CharacterCreatorOrigin, type OriginSelection } from '@/components/chara
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
+import { applyClassSavingThrows, derivedHpMax } from '@/characters/derive';
 import {
   ABILITY_CODES,
   type Character,
@@ -38,6 +40,7 @@ import type { AbilityCode } from '@/models/ContentPack';
     CharacterCreatorDetails,
     CharacterCreatorOrigin,
     MatAnchor,
+    RouterLink,
   ],
   templateUrl: './character-creation-page.html',
   styleUrl: './character-creation-page.scss',
@@ -69,13 +72,10 @@ export class CharacterCreationPage implements OnInit {
   });
 
   /** 2024: 1st level is the class die plus the CON modifier. */
-  readonly suggestedHp = computed(() => {
-    const classes = this.classes();
-    const chosen = classes.find((entry) => entry.ref === this.selectedClass());
+  readonly derivedHp = computed(() => {
+    const chosen = this.classes().find((entry) => entry.ref === this.selectedClass());
     if (chosen === undefined) return null;
-    const con = this.character().abilities.find((entry) => entry.ability === 'CON');
-    const modifier = con === undefined ? 0 : Math.floor((con.base - 10) / 2);
-    return Math.max(1, chosen.hitDie + modifier);
+    return derivedHpMax(this.character(), chosen.hitDie);
   });
 
   readonly backgroundAbilities = computed<AbilityCode[]>(() => {
@@ -89,6 +89,20 @@ export class CharacterCreationPage implements OnInit {
     const detail = this.content().backgrounds.find((entry) => entry.ref === background);
     return detail?.originFeats ?? [];
   });
+
+  /** The creation page cannot offer a choice until a pack supplies the rows. */
+  readonly hasContent = computed(
+    () =>
+      this.origins().species.length > 0 &&
+      this.origins().backgrounds.length > 0 &&
+      this.classes().length > 0,
+  );
+
+  readonly missing = computed(() => missingRequirements(this.character()));
+
+  /** The save button is a promise the page can keep: it appears only when the
+   *  character has every row the schema requires. */
+  readonly canSave = computed(() => this.missing().length === 0);
 
   constructor() {
     void this.loadChoices();
@@ -114,13 +128,18 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateAbilities(abilities: CharacterAbility[]): void {
-    this.character.update((character) => ({ ...character, abilities }));
+    const chosen = this.classes().find((entry) => entry.ref === this.selectedClass());
+    const derived =
+      chosen === undefined ? abilities : applyClassSavingThrows(abilities, chosen.savingThrows);
+    this.character.update((character) =>
+      this.recalculateForCreation({ ...character, abilities: derived }),
+    );
   }
 
   updateOrigin(selection: OriginSelection): void {
     this.character.update((character) => {
       const backgroundChanged = character.background !== selection.background;
-      return {
+      const next = {
         ...character,
         species: selection.species,
         variant: selection.variant,
@@ -130,17 +149,26 @@ export class CharacterCreationPage implements OnInit {
         backgroundAsi: backgroundChanged ? [] : character.backgroundAsi,
         originFeats: backgroundChanged ? [] : character.originFeats,
       };
+      return this.recalculateForCreation(next);
     });
   }
 
   updateClass(choice: ClassChoice | null): void {
     this.selectedClass.set(choice?.ref ?? null);
     this.selectedSubclass.set(null);
-    this.character.update((character) => ({
-      ...character,
-      classes:
-        choice === null ? [] : [{ class: choice.ref, level: 1, subclass: null }],
-    }));
+    this.character.update((character) => {
+      const abilities =
+        choice === null
+          ? character.abilities
+          : applyClassSavingThrows(character.abilities, choice.savingThrows);
+      const next = {
+        ...character,
+        abilities,
+        classes: choice === null ? [] : [{ class: choice.ref, level: 1, subclass: null }],
+      };
+      // A different class changes the hit die, so hit points always follow.
+      return this.withDerivedHp(next);
+    });
   }
 
   updateSubclass(subclass: string | null): void {
@@ -156,7 +184,9 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateBackgroundAsi(backgroundAsi: CharacterBackgroundAsi[]): void {
-    this.character.update((character) => ({ ...character, backgroundAsi }));
+    this.character.update((character) =>
+      this.recalculateForCreation({ ...character, backgroundAsi }),
+    );
   }
 
   updateOriginFeats(originFeats: CharacterOriginFeat[]): void {
@@ -179,29 +209,26 @@ export class CharacterCreationPage implements OnInit {
     this.character.update((character) => ({ ...character, conditions }));
   }
 
-  updateHp(field: 'max' | 'current' | 'temp', value: string): void {
-    const amount = Number(value);
-    if (!Number.isInteger(amount)) return;
-    this.character.update((character) => ({
-      ...character,
-      hp: { ...character.hp, [field]: amount },
-    }));
+  /** Hit points belong to the class, so only a new character follows a change
+   *  to CON. Recomputing a stored character would silently heal it. */
+  private recalculateForCreation(character: Character): Character {
+    const uuid = this.uuid();
+    if (uuid !== undefined && uuid !== '') return character;
+    return this.withDerivedHp(character);
   }
 
-  applySuggestedHp(): void {
-    const max = this.suggestedHp();
-    if (max === null) return;
-    this.character.update((character) => ({
-      ...character,
-      hp: { ...character.hp, max, current: max },
-    }));
+  private withDerivedHp(character: Character): Character {
+    const chosen = this.classes().find((entry) => entry.ref === this.selectedClass());
+    if (chosen === undefined) return character;
+    const max = derivedHpMax(character, chosen.hitDie);
+    return { ...character, hp: { max, current: max, temp: character.hp.temp } };
   }
 
   async save(): Promise<void> {
     const character = this.character();
-    const problems = missingChoices(character);
+    const problems = this.missing();
     if (problems.length > 0) {
-      this.problems.set(problems);
+      this.problems.set(problems.map((problem) => `still needed: ${problem}`));
       return;
     }
 
@@ -334,12 +361,15 @@ function rulesOf(character: Character): CharacterCreationRules {
   };
 }
 
-function missingChoices(character: Character): string[] {
+function missingRequirements(character: Character): string[] {
   const problems: string[] = [];
-  if (character.name.trim() === '') problems.push('give the character a name');
-  if (character.species.trim() === '') problems.push('choose a species');
-  if (character.background.trim() === '') problems.push('choose a background');
-  if (character.classes.length === 0) problems.push('choose a class');
+  if (character.name.trim() === '') problems.push('a name');
+  if (character.species.trim() === '') problems.push('a species');
+  if (character.background.trim() === '') problems.push('a background');
+  if (character.classes.length === 0) problems.push('a class');
+  if (character.backgroundAsi.length !== 3) {
+    problems.push('three background ability bonuses');
+  }
   return problems;
 }
 
