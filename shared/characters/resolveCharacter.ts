@@ -245,10 +245,12 @@ async function validateBackgroundAsi(
     );
     return;
   }
-  const total = rows.reduce((sum, row) => sum + row.bonus, 0);
-  if (total !== 3) {
+  const twos = rows.filter((row) => row.bonus === 2).length;
+  const ones = rows.filter((row) => row.bonus === 1).length;
+  const distribution = twos === 0 ? ones === 3 : twos === 1 && ones === 2;
+  if (!distribution) {
     resolver.blockers.push(
-      `character "${character.name}" must apply background bonuses adding up to 3`,
+      `character "${character.name}" must apply +2/+1/+1 or +1/+1/+1 to its background abilities`,
     );
   }
   if (!background.found) return;

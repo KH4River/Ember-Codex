@@ -64,6 +64,36 @@ describe('CharacterCreatorDetails', () => {
     expect(emitted).toBe(false);
   });
 
+  it('allows one +2 and refuses a second', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('backgroundAsi', [
+      { ability: 'DEX', bonus: 1 },
+      { ability: 'CON', bonus: 1 },
+      { ability: 'WIS', bonus: 1 },
+    ]);
+    await fixture.whenStable();
+    const emitted: unknown[] = [];
+    fixture.componentInstance.backgroundAsiChanged.subscribe((value) => emitted.push(value));
+
+    fixture.componentInstance.setBackgroundBonus('DEX', '2');
+    expect(emitted[0]).toEqual([
+      { ability: 'DEX', bonus: 2 },
+      { ability: 'CON', bonus: 1 },
+      { ability: 'WIS', bonus: 1 },
+    ]);
+
+    fixture.componentRef.setInput('backgroundAsi', [
+      { ability: 'DEX', bonus: 2 },
+      { ability: 'CON', bonus: 1 },
+      { ability: 'WIS', bonus: 1 },
+    ]);
+    await fixture.whenStable();
+    emitted.length = 0;
+    fixture.componentInstance.setBackgroundBonus('CON', '2');
+
+    expect(emitted).toEqual([]);
+  });
+
   it('adds an item with quantity one and removes it at zero', async () => {
     const fixture = await create();
     const emitted: unknown[] = [];

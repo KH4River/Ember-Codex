@@ -45,6 +45,10 @@ export class CharacterCreatorDetails {
     return this.backgroundAsi().some((entry) => entry.ability === code);
   }
 
+  bonusFor(code: AbilityCode): number {
+    return this.backgroundAsi().find((entry) => entry.ability === code)?.bonus ?? 1;
+  }
+
   toggleBackgroundAbility(code: AbilityCode, checked: boolean): void {
     const current = this.backgroundAsi();
     if (!checked) {
@@ -53,6 +57,19 @@ export class CharacterCreatorDetails {
     }
     if (current.length >= 3) return;
     this.backgroundAsiChanged.emit([...current, { ability: code, bonus: 1 }]);
+  }
+
+  setBackgroundBonus(code: AbilityCode, value: string): void {
+    const bonus = Number(value);
+    if (bonus !== 1 && bonus !== 2) return;
+    const current = this.backgroundAsi();
+    const anotherTwo = current.some(
+      (entry) => entry.ability !== code && entry.bonus === 2,
+    );
+    if (bonus === 2 && anotherTwo) return;
+    this.backgroundAsiChanged.emit(
+      current.map((entry) => (entry.ability === code ? { ...entry, bonus } : entry)),
+    );
   }
 
   originFeat(): string | null {

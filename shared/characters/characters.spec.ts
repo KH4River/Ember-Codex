@@ -1,6 +1,7 @@
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
 import { listCharacters, loadCharacter } from '../db/repositories/characters';
+import type { Character } from '../models/Character';
 import { characterFixture } from '../testing/character-fixture';
 import { FIXTURE_SQL } from '../testing/pack-fixture';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
@@ -68,6 +69,22 @@ describe('saving and loading a character', () => {
     await saveCharacter(port, milestone);
 
     expect((await loadCharacter(port, milestone.uuid))?.experiencePoints).toBeNull();
+  });
+
+  it('accepts the +2/+1/+1 background distribution', async () => {
+    const distributed: Character = {
+      ...characterFixture,
+      backgroundAsi: [
+        { ability: 'DEX', bonus: 2 },
+        { ability: 'CON', bonus: 1 },
+        { ability: 'WIS', bonus: 1 },
+      ],
+    };
+    await saveCharacter(port, distributed);
+
+    expect((await loadCharacter(port, distributed.uuid))?.backgroundAsi).toEqual(
+      distributed.backgroundAsi,
+    );
   });
 
   it('writes a row in every character table', async () => {

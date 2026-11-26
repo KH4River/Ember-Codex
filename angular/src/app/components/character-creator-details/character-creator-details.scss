@@ -19,6 +19,16 @@
   gap: 0.35rem 1rem;
 }
 
+.ability-bonus {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ability-bonus select {
+  margin-inline-start: auto;
+}
+
 .item {
   display: flex;
   align-items: center;

@@ -6,13 +6,22 @@
   } @else {
     <div class="checklist">
       @for (ability of backgroundAbilities(); track ability) {
-        <label>
+        <label class="ability-bonus">
           <input
             type="checkbox"
             [checked]="isBackgroundAbility(ability)"
             (change)="toggleBackgroundAbility(ability, $any($event.target).checked)"
           />
           {{ ability }}
+          @if (isBackgroundAbility(ability)) {
+            <select
+              [value]="bonusFor(ability)"
+              (change)="setBackgroundBonus(ability, $any($event.target).value)"
+            >
+              <option value="1">+1</option>
+              <option value="2">+2</option>
+            </select>
+          }
         </label>
       }
     </div>
