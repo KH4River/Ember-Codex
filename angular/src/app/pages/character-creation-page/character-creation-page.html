@@ -49,9 +49,10 @@
         [classes]="classes()"
         [selected]="selectedClass()"
         [subclass]="selectedSubclass()"
-        [level]="character().classes[0]?.level ?? 1"
+        [level]="classLevel()"
         (classChanged)="updateClass($event)"
         (subclassChanged)="updateSubclass($event)"
+        (levelChanged)="updateClassLevel($event)"
       />
     </mat-tab>
 
@@ -63,8 +64,12 @@
 
       @if (derivedHp(); as max) {
         <p class="hint">
-          Hit points: {{ character().hp.current }} / {{ max }} (class hit die + CON).
+          Hit points: {{ character().hp.current }} / {{ max }} (class hit die, CON and level).
           Temporary HP: {{ character().hp.temp }}.
+        </p>
+        <p class="hint">
+          Levels after 1 use the fixed value (half the hit die + 1 + CON); rolled hit
+          points are adjusted after creation.
         </p>
       }
     </mat-tab>

@@ -1,5 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
 import type { ClassChoice } from '@/models/Character';
@@ -8,7 +9,7 @@ import type { ClassChoice } from '@/models/Character';
  *  cannot offer a class or subclass the database does not have. */
 @Component({
   selector: 'app-character-creator-class-selector',
-  imports: [MatFormFieldModule, MatSelectModule],
+  imports: [MatFormFieldModule, MatInputModule, MatSelectModule],
   templateUrl: './character-creator-class-selector.html',
   styleUrl: './character-creator-class-selector.scss',
 })
@@ -21,6 +22,7 @@ export class CharacterCreatorClassSelector {
   level = input<number>(1);
   classChanged = output<ClassChoice | null>();
   subclassChanged = output<string | null>();
+  levelChanged = output<number>();
 
   readonly subclasses = computed(() => {
     const chosen = this.classes().find((entry) => entry.ref === this.selected());
@@ -43,5 +45,11 @@ export class CharacterCreatorClassSelector {
 
   chooseSubclass(ref: string | null): void {
     this.subclassChanged.emit(ref);
+  }
+
+  setLevel(value: string): void {
+    const level = Number(value);
+    if (!Number.isInteger(level) || level < 1 || level > 20) return;
+    this.levelChanged.emit(level);
   }
 }

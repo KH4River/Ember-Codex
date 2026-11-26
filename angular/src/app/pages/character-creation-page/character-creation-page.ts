@@ -59,6 +59,7 @@ export class CharacterCreationPage implements OnInit {
   readonly classes = signal<ClassChoice[]>([]);
   readonly selectedClass = signal<string | null>(null);
   readonly selectedSubclass = signal<string | null>(null);
+  readonly classLevel = signal(1);
   readonly problems = signal<string[]>([]);
   readonly notice = signal<string | null>(null);
   readonly busy = signal(false);
@@ -76,7 +77,7 @@ export class CharacterCreationPage implements OnInit {
   readonly derivedHp = computed(() => {
     const chosen = this.classes().find((entry) => entry.ref === this.selectedClass());
     if (chosen === undefined) return null;
-    return derivedHpMax(this.character(), chosen.hitDie);
+    return derivedHpMax(this.character(), chosen.hitDie, this.classLevel());
   });
 
   readonly backgroundAbilities = computed<AbilityCode[]>(() => {
@@ -123,6 +124,11 @@ export class CharacterCreationPage implements OnInit {
 
   readonly missing = computed(() => [
     ...missingRequirements(this.character()),
+    ...subclassRequirement(
+      this.classLevel(),
+      this.selectedClassChoice(),
+      this.selectedSubclass(),
+    ),
     ...proficiencyProblems(this.proficiencyPlan(), this.character()),
   ]);
 
@@ -192,7 +198,7 @@ export class CharacterCreationPage implements OnInit {
       const next = {
         ...character,
         abilities,
-        classes: choice === null ? [] : [{ class: choice.ref, level: 1, subclass: null }],
+        classes: choice === null ? [] : [{ class: choice.ref, level: this.classLevel(), subclass: null }],
       };
       return this.withSyncedProficiencies(
         this.withDerivedHp(next),
@@ -203,6 +209,10 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateSubclass(subclass: string | null): void {
+    const chosen = this.selectedClassChoice()?.subclasses.find(
+      (entry) => entry.ref === subclass,
+    );
+    if (chosen !== undefined && chosen.unlockLevel > this.classLevel()) return;
     this.selectedSubclass.set(subclass);
     this.character.update((character) => {
       const classes = character.classes;
@@ -212,6 +222,27 @@ export class CharacterCreationPage implements OnInit {
         classes: [{ ...classes[0], subclass }],
       };
       return this.withSyncedProficiencies(next, this.selectedClass(), subclass);
+    });
+  }
+
+  updateClassLevel(value: number | string): void {
+    const level = Number(value);
+    if (!Number.isInteger(level) || level < 1 || level > 20) return;
+    this.classLevel.set(level);
+    const current = this.selectedSubclassChoice();
+    const subclass = current !== undefined && current.unlockLevel <= level ? current.ref : null;
+    this.selectedSubclass.set(subclass);
+    this.character.update((character) => {
+      if (character.classes.length === 0) return character;
+      const next = {
+        ...character,
+        classes: [{ ...character.classes[0], level, subclass }],
+      };
+      return this.withSyncedProficiencies(
+        this.withDerivedHp(next),
+        character.classes[0].class,
+        subclass,
+      );
     });
   }
 
@@ -252,7 +283,7 @@ export class CharacterCreationPage implements OnInit {
   private withDerivedHp(character: Character): Character {
     const chosen = this.classes().find((entry) => entry.ref === this.selectedClass());
     if (chosen === undefined) return character;
-    const max = derivedHpMax(character, chosen.hitDie);
+    const max = derivedHpMax(character, chosen.hitDie, this.classLevel());
     return { ...character, hp: { max, current: max, temp: character.hp.temp } };
   }
 
@@ -324,6 +355,7 @@ export class CharacterCreationPage implements OnInit {
       }
       this.character.set(saved);
       this.creationRules.set(rulesOf(saved));
+      this.classLevel.set(saved.classes[0]?.level ?? 1);
       this.selectedClass.set(saved.classes[0]?.class ?? null);
       this.selectedSubclass.set(saved.classes[0]?.subclass ?? null);
     } catch (error) {
@@ -420,6 +452,18 @@ function missingRequirements(character: Character): string[] {
     problems.push('three background ability bonuses');
   }
   return problems;
+}
+
+/** A class that has opened its subclass by this level requires one. */
+function subclassRequirement(
+  level: number,
+  classChoice: ClassChoice | undefined,
+  subclass: string | null,
+): string[] {
+  if (classChoice === undefined || classChoice.subclasses.length === 0) return [];
+  const unlock = Math.min(...classChoice.subclasses.map((entry) => entry.unlockLevel));
+  if (level >= unlock && subclass === null) return ['a subclass'];
+  return [];
 }
 
 function errorMessage(error: unknown): string {

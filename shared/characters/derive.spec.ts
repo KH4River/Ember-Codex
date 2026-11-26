@@ -13,9 +13,10 @@ describe('derived character values', () => {
     expect(effectiveAbilityScore(characterFixture, 'STR')).toBe(17);
   });
 
-  it('uses the 2024 1st-level formula: class die plus the CON modifier', () => {
+  it('uses the 2024 formula: level 1 is the die plus CON, later levels add half the die plus one', () => {
     expect(abilityModifier(14)).toBe(2);
-    expect(derivedHpMax(characterFixture, 10)).toBe(12);
+    expect(derivedHpMax(characterFixture, 10, 1)).toBe(12);
+    expect(derivedHpMax(characterFixture, 10, 4)).toBe(36);
   });
 
   it('takes saving-throw proficiency from the class, not the ability rows', () => {

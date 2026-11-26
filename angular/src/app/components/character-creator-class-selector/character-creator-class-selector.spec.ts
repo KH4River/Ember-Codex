@@ -60,4 +60,17 @@ describe('CharacterCreatorClassSelector', () => {
     expect(fixture.componentInstance.subclasses()).toEqual(classes[0].subclasses);
     expect(fixture.componentInstance.subclassUnlockLevel()).toBeNull();
   });
+
+  it('reports a valid class level and ignores one out of range', async () => {
+    const fixture = await create();
+    const emitted: number[] = [];
+    fixture.componentInstance.levelChanged.subscribe((value) => emitted.push(value));
+
+    fixture.componentInstance.setLevel('7');
+    fixture.componentInstance.setLevel('0');
+    fixture.componentInstance.setLevel('21');
+    fixture.componentInstance.setLevel('two');
+
+    expect(emitted).toEqual([7]);
+  });
 });

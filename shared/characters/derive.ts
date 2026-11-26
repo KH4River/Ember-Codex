@@ -20,10 +20,13 @@ export function abilityModifier(score: number): number {
   return Math.floor((score - 10) / 2);
 }
 
-/** 2024 fixes 1st-level HP at the class die plus the CON modifier. */
-export function derivedHpMax(character: Character, hitDie: number): number {
+/** 2024: level 1 is the class die plus the CON modifier. Each level after that
+ *  adds the fixed value (half the die + 1) plus CON. */
+export function derivedHpMax(character: Character, hitDie: number, level: number): number {
   const modifier = abilityModifier(effectiveAbilityScore(character, 'CON'));
-  return Math.max(1, hitDie + modifier);
+  const firstLevel = Math.max(1, hitDie + modifier);
+  const perLevel = Math.max(1, Math.floor(hitDie / 2) + 1 + modifier);
+  return firstLevel + Math.max(0, level - 1) * perLevel;
 }
 
 /** A class grants exactly its own saving-throw proficiencies; the player does
