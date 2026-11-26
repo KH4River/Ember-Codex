@@ -27,4 +27,8 @@
       </mat-select>
     </mat-form-field>
   </div>
+
+  @if (subclassUnlockLevel(); as level) {
+    <p class="hint">This class chooses a subclass at level {{ level }}.</p>
+  }
 }

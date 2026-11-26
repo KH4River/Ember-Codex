@@ -28,6 +28,15 @@ export class CharacterCreatorClassSelector {
     return chosen.subclasses.filter((entry) => entry.unlockLevel <= this.level());
   });
 
+  /** The level at which the chosen class opens its subclass, when it is not
+   *  open yet. Level-1 characters have no subclass in 2024. */
+  readonly subclassUnlockLevel = computed<number | null>(() => {
+    const chosen = this.classes().find((entry) => entry.ref === this.selected());
+    if (chosen === undefined || chosen.subclasses.length === 0) return null;
+    if (this.subclasses().length > 0) return null;
+    return Math.min(...chosen.subclasses.map((entry) => entry.unlockLevel));
+  });
+
   choose(ref: string): void {
     this.classChanged.emit(this.classes().find((entry) => entry.ref === ref) ?? null);
   }

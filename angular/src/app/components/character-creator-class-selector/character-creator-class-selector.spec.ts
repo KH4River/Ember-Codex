@@ -53,9 +53,11 @@ describe('CharacterCreatorClassSelector', () => {
     fixture.componentRef.setInput('selected', 'my-homebrew/fighter');
     await fixture.whenStable();
     expect(fixture.componentInstance.subclasses()).toEqual([]);
+    expect(fixture.componentInstance.subclassUnlockLevel()).toBe(3);
 
     fixture.componentRef.setInput('level', 3);
     await fixture.whenStable();
     expect(fixture.componentInstance.subclasses()).toEqual(classes[0].subclasses);
+    expect(fixture.componentInstance.subclassUnlockLevel()).toBeNull();
   });
 });
