@@ -24,7 +24,8 @@
     "../shared/characters/**/*.ts",
     "../shared/db/**/*.ts",
     "../shared/models/**/*.ts",
-    "../shared/packs/**/*.ts"
+    "../shared/packs/**/*.ts",
+    "../shared/srd/**/*.ts"
   ],
   "exclude": ["build", "**/*.spec.ts", "../shared/**/*.spec.ts"]
 }

@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog } from 'electron';
 import { join } from 'node:path';
 
 import { openDatabase } from '../shared/db/openDatabase';
+import { ensureSrdContent } from '../shared/srd/ensureSrdContent';
 
 import { GameDatabase } from './database';
 import { MainDatabaseApi } from './database-api';
@@ -82,6 +83,7 @@ app.whenReady().then(async () => {
   const port = new ElectronDatabasePort(db);
   try {
     await openDatabase(port);
+    await ensureSrdContent(port);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     dialog.showErrorBox('Ember Codex', `The database could not be opened: ${message}`);

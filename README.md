@@ -1,6 +1,6 @@
 # Ember Codex
 
-This is an Ember Codex app built mainly with [Electron](https://electronjs.org) and [Angular](https://angular.dev), with SQLite underneath. It is a character creator for the 2024 D&D ruleset that keeps everything on your own device, so there is no account and nothing to sync: a character stays on the device where you made it. Content does not ship with the application; it is intended to arrive separately as importable packs, each able to declare its own licence and attribution.
+This is an Ember Codex app built mainly with [Electron](https://electronjs.org) and [Angular](https://angular.dev), with SQLite underneath. It is a character creator for the 2024 D&D ruleset that keeps everything on your own device, so there is no account and nothing to sync: a character stays on the device where you made it. The SRD 5.2.1 core is built in and seeded on first launch; anything else arrives separately as importable packs, each able to declare its own licence and attribution.
 
 The project is under active development.
 
@@ -35,6 +35,7 @@ It is recommended to just run `npm run serve` or `ng serve` (in case the Angular
 | `npm run build` | Production Angular build |
 | `npm run build:electron` | Compile `electron/` on its own |
 | `npm run generate:migrations` | Rebuild the generated migrations module, for a reason explained below |
+| `npm run generate:srd` | Regenerate the built-in SRD pack from the 2024 SRD API |
 | `npm run test` | Both test suites |
 | `npm run test:angular` | Angular specs through `ng test` |
 | `npm run test:node` | Shared and Electron specs through TypeScript and Vitest |
@@ -98,16 +99,18 @@ Export and import move a character as a single `ember-codex.character` JSON file
 
 ## Content and licensing
 
-The application ships no rules text. Its seed data is fixed vocabulary only, such as ability, condition and damage-type names, which are facts about the game's vocabulary rather than reproduced content, and character-creation content is expected to arrive through packs.
+Character-creation content comes from two places. The SRD 5.2.1 core is generated from the published 2024 SRD API by `tools/generate-srd-pack.mjs` and seeded through the normal pack importer on first launch. Everything else arrives as a user-imported JSON pack. Both carry a `source` row.
 
-`source.license` and `source.attribution` record what a pack declares and the credit that comes with it, and a `CHECK` constraint prevents a pack from claiming a licence without also carrying an attribution. This only records what the user said about their own file, though. Nothing verifies the claim, and the database is local to the device with no server and no upload path.
+The generated SRD pack declares `CC-BY-4.0` and the attribution the licence requires. Its source is the D&D 5e SRD API at `https://www.dnd5eapi.co/api/2024`, which serves SRD 5.2.1 by Wizards of the Coast LLC. Regenerate it with `node tools/generate-srd-pack.mjs`; the output is `shared/srd/srdPack.ts`.
+
+`source.license` and `source.attribution` record what a pack declares and the credit that comes with it, and a `CHECK` constraint prevents a pack from claiming a licence without also carrying an attribution. This only records what the source says, though. Nothing verifies the claim, and the database is local to the device with no server and no upload path.
 
 
 ## Roadmap
 
 | Area | Where it is going |
 |---|---|
-| Content packs | Importing character-creation content as JSON, each pack declaring its own licence and attribution |
+| Content packs | Importing additional character-creation content as JSON, each pack declaring its own licence and attribution. The SRD 5.2.1 core is already built in |
 | Characters | Creating, saving and reopening characters, and moving one between databases as a JSON file |
 | Distribution | Packaged desktop builds, which the development workflow does not produce yet |
 | Mobile | An iOS shell. The Android shell exists and builds; iOS needs macOS and Xcode to compile at all |

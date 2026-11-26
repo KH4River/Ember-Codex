@@ -3,6 +3,7 @@
 import { createDatabaseApi } from '@/api/createDatabaseApi';
 import type { DatabasePort } from '@/db/DatabasePort';
 import { openDatabase } from '@/db/openDatabase';
+import { ensureSrdContent } from '@/srd/ensureSrdContent';
 import type { Character } from '@/models/Character';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { ImportTextOptions } from '@/packs/importPackText';
@@ -19,7 +20,11 @@ const rpcReady = new Promise<MessagePort>((resolve) => {
 
 let connection: Promise<DatabasePort> | undefined;
 function port(): Promise<DatabasePort> {
-  connection ??= rpcReady.then((rpc) => openDatabase(new RpcDatabasePort(rpc)));
+  connection ??= rpcReady.then(async (rpc) => {
+    const database = await openDatabase(new RpcDatabasePort(rpc));
+    await ensureSrdContent(database);
+    return database;
+  });
   return connection;
 }
 
