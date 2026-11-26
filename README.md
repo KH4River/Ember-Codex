@@ -90,6 +90,12 @@ Migrations cannot be imported directly: Node cannot import a `.sql` file, and th
 
 The application reaches SQLite through a single `DatabasePort` interface with two adapters, one talking to `node:sqlite` over Electron IPC on the desktop and one using the Capacitor SQLite plugin on mobile. Business SQL lives in `shared/db/repositories/` and never inside an adapter, which is what lets the same statements execute on every platform.
 
+## Characters
+
+A character is a portable `uuid` plus the rows that hang off it: ability scores, classes, proficiencies, items and the rest. The creation page writes the character in one transaction, the list page reads it back, and an edit route reopens it unchanged.
+
+Export and import move a character as a single `ember-codex.character` JSON file through the same platform file seam packs use. The file names content by pack reference, so it carries no pack content: importing a character needs the packs it references to be installed first, and the importer says which pack is missing instead of writing a partial character. Importing a uuid that is already stored asks whether to replace it or keep both, because two characters may legitimately share a name.
+
 ## Content and licensing
 
 The application ships no rules text. Its seed data is fixed vocabulary only, such as ability, condition and damage-type names, which are facts about the game's vocabulary rather than reproduced content, and character-creation content is expected to arrive through packs.
@@ -102,6 +108,6 @@ The application ships no rules text. Its seed data is fixed vocabulary only, suc
 | Area | Where it is going |
 |---|---|
 | Content packs | Importing character-creation content as JSON, each pack declaring its own licence and attribution |
-| Characters | Creating and saving characters, and listing the ones held on the device |
+| Characters | Creating, saving and reopening characters, and moving one between databases as a JSON file |
 | Distribution | Packaged desktop builds, which the development workflow does not produce yet |
 | Mobile | An iOS shell. The Android shell exists and builds; iOS needs macOS and Xcode to compile at all |
