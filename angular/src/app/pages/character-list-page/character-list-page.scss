@@ -1,59 +1,90 @@
-.characters {
-  width: 80%;
-  min-width: 280px;
-  margin-inline: auto;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  padding-block: 0.5rem;
+}
+
+.character-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1rem;
+}
+
+.character-list .empty-state {
+  grid-column: 1 / -1;
 }
 
 .character {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1rem;
-  padding-block: 0.75rem;
-  border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd);
+  gap: 1rem;
 }
 
 .portrait {
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--surface-raised);
+  flex: 0 0 auto;
 }
 
 .summary {
   flex: 1;
-  min-width: 12rem;
+  min-width: 10rem;
+}
+
+.name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.name-row h2 {
+  font: var(--mat-sys-title-medium);
+}
+
+.name-row a {
+  color: var(--mat-sys-on-surface);
+  text-decoration: none;
+}
+
+.name-row a:hover {
+  color: var(--mat-sys-primary);
 }
 
 .meta {
-  margin: 0;
-  opacity: 0.7;
+  margin-block-start: 0.15rem;
+}
+
+.card-actions {
+  width: 100%;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-block-start: 0.6rem;
 }
 
 .mode-panel {
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--mat-sys-outline-variant, #ddd);
-  border-radius: 6px;
-  margin-block: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
 }
 
-.hint,
 .confirm {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block-start: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.confirm p {
   margin: 0;
-  opacity: 0.7;
-}
-
-.notice {
-  color: var(--mat-sys-primary, #2e7d32);
-}
-
-.problems {
-  color: var(--mat-sys-error, #b00020);
 }

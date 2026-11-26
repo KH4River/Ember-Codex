@@ -1,31 +1,41 @@
-<div class="field">
-  <p>Leveling type</p>
-  <mat-button-toggle-group
-    aria-label="Leveling type"
-    [value]="rules().levelingType"
-    (change)="updateRule('levelingType', $event.value)"
-  >
-    <mat-button-toggle value="xp">XP</mat-button-toggle>
-    <mat-button-toggle value="milestone">Milestone</mat-button-toggle>
-  </mat-button-toggle-group>
-</div>
+<div class="fields">
+  <section class="field">
+    <h3>Leveling type</h3>
+    <p class="hint">Milestone levels when the DM says; XP levels from experience.</p>
+    <mat-button-toggle-group
+      aria-label="Leveling type"
+      [value]="rules().levelingType"
+      (change)="updateRule('levelingType', $event.value)"
+    >
+      <mat-button-toggle value="xp">XP</mat-button-toggle>
+      <mat-button-toggle value="milestone">Milestone</mat-button-toggle>
+    </mat-button-toggle-group>
+  </section>
 
-<div class="field">
-  <p>HP type</p>
-  <mat-button-toggle-group
-    aria-label="HP type"
-    [value]="rules().hpType"
-    (change)="updateRule('hpType', $event.value)"
-  >
-    <mat-button-toggle value="fixed">Fixed</mat-button-toggle>
-    <mat-button-toggle value="rolled">Rolled</mat-button-toggle>
-  </mat-button-toggle-group>
-</div>
+  <section class="field">
+    <h3>Hit points</h3>
+    <p class="hint">
+      Fixed uses half the hit die plus one per level after 1st. Rolled is settled
+      at the table.
+    </p>
+    <mat-button-toggle-group
+      aria-label="HP type"
+      [value]="rules().hpType"
+      (change)="updateRule('hpType', $event.value)"
+    >
+      <mat-button-toggle value="fixed">Fixed</mat-button-toggle>
+      <mat-button-toggle value="rolled">Rolled</mat-button-toggle>
+    </mat-button-toggle-group>
+  </section>
 
-<mat-slide-toggle
-  class="field"
-  [checked]="rules().obeyMulticlassRequirements"
-  (change)="updateRule('obeyMulticlassRequirements', $event.checked)"
->
-  Obey multiclass requirements
-</mat-slide-toggle>
+  <section class="field">
+    <h3>Multiclassing</h3>
+    <p class="hint">Refuse a second class the character does not qualify for.</p>
+    <mat-slide-toggle
+      [checked]="rules().obeyMulticlassRequirements"
+      (change)="updateRule('obeyMulticlassRequirements', $event.checked)"
+    >
+      Obey multiclass requirements
+    </mat-slide-toggle>
+  </section>
+</div>

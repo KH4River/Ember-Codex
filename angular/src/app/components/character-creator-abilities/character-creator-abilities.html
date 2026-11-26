@@ -1,24 +1,35 @@
+<div class="abilities-head">
+  <h3>Ability scores</h3>
+  <p class="hint">
+    Enter the base scores. Saving-throw proficiency comes from the class.
+  </p>
+</div>
+
 @if (error()) {
   <p class="error">Could not read the database: {{ error() }}</p>
 }
 
-<ul class="abilities">
+<div class="ability-grid">
   @for (ability of abilities(); track ability.ability) {
-    <li class="ability">
-      <label class="score">
+    <article class="ability-card" [class.proficient]="ability.proficient">
+      <header>
         <span class="name">{{ nameOf(ability.ability) }}</span>
         <span class="code">{{ ability.ability }}</span>
+      </header>
+      <div class="score-row">
         <input
+          class="score"
           type="number"
           min="1"
           max="30"
           [value]="ability.base"
           (change)="setBase(ability, $any($event.target).value)"
         />
-        @if (ability.proficient) {
-          <span class="save">saving throw proficiency</span>
-        }
-      </label>
-    </li>
+        <span class="modifier" aria-label="Modifier">{{ modifier(ability.base) }}</span>
+      </div>
+      @if (ability.proficient) {
+        <span class="badge">Save proficiency</span>
+      }
+    </article>
   }
-</ul>
+</div>

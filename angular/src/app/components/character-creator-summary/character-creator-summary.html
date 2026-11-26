@@ -1,11 +1,12 @@
 <img class="character-img" [src]="baseData().imgSrc" [alt]="baseData().imgAltText" />
 <div class="character-name">
-  <mat-form-field subscriptSizing="dynamic">
-    <mat-label>Your character name</mat-label>
+  <mat-form-field subscriptSizing="dynamic" class="name-field">
+    <mat-label>Character name</mat-label>
     <input
       matInput
       [value]="baseData().name"
       (input)="updateCharacterName($event.target.value)"
     />
   </mat-form-field>
+  <p class="hint">The name shown on the character list and in exports.</p>
 </div>

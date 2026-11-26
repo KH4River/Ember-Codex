@@ -1,43 +1,86 @@
-.abilities {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  gap: 0.75rem 1rem;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
+.abilities-head {
+  padding-block: 0.5rem 0.75rem;
 }
 
-.ability {
+.abilities-head h3 {
+  font: var(--mat-sys-title-small);
+  margin-block-end: 0.2rem;
+}
+
+.abilities-head .hint {
+  margin: 0;
+}
+
+.ability-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.ability-card {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
 }
 
-.score {
+.ability-card.proficient {
+  border-color: var(--mat-sys-primary);
+}
+
+.ability-card header {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 0.5rem;
 }
 
-.score input {
-  width: 4rem;
-}
-
 .name {
-  font-weight: 500;
+  font: var(--mat-sys-title-small);
 }
 
 .code {
-  opacity: 0.6;
-  font-size: 0.85em;
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
 }
 
-.save {
-  opacity: 0.75;
-  font-size: 0.8em;
-  font-style: italic;
+.score-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.score {
+  width: 4.5rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-headline-small);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.modifier {
+  font: var(--mat-sys-title-large);
+  color: var(--mat-sys-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge {
+  align-self: flex-start;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: var(--mat-sys-label-small);
 }
 
 .error {
-  color: var(--mat-sys-error, #b00020);
+  color: var(--mat-sys-error);
+  margin-block: 0.5rem;
 }

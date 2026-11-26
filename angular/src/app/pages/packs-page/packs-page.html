@@ -1,5 +1,16 @@
-<section class="packs">
-  <h1>Packs</h1>
+<div class="page packs-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Packs</h1>
+      <p class="page-subtitle">
+        Content packs add species, classes, feats, spells and equipment. The SRD
+        core is built in; import homebrew here.
+      </p>
+    </div>
+    <button matButton="filled" type="button" (click)="importPicked()" [disabled]="busy()">
+      Import pack
+    </button>
+  </header>
 
   @if (notice(); as message) {
     <p class="notice" role="status">{{ message }}</p>
@@ -13,14 +24,20 @@
     </ul>
   }
 
-  <button matButton="filled" (click)="importPicked()" [disabled]="busy()">Import pack</button>
-
   @if (pendingImport(); as pending) {
-    <div class="mode-panel">
-      <p>"{{ pending.installed.name }}" ({{ pending.installed.slug }}) is already installed.</p>
-      <button matButton="filled" (click)="replaceInstalled()" [disabled]="busy()">
-        Replace {{ pending.installed.slug }}
-      </button>
+    <section class="card mode-panel">
+      <div>
+        <h2 class="card-title">That pack is already installed</h2>
+        <p class="muted">"{{ pending.installed.name }}" ({{ pending.installed.slug }}) is already installed.</p>
+      </div>
+      <div class="actions">
+        <button matButton="filled" type="button" (click)="replaceInstalled()" [disabled]="busy()">
+          Replace {{ pending.installed.slug }}
+        </button>
+        <button mat-button type="button" (click)="cancelImport()" [disabled]="busy()">
+          Cancel
+        </button>
+      </div>
 
       <label class="new-key">
         New key
@@ -32,34 +49,55 @@
       </label>
       <p class="hint">The key becomes the prefix in shared references.</p>
 
-      <button mat-button (click)="keepBoth()" [disabled]="busy()">Keep both</button>
-      <button mat-button (click)="cancelImport()" [disabled]="busy()">Cancel</button>
-    </div>
-  }
-
-  @for (pack of packs(); track pack.slug) {
-    <article class="pack">
-      <h2>{{ pack.name }}</h2>
-      <p class="meta">{{ pack.slug }} · {{ pack.version }} · imported {{ pack.importedAt }}</p>
-
-      @if (pack.supersededBy; as successor) {
-        <p class="badge">superseded by {{ successor }}</p>
-      }
-
       <div class="actions">
-        <button mat-button (click)="exportPack(pack.slug)" [disabled]="busy()">Export</button>
-        <button mat-button (click)="askToRemove(pack)" [disabled]="busy()">Remove</button>
+        <button matButton="outlined" type="button" (click)="keepBoth()" [disabled]="busy()">
+          Keep both
+        </button>
       </div>
-
-      @if (confirmingRemoval()?.slug === pack.slug) {
-        <p class="confirm">Remove {{ pack.slug }}?</p>
-        <div class="actions">
-          <button matButton="filled" (click)="remove(pack)" [disabled]="busy()">Remove</button>
-          <button mat-button (click)="cancelRemoval()" [disabled]="busy()">Cancel</button>
-        </div>
-      }
-    </article>
-  } @empty {
-    <p>No packs are installed yet.</p>
+    </section>
   }
-</section>
+
+  <div class="pack-grid">
+    @for (pack of packs(); track pack.slug) {
+      <article class="card pack">
+        <div class="pack-head">
+          <h2 class="card-title">{{ pack.name }}</h2>
+          @if (pack.supersededBy; as successor) {
+            <span class="badge">superseded by {{ successor }}</span>
+          }
+        </div>
+        <p class="muted meta">{{ pack.slug }} · {{ pack.version }} · imported {{ pack.importedAt }}</p>
+
+        <div class="actions">
+          <button mat-button type="button" (click)="exportPack(pack.slug)" [disabled]="busy()">
+            Export
+          </button>
+          <button mat-button type="button" (click)="askToRemove(pack)" [disabled]="busy()">
+            Remove
+          </button>
+        </div>
+
+        @if (confirmingRemoval()?.slug === pack.slug) {
+          <div class="confirm">
+            <p>Remove {{ pack.slug }}?</p>
+            <div class="actions">
+              <button matButton="filled" type="button" (click)="remove(pack)" [disabled]="busy()">
+                Remove
+              </button>
+              <button mat-button type="button" (click)="cancelRemoval()" [disabled]="busy()">
+                Cancel
+              </button>
+            </div>
+          </div>
+        }
+      </article>
+    } @empty {
+      <div class="empty-state">
+        <p>No packs are installed.</p>
+        <button matButton="outlined" type="button" (click)="importPicked()" [disabled]="busy()">
+          Import a pack
+        </button>
+      </div>
+    }
+  </div>
+</div>

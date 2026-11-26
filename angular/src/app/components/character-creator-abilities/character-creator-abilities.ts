@@ -4,8 +4,9 @@ import { AbilitiesService } from '@/data/abilities.service';
 import type { CharacterAbility } from '@/models/Character';
 
 /**
- * The six scores and their saving-throw proficiency. The names are read from
- * the seeded ability table; the values live on the character the page holds.
+ * The six scores and the saving throws the class grants. The names are read
+ * from the seeded ability table; the values live on the character the page
+ * holds.
  */
 @Component({
   selector: 'app-character-creator-abilities',
@@ -27,6 +28,12 @@ export class CharacterCreatorAbilities {
 
   nameOf(code: string): string {
     return this.names()[code] ?? code;
+  }
+
+  modifier(score: number): string {
+    const modifier = Math.floor((score - 10) / 2);
+    if (modifier >= 0) return `+${modifier}`;
+    return `${modifier}`;
   }
 
   setBase(ability: CharacterAbility, value: string): void {

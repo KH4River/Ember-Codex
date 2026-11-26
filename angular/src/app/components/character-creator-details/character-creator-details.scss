@@ -1,16 +1,22 @@
 .step {
-  padding-block: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
 }
 
 .step h3 {
-  margin: 0 0 0.25rem;
-  font-size: 1rem;
+  font: var(--mat-sys-title-small);
+  margin: 0;
 }
 
 .hint,
 .empty {
-  margin: 0 0 0.5rem;
-  opacity: 0.7;
+  margin: 0;
+  color: var(--muted);
 }
 
 .distribution {
@@ -26,13 +32,19 @@
 
 .warning {
   margin: 0.5rem 0 0.25rem;
-  color: var(--mat-sys-error, #b00020);
+  color: var(--mat-sys-error);
 }
 
 .checklist {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
   gap: 0.35rem 1rem;
+}
+
+.item-list {
+  max-height: 22rem;
+  overflow: auto;
+  padding-inline-end: 0.25rem;
 }
 
 .ability-bonus {
@@ -54,4 +66,14 @@
 
 .item input {
   width: 4rem;
+}
+
+.filter {
+  width: min(22rem, 100%);
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
 }

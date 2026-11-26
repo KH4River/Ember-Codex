@@ -1,7 +1,15 @@
-<nav>
-  <h1 class="title">Ember Codex</h1>
+<nav aria-label="Main">
+  <a class="brand" routerLink="/">
+    <span class="mark" aria-hidden="true">EC</span>
+    <span>Ember Codex</span>
+  </a>
+
+  <span class="spacer"></span>
+
   <div class="links">
-    <a mat-button routerLink="/characters">Characters</a>
-    <a mat-button routerLink="/packs">Packs</a>
+    <a mat-button routerLink="/characters" routerLinkActive="active">Characters</a>
+    <a mat-button routerLink="/packs" routerLinkActive="active">Packs</a>
   </div>
+
+  <a matButton="filled" routerLink="/character/new" class="cta">New character</a>
 </nav>

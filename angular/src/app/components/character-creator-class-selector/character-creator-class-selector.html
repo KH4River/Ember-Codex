@@ -1,46 +1,55 @@
-@if (classes().length === 0) {
-  <p class="empty">No classes are installed. Import a content pack first.</p>
-} @else {
-  <div class="selector">
-    <mat-form-field class="field" subscriptSizing="dynamic">
-      <mat-label>Class</mat-label>
-      <mat-select [value]="selected()" (selectionChange)="choose($event.value)">
-        @for (entry of classes(); track entry.ref) {
-          <mat-option [value]="entry.ref">{{ entry.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-
-    <mat-form-field class="field" subscriptSizing="dynamic">
-      <mat-label>Class level</mat-label>
-      <input
-        matInput
-        type="number"
-        min="1"
-        max="20"
-        [value]="level()"
-        (change)="setLevel($any($event.target).value)"
-      />
-    </mat-form-field>
-
-    <mat-form-field class="field" subscriptSizing="dynamic">
-      <mat-label>Subclass</mat-label>
-      <mat-select
-        [value]="subclass()"
-        [disabled]="subclasses().length === 0"
-        (selectionChange)="chooseSubclass($event.value)"
-      >
-        <mat-option [value]="null">No subclass</mat-option>
-        @for (entry of subclasses(); track entry.ref) {
-          <mat-option [value]="entry.ref">
-            {{ entry.name }} (level {{ entry.unlockLevel }})
-          </mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+<section class="class-card">
+  <div class="section-head">
+    <h3>Class and level</h3>
+    <p class="hint">
+      A class's hit die sets hit points. A subclass opens at its own level.
+    </p>
   </div>
 
-  @if (subclassUnlockLevel(); as level) {
-    <p class="hint">This class chooses a subclass at level {{ level }}.</p>
+  @if (classes().length === 0) {
+    <p class="empty">No classes are installed. Import a content pack first.</p>
+  } @else {
+    <div class="selector">
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>Class</mat-label>
+        <mat-select [value]="selected()" (selectionChange)="choose($event.value)">
+          @for (entry of classes(); track entry.ref) {
+            <mat-option [value]="entry.ref">{{ entry.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>Class level</mat-label>
+        <input
+          matInput
+          type="number"
+          min="1"
+          max="20"
+          [value]="level()"
+          (change)="setLevel($any($event.target).value)"
+        />
+      </mat-form-field>
+
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>Subclass</mat-label>
+        <mat-select
+          [value]="subclass()"
+          [disabled]="subclasses().length === 0"
+          (selectionChange)="chooseSubclass($event.value)"
+        >
+          <mat-option [value]="null">No subclass</mat-option>
+          @for (entry of subclasses(); track entry.ref) {
+            <mat-option [value]="entry.ref">
+              {{ entry.name }} (level {{ entry.unlockLevel }})
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    @if (subclassUnlockLevel(); as unlockLevel) {
+      <p class="hint">This class chooses a subclass at level {{ unlockLevel }}.</p>
+    }
   }
-}
+</section>

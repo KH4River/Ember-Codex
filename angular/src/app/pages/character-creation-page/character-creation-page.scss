@@ -1,43 +1,109 @@
-.container {
-  width: 80%;
-  min-width: 280px;
-  margin-inline: auto;
+.creation {
+  padding-block-end: 1.5rem;
+}
+
+.creation-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font: var(--mat-sys-body-small);
+}
+
+.breadcrumb a {
+  color: var(--muted);
+  min-height: 2rem;
+  padding-inline: 0.5rem;
+}
+
+.identity {
+  padding-inline-start: calc(96px + 1.25rem);
+  font: var(--mat-sys-body-large);
+}
+
+.tabs-card {
+  padding: 0.35rem 1rem 1rem;
+}
+
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-block: 1rem;
 }
 
 .vitals {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1rem;
-  padding-block: 0.5rem;
+  gap: 1rem 2rem;
+  padding: 1rem 1.25rem;
 }
 
-.vitals input {
-  width: 5rem;
-  margin-inline-start: 0.25rem;
+.vital {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
 }
 
-.notice {
-  color: var(--mat-sys-primary, #2e7d32);
+.vital-label {
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
 }
 
-.content-warning {
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--mat-sys-outline-variant, #ddd);
-  border-left: 4px solid var(--mat-sys-primary, #2e7d32);
-  border-radius: 6px;
-  margin-block: 0.75rem;
+.vital strong {
+  font: var(--mat-sys-headline-small);
+  font-variant-numeric: tabular-nums;
 }
 
-.content-warning p {
-  margin: 0 0 0.5rem;
+.vitals .hint {
+  flex-basis: 100%;
 }
 
-.hint {
-  opacity: 0.75;
+.action-bar {
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
 }
 
-.problems {
-  color: var(--mat-sys-error, #b00020);
-  padding-inline-start: 1.25rem;
+.action-status {
+  min-width: 0;
+}
+
+.action-status .muted,
+.action-status .ready {
+  font: var(--mat-sys-body-medium);
+}
+
+.ready {
+  color: var(--mat-sys-primary);
+}
+
+@media (max-width: 640px) {
+  .identity {
+    padding-inline-start: 0;
+  }
+
+  .action-bar {
+    bottom: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
 }

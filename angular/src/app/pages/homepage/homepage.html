@@ -1,9 +1,38 @@
-<h1 class="title">Ember Codex</h1>
-<p class="description">
-  Create your characters and have them available offline right from your desktop!
-</p>
-<div class="action-list">
-  <a matButton="filled" routerLink="/character/new">Create new character</a>
-  <a mat-button routerLink="/characters">Look at your saved characters</a>
-  <a mat-button routerLink="/packs">Packs</a>
+<div class="page home">
+  <section class="hero card">
+    <p class="eyebrow">Offline character creator</p>
+    <h1 class="title">Ember Codex</h1>
+    <p class="description">
+      Build a 2024 character step by step. Everything stays on this device, so the
+      sheet is there when the table is not online.
+    </p>
+    <div class="action-list">
+      <a matButton="filled" routerLink="/character/new">Create a character</a>
+      <a matButton="outlined" routerLink="/characters">Saved characters</a>
+      <a mat-button routerLink="/packs">Manage packs</a>
+    </div>
+  </section>
+
+  <section class="feature-grid">
+    <article class="feature card">
+      <h2>Step by step</h2>
+      <p class="muted">
+        Rules, origin, class and level, abilities, then the details. Each step only
+        offers what the chosen content allows.
+      </p>
+    </article>
+    <article class="feature card">
+      <h2>Contents included</h2>
+      <p class="muted">
+        The SRD 5.2.1 core is ready on first launch. Additional homebrew arrives as
+        a pack you import.
+      </p>
+    </article>
+    <article class="feature card">
+      <h2>One file to move</h2>
+      <p class="muted">
+        Export a character as a single JSON file and import it on another database.
+      </p>
+    </article>
+  </section>
 </div>

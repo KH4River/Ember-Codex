@@ -53,6 +53,14 @@ export class CharacterCreatorDetails {
     return this.backgroundAsi().some((entry) => entry.bonus === 2) ? '2/1/1' : '1/1/1';
   });
 
+  readonly itemFilter = signal('');
+
+  readonly filteredItems = computed(() => {
+    const query = this.itemFilter().trim().toLowerCase();
+    if (query === '') return this.content().items;
+    return this.content().items.filter((item) => item.name.toLowerCase().includes(query));
+  });
+
   isBackgroundAbility(code: AbilityCode): boolean {
     return this.backgroundAsi().some((entry) => entry.ability === code);
   }

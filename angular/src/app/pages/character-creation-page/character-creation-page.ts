@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatTabsModule } from '@angular/material/tabs';
-import { MatAnchor } from '@angular/material/button';
+import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 
 import { CharacterCreatorAbilities } from '@/components/character-creator-abilities/character-creator-abilities';
@@ -40,7 +40,7 @@ import type { AbilityCode } from '@/models/ContentPack';
     CharacterCreatorAbilities,
     CharacterCreatorDetails,
     CharacterCreatorOrigin,
-    MatAnchor,
+    MatButtonModule,
     RouterLink,
   ],
   templateUrl: './character-creation-page.html',
@@ -71,6 +71,20 @@ export class CharacterCreationPage implements OnInit {
       imgSrc: character.image.src ?? '',
       imgAltText: character.image.altText ?? '',
     };
+  });
+
+  readonly identity = computed(() => {
+    const character = this.character();
+    const species = this.origins().species.find((entry) => entry.ref === character.species);
+    const background = this.origins().backgrounds.find(
+      (entry) => entry.ref === character.background,
+    );
+    const klass = this.selectedClassChoice();
+    const parts: string[] = [];
+    if (species !== undefined) parts.push(species.name);
+    if (background !== undefined) parts.push(background.name);
+    if (klass !== undefined) parts.push(`${klass.name} ${this.classLevel()}`);
+    return parts.join(' · ');
   });
 
   /** 2024: 1st level is the class die plus the CON modifier. */
