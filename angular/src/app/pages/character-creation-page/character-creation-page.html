@@ -49,6 +49,7 @@
         [classes]="classes()"
         [selected]="selectedClass()"
         [subclass]="selectedSubclass()"
+        [level]="character().classes[0]?.level ?? 1"
         (classChanged)="updateClass($event)"
         (subclassChanged)="updateSubclass($event)"
       />

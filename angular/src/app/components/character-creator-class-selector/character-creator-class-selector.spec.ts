@@ -38,11 +38,14 @@ describe('CharacterCreatorClassSelector', () => {
     expect(emitted).toEqual(classes[0]);
   });
 
-  it('offers only the subclasses of the chosen class', async () => {
+  it('offers only the subclasses of the chosen class at that level', async () => {
     const fixture = await create();
     fixture.componentRef.setInput('selected', 'my-homebrew/fighter');
     await fixture.whenStable();
+    expect(fixture.componentInstance.subclasses()).toEqual([]);
 
+    fixture.componentRef.setInput('level', 3);
+    await fixture.whenStable();
     expect(fixture.componentInstance.subclasses()).toEqual(classes[0].subclasses);
   });
 });

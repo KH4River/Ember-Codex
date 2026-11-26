@@ -16,12 +16,16 @@ export class CharacterCreatorClassSelector {
   classes = input.required<ClassChoice[]>();
   selected = input<string | null>(null);
   subclass = input<string | null>(null);
+  /** The character's level in this class, so a subclass that unlocks later is
+   *  not offered early. */
+  level = input<number>(1);
   classChanged = output<ClassChoice | null>();
   subclassChanged = output<string | null>();
 
   readonly subclasses = computed(() => {
     const chosen = this.classes().find((entry) => entry.ref === this.selected());
-    return chosen?.subclasses ?? [];
+    if (chosen === undefined) return [];
+    return chosen.subclasses.filter((entry) => entry.unlockLevel <= this.level());
   });
 
   choose(ref: string): void {
