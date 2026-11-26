@@ -118,12 +118,19 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateOrigin(selection: OriginSelection): void {
-    this.character.update((character) => ({
-      ...character,
-      species: selection.species,
-      variant: selection.variant,
-      background: selection.background,
-    }));
+    this.character.update((character) => {
+      const backgroundChanged = character.background !== selection.background;
+      return {
+        ...character,
+        species: selection.species,
+        variant: selection.variant,
+        background: selection.background,
+        // The pools belong to the background, so a stale pick would name an
+        // ability or feat the new background does not offer.
+        backgroundAsi: backgroundChanged ? [] : character.backgroundAsi,
+        originFeats: backgroundChanged ? [] : character.originFeats,
+      };
+    });
   }
 
   updateClass(choice: ClassChoice | null): void {
