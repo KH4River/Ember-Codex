@@ -23,15 +23,18 @@ import type {
   PackGrantedSpell,
   PackItem,
   PackLanguage,
+  PackProficiencyChoice,
   PackRecharge,
   PackRollModifier,
   PackSkill,
+  PackSkillRef,
   PackSpecies,
   PackSpeciesVariant,
   PackSpell,
   PackSpellDamageType,
   PackSubclass,
   PackTool,
+  PackToolRef,
   PackWeapon,
   SpeciesSize,
   VariantKind,
@@ -90,7 +93,7 @@ export async function exportPack(port: DatabasePort, sourceSlug: string): Promis
 
   const file: PackFile = {
     format: 'ember-codex.pack',
-    formatVersion: 1,
+    formatVersion: 2,
     source: {
       key: source.slug,
       name: source.name,
@@ -332,6 +335,8 @@ async function backgrounds(pack: Pack): Promise<PackBackground[]> {
       description: orUndefined(row.description),
       abilities: await backgroundAbilities(pack, row.id),
       originFeats: orAbsent(await backgroundOriginFeats(pack, row.id)),
+      skills: orAbsent(await backgroundSkills(pack, row.id)),
+      tools: orAbsent(await backgroundTools(pack, row.id)),
       features: orAbsent(await ownerFeatures(pack, 'background_id', row.id)),
     });
   }
@@ -360,6 +365,32 @@ async function backgroundOriginFeats(pack: Pack, backgroundId: number): Promise<
     [backgroundId],
   );
   return rows.map((row) => reference(pack, row));
+}
+
+async function backgroundSkills(pack: Pack, backgroundId: number): Promise<PackSkillRef[]> {
+  const rows = await pack.port.all<{ slug: string; owner: string | null }>(
+    `SELECT s.slug, o.slug AS owner
+       FROM background_skill bs
+       JOIN skill s ON s.id = bs.skill_id
+       LEFT JOIN source o ON o.id = s.source_id
+      WHERE bs.background_id = ?
+      ORDER BY s.slug`,
+    [backgroundId],
+  );
+  return rows.map((row) => ({ skill: reference(pack, row) }));
+}
+
+async function backgroundTools(pack: Pack, backgroundId: number): Promise<PackToolRef[]> {
+  const rows = await pack.port.all<{ slug: string; owner: string | null }>(
+    `SELECT t.slug, o.slug AS owner
+       FROM background_tool bt
+       JOIN tool t ON t.id = bt.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      WHERE bt.background_id = ?
+      ORDER BY t.slug`,
+    [backgroundId],
+  );
+  return rows.map((row) => ({ tool: reference(pack, row) }));
 }
 
 // ---- Classes and subclasses ----
@@ -397,6 +428,8 @@ async function classes(pack: Pack): Promise<PackClass[]> {
       savingThrows: orAbsent(await classSavingThrows(pack, row.id)),
       skills: orAbsent(await classSkills(pack, row.id)),
       tools: orAbsent(await classTools(pack, row.id)),
+      skillChoice: await classChoice(pack, row.id, 'skill'),
+      toolChoice: await classChoice(pack, row.id, 'tool'),
       armourTypes: orAbsent(await classArmourTypes(pack, row.id)),
       weaponCategories: orAbsent(await classWeaponCategories(pack, row.id)),
       spells: orAbsent(await classSpells(pack, row.id)),
@@ -537,6 +570,35 @@ async function classArmourTypes(pack: Pack, classId: number): Promise<ArmourType
     [classId],
   );
   return rows.map((row) => row.armour_type);
+}
+
+const CLASS_CHOICE_TABLES = {
+  skill: { pool: 'class_skill_choice', rule: 'class_skill_choice_rule', column: 'skill_id' },
+  tool: { pool: 'class_tool_choice', rule: 'class_tool_choice_rule', column: 'tool_id' },
+} as const;
+
+async function classChoice(
+  pack: Pack,
+  classId: number,
+  kind: keyof typeof CLASS_CHOICE_TABLES,
+): Promise<PackProficiencyChoice | undefined> {
+  const tables = CLASS_CHOICE_TABLES[kind];
+  const rule = await pack.port.get<{ choose: number }>(
+    `SELECT choose FROM "${tables.rule}" WHERE class_id = ?`,
+    [classId],
+  );
+  if (rule === undefined) return undefined;
+
+  const rows = await pack.port.all<{ slug: string; owner: string | null }>(
+    `SELECT t.slug, o.slug AS owner
+       FROM "${tables.pool}" c
+       JOIN "${kind}" t ON t.id = c.${tables.column}
+       LEFT JOIN source o ON o.id = t.source_id
+      WHERE c.class_id = ?
+      ORDER BY t.slug`,
+    [classId],
+  );
+  return { choose: rule.choose, from: rows.map((row) => reference(pack, row)) };
 }
 
 async function classWeaponCategories(pack: Pack, classId: number): Promise<WeaponCategory[]> {

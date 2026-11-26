@@ -244,6 +244,8 @@ export interface SubclassChoice {
   ref: Ref;
   name: string;
   unlockLevel: number;
+  skills: ContentChoice[];
+  tools: ContentChoice[];
 }
 
 export interface ClassChoice {
@@ -252,6 +254,12 @@ export interface ClassChoice {
   hitDie: number;
   /** The class's two saving-throw proficiencies. */
   savingThrows: AbilityCode[];
+  /** Fixed grants. */
+  skills: ContentChoice[];
+  tools: ContentChoice[];
+  /** The pool and count for the class's proficiency choice groups. */
+  skillChoice: ProficiencyChoice | null;
+  toolChoice: ProficiencyChoice | null;
   subclasses: SubclassChoice[];
 }
 
@@ -276,12 +284,30 @@ export interface ContentChoice {
   name: string;
 }
 
+/** A pool plus the number the player must choose from it. */
+export interface ProficiencyChoice {
+  choose: number;
+  from: ContentChoice[];
+}
+
+/** What the creation page offers after merging the background, class and
+ *  subclass: locked grants plus at most one choice pool per category. */
+export interface ProficiencyPlan {
+  grantedSkills: ContentChoice[];
+  skillChoice: ProficiencyChoice | null;
+  grantedTools: ContentChoice[];
+  toolChoice: ProficiencyChoice | null;
+}
+
 /** What a background offers at creation: the ability pool the three bonuses
- *  come from, and the Origin feat pool (empty means "a feat of your choice"). */
+ *  come from, the Origin feat pool (empty means "a feat of your choice"), and
+ *  fixed skill and tool grants. */
 export interface BackgroundDetail {
   ref: Ref;
   abilities: AbilityCode[];
   originFeats: ContentChoice[];
+  skills: ContentChoice[];
+  tools: ContentChoice[];
 }
 
 /** The remaining creation steps' options, read in one call. */

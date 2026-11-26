@@ -16,6 +16,8 @@ const fighter: PackClass = {
   ],
   savingThrows: ['CON', 'STR'],
   skills: [{ skill: 'skyriding' }],
+  skillChoice: { choose: 1, from: ['stealth'] },
+  toolChoice: { choose: 1, from: ['smiths-tools', 'thieves-tools'] },
   armourTypes: ['heavy', 'light', 'medium', 'shield'],
   weaponCategories: ['martial_melee', 'simple_melee'],
   features: [
@@ -118,7 +120,7 @@ const starPriest: PackClass = {
 
 export const packFixture: PackFile = {
   format: 'ember-codex.pack',
-  formatVersion: 1,
+  formatVersion: 2,
   source: {
     key: 'my-homebrew',
     name: 'My Homebrew',
@@ -126,8 +128,14 @@ export const packFixture: PackFile = {
     license: 'CC-BY-4.0',
     attribution: "Adventurer's Almanac, used with permission",
   },
-  skills: [{ key: 'skyriding', name: 'Skyriding', ability: 'DEX' }],
-  tools: [{ key: 'smiths-tools', name: "Smith's Tools", isArtisan: true }],
+  skills: [
+    { key: 'skyriding', name: 'Skyriding', ability: 'DEX' },
+    { key: 'stealth', name: 'Stealth', ability: 'DEX' },
+  ],
+  tools: [
+    { key: 'smiths-tools', name: "Smith's Tools", isArtisan: true },
+    { key: 'thieves-tools', name: "Thieves' Tools", isArtisan: false },
+  ],
   languages: [{ key: 'old-tongue', name: 'Old Tongue' }],
   conditions: [
     {
@@ -175,6 +183,8 @@ export const packFixture: PackFile = {
       description: 'You have always been on the move.',
       abilities: ['CON', 'DEX', 'WIS'],
       originFeats: ['alert'],
+      skills: [{ skill: 'skyriding' }],
+      tools: [{ tool: 'smiths-tools' }],
       features: [
         {
           key: 'roadwise',
@@ -382,10 +392,13 @@ INSERT INTO source (slug, name, version, license, attribution) VALUES
 
 INSERT INTO skill (source_id, slug, name, ability_id) VALUES
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'skyriding', 'Skyriding',
+   (SELECT id FROM ability WHERE code = 'DEX')),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'stealth', 'Stealth',
    (SELECT id FROM ability WHERE code = 'DEX'));
 
 INSERT INTO tool (source_id, slug, name, is_artisan) VALUES
-  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'smiths-tools', 'Smith''s Tools', 1);
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'smiths-tools', 'Smith''s Tools', 1),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'thieves-tools', 'Thieves'' Tools', 0);
 
 INSERT INTO language (source_id, slug, name) VALUES
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'old-tongue', 'Old Tongue');
@@ -431,6 +444,12 @@ INSERT INTO background_ability (background_id, ability_id) VALUES
   ((SELECT id FROM background WHERE slug = 'wayfarer'), (SELECT id FROM ability WHERE code = 'CON')),
   ((SELECT id FROM background WHERE slug = 'wayfarer'), (SELECT id FROM ability WHERE code = 'DEX')),
   ((SELECT id FROM background WHERE slug = 'wayfarer'), (SELECT id FROM ability WHERE code = 'WIS'));
+
+INSERT INTO background_skill (background_id, skill_id) VALUES
+  ((SELECT id FROM background WHERE slug = 'wayfarer'), (SELECT id FROM skill WHERE slug = 'skyriding'));
+
+INSERT INTO background_tool (background_id, tool_id) VALUES
+  ((SELECT id FROM background WHERE slug = 'wayfarer'), (SELECT id FROM tool WHERE slug = 'smiths-tools'));
 
 INSERT INTO feat (source_id, slug, name, description, category_id) VALUES
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'alert', 'Alert',
@@ -517,6 +536,19 @@ INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES
   ((SELECT id FROM class WHERE slug = 'fighter'), 1, 'fighting_style', 1),
   ((SELECT id FROM class WHERE slug = 'fighter'), 1, 'weapon_mastery', 3),
   ((SELECT id FROM class WHERE slug = 'fighter'), 4, 'asi_or_feat', 1);
+
+INSERT INTO class_skill_choice (class_id, skill_id) VALUES
+  ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM skill WHERE slug = 'stealth'));
+
+INSERT INTO class_skill_choice_rule (class_id, choose) VALUES
+  ((SELECT id FROM class WHERE slug = 'fighter'), 1);
+
+INSERT INTO class_tool_choice (class_id, tool_id) VALUES
+  ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM tool WHERE slug = 'smiths-tools')),
+  ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM tool WHERE slug = 'thieves-tools'));
+
+INSERT INTO class_tool_choice_rule (class_id, choose) VALUES
+  ((SELECT id FROM class WHERE slug = 'fighter'), 1);
 
 INSERT INTO class_saving_throw (class_id, ability_id) VALUES
   ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM ability WHERE code = 'CON')),

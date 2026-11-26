@@ -11,8 +11,18 @@ describe('CharacterCreatorClassSelector', () => {
       name: 'Fighter',
       hitDie: 10,
       savingThrows: ['STR', 'CON'],
+      skills: [],
+      tools: [],
+      skillChoice: null,
+      toolChoice: null,
       subclasses: [
-        { ref: 'my-homebrew/champion', name: 'Champion', unlockLevel: 3 },
+        {
+          ref: 'my-homebrew/champion',
+          name: 'Champion',
+          unlockLevel: 3,
+          skills: [],
+          tools: [],
+        },
       ],
     },
   ];

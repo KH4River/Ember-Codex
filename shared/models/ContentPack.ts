@@ -78,7 +78,8 @@ export interface PackSource {
 
 export interface PackFile {
   format: 'ember-codex.pack';
-  formatVersion: 1;
+  /** 1 is accepted for files written before grants and choices existed. */
+  formatVersion: 1 | 2;
   source: PackSource;
 
   /** Every collection is optional; absent means "this pack adds none". */
@@ -164,6 +165,9 @@ export interface PackBackground {
   /** Exactly three. App-enforced: a CHECK cannot count rows in another table. */
   abilities: AbilityCode[];
   originFeats?: Ref[];
+  /** Fixed skill and tool grants (Acolyte: Insight, Religion). */
+  skills?: PackSkillRef[];
+  tools?: PackToolRef[];
   features?: PackFeature[];
 }
 
@@ -182,13 +186,22 @@ export interface PackClass {
   spellSlots?: PackSpellSlot[];
   slotRecovery: RestInterval | null;
   savingThrows?: AbilityCode[];
+  /** Fixed grants. A choice is `skillChoice`, not a pool hidden in `skills`. */
   skills?: PackSkillRef[];
   tools?: PackToolRef[];
+  skillChoice?: PackProficiencyChoice;
+  toolChoice?: PackProficiencyChoice;
   armourTypes?: ArmourType[];
   weaponCategories?: WeaponCategory[];
   spells?: Ref[];
   features?: PackFeature[];
   subclasses?: PackSubclass[];
+}
+
+/** A pool plus the number the player must choose from it. */
+export interface PackProficiencyChoice {
+  choose: number;
+  from: Ref[];
 }
 
 export interface PackGrant {

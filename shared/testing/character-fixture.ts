@@ -36,8 +36,14 @@ export const characterFixture: Character = {
     { ability: 'CON', bonus: 1 },
     { ability: 'WIS', bonus: 1 },
   ],
-  skills: [{ skill: 'my-homebrew/skyriding', proficient: true }],
-  tools: [{ tool: 'my-homebrew/smiths-tools', proficient: true }],
+  skills: [
+    { skill: 'my-homebrew/skyriding', proficient: true },
+    { skill: 'my-homebrew/stealth', proficient: true },
+  ],
+  tools: [
+    { tool: 'my-homebrew/smiths-tools', proficient: true },
+    { tool: 'my-homebrew/thieves-tools', proficient: true },
+  ],
   classes: [
     { class: 'my-homebrew/fighter', level: 4, subclass: 'my-homebrew/champion' },
     { class: 'my-homebrew/star-priest', level: 1, subclass: null },

@@ -134,8 +134,8 @@ describe('pack validation', () => {
     });
 
     it('rejects a formatVersion this build does not read', () => {
-      const file = { ...aPackFile(), formatVersion: 2 };
-      expect(() => validateStructure(file)).toThrow(/"formatVersion" must be 1/);
+      const file = { ...aPackFile(), formatVersion: 3 };
+      expect(() => validateStructure(file)).toThrow(/"formatVersion" must be 1 or 2/);
     });
 
     it('rejects a pack with no key', () => {

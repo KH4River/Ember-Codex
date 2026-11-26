@@ -85,6 +85,16 @@ async function detail(resource) {
   return api(pathOf(resource.url));
 }
 
+/** Some proficiency list URLs point at "tool-<slug>" while the working route is
+ *  the list entry's index. Try the published URL, then the index. */
+async function proficiencyDetail(entry) {
+  try {
+    return await api(pathOf(entry.url));
+  } catch {
+    return api(`/proficiencies/${entry.index}`);
+  }
+}
+
 async function mapLimit(items, limit, work) {
   const results = new Array(items.length);
   let next = 0;
@@ -351,17 +361,51 @@ async function buildSpecies() {
   return rows;
 }
 
-async function buildBackgrounds() {
+async function buildBackgrounds(proficiencies, equipment) {
   return mapLimit(await list('/backgrounds'), 6, async (background) => {
     const row = await detail(background);
+    if ((row.proficiency_choices ?? []).length > 0) {
+      console.warn(
+        `background ${row.index} has a proficiency choice; this format carries fixed grants only`,
+      );
+    }
+    const skills = [];
+    const tools = [];
+    for (const entry of row.proficiencies ?? []) {
+      const proficiency = proficiencies.get(entry.index) ?? (await proficiencyDetail(entry));
+      if (proficiency.type === 'Skills' && proficiency.reference?.url?.includes('/skills/')) {
+        skills.push({ skill: proficiency.reference.index });
+      }
+      if (
+        isToolType(proficiency.type) &&
+        proficiency.reference?.url?.includes('/equipment/') &&
+        equipment.tools.some((tool) => tool.key === proficiency.reference.index)
+      ) {
+        tools.push({ tool: proficiency.reference.index });
+      }
+    }
+
     const result = {
       key: row.index,
       name: row.name,
       abilities: row.ability_scores.map((ability) => abilityCode(ability.name)),
     };
     if (row.feat) result.originFeats = [row.feat.index];
+    if (skills.length > 0) result.skills = skills;
+    if (tools.length > 0) result.tools = tools;
     return result;
   });
+}
+
+const TOOL_PROFICIENCY_TYPES = new Set([
+  'Tools',
+  "Artisan's Tools",
+  'Musical Instruments',
+  'Other',
+]);
+
+function isToolType(type) {
+  return TOOL_PROFICIENCY_TYPES.has(type);
 }
 
 function classFeatureGrants(levels) {
@@ -424,7 +468,7 @@ function classProgress(levels) {
   return { cantripCounts, spellSlots };
 }
 
-async function buildClasses(equipment) {
+async function buildClasses(equipment, proficiencies) {
   const rows = await mapLimit(await list('/classes'), 4, async (classEntry) => {
     const row = await detail(classEntry);
     const levels = await api(pathOf(row.class_levels));
@@ -449,24 +493,53 @@ async function buildClasses(equipment) {
       });
     }
 
-    const skillKeys = new Set();
-    const toolKeys = new Set();
+    const fixedSkills = new Set();
+    const fixedTools = new Set();
+    let skillChoice;
+    let toolChoice;
     const armourTypes = new Set();
     const weaponCategories = new Set();
 
     for (const choice of row.proficiency_choices ?? []) {
+      const skillRefs = [];
+      const toolRefs = [];
       for (const option of choice.from?.options ?? []) {
         const item = option.item;
         if (!item) continue;
-        const proficiency = await api(pathOf(item.url));
+        const proficiency = proficiencies.get(item.index) ?? (await proficiencyDetail(item));
         if (proficiency.type === 'Skills' && proficiency.reference?.url?.includes('/skills/')) {
-          skillKeys.add(proficiency.reference.index);
+          skillRefs.push(proficiency.reference.index);
         }
+        if (
+          isToolType(proficiency.type) &&
+          proficiency.reference?.url?.includes('/equipment/') &&
+          equipment.tools.some((tool) => tool.key === proficiency.reference.index)
+        ) {
+          toolRefs.push(proficiency.reference.index);
+        }
+      }
+
+      if (skillRefs.length > 0 && toolRefs.length > 0) {
+        throw new Error(`class ${row.index} has a mixed skill/tool choice`);
+      }
+      if (skillRefs.length > 0) {
+        if (skillChoice) throw new Error(`class ${row.index} has more than one skill choice`);
+        if (choice.choose > skillRefs.length) {
+          throw new Error(`class ${row.index} chooses ${choice.choose} from ${skillRefs.length}`);
+        }
+        skillChoice = { choose: choice.choose, from: skillRefs };
+      }
+      if (toolRefs.length > 0) {
+        if (toolChoice) throw new Error(`class ${row.index} has more than one tool choice`);
+        if (choice.choose > toolRefs.length) {
+          throw new Error(`class ${row.index} chooses ${choice.choose} from ${toolRefs.length}`);
+        }
+        toolChoice = { choose: choice.choose, from: toolRefs };
       }
     }
 
     for (const entry of row.proficiencies ?? []) {
-      const proficiency = await api(pathOf(entry.url));
+      const proficiency = proficiencies.get(entry.index) ?? (await proficiencyDetail(entry));
       const name = proficiency.name;
 
       if (name === 'All armor') {
@@ -487,10 +560,17 @@ async function buildClasses(equipment) {
         weaponCategories.add('martial_ranged');
       }
 
+      if (proficiency.type === 'Skills' && proficiency.reference?.url?.includes('/skills/')) {
+        fixedSkills.add(proficiency.reference.index);
+      }
+
       if (proficiency.reference?.url?.includes('/equipment/')) {
         const equipmentIndex = proficiency.reference.index;
-        if (equipment.tools.some((tool) => tool.key === equipmentIndex)) {
-          toolKeys.add(equipmentIndex);
+        if (
+          isToolType(proficiency.type) &&
+          equipment.tools.some((tool) => tool.key === equipmentIndex)
+        ) {
+          fixedTools.add(equipmentIndex);
         }
         const category = equipment.categoryByItem.get(equipmentIndex);
         if (category !== null && category !== undefined && name !== 'Simple Weapons') {
@@ -530,8 +610,10 @@ async function buildClasses(equipment) {
       cantripCounts: progress.cantripCounts,
       spellSlots: progress.spellSlots,
       savingThrows: row.saving_throws.map((saving) => abilityCode(saving.name)),
-      skills: [...skillKeys].map((skill) => ({ skill })),
-      tools: [...toolKeys].map((tool) => ({ tool })),
+      skills: [...fixedSkills].map((skill) => ({ skill })),
+      tools: [...fixedTools].map((tool) => ({ tool })),
+      skillChoice,
+      toolChoice,
       armourTypes: [...armourTypes],
       weaponCategories: [...weaponCategories],
       spells,
@@ -546,15 +628,19 @@ async function buildClasses(equipment) {
 async function main() {
   const vocabulary = await buildVocabulary();
   const equipment = await buildEquipment();
+  const proficiencyRows = await mapLimit(await list('/proficiencies'), 8, (entry) =>
+    proficiencyDetail(entry),
+  );
+  const proficiencies = new Map(proficiencyRows.map((entry) => [entry.index, entry]));
   const feats = await buildFeats();
   const spells = await buildSpells();
   const species = await buildSpecies();
-  const backgrounds = await buildBackgrounds();
-  const classes = await buildClasses(equipment);
+  const backgrounds = await buildBackgrounds(proficiencies, equipment);
+  const classes = await buildClasses(equipment, proficiencies);
 
   const pack = {
     format: 'ember-codex.pack',
-    formatVersion: 1,
+    formatVersion: 2,
     source: SOURCE,
     skills: vocabulary.skills,
     tools: equipment.tools,

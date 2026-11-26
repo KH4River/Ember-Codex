@@ -103,6 +103,8 @@ Character-creation content comes from two places. The SRD 5.2.1 core is generate
 
 The generated SRD pack declares `CC-BY-4.0` and the attribution the licence requires. Its source is the D&D 5e SRD API at `https://www.dnd5eapi.co/api/2024`, which serves SRD 5.2.1 by Wizards of the Coast LLC. Regenerate it with `node tools/generate-srd-pack.mjs`; the output is `shared/srd/srdPack.ts`.
 
+Pack format version 2 adds fixed background skill and tool grants, and a class proficiency choice as a pool plus a count. Version 1 files still import; they simply carry no grants or choices.
+
 `source.license` and `source.attribution` record what a pack declares and the credit that comes with it, and a `CHECK` constraint prevents a pack from claiming a licence without also carrying an attribution. This only records what the source says, though. Nothing verifies the claim, and the database is local to the device with no server and no upload path.
 
 

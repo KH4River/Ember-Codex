@@ -183,6 +183,32 @@ describe('importing character text', () => {
     }
   });
 
+  it('blocks a character that drops a granted proficiency or picks outside the class pool', async () => {
+    const text = await exportedFixture();
+    const target = await openPort(true);
+    try {
+      const missingGrant = editText(text, (character) => {
+        const skills = character['skills'] as { skill: string }[];
+        character['skills'] = skills.filter((entry) => entry.skill !== 'my-homebrew/skyriding');
+      });
+
+      await expect(importCharacterText(target, missingGrant)).rejects.toThrow(
+        /granted but missing/,
+      );
+      expect(await countRows(target, 'player_character')).toBe(0);
+
+      const overCount = editText(text, (character) => {
+        const skills = character['skills'] as { skill: string; proficient: boolean }[];
+        character['skills'] = [...skills, { skill: 'my-homebrew/stealth', proficient: true }];
+      });
+      await expect(importCharacterText(target, overCount)).rejects.toThrow(
+        /class requires 1 skill choices/,
+      );
+    } finally {
+      await target.close();
+    }
+  });
+
   it('rejects malformed text as a validation problem and touches nothing', async () => {
     const target = await openPort(false);
     try {

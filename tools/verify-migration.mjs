@@ -391,6 +391,39 @@ ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VAL
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 1, 'fighting_style', 1)`, fighter);
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 1, 'weapon_mastery', 3)`, fighter);
 
+// ---- Creation proficiencies: fixed grants vs counted choices ----
+// A background grants fixed skills/tools; a class offers a pool plus the
+// number the player picks. Keeping them apart is what stops the creation page
+// from presenting the whole vocabulary as if it were a free checklist.
+ins(`INSERT INTO skill (source_id, slug, name, ability_id) VALUES (?, 'insight', 'Insight', 5)`, src);
+ins(`INSERT INTO skill (source_id, slug, name, ability_id) VALUES (?, 'religion', 'Religion', 4)`, src);
+const insight = idOf('skill', 'insight');
+const religion = idOf('skill', 'religion');
+ins(`INSERT INTO tool (source_id, slug, name, is_artisan) VALUES (?, 'calligraphers-supplies', 'Calligrapher''s Supplies', 1)`, src);
+ins(`INSERT INTO tool (source_id, slug, name, is_artisan) VALUES (?, 'smiths-tools', 'Smith''s Tools', 1)`, src);
+const calligraphers = idOf('tool', 'calligraphers-supplies');
+const smiths = idOf('tool', 'smiths-tools');
+
+ins(`INSERT INTO background_skill (background_id, skill_id) VALUES (?, ?)`, bg, insight);
+ins(`INSERT INTO background_tool (background_id, tool_id) VALUES (?, ?)`, bg, calligraphers);
+ins(`INSERT INTO class_skill_choice (class_id, skill_id) VALUES (?, ?)`, fighter, insight);
+ins(`INSERT INTO class_skill_choice (class_id, skill_id) VALUES (?, ?)`, fighter, religion);
+ins(`INSERT INTO class_skill_choice_rule (class_id, choose) VALUES (?, 2)`, fighter);
+ins(`INSERT INTO class_tool_choice (class_id, tool_id) VALUES (?, ?)`, fighter, calligraphers);
+ins(`INSERT INTO class_tool_choice (class_id, tool_id) VALUES (?, ?)`, fighter, smiths);
+ins(`INSERT INTO class_tool_choice_rule (class_id, choose) VALUES (?, 1)`, fighter);
+
+expect('a background grants fixed skills and tools',
+  `${count('background_skill', 'background_id = ?', bg)} skill, ${count('background_tool', 'background_id = ?', bg)} tool`,
+  '1 skill, 1 tool');
+expect('a class can require two picks from a skill pool',
+  q('SELECT choose FROM class_skill_choice_rule WHERE class_id = ?', fighter).choose, 2);
+expect('the class skill pool and tool pool hold their rows',
+  `${count('class_skill_choice', 'class_id = ?', fighter)} skills, ${count('class_tool_choice', 'class_id = ?', fighter)} tools`,
+  '2 skills, 2 tools');
+expectFail('a choice count must be positive', () =>
+  ins(`UPDATE class_skill_choice_rule SET choose = 0 WHERE class_id = ?`, fighter));
+
 ins(`INSERT INTO feat (source_id, slug, name, description, category_id) VALUES (?, 'alert', 'Alert', 'x', 2)`, src);
 const alert = idOf('feat', 'alert');
 ins(`INSERT INTO feat (source_id, slug, name, description, category_id) VALUES (?, 'great-weapon-fighting', 'GWF', 'x', 3)`, src);

@@ -41,6 +41,16 @@ describe('built-in SRD content', () => {
     });
   });
 
+  it('replaces the previous seed when the proficiency tables are empty', async () => {
+    await ensureSrdContent(port);
+    await port.run('DELETE FROM class_skill_choice');
+
+    await ensureSrdContent(port);
+
+    const row = await port.get<{ n: number }>('SELECT COUNT(*) AS n FROM class_skill_choice');
+    expect(row?.n).toBeGreaterThan(0);
+  });
+
   it('offers species, backgrounds and all twelve classes', async () => {
     await ensureSrdContent(port);
 
@@ -79,8 +89,6 @@ describe('built-in SRD content', () => {
       throw new Error('the generated pack is missing a core choice');
     }
     if (detail === undefined) throw new Error('the generated pack has no Acolyte detail');
-    const skill = content.skills[0];
-    if (skill === undefined) throw new Error('the generated pack has no skills');
 
     const character: Character = {
       ...characterFixture,
@@ -90,8 +98,14 @@ describe('built-in SRD content', () => {
       variant: null,
       background: background.ref,
       backgroundAsi: detail.abilities.map((ability) => ({ ability, bonus: 1 })),
-      skills: [{ skill: skill.ref, proficient: true }],
-      tools: [],
+      skills: [
+        ...detail.skills.map((entry) => ({ skill: entry.ref, proficient: true })),
+        ...(fighter.skillChoice?.from ?? [])
+          .filter((entry) => !detail.skills.some((granted) => granted.ref === entry.ref))
+          .slice(0, fighter.skillChoice?.choose ?? 0)
+          .map((entry) => ({ skill: entry.ref, proficient: true })),
+      ].sort((left, right) => left.skill.localeCompare(right.skill)),
+      tools: detail.tools.map((entry) => ({ tool: entry.ref, proficient: true })),
       classes: [{ class: fighter.ref, level: 1, subclass: null }],
       grantPicks: [],
       asiBonuses: [],

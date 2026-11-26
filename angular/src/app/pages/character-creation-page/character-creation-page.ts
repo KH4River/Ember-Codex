@@ -11,6 +11,7 @@ import { CharacterCreatorRules } from '@/components/character-creator-rules/char
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
 import { applyClassSavingThrows, derivedHpMax } from '@/characters/derive';
+import { buildProficiencyPlan, proficiencyProblems, syncProficiencies } from '@/characters/proficiencies';
 import {
   ABILITY_CODES,
   type Character,
@@ -90,6 +91,28 @@ export class CharacterCreationPage implements OnInit {
     return detail?.originFeats ?? [];
   });
 
+  readonly backgroundDetail = computed(() =>
+    this.content().backgrounds.find((entry) => entry.ref === this.character().background),
+  );
+
+  readonly selectedClassChoice = computed(() =>
+    this.classes().find((entry) => entry.ref === this.selectedClass()),
+  );
+
+  readonly selectedSubclassChoice = computed(() =>
+    this.selectedClassChoice()?.subclasses.find(
+      (entry) => entry.ref === this.selectedSubclass(),
+    ),
+  );
+
+  readonly proficiencyPlan = computed(() =>
+    buildProficiencyPlan(
+      this.backgroundDetail(),
+      this.selectedClassChoice(),
+      this.selectedSubclassChoice(),
+    ),
+  );
+
   /** The creation page cannot offer a choice until a pack supplies the rows. */
   readonly hasContent = computed(
     () =>
@@ -98,7 +121,10 @@ export class CharacterCreationPage implements OnInit {
       this.classes().length > 0,
   );
 
-  readonly missing = computed(() => missingRequirements(this.character()));
+  readonly missing = computed(() => [
+    ...missingRequirements(this.character()),
+    ...proficiencyProblems(this.proficiencyPlan(), this.character()),
+  ]);
 
   /** The save button is a promise the page can keep: it appears only when the
    *  character has every row the schema requires. */
@@ -149,7 +175,9 @@ export class CharacterCreationPage implements OnInit {
         backgroundAsi: backgroundChanged ? [] : character.backgroundAsi,
         originFeats: backgroundChanged ? [] : character.originFeats,
       };
-      return this.recalculateForCreation(next);
+      return this.recalculateForCreation(
+        this.withSyncedProficiencies(next, this.selectedClass(), this.selectedSubclass()),
+      );
     });
   }
 
@@ -166,8 +194,11 @@ export class CharacterCreationPage implements OnInit {
         abilities,
         classes: choice === null ? [] : [{ class: choice.ref, level: 1, subclass: null }],
       };
-      // A different class changes the hit die, so hit points always follow.
-      return this.withDerivedHp(next);
+      return this.withSyncedProficiencies(
+        this.withDerivedHp(next),
+        choice?.ref ?? null,
+        null,
+      );
     });
   }
 
@@ -176,10 +207,11 @@ export class CharacterCreationPage implements OnInit {
     this.character.update((character) => {
       const classes = character.classes;
       if (classes.length === 0) return character;
-      return {
+      const next = {
         ...character,
         classes: [{ ...classes[0], subclass }],
       };
+      return this.withSyncedProficiencies(next, this.selectedClass(), subclass);
     });
   }
 
@@ -222,6 +254,23 @@ export class CharacterCreationPage implements OnInit {
     if (chosen === undefined) return character;
     const max = derivedHpMax(character, chosen.hitDie);
     return { ...character, hp: { max, current: max, temp: character.hp.temp } };
+  }
+
+  /** Add fixed grants and keep only the choices the new class/background
+   *  still allows. */
+  private withSyncedProficiencies(
+    character: Character,
+    classRef: string | null,
+    subclassRef: string | null,
+  ): Character {
+    const background = this.content().backgrounds.find(
+      (entry) => entry.ref === character.background,
+    );
+    const classChoice = this.classes().find((entry) => entry.ref === classRef);
+    const subclass = classChoice?.subclasses.find((entry) => entry.ref === subclassRef);
+    const plan = buildProficiencyPlan(background, classChoice, subclass);
+    const synced = syncProficiencies(plan, character.skills, character.tools);
+    return { ...character, ...synced };
   }
 
   async save(): Promise<void> {

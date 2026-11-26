@@ -102,9 +102,9 @@ export function validateStructure(input: unknown): PackFile {
       `"format" must be "ember-codex.pack", got ${JSON.stringify(file['format'])}`,
     ]);
   }
-  if (file['formatVersion'] !== 1) {
+  if (file['formatVersion'] !== 1 && file['formatVersion'] !== 2) {
     throw new PackValidationError([
-      `"formatVersion" must be 1, got ${JSON.stringify(file['formatVersion'])}`,
+      `"formatVersion" must be 1 or 2, got ${JSON.stringify(file['formatVersion'])}`,
     ]);
   }
 
@@ -270,6 +270,7 @@ function collectBackground(
 
   references.addVocabularyReferences('ability', background.abilities, heldBy, `${atPath}.abilities`);
   references.addPackReferences('feat', background.originFeats, heldBy, `${atPath}.originFeats`);
+  collectProficiencies(references, heldBy, atPath, background);
   collectFeatures(references, background.features, `${atPath}.features`);
 }
 
@@ -295,6 +296,22 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
   }
 
   collectProficiencies(references, heldBy, atPath, classEntry);
+  for (const [index, ref] of (classEntry.skillChoice?.from ?? []).entries()) {
+    references.addPackReference(
+      'skill',
+      ref,
+      heldBy,
+      `${atPath}.skillChoice.from[${index}]`,
+    );
+  }
+  for (const [index, ref] of (classEntry.toolChoice?.from ?? []).entries()) {
+    references.addPackReference(
+      'tool',
+      ref,
+      heldBy,
+      `${atPath}.toolChoice.from[${index}]`,
+    );
+  }
   references.addPackReferences('spell', classEntry.spells, heldBy, `${atPath}.spells`);
   for (const [index, damage] of (classEntry.cantripDamageDice ?? []).entries()) {
     references.addPackReference(

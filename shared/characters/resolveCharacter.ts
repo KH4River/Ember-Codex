@@ -1,4 +1,5 @@
 import type { DatabasePort } from '../db/DatabasePort';
+import { proficiencyPlanFor } from '../db/repositories/creation-choices';
 import type { Character } from '../models/Character';
 import {
   CLOSED_TABLES,
@@ -8,6 +9,7 @@ import {
   type KeyedTable,
 } from '../packs/references';
 import { CharacterImportError } from './errors';
+import { proficiencyProblems } from './proficiencies';
 
 /** Every content reference a character names, resolved to this database's ids.
  *  Resolution happens before BEGIN, so a missing pack or a missing row leaves
@@ -179,6 +181,8 @@ async function resolveAll(
 
   await validateVariant(port, resolver, character.name, species, variant);
   await validateBackgroundAsi(port, resolver, character, background);
+  const resolvedClasses = await classes(resolver, character);
+  await validateProficiencies(port, resolver, character, background, resolvedClasses);
 
   return {
     speciesId: idOf(species),
@@ -188,7 +192,7 @@ async function resolveAll(
     backgroundAsi: await backgroundAsi(resolver, character),
     skills: await skills(resolver, character),
     tools: await tools(resolver, character),
-    classes: await classes(resolver, character),
+    classes: resolvedClasses,
     grantPicks: await grantPicks(port, resolver, character),
     asiBonuses: await asiBonuses(resolver, character),
     originFeats: await originFeats(resolver, character),
@@ -268,6 +272,28 @@ async function validateBackgroundAsi(
         `character "${character.name}" takes a background bonus to ${row.ability}, which the background does not offer`,
       );
     }
+  }
+}
+
+async function validateProficiencies(
+  port: DatabasePort,
+  resolver: ReferenceResolver,
+  character: Character,
+  background: Reference,
+  resolvedClasses: ResolvedCharacter['classes'],
+): Promise<void> {
+  if (!background.found || resolvedClasses.length === 0) return;
+
+  const plan = await proficiencyPlanFor(
+    port,
+    background.id,
+    resolvedClasses.map((entry) => ({
+      classId: entry.classId,
+      subclassId: entry.subclassId,
+    })),
+  );
+  for (const problem of proficiencyProblems(plan, character)) {
+    resolver.blockers.push(`character "${character.name}" ${problem}`);
   }
 }
 

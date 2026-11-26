@@ -702,6 +702,24 @@ async function writeBackgroundSatellites(
       featId,
     ]);
   }
+
+  await port.run('DELETE FROM background_skill WHERE background_id = ?', [backgroundId]);
+  for (const skill of background.skills ?? []) {
+    const skillId = await requiredReference(port, 'skill', skill.skill, sourceId);
+    await port.run('INSERT INTO background_skill (background_id, skill_id) VALUES (?, ?)', [
+      backgroundId,
+      skillId,
+    ]);
+  }
+
+  await port.run('DELETE FROM background_tool WHERE background_id = ?', [backgroundId]);
+  for (const tool of background.tools ?? []) {
+    const toolId = await requiredReference(port, 'tool', tool.tool, sourceId);
+    await port.run('INSERT INTO background_tool (background_id, tool_id) VALUES (?, ?)', [
+      backgroundId,
+      toolId,
+    ]);
+  }
 }
 
 async function writeSubclassSatellites(
@@ -752,6 +770,7 @@ async function writeClassSatellites(
   await writeClassProgress(port, classEntry, classId);
   await writeCantripDamageDice(port, classEntry, classId, sourceId);
   await writeClassProficiencies(port, classEntry, classId, sourceId);
+  await writeClassChoices(port, classEntry, classId, sourceId);
   await writeClassSpells(port, classEntry, classId, sourceId);
 
   for (const subclass of classEntry.subclasses ?? []) {
@@ -864,6 +883,59 @@ async function writeClassProficiencies(
       [classId, categoryId],
     );
   }
+}
+
+async function writeClassChoices(
+  port: DatabasePort,
+  classEntry: PackClass,
+  classId: number,
+  sourceId: number,
+): Promise<void> {
+  await writeChoice(port, 'skill', classEntry.skillChoice, classId, sourceId);
+  await writeChoice(port, 'tool', classEntry.toolChoice, classId, sourceId);
+}
+
+const CHOICE_TABLES = {
+  skill: { pool: 'class_skill_choice', rule: 'class_skill_choice_rule', column: 'skill_id' },
+  tool: { pool: 'class_tool_choice', rule: 'class_tool_choice_rule', column: 'tool_id' },
+} as const;
+
+async function writeChoice(
+  port: DatabasePort,
+  kind: keyof typeof CHOICE_TABLES,
+  choice: PackClass['skillChoice'],
+  classId: number,
+  sourceId: number,
+): Promise<void> {
+  const tables = CHOICE_TABLES[kind];
+  await port.run(`DELETE FROM "${tables.pool}" WHERE class_id = ?`, [classId]);
+  await port.run(`DELETE FROM "${tables.rule}" WHERE class_id = ?`, [classId]);
+  if (choice === undefined) return;
+
+  if (!Number.isInteger(choice.choose) || choice.choose < 1) {
+    throw new PackImportError([`a class ${kind} choice must have a count of at least 1`]);
+  }
+  const from = choice.from ?? [];
+  if (from.length === 0) {
+    throw new PackImportError([`a class ${kind} choice must offer at least one ${kind}`]);
+  }
+  if (choice.choose > from.length) {
+    throw new PackImportError([
+      `a class ${kind} choice cannot require ${choice.choose} picks from ${from.length}`,
+    ]);
+  }
+
+  for (const ref of from) {
+    const id = await requiredReference(port, kind, ref, sourceId);
+    await port.run(`INSERT INTO "${tables.pool}" (class_id, ${tables.column}) VALUES (?, ?)`, [
+      classId,
+      id,
+    ]);
+  }
+  await port.run(`INSERT INTO "${tables.rule}" (class_id, choose) VALUES (?, ?)`, [
+    classId,
+    choice.choose,
+  ]);
 }
 
 async function writeClassSpells(

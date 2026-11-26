@@ -119,11 +119,13 @@ describe('importing a pack', () => {
     await importPack(port, packFixture);
     await importPack(port, packFixture);
 
-    expect(await rowCount('skill')).toBe(1);
+    expect(await rowCount('skill')).toBe(2);
     expect(await rowCount('species_variant')).toBe(1);
     expect(await rowCount('feature')).toBe(6);
     expect(await rowCount('effect')).toBe(8);
     expect(await rowCount('damage_modifier')).toBe(1);
+    expect(await rowCount('class_skill_choice')).toBe(1);
+    expect(await rowCount('class_tool_choice')).toBe(2);
   });
 
   describe('replace in place', () => {
