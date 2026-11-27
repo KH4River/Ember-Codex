@@ -47,3 +47,15 @@
   padding-inline-start: 1.25rem;
   color: var(--mat-sys-on-surface);
 }
+
+.grants li {
+  margin-block-end: 0.35rem;
+}
+
+.grants strong {
+  margin-inline-end: 0.4rem;
+}
+
+.feature-description {
+  color: var(--muted);
+}

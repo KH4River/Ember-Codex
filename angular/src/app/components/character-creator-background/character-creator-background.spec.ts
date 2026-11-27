@@ -193,4 +193,35 @@ describe('CharacterCreatorBackground', () => {
     expect(text).toContain("Smith's Tools");
     expect(text).toContain('These proficiencies come from the background.');
   });
+
+  it('shows the background features and languages', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('features', [
+      {
+        ref: 'my-homebrew/roadwise',
+        name: 'Roadwise',
+        description: 'You gain a knack for reading roads and maps.',
+        level: null,
+        grantedSpells: [],
+      },
+    ]);
+    fixture.componentRef.setInput('languages', [
+      { ref: 'my-homebrew/old-tongue', name: 'Old Tongue' },
+    ]);
+    await fixture.whenStable();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Roadwise');
+    expect(text).toContain('reading roads and maps');
+    expect(text).toContain('Old Tongue');
+  });
+
+  it('gives an empty state when the background lists no features or languages', async () => {
+    const fixture = await create();
+    await fixture.whenStable();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('This background lists no features.');
+    expect(text).toContain('This background lists no languages.');
+  });
 });

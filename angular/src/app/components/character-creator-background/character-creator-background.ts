@@ -9,6 +9,7 @@ import type {
   CharacterBackgroundAsi,
   CharacterOriginFeat,
   ContentChoice,
+  FeatureDetail,
 } from '@/models/Character';
 import type { AbilityCode } from '@/models/ContentPack';
 
@@ -33,6 +34,8 @@ export class CharacterCreatorBackground {
   originFeats = input.required<CharacterOriginFeat[]>();
   grantedSkills = input<ContentChoice[]>([]);
   grantedTools = input<ContentChoice[]>([]);
+  features = input<FeatureDetail[]>([]);
+  languages = input<ContentChoice[]>([]);
 
   backgroundChanged = output<string>();
   backgroundAsiChanged = output<CharacterBackgroundAsi[]>();

@@ -32,6 +32,7 @@ import {
   type ClassChoice,
   type CreationContent,
   type OriginChoices,
+  type SpeciesDetail,
 } from '@/models/Character';
 import type { AbilityCode } from '@/models/ContentPack';
 
@@ -55,6 +56,7 @@ import type { AbilityCode } from '@/models/ContentPack';
 })
 export class CharacterCreationPage implements OnInit {
   private readonly characters = inject(CharactersService);
+  private speciesRequest = 0;
 
   /** The edit route passes the uuid it loaded. A new character has none. */
   readonly uuid = input<string>();
@@ -64,6 +66,7 @@ export class CharacterCreationPage implements OnInit {
   readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
   readonly content = signal<CreationContent>(emptyContent());
   readonly classes = signal<ClassChoice[]>([]);
+  readonly speciesDetail = signal<SpeciesDetail | null>(null);
   readonly selectedClass = signal<string | null>(null);
   readonly selectedSubclass = signal<string | null>(null);
   readonly classLevel = signal(1);
@@ -114,6 +117,10 @@ export class CharacterCreationPage implements OnInit {
   readonly backgroundSkills = computed(() => this.backgroundDetail()?.skills ?? []);
 
   readonly backgroundTools = computed(() => this.backgroundDetail()?.tools ?? []);
+
+  readonly backgroundFeatures = computed(() => this.backgroundDetail()?.features ?? []);
+
+  readonly backgroundLanguages = computed(() => this.backgroundDetail()?.languages ?? []);
 
   /** An empty background pool means "an Origin feat of your choice", so the
    *  category list becomes the pool. */
@@ -203,6 +210,7 @@ export class CharacterCreationPage implements OnInit {
       species: selection.species,
       variant: selection.variant,
     }));
+    void this.loadSpeciesDetail(selection.species);
   }
 
   updateBackground(background: string): void {
@@ -393,7 +401,28 @@ export class CharacterCreationPage implements OnInit {
       this.classLevel.set(saved.classes[0]?.level ?? 1);
       this.selectedClass.set(saved.classes[0]?.class ?? null);
       this.selectedSubclass.set(saved.classes[0]?.subclass ?? null);
+      void this.loadSpeciesDetail(saved.species);
     } catch (error) {
+      this.problems.set([errorMessage(error)]);
+    }
+  }
+
+  /** The traits are read after the choice, not with the page. A slow answer for
+   *  an earlier choice must not replace the current one. */
+  private async loadSpeciesDetail(ref: string): Promise<void> {
+    const request = this.speciesRequest + 1;
+    this.speciesRequest = request;
+    if (ref === '') {
+      this.speciesDetail.set(null);
+      return;
+    }
+    try {
+      const detail = await this.characters.getSpeciesDetail(ref);
+      if (request !== this.speciesRequest) return;
+      this.speciesDetail.set(detail);
+    } catch (error) {
+      if (request !== this.speciesRequest) return;
+      this.speciesDetail.set(null);
       this.problems.set([errorMessage(error)]);
     }
   }

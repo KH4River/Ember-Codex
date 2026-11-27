@@ -33,3 +33,89 @@
     </div>
   }
 </section>
+
+@if (detail(); as species) {
+  <section class="origins-card">
+    <div class="section-head">
+      <h3>{{ species.name }}</h3>
+      <p class="hint">Traits, languages and granted spells come from the selected content.</p>
+    </div>
+
+    <dl class="facts">
+      <div>
+        <dt>Size</dt>
+        <dd class="size">{{ species.size }}</dd>
+      </div>
+      <div>
+        <dt>Speed</dt>
+        <dd>{{ species.speed }} ft</dd>
+      </div>
+    </dl>
+
+    <h4>Species traits</h4>
+    @if (species.features.length === 0) {
+      <p class="empty">This species lists no traits.</p>
+    } @else {
+      <ul class="traits">
+        @for (feature of species.features; track feature.ref) {
+          <li>
+            <strong>{{ feature.name }}</strong>
+            <span class="trait-description">{{ feature.description }}</span>
+          </li>
+        }
+      </ul>
+    }
+
+    @if (selectedVariant(); as variant) {
+      <h4>{{ variant.name }} traits</h4>
+      @if (variant.features.length === 0) {
+        <p class="empty">This variant lists no traits.</p>
+      } @else {
+        <ul class="traits">
+          @for (feature of variant.features; track feature.ref) {
+            <li>
+              <strong>{{ feature.name }}</strong>
+              <span class="trait-description">{{ feature.description }}</span>
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    <h4>Languages</h4>
+    @if (species.languages.length === 0) {
+      <p class="empty">This species lists no languages.</p>
+    } @else {
+      <ul class="grants">
+        @for (language of species.languages; track language.ref) {
+          <li>{{ language.name }}</li>
+        }
+      </ul>
+    }
+
+    <h4>Granted spells</h4>
+    @if (grantedSpells().length === 0) {
+      <p class="empty">No spells are granted.</p>
+    } @else {
+      <ul class="grants">
+        @for (grant of grantedSpells(); track grant.spell) {
+          <li>
+            {{ grant.name }}
+            <span class="muted">— {{ grantLabel(grant) }}</span>
+            @if (grant.replaceable) {
+              <span class="badge">Replaceable</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+} @else if (choices().length > 0) {
+  <section class="origins-card">
+    @if (species() === '') {
+      <p class="empty">Choose a species to see its traits.</p>
+    } @else {
+      <p class="empty">The selected species is not in an installed pack.</p>
+    }
+  </section>
+}

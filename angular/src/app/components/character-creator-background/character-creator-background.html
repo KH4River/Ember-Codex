@@ -113,6 +113,35 @@
 </section>
 
 <section class="step">
+  <h3>Background features</h3>
+  @if (features().length === 0) {
+    <p class="empty">This background lists no features.</p>
+  } @else {
+    <ul class="grants">
+      @for (feature of features(); track feature.ref) {
+        <li>
+          <strong>{{ feature.name }}</strong>
+          <span class="feature-description">{{ feature.description }}</span>
+        </li>
+      }
+    </ul>
+  }
+</section>
+
+<section class="step">
+  <h3>Languages</h3>
+  @if (languages().length === 0) {
+    <p class="empty">This background lists no languages.</p>
+  } @else {
+    <ul class="grants">
+      @for (language of languages(); track language.ref) {
+        <li>{{ language.name }}</li>
+      }
+    </ul>
+  }
+</section>
+
+<section class="step">
   <h3>Origin feat</h3>
   <mat-form-field subscriptSizing="dynamic">
     <mat-label>Origin feat</mat-label>

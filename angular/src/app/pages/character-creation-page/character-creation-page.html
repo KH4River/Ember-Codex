@@ -67,6 +67,8 @@
             [originFeats]="character().originFeats"
             [grantedSkills]="backgroundSkills()"
             [grantedTools]="backgroundTools()"
+            [features]="backgroundFeatures()"
+            [languages]="backgroundLanguages()"
             (backgroundChanged)="updateBackground($event)"
             (backgroundAsiChanged)="updateBackgroundAsi($event)"
             (originFeatsChanged)="updateOriginFeats($event)"
@@ -80,6 +82,7 @@
             [choices]="origins().species"
             [species]="character().species"
             [variant]="character().variant"
+            [detail]="speciesDetail()"
             (selectionChanged)="updateSpecies($event)"
           />
         </div>
