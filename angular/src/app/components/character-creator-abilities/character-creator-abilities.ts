@@ -1,12 +1,39 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 
+import {
+  ABILITY_SCORE_MAX,
+  POINT_BUY_BUDGET,
+  POINT_BUY_MAX,
+  POINT_BUY_MIN,
+  STANDARD_ARRAY,
+  assignStandardArray,
+  blankPointBuy,
+  matchesStandardArray,
+  pointBuyCost,
+  pointBuySpent,
+} from '@/characters/abilityScores';
 import { AbilitiesService } from '@/data/abilities.service';
-import type { CharacterAbility } from '@/models/Character';
+import type {
+  AbilityMethod,
+  CharacterAbility,
+  CharacterBackgroundAsi,
+} from '@/models/Character';
+
+interface MethodOption {
+  readonly value: AbilityMethod;
+  readonly label: string;
+}
+
+const METHOD_OPTIONS: readonly MethodOption[] = [
+  { value: 'standard', label: 'Standard array' },
+  { value: 'point-buy', label: 'Point buy' },
+  { value: 'manual', label: 'Manual / rolled' },
+];
 
 /**
  * The six scores and the saving throws the class grants. The names are read
  * from the seeded ability table; the values live on the character the page
- * holds.
+ * holds. The generation method decides how the values may be entered.
  */
 @Component({
   selector: 'app-character-creator-abilities',
@@ -17,10 +44,26 @@ export class CharacterCreatorAbilities {
   private readonly abilitiesService = inject(AbilitiesService);
 
   abilities = input.required<CharacterAbility[]>();
+  backgroundAsi = input<CharacterBackgroundAsi[]>([]);
+  method = input<AbilityMethod>('manual');
   abilitiesChanged = output<CharacterAbility[]>();
+  methodChanged = output<AbilityMethod>();
 
   readonly names = signal<Record<string, string>>({});
   readonly error = signal<string | null>(null);
+
+  readonly methods = METHOD_OPTIONS;
+  readonly standardArray = STANDARD_ARRAY;
+  readonly pointBuyBudget = POINT_BUY_BUDGET;
+  readonly pointBuyMin = POINT_BUY_MIN;
+  readonly pointBuyMax = POINT_BUY_MAX;
+
+  readonly pointBuyTotal = computed(() => {
+    const spent = pointBuySpent(this.abilities().map((entry) => entry.base));
+    return spent ?? 0;
+  });
+
+  readonly pointsLeft = computed(() => POINT_BUY_BUDGET - this.pointBuyTotal());
 
   constructor() {
     void this.load();
@@ -36,10 +79,88 @@ export class CharacterCreatorAbilities {
     return `${modifier}`;
   }
 
+  setMethod(method: AbilityMethod): void {
+    if (method === this.method()) return;
+    this.methodChanged.emit(method);
+    if (method === 'standard') this.assignStandardArray();
+    if (method === 'point-buy') this.startPointBuy();
+  }
+
+  /** Manual and rolled scores are the same entry: the player types what the
+   *  dice produced. A score above the cap is not a legal roll. */
   setBase(ability: CharacterAbility, value: string): void {
-    const base = Number(value);
-    if (!Number.isInteger(base)) return;
+    const base = readManualScore(value, this.maxBaseScore(ability));
+    if (base === null) return;
     this.emit(ability.ability, { base });
+  }
+
+  /** A background bonus is added to this score later, so it lowers the
+   *  headroom here. Together they still stop at 20. */
+  maxBaseScore(ability: CharacterAbility): number {
+    const bonus = this.backgroundAsi()
+      .filter((entry) => entry.ability === ability.ability)
+      .reduce((sum, entry) => sum + entry.bonus, 0);
+    return Math.max(1, ABILITY_SCORE_MAX - bonus);
+  }
+
+  /** Each standard value is used once. Picking one that is already assigned
+   *  swaps the two, so the set never changes. */
+  setStandardValue(ability: CharacterAbility, value: string): void {
+    const chosen = Number(value);
+    if (!(STANDARD_ARRAY as readonly number[]).includes(chosen)) return;
+    const current = this.abilities();
+    const holder = current.find(
+      (entry) => entry.ability !== ability.ability && entry.base === chosen,
+    );
+    const previous = ability.base;
+    this.abilitiesChanged.emit(
+      current.map((entry) => {
+        if (entry.ability === ability.ability) return { ...entry, base: chosen };
+        if (holder !== undefined && entry.ability === holder.ability) {
+          return { ...entry, base: previous };
+        }
+        return entry;
+      }),
+    );
+  }
+
+  costOf(score: number): number {
+    return pointBuyCost(score) ?? 0;
+  }
+
+  canRaise(ability: CharacterAbility): boolean {
+    return this.canChangePointBuy(ability, ability.base + 1);
+  }
+
+  canLower(ability: CharacterAbility): boolean {
+    return ability.base > POINT_BUY_MIN;
+  }
+
+  changePointBuy(ability: CharacterAbility, delta: number): void {
+    const next = ability.base + delta;
+    if (!this.canChangePointBuy(ability, next)) return;
+    this.emit(ability.ability, { base: next });
+  }
+
+  private canChangePointBuy(ability: CharacterAbility, next: number): boolean {
+    if (next < POINT_BUY_MIN || next > POINT_BUY_MAX) return false;
+    if (next <= ability.base) return true;
+    const current = pointBuyCost(ability.base);
+    const cost = pointBuyCost(next);
+    if (current === null || cost === null) return false;
+    return cost - current <= this.pointsLeft();
+  }
+
+  private assignStandardArray(): void {
+    const scores = this.abilities().map((entry) => entry.base);
+    if (matchesStandardArray(scores)) return;
+    this.abilitiesChanged.emit(assignStandardArray(this.abilities()));
+  }
+
+  private startPointBuy(): void {
+    const spent = pointBuySpent(this.abilities().map((entry) => entry.base));
+    if (spent !== null && spent <= POINT_BUY_BUDGET) return;
+    this.abilitiesChanged.emit(blankPointBuy(this.abilities()));
   }
 
   private emit(ability: CharacterAbility['ability'], change: Partial<CharacterAbility>): void {
@@ -60,4 +181,13 @@ export class CharacterCreatorAbilities {
       this.error.set(cause instanceof Error ? cause.message : 'Database unavailable');
     }
   }
+}
+
+/** An empty box or a non-integer is ignored; a value outside 1..max is
+ *  pulled back to the nearest legal score rather than silently stored. */
+function readManualScore(value: string, max: number): number | null {
+  if (value.trim() === '') return null;
+  const score = Number(value);
+  if (!Number.isInteger(score)) return null;
+  return Math.min(max, Math.max(1, score));
 }

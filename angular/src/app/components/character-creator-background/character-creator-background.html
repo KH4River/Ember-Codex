@@ -1,0 +1,101 @@
+<section class="step">
+  <h3>Background</h3>
+  <p class="hint">
+    The background sets three ability bonuses, an Origin feat, and its skill
+    and tool proficiencies.
+  </p>
+  @if (backgrounds().length === 0) {
+    <p class="empty">No backgrounds are installed. Import a content pack first.</p>
+  } @else {
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Background</mat-label>
+      <mat-select [value]="background()" (selectionChange)="choseBackground($event.value)">
+        @for (choice of backgrounds(); track choice.ref) {
+          <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  }
+</section>
+
+<section class="step">
+  <h3>Background ability bonuses</h3>
+  <p class="hint">
+    Apply +2/+1/+1 or +1/+1/+1 to the background's three abilities. These
+    bonuses cannot raise a score above 20.
+  </p>
+  @if (warning(); as message) {
+    <p class="warning">{{ message }}</p>
+  }
+  @if (backgroundAbilities().length === 0) {
+    <p class="empty">Choose a background first.</p>
+  } @else {
+    <div class="distribution">
+      <label>
+        <input
+          type="radio"
+          name="background-distribution"
+          [checked]="distribution() === '2/1/1'"
+          [disabled]="!canUsePlusTwoDistribution()"
+          (change)="setDistribution('2/1/1')"
+        />
+        +2/+1/+1
+      </label>
+      <label>
+        <input
+          type="radio"
+          name="background-distribution"
+          [checked]="distribution() === '1/1/1'"
+          [disabled]="!canUseEvenDistribution()"
+          (change)="setDistribution('1/1/1')"
+        />
+        +1/+1/+1
+      </label>
+    </div>
+
+    <div class="checklist">
+      @for (ability of backgroundAbilities(); track ability) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isBackgroundAbility(ability)"
+            [disabled]="!isBackgroundAbility(ability) && !canAddBackgroundAbility(ability)"
+            (change)="toggleBackgroundAbility(ability, $any($event.target).checked)"
+          />
+          {{ ability }}
+        </label>
+      }
+    </div>
+
+    @if (distribution() === '2/1/1' && backgroundAsi().length === 3) {
+      <p class="hint">Which ability gets the +2?</p>
+      <div class="checklist">
+        @for (entry of backgroundAsi(); track entry.ability) {
+          <label>
+            <input
+              type="radio"
+              name="background-plus-two"
+              [checked]="plusTwoAbility() === entry.ability"
+              [disabled]="!canTakeBackgroundBonus(entry.ability, 2)"
+              (change)="setPlusTwo(entry.ability)"
+            />
+            {{ entry.ability }}
+          </label>
+        }
+      </div>
+    }
+  }
+</section>
+
+<section class="step">
+  <h3>Origin feat</h3>
+  <mat-form-field subscriptSizing="dynamic">
+    <mat-label>Origin feat</mat-label>
+    <mat-select [value]="originFeat()" (selectionChange)="choseOriginFeat($event.value)">
+      <mat-option [value]="null">No feat</mat-option>
+      @for (feat of originFeatChoices(); track feat.ref) {
+        <mat-option [value]="feat.ref">{{ feat.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+</section>

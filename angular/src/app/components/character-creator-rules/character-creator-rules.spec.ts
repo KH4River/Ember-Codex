@@ -13,6 +13,7 @@ describe('CharacterCreatorRules', () => {
     hpType: 'fixed',
     ignoreCoinWeight: true,
     obeyMulticlassRequirements: false,
+    abilityMethod: 'manual',
   };
 
   beforeEach(async () => {

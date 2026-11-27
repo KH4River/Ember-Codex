@@ -41,28 +41,7 @@
 
   <div class="card tabs-card">
     <mat-tab-group animationDuration="150ms" mat-stretch-tabs="false">
-      <mat-tab label="1. Rules">
-        <div class="tab-panel">
-          <app-character-creator-rules
-            [rules]="creationRules()"
-            (ruleUpdated)="updateRules($event)"
-          />
-        </div>
-      </mat-tab>
-
-      <mat-tab label="2. Origin">
-        <div class="tab-panel">
-          <app-character-creator-origin
-            [choices]="origins()"
-            [species]="character().species"
-            [variant]="character().variant"
-            [background]="character().background"
-            (selectionChanged)="updateOrigin($event)"
-          />
-        </div>
-      </mat-tab>
-
-      <mat-tab label="3. Class & Levels">
+      <mat-tab label="1. Class & Levels">
         <div class="tab-panel">
           <app-character-creator-class-selector
             [classes]="classes()"
@@ -76,11 +55,42 @@
         </div>
       </mat-tab>
 
+      <mat-tab label="2. Background">
+        <div class="tab-panel">
+          <app-character-creator-background
+            [backgrounds]="origins().backgrounds"
+            [background]="character().background"
+            [abilities]="character().abilities"
+            [backgroundAbilities]="backgroundAbilities()"
+            [originFeatChoices]="originFeatChoices()"
+            [backgroundAsi]="character().backgroundAsi"
+            [originFeats]="character().originFeats"
+            (backgroundChanged)="updateBackground($event)"
+            (backgroundAsiChanged)="updateBackgroundAsi($event)"
+            (originFeatsChanged)="updateOriginFeats($event)"
+          />
+        </div>
+      </mat-tab>
+
+      <mat-tab label="3. Species">
+        <div class="tab-panel">
+          <app-character-creator-species
+            [choices]="origins().species"
+            [species]="character().species"
+            [variant]="character().variant"
+            (selectionChanged)="updateSpecies($event)"
+          />
+        </div>
+      </mat-tab>
+
       <mat-tab label="4. Abilities">
         <div class="tab-panel">
           <app-character-creator-abilities
             [abilities]="character().abilities"
+            [backgroundAsi]="character().backgroundAsi"
+            [method]="creationRules().abilityMethod"
             (abilitiesChanged)="updateAbilities($event)"
+            (methodChanged)="updateAbilityMethod($event)"
           />
 
           @if (derivedHp(); as max) {
@@ -103,25 +113,36 @@
         </div>
       </mat-tab>
 
-      <mat-tab label="5. Details">
+      <mat-tab label="5. Equipment">
+        <div class="tab-panel">
+          <app-character-creator-equipment
+            [content]="content()"
+            [items]="character().items"
+            (itemsChanged)="updateItems($event)"
+          />
+        </div>
+      </mat-tab>
+
+      <mat-tab label="6. Details">
         <div class="tab-panel">
           <app-character-creator-details
             [content]="content()"
-            [backgroundAbilities]="backgroundAbilities()"
-            [originFeatChoices]="originFeatChoices()"
             [plan]="proficiencyPlan()"
-            [backgroundAsi]="character().backgroundAsi"
-            [originFeats]="character().originFeats"
             [skills]="character().skills"
             [tools]="character().tools"
-            [items]="character().items"
             [conditions]="character().conditions"
-            (backgroundAsiChanged)="updateBackgroundAsi($event)"
-            (originFeatsChanged)="updateOriginFeats($event)"
             (skillsChanged)="updateSkills($event)"
             (toolsChanged)="updateTools($event)"
-            (itemsChanged)="updateItems($event)"
             (conditionsChanged)="updateConditions($event)"
+          />
+        </div>
+      </mat-tab>
+
+      <mat-tab label="Rules">
+        <div class="tab-panel">
+          <app-character-creator-rules
+            [rules]="creationRules()"
+            (ruleUpdated)="updateRules($event)"
           />
         </div>
       </mat-tab>

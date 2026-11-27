@@ -1,0 +1,32 @@
+<section class="step">
+  <h3>Starting equipment</h3>
+  <p class="hint">Set the quantity of each item the character carries.</p>
+  @if (content().items.length === 0) {
+    <p class="empty">No items are installed.</p>
+  } @else {
+    <input
+      class="filter"
+      type="search"
+      placeholder="Search items…"
+      [value]="itemFilter()"
+      (input)="itemFilter.set($any($event.target).value)"
+    />
+    @if (filteredItems().length === 0) {
+      <p class="empty">No items match “{{ itemFilter() }}”.</p>
+    } @else {
+      <div class="checklist item-list">
+        @for (item of filteredItems(); track item.ref) {
+          <label class="item">
+            {{ item.name }}
+            <input
+              type="number"
+              min="0"
+              [value]="itemQuantity(item.ref)"
+              (change)="setItemQuantity(item.ref, $any($event.target).value)"
+            />
+          </label>
+        }
+      </div>
+    }
+  }
+</section>

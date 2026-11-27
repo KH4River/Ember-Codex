@@ -235,14 +235,16 @@ async function writeRules(
 ): Promise<void> {
   await port.run(
     `INSERT INTO character_rule_preference
-       (character_id, hp_type, hp_roll_l1, ignore_coin_weight, obey_multiclass_requirements)
-     VALUES (?, ?, ?, ?, ?)`,
+       (character_id, hp_type, hp_roll_l1, ignore_coin_weight,
+        obey_multiclass_requirements, ability_method)
+     VALUES (?, ?, ?, ?, ?, ?)`,
     [
       characterId,
       character.rules.hpType,
       character.rules.hpRollL1,
       bool(character.rules.ignoreCoinWeight),
       bool(character.rules.obeyMulticlassRequirements),
+      character.rules.abilityMethod,
     ],
   );
 }
@@ -581,10 +583,12 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
     hpRollL1: number | null;
     ignoreCoinWeight: number;
     obeyMulticlassRequirements: number;
+    abilityMethod: Character['rules']['abilityMethod'];
   }>(
     `SELECT hp_type AS hpType, hp_roll_l1 AS hpRollL1,
             ignore_coin_weight AS ignoreCoinWeight,
-            obey_multiclass_requirements AS obeyMulticlassRequirements
+            obey_multiclass_requirements AS obeyMulticlassRequirements,
+            ability_method AS abilityMethod
        FROM character_rule_preference WHERE character_id = ?`,
     [characterId],
   );
@@ -594,6 +598,7 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
       hpRollL1: null,
       ignoreCoinWeight: true,
       obeyMulticlassRequirements: true,
+      abilityMethod: 'manual',
     };
   }
   return {
@@ -601,6 +606,7 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
     hpRollL1: row.hpRollL1,
     ignoreCoinWeight: row.ignoreCoinWeight === 1,
     obeyMulticlassRequirements: row.obeyMulticlassRequirements === 1,
+    abilityMethod: row.abilityMethod,
   };
 }
 

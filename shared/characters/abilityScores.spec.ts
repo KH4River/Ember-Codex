@@ -1,0 +1,68 @@
+import type { Character } from '../models/Character';
+import { characterFixture } from '../testing/character-fixture';
+
+import {
+  assignStandardArray,
+  matchesStandardArray,
+  pointBuyCost,
+  pointBuySpent,
+  abilityScoreProblems,
+} from './abilityScores';
+
+describe('ability score methods', () => {
+  it('prices point-buy scores as the 2024 rules do', () => {
+    expect(pointBuyCost(8)).toBe(0);
+    expect(pointBuyCost(13)).toBe(5);
+    expect(pointBuyCost(14)).toBe(7);
+    expect(pointBuyCost(15)).toBe(9);
+    expect(pointBuyCost(7)).toBeNull();
+    expect(pointBuyCost(16)).toBeNull();
+  });
+
+  it('spends 27 points on the standard array', () => {
+    expect(pointBuySpent([15, 14, 13, 12, 10, 8])).toBe(27);
+    expect(pointBuySpent([15, 15, 15, 8, 8, 8])).toBe(27);
+  });
+
+  it('rejects a spread with a score outside 8..15', () => {
+    expect(pointBuySpent([16, 8, 8, 8, 8, 8])).toBeNull();
+  });
+
+  it('matches the standard array regardless of order', () => {
+    expect(matchesStandardArray([8, 10, 12, 13, 14, 15])).toBe(true);
+    expect(matchesStandardArray([15, 15, 13, 12, 10, 8])).toBe(false);
+  });
+
+  it('assigns the standard array in ability order', () => {
+    expect(assignStandardArray(characterFixture.abilities).map((entry) => entry.base)).toEqual([
+      15, 14, 13, 12, 10, 8,
+    ]);
+  });
+
+  it('accepts a legal standard array and rejects a point-buy overspend', () => {
+    expect(abilityScoreProblems(characterFixture, 'standard')).toEqual([]);
+
+    const overspent: Character = {
+      ...characterFixture,
+      backgroundAsi: [],
+      abilities: characterFixture.abilities.map((entry) => ({ ...entry, base: 15 })),
+    };
+    expect(abilityScoreProblems(overspent, 'point-buy')).toEqual([
+      'no more than 27 point-buy points spent',
+    ]);
+  });
+
+  it('rejects a background bonus that carries a score above 20', () => {
+    const capped: Character = {
+      ...characterFixture,
+      abilities: characterFixture.abilities.map((entry) =>
+        entry.ability === 'STR' ? { ...entry, base: 20 } : entry,
+      ),
+      backgroundAsi: [{ ability: 'STR', bonus: 2 }],
+    };
+
+    expect(abilityScoreProblems(capped, 'manual')).toEqual([
+      'ability scores no higher than 20',
+    ]);
+  });
+});

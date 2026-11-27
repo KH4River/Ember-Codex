@@ -1,19 +1,17 @@
 <section class="origins-card">
   <div class="section-head">
-    <h3>Species and background</h3>
-    <p class="hint">
-      The background sets the three ability bonuses and the Origin feat.
-    </p>
+    <h3>Species</h3>
+    <p class="hint">The species and any variant come from an installed content pack.</p>
   </div>
 
-  @if (choices().species.length === 0) {
+  @if (choices().length === 0) {
     <p class="empty">No species are installed. Import a content pack first.</p>
   } @else {
     <div class="origins">
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Species</mat-label>
         <mat-select [value]="species()" (selectionChange)="choseSpecies($event.value)">
-          @for (choice of choices().species; track choice.ref) {
+          @for (choice of choices(); track choice.ref) {
             <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
           }
         </mat-select>
@@ -28,15 +26,6 @@
         >
           <mat-option [value]="null">No variant</mat-option>
           @for (choice of variants(); track choice.ref) {
-            <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>Background</mat-label>
-        <mat-select [value]="background()" (selectionChange)="choseBackground($event.value)">
-          @for (choice of choices().backgrounds; track choice.ref) {
             <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
           }
         </mat-select>

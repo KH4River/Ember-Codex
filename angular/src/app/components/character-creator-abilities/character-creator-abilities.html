@@ -1,9 +1,44 @@
 <div class="abilities-head">
   <h3>Ability scores</h3>
   <p class="hint">
-    Enter the base scores. Saving-throw proficiency comes from the class.
+    @switch (method()) {
+      @case ('standard') {
+        Assign 15, 14, 13, 12, 10 and 8. Choosing a value that is already
+        assigned swaps the two.
+      }
+      @case ('point-buy') {
+        Spend 27 points on scores from 8 to 15. Background bonuses are added
+        after the purchase.
+      }
+      @default {
+        Enter the six scores you rolled, from 1 to 20. Only class features and
+        magic items can raise a score above 20.
+      }
+    }
   </p>
 </div>
+
+<fieldset class="methods">
+  <legend>Method</legend>
+  @for (option of methods; track option.value) {
+    <label>
+      <input
+        type="radio"
+        name="ability-method"
+        [checked]="method() === option.value"
+        (change)="setMethod(option.value)"
+      />
+      {{ option.label }}
+    </label>
+  }
+</fieldset>
+
+@if (method() === 'point-buy') {
+  <p class="hint points">
+    {{ pointBuyTotal() }} of {{ pointBuyBudget }} points spent ·
+    {{ pointsLeft() }} left
+  </p>
+}
 
 @if (error()) {
   <p class="error">Could not read the database: {{ error() }}</p>
@@ -17,16 +52,57 @@
         <span class="code">{{ ability.ability }}</span>
       </header>
       <div class="score-row">
-        <input
-          class="score"
-          type="number"
-          min="1"
-          max="30"
-          [value]="ability.base"
-          (change)="setBase(ability, $any($event.target).value)"
-        />
+        @switch (method()) {
+          @case ('standard') {
+            <select
+              class="score score-select"
+              [value]="ability.base"
+              [attr.aria-label]="nameOf(ability.ability) + ' score'"
+              (change)="setStandardValue(ability, $any($event.target).value)"
+            >
+              @for (value of standardArray; track value) {
+                <option [value]="value">{{ value }}</option>
+              }
+            </select>
+          }
+          @case ('point-buy') {
+            <button
+              type="button"
+              class="step"
+              [disabled]="!canLower(ability)"
+              [attr.aria-label]="'Lower ' + nameOf(ability.ability)"
+              (click)="changePointBuy(ability, -1)"
+            >
+              −
+            </button>
+            <span class="score score-value">{{ ability.base }}</span>
+            <button
+              type="button"
+              class="step"
+              [disabled]="!canRaise(ability)"
+              [attr.aria-label]="'Raise ' + nameOf(ability.ability)"
+              (click)="changePointBuy(ability, 1)"
+            >
+              +
+            </button>
+          }
+          @default {
+            <input
+              class="score"
+              type="number"
+              min="1"
+              [max]="maxBaseScore(ability)"
+              step="1"
+              [value]="ability.base"
+              (change)="setBase(ability, $any($event.target).value)"
+            />
+          }
+        }
         <span class="modifier" aria-label="Modifier">{{ modifier(ability.base) }}</span>
       </div>
+      @if (method() === 'point-buy') {
+        <span class="cost">{{ costOf(ability.base) }} points</span>
+      }
       @if (ability.proficient) {
         <span class="badge">Save proficiency</span>
       }

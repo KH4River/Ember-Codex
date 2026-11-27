@@ -4,16 +4,20 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 
 import { CharacterCreatorAbilities } from '@/components/character-creator-abilities/character-creator-abilities';
+import { CharacterCreatorBackground } from '@/components/character-creator-background/character-creator-background';
 import { CharacterCreatorClassSelector } from '@/components/character-creator-class-selector/character-creator-class-selector';
 import { CharacterCreatorDetails } from '@/components/character-creator-details/character-creator-details';
-import { CharacterCreatorOrigin, type OriginSelection } from '@/components/character-creator-origin/character-creator-origin';
+import { CharacterCreatorEquipment } from '@/components/character-creator-equipment/character-creator-equipment';
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
+import { CharacterCreatorSpecies, type SpeciesSelection } from '@/components/character-creator-species/character-creator-species';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
+import { abilityScoreProblems } from '@/characters/abilityScores';
 import { applyClassSavingThrows, derivedHpMax } from '@/characters/derive';
 import { buildProficiencyPlan, proficiencyProblems, syncProficiencies } from '@/characters/proficiencies';
 import {
   ABILITY_CODES,
+  type AbilityMethod,
   type Character,
   type CharacterAbility,
   type CharacterBackgroundAsi,
@@ -37,9 +41,11 @@ import type { AbilityCode } from '@/models/ContentPack';
     CharacterCreatorRules,
     CharacterCreatorSummary,
     CharacterCreatorClassSelector,
+    CharacterCreatorBackground,
+    CharacterCreatorSpecies,
     CharacterCreatorAbilities,
+    CharacterCreatorEquipment,
     CharacterCreatorDetails,
-    CharacterCreatorOrigin,
     MatButtonModule,
     RouterLink,
   ],
@@ -137,7 +143,7 @@ export class CharacterCreationPage implements OnInit {
   );
 
   readonly missing = computed(() => [
-    ...missingRequirements(this.character()),
+    ...missingRequirements(this.character(), this.creationRules().abilityMethod),
     ...subclassRequirement(
       this.classLevel(),
       this.selectedClassChoice(),
@@ -182,14 +188,24 @@ export class CharacterCreationPage implements OnInit {
     );
   }
 
-  updateOrigin(selection: OriginSelection): void {
+  updateAbilityMethod(abilityMethod: AbilityMethod): void {
+    this.creationRules.update((rules) => ({ ...rules, abilityMethod }));
+  }
+
+  updateSpecies(selection: SpeciesSelection): void {
+    this.character.update((character) => ({
+      ...character,
+      species: selection.species,
+      variant: selection.variant,
+    }));
+  }
+
+  updateBackground(background: string): void {
     this.character.update((character) => {
-      const backgroundChanged = character.background !== selection.background;
+      const backgroundChanged = character.background !== background;
       const next = {
         ...character,
-        species: selection.species,
-        variant: selection.variant,
-        background: selection.background,
+        background,
         // The pools belong to the background, so a stale pick would name an
         // ability or feat the new background does not offer.
         backgroundAsi: backgroundChanged ? [] : character.backgroundAsi,
@@ -384,6 +400,7 @@ function initialRules(): CharacterCreationRules {
     hpType: 'fixed',
     ignoreCoinWeight: true,
     obeyMulticlassRequirements: false,
+    abilityMethod: 'manual',
   };
 }
 
@@ -410,6 +427,7 @@ function initialCharacter(): Character {
       hpRollL1: null,
       ignoreCoinWeight: true,
       obeyMulticlassRequirements: false,
+      abilityMethod: 'manual',
     },
     abilities: ABILITY_CODES.map((ability) => ({ ability, base: 10, proficient: false })),
     backgroundAsi: [],
@@ -441,6 +459,7 @@ function withRules(character: Character, rules: CharacterCreationRules): Charact
       hpRollL1: rules.hpRollL1 ?? null,
       ignoreCoinWeight: rules.ignoreCoinWeight,
       obeyMulticlassRequirements: rules.obeyMulticlassRequirements,
+      abilityMethod: rules.abilityMethod,
     },
     experiencePoints: rules.levelingType === 'xp' ? (character.experiencePoints ?? 0) : null,
   };
@@ -453,10 +472,11 @@ function rulesOf(character: Character): CharacterCreationRules {
     hpRollL1: character.rules.hpRollL1 ?? undefined,
     ignoreCoinWeight: character.rules.ignoreCoinWeight,
     obeyMulticlassRequirements: character.rules.obeyMulticlassRequirements,
+    abilityMethod: character.rules.abilityMethod,
   };
 }
 
-function missingRequirements(character: Character): string[] {
+function missingRequirements(character: Character, method: AbilityMethod): string[] {
   const problems: string[] = [];
   if (character.name.trim() === '') problems.push('a name');
   if (character.species.trim() === '') problems.push('a species');
@@ -465,6 +485,7 @@ function missingRequirements(character: Character): string[] {
   if (character.backgroundAsi.length !== 3) {
     problems.push('three background ability bonuses');
   }
+  problems.push(...abilityScoreProblems(character, method));
   return problems;
 }
 

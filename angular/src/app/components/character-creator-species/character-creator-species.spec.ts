@@ -1,27 +1,24 @@
 import { TestBed } from '@angular/core/testing';
 
-import type { OriginChoices } from '@/models/Character';
+import type { SpeciesChoice } from '@/models/Character';
 
-import { CharacterCreatorOrigin } from './character-creator-origin';
+import { CharacterCreatorSpecies } from './character-creator-species';
 
-describe('CharacterCreatorOrigin', () => {
-  const choices: OriginChoices = {
-    species: [
-      {
-        ref: 'my-homebrew/elf',
-        name: 'Elf',
-        variants: [{ ref: 'my-homebrew/high-elf', name: 'High Elf' }],
-      },
-    ],
-    backgrounds: [{ ref: 'my-homebrew/wayfarer', name: 'Wayfarer' }],
-  };
+describe('CharacterCreatorSpecies', () => {
+  const choices: SpeciesChoice[] = [
+    {
+      ref: 'my-homebrew/elf',
+      name: 'Elf',
+      variants: [{ ref: 'my-homebrew/high-elf', name: 'High Elf' }],
+    },
+  ];
 
   const create = async () => {
     await TestBed.configureTestingModule({
-      imports: [CharacterCreatorOrigin],
+      imports: [CharacterCreatorSpecies],
     }).compileComponents();
 
-    const fixture = TestBed.createComponent(CharacterCreatorOrigin);
+    const fixture = TestBed.createComponent(CharacterCreatorSpecies);
     fixture.componentRef.setInput('choices', choices);
     await fixture.whenStable();
     return fixture;
@@ -34,11 +31,7 @@ describe('CharacterCreatorOrigin', () => {
 
     fixture.componentInstance.choseSpecies('my-homebrew/elf');
 
-    expect(emitted).toEqual({
-      species: 'my-homebrew/elf',
-      variant: null,
-      background: '',
-    });
+    expect(emitted).toEqual({ species: 'my-homebrew/elf', variant: null });
   });
 
   it('lists only the variants of the chosen species', async () => {
@@ -46,6 +39,6 @@ describe('CharacterCreatorOrigin', () => {
     fixture.componentRef.setInput('species', 'my-homebrew/elf');
     await fixture.whenStable();
 
-    expect(fixture.componentInstance.variants()).toEqual(choices.species[0].variants);
+    expect(fixture.componentInstance.variants()).toEqual(choices[0].variants);
   });
 });

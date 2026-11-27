@@ -47,70 +47,13 @@ describe('CharacterCreatorDetails', () => {
 
     const fixture = TestBed.createComponent(CharacterCreatorDetails);
     fixture.componentRef.setInput('content', content);
-    fixture.componentRef.setInput('backgroundAbilities', ['DEX', 'CON', 'WIS']);
-    fixture.componentRef.setInput('originFeatChoices', content.backgrounds[0].originFeats);
     fixture.componentRef.setInput('plan', plan);
-    fixture.componentRef.setInput('backgroundAsi', []);
-    fixture.componentRef.setInput('originFeats', []);
     fixture.componentRef.setInput('skills', []);
     fixture.componentRef.setInput('tools', []);
-    fixture.componentRef.setInput('items', []);
     fixture.componentRef.setInput('conditions', []);
     await fixture.whenStable();
     return fixture;
   };
-
-  it('emits a +1 bonus for a chosen background ability', async () => {
-    const fixture = await create();
-    let emitted: unknown;
-    fixture.componentInstance.backgroundAsiChanged.subscribe((value) => (emitted = value));
-
-    fixture.componentInstance.toggleBackgroundAbility('DEX', true);
-
-    expect(emitted).toEqual([{ ability: 'DEX', bonus: 1 }]);
-  });
-
-  it('refuses a fourth background bonus', async () => {
-    const fixture = await create();
-    fixture.componentRef.setInput('backgroundAsi', [
-      { ability: 'DEX', bonus: 1 },
-      { ability: 'CON', bonus: 1 },
-      { ability: 'WIS', bonus: 1 },
-    ]);
-    await fixture.whenStable();
-    let emitted = false;
-    fixture.componentInstance.backgroundAsiChanged.subscribe(() => (emitted = true));
-
-    fixture.componentInstance.toggleBackgroundAbility('INT', true);
-
-    expect(emitted).toBe(false);
-  });
-
-  it('turns one of three chosen abilities into the +2 without allowing another', async () => {
-    const fixture = await create();
-    fixture.componentRef.setInput('backgroundAsi', [
-      { ability: 'DEX', bonus: 1 },
-      { ability: 'CON', bonus: 1 },
-      { ability: 'WIS', bonus: 1 },
-    ]);
-    await fixture.whenStable();
-    const emitted: unknown[] = [];
-    fixture.componentInstance.backgroundAsiChanged.subscribe((value) => emitted.push(value));
-
-    fixture.componentInstance.setDistribution('2/1/1');
-    expect(emitted[0]).toEqual([
-      { ability: 'DEX', bonus: 2 },
-      { ability: 'CON', bonus: 1 },
-      { ability: 'WIS', bonus: 1 },
-    ]);
-
-    fixture.componentInstance.setPlusTwo('CON');
-    expect(emitted[1]).toEqual([
-      { ability: 'DEX', bonus: 1 },
-      { ability: 'CON', bonus: 2 },
-      { ability: 'WIS', bonus: 1 },
-    ]);
-  });
 
   it('keeps a granted skill locked and counts the class choice', async () => {
     const fixture = await create();
@@ -133,16 +76,16 @@ describe('CharacterCreatorDetails', () => {
     expect(fixture.componentInstance.isSkillSelected('my-homebrew/skyriding')).toBe(true);
   });
 
-  it('adds an item with quantity one and removes it at zero', async () => {
+  it('adds and removes a condition', async () => {
     const fixture = await create();
     const emitted: unknown[] = [];
-    fixture.componentInstance.itemsChanged.subscribe((value) => emitted.push(value));
+    fixture.componentInstance.conditionsChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.setItemQuantity('my-homebrew/longsword', '1');
-    fixture.componentInstance.setItemQuantity('my-homebrew/longsword', '0');
+    fixture.componentInstance.toggleCondition('frightened', true);
+    fixture.componentInstance.toggleCondition('frightened', false);
 
     expect(emitted).toEqual([
-      [{ item: 'my-homebrew/longsword', quantity: 1, equipped: false, attuned: false }],
+      [{ condition: 'frightened', remainingRounds: null, severity: 1 }],
       [],
     ]);
   });

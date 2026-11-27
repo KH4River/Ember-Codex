@@ -15,6 +15,16 @@ export type LevelingType = 'xp' | 'milestone';
 export type HpType = 'fixed' | 'rolled';
 export type OriginFeatOrigin = 'background' | 'species';
 
+/** 2024 PHB, "Determine Ability Scores". Manual is the rolled/free-entry
+ *  method: the player types the six numbers their dice produced. */
+export type AbilityMethod = 'standard' | 'point-buy' | 'manual';
+
+export const ABILITY_METHODS = [
+  'standard',
+  'point-buy',
+  'manual',
+] as const satisfies readonly AbilityMethod[];
+
 /** The six codes, in the order the ability table seeds them. */
 export const ABILITY_CODES = [
   'STR',
@@ -48,6 +58,7 @@ export interface CharacterCreationRules {
   hpRollL1?: number;
   ignoreCoinWeight: boolean;
   obeyMulticlassRequirements: boolean;
+  abilityMethod: AbilityMethod;
 }
 
 /** character_rule_preference */
@@ -56,6 +67,7 @@ export interface CharacterRules {
   hpRollL1: number | null;
   ignoreCoinWeight: boolean;
   obeyMulticlassRequirements: boolean;
+  abilityMethod: AbilityMethod;
 }
 
 export interface CharacterHp {

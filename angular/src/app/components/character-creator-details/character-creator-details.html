@@ -1,76 +1,4 @@
 <section class="step">
-  <h3>Background ability bonuses</h3>
-  <p class="hint">Apply +2/+1/+1 or +1/+1/+1 to the background's three abilities.</p>
-  @if (backgroundAbilities().length === 0) {
-    <p class="empty">Choose a background first.</p>
-  } @else {
-    <div class="distribution">
-      <label>
-        <input
-          type="radio"
-          name="background-distribution"
-          [checked]="distribution() === '2/1/1'"
-          (change)="setDistribution('2/1/1')"
-        />
-        +2/+1/+1
-      </label>
-      <label>
-        <input
-          type="radio"
-          name="background-distribution"
-          [checked]="distribution() === '1/1/1'"
-          (change)="setDistribution('1/1/1')"
-        />
-        +1/+1/+1
-      </label>
-    </div>
-
-    <div class="checklist">
-      @for (ability of backgroundAbilities(); track ability) {
-        <label>
-          <input
-            type="checkbox"
-            [checked]="isBackgroundAbility(ability)"
-            (change)="toggleBackgroundAbility(ability, $any($event.target).checked)"
-          />
-          {{ ability }}
-        </label>
-      }
-    </div>
-
-    @if (distribution() === '2/1/1' && backgroundAsi().length === 3) {
-      <p class="hint">Which ability gets the +2?</p>
-      <div class="checklist">
-        @for (entry of backgroundAsi(); track entry.ability) {
-          <label>
-            <input
-              type="radio"
-              name="background-plus-two"
-              [checked]="plusTwoAbility() === entry.ability"
-              (change)="setPlusTwo(entry.ability)"
-            />
-            {{ entry.ability }}
-          </label>
-        }
-      </div>
-    }
-  }
-</section>
-
-<section class="step">
-  <h3>Origin feat</h3>
-  <mat-form-field subscriptSizing="dynamic">
-    <mat-label>Origin feat</mat-label>
-    <mat-select [value]="originFeat()" (selectionChange)="choseOriginFeat($event.value)">
-      <mat-option [value]="null">No feat</mat-option>
-      @for (feat of originFeatChoices(); track feat.ref) {
-        <mat-option [value]="feat.ref">{{ feat.name }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
-</section>
-
-<section class="step">
   <h3>Skill proficiencies</h3>
   @if (plan().grantedSkills.length > 0) {
     <p class="hint">Granted by your background and class, and cannot be changed here.</p>
@@ -169,38 +97,6 @@
         </label>
       }
     </div>
-  }
-</section>
-
-<section class="step">
-  <h3>Carried items</h3>
-  @if (content().items.length === 0) {
-    <p class="empty">No items are installed.</p>
-  } @else {
-    <input
-      class="filter"
-      type="search"
-      placeholder="Search items…"
-      [value]="itemFilter()"
-      (input)="itemFilter.set($any($event.target).value)"
-    />
-    @if (filteredItems().length === 0) {
-      <p class="empty">No items match “{{ itemFilter() }}”.</p>
-    } @else {
-      <div class="checklist item-list">
-        @for (item of filteredItems(); track item.ref) {
-          <label class="item">
-            {{ item.name }}
-            <input
-              type="number"
-              min="0"
-              [value]="itemQuantity(item.ref)"
-              (change)="setItemQuantity(item.ref, $any($event.target).value)"
-            />
-          </label>
-        }
-      </div>
-    }
   }
 </section>
 

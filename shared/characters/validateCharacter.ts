@@ -20,7 +20,7 @@ import type {
   HpType,
   OriginFeatOrigin,
 } from '../models/Character';
-import { ABILITY_CODES } from '../models/Character';
+import { ABILITY_CODES, ABILITY_METHODS } from '../models/Character';
 import type { DamageRelation } from '../models/ContentPack';
 import { CharacterValidationError } from './errors';
 
@@ -324,7 +324,24 @@ function readRules(reader: CharacterReader, raw: Record<string, unknown>): Chara
       '"rules.obeyMulticlassRequirements"',
       true,
     ),
+    abilityMethod: readAbilityMethod(reader, raw),
   };
+}
+
+/** Files written before the method existed are manual: that was the only
+ *  way to enter a score at the time. */
+function readAbilityMethod(
+  reader: CharacterReader,
+  raw: Record<string, unknown>,
+): Character['rules']['abilityMethod'] {
+  if (raw['abilityMethod'] === undefined) return 'manual';
+  return reader.oneOf(
+    raw,
+    'abilityMethod',
+    '"rules.abilityMethod"',
+    ABILITY_METHODS,
+    'manual',
+  );
 }
 
 /** rule preferences have schema defaults, so an absent key takes its default. */

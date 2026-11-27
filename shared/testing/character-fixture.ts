@@ -22,6 +22,7 @@ export const characterFixture: Character = {
     hpRollL1: null,
     ignoreCoinWeight: true,
     obeyMulticlassRequirements: true,
+    abilityMethod: 'standard',
   },
   abilities: [
     { ability: 'STR', base: 15, proficient: true },
