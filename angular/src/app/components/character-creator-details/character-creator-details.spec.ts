@@ -14,15 +14,28 @@ describe('CharacterCreatorDetails', () => {
       { ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" },
       { ref: 'my-homebrew/thieves-tools', name: "Thieves' Tools" },
     ],
-    items: [{ ref: 'my-homebrew/longsword', name: 'Longsword' }],
+    items: [
+      {
+        ref: 'my-homebrew/longsword',
+        name: 'Longsword',
+        weight: 3,
+        costCp: 1500,
+        requiresAttunement: false,
+        weapon: null,
+        armour: null,
+      },
+    ],
     conditions: [{ ref: 'frightened', name: 'Frightened' }],
     backgrounds: [
       {
         ref: 'my-homebrew/wayfarer',
+        name: 'Wayfarer',
         abilities: ['DEX', 'CON', 'WIS'],
         originFeats: [{ ref: 'my-homebrew/alert', name: 'Alert' }],
         skills: [{ ref: 'my-homebrew/skyriding', name: 'Skyriding' }],
         tools: [{ ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" }],
+        features: [],
+        languages: [],
       },
     ],
   };

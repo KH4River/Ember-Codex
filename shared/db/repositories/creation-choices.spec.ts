@@ -2,7 +2,13 @@ import { runMigrations } from '../migrate';
 import { MIGRATIONS } from '../migrations.generated';
 import { FIXTURE_SQL } from '../../testing/pack-fixture';
 import { NodeSqlitePort } from '../../testing/node-sqlite.port';
-import { listClasses, listCreationContent, listOrigins } from './creation-choices';
+import {
+  getSpeciesDetail,
+  listClassOptions,
+  listClasses,
+  listCreationContent,
+  listOrigins,
+} from './creation-choices';
 
 /** A creation selector must offer only content the database has, and it must
  *  offer it by the portable reference the character stores. */
@@ -84,11 +90,238 @@ describe('creation choices', () => {
     expect(content.backgrounds).toEqual([
       {
         ref: 'my-homebrew/wayfarer',
+        name: 'Wayfarer',
         abilities: ['DEX', 'CON', 'WIS'],
         originFeats: [{ ref: 'my-homebrew/alert', name: 'Alert' }],
         skills: [{ ref: 'my-homebrew/skyriding', name: 'Skyriding' }],
         tools: [{ ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" }],
+        features: [
+          {
+            ref: 'my-homebrew/roadwise',
+            name: 'Roadwise',
+            description: 'You gain a knack for reading roads and maps.',
+            level: null,
+            grantedSpells: [],
+          },
+        ],
+        languages: [],
       },
     ]);
+  });
+
+  it('reads class progression as data, not special cases', async () => {
+    const classes = await listClasses(port);
+    const fighter = classes[0];
+    const starPriest = classes[1];
+
+    expect(fighter.grantSlots).toEqual([
+      { level: 1, kind: 'fighting_style', opens: 1 },
+      { level: 1, kind: 'weapon_mastery', opens: 3 },
+      { level: 4, kind: 'asi_or_feat', opens: 1 },
+    ]);
+    expect(fighter.cantripCounts).toEqual([]);
+    expect(fighter.preparedCounts).toEqual([]);
+    expect(fighter.spellSlots).toEqual([]);
+    expect(fighter.slotRecovery).toBeNull();
+    expect(fighter.masteryCategories).toEqual(['martial_melee', 'simple_melee']);
+    expect(fighter.armourTypes).toEqual(['heavy', 'light', 'medium', 'shield']);
+
+    expect(starPriest.grantSlots).toEqual([]);
+    expect(starPriest.cantripCounts).toEqual([
+      { level: 1, count: 3 },
+      { level: 10, count: 4 },
+    ]);
+    expect(starPriest.preparedCounts).toEqual([
+      { level: 1, spellLevel: 1, maxPrepared: 4 },
+      { level: 3, spellLevel: 2, maxPrepared: 6 },
+    ]);
+    expect(starPriest.spellSlots).toEqual([
+      { level: 1, slotLevel: 1, count: 4 },
+      { level: 1, slotLevel: 2, count: 2 },
+      { level: 3, slotLevel: 2, count: 3 },
+    ]);
+    expect(starPriest.slotRecovery).toBe('long_rest');
+    expect(starPriest.masteryCategories).toEqual([]);
+    expect(starPriest.armourTypes).toEqual([]);
+  });
+
+  it('scopes a class to its own spells and mastery-eligible weapons', async () => {
+    const fighter = await listClassOptions(port, 'my-homebrew/fighter');
+
+    expect(fighter.feats).toEqual([
+      {
+        ref: 'my-homebrew/alert',
+        name: 'Alert',
+        category: 'general',
+        prerequisites: [{ ability: 'DEX', minScore: 13 }],
+      },
+      {
+        ref: 'my-homebrew/ember-brand',
+        name: 'Ember Brand',
+        category: 'general',
+        prerequisites: [],
+      },
+    ]);
+    expect(fighter.spells).toEqual([]);
+    expect(fighter.weapons).toEqual([
+      {
+        ref: 'my-homebrew/ember-dagger',
+        name: 'Ember Dagger',
+        category: 'simple_melee',
+        damageDice: '1d4',
+        damageType: 'piercing',
+        properties: ['finesse', 'light'],
+        mastery: 'nick',
+      },
+      {
+        ref: 'my-homebrew/longsword',
+        name: 'Longsword',
+        category: 'martial_melee',
+        damageDice: '1d8',
+        damageType: 'slashing',
+        properties: ['versatile'],
+        mastery: 'sap',
+      },
+    ]);
+
+    const starPriest = await listClassOptions(port, 'my-homebrew/star-priest');
+    expect(starPriest.spells.map((spell) => [spell.ref, spell.level])).toEqual([
+      ['my-homebrew/word-of-light', 0],
+      ['srd-lite/fireball', 3],
+      ['my-homebrew/starfall', 5],
+    ]);
+    expect(starPriest.spells[1]).toEqual({
+      ref: 'srd-lite/fireball',
+      name: 'Fireball',
+      level: 3,
+      school: 'evocation',
+      ritual: false,
+      concentration: false,
+      castingTime: '1 action',
+      range: '150 feet',
+      duration: 'Instantaneous',
+    });
+    expect(starPriest.weapons).toEqual([]);
+  });
+
+  it('returns no options for a class reference the library does not have', async () => {
+    expect(await listClassOptions(port, 'missing-pack/fighter')).toEqual({
+      feats: [],
+      spells: [],
+      weapons: [],
+    });
+  });
+
+  it('reads a species with its traits, variants and granted spells', async () => {
+    const elf = await getSpeciesDetail(port, 'my-homebrew/elf');
+
+    expect(elf).toEqual({
+      ref: 'my-homebrew/elf',
+      name: 'Elf',
+      size: 'medium',
+      speed: 30,
+      features: [
+        {
+          ref: 'my-homebrew/elf-darkvision',
+          name: 'Darkvision',
+          description: 'You can see in dim light within 60 feet as if it were bright light.',
+          level: null,
+          grantedSpells: [],
+        },
+      ],
+      languages: [],
+      variants: [
+        {
+          ref: 'my-homebrew/high-elf',
+          name: 'High Elf',
+          kind: 'lineage',
+          features: [
+            {
+              ref: 'my-homebrew/trance',
+              name: 'Trance',
+              description: 'You do not need to sleep.',
+              level: null,
+              grantedSpells: [],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('reads a feature-granted spell and the language its effect carries', async () => {
+    await port.exec(`
+      INSERT INTO effect (source_id, slug, name, base_value) VALUES
+        ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'elf-language', 'Elf Language', 0);
+      INSERT INTO effect_language (effect_id, language_id) VALUES
+        ((SELECT id FROM effect WHERE slug = 'elf-language'),
+         (SELECT id FROM language WHERE slug = 'old-tongue'));
+      INSERT INTO feature_effect (feature_id, effect_id) VALUES
+        ((SELECT id FROM feature WHERE slug = 'elf-darkvision'),
+         (SELECT id FROM effect WHERE slug = 'elf-language'));
+      INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable) VALUES
+        ((SELECT id FROM feature WHERE slug = 'trance'),
+         (SELECT id FROM spell WHERE slug = 'word-of-light'), NULL, 1);
+    `);
+
+    const elf = await getSpeciesDetail(port, 'my-homebrew/elf');
+
+    expect(elf?.languages).toEqual([{ ref: 'my-homebrew/old-tongue', name: 'Old Tongue' }]);
+    expect(elf?.variants[0].features[0].grantedSpells).toEqual([
+      {
+        spell: 'my-homebrew/word-of-light',
+        name: 'Word of Light',
+        grantLevel: null,
+        replaceable: true,
+      },
+    ]);
+  });
+
+  it('returns null when the species reference does not resolve', async () => {
+    expect(await getSpeciesDetail(port, 'missing-pack/elf')).toBeNull();
+  });
+
+  it('reads weapon and armour rows as item detail', async () => {
+    const content = await listCreationContent(port);
+
+    expect(content.items.find((item) => item.ref === 'my-homebrew/longsword')).toEqual({
+      ref: 'my-homebrew/longsword',
+      name: 'Longsword',
+      weight: 3,
+      costCp: 1500,
+      requiresAttunement: false,
+      weapon: {
+        ref: 'my-homebrew/longsword',
+        name: 'Longsword',
+        category: 'martial_melee',
+        damageDice: '1d8',
+        damageType: 'slashing',
+        properties: ['versatile'],
+        mastery: 'sap',
+      },
+      armour: null,
+    });
+    expect(content.items.find((item) => item.ref === 'my-homebrew/chain-shirt')).toEqual({
+      ref: 'my-homebrew/chain-shirt',
+      name: 'Chain Shirt',
+      weight: 20,
+      costCp: 5000,
+      requiresAttunement: false,
+      weapon: null,
+      armour: {
+        type: 'medium',
+        baseAc: 13,
+        maxDexBonus: 2,
+        stealthDisadvantage: false,
+      },
+    });
+    const dagger = content.items.find((item) => item.ref === 'my-homebrew/ember-dagger');
+    expect(dagger?.requiresAttunement).toBe(true);
+    expect(dagger?.weapon?.properties).toEqual(['finesse', 'light']);
+    expect(dagger?.weapon?.mastery).toBe('nick');
+    expect(content.items.find((item) => item.ref === 'my-homebrew/traveler-pack')).toMatchObject({
+      weapon: null,
+      armour: null,
+    });
   });
 });

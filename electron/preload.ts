@@ -23,6 +23,10 @@ const api: ElectronApi = {
     listOrigins: () => ipcRenderer.invoke('database:list-origins'),
     listClasses: () => ipcRenderer.invoke('database:list-classes'),
     listCreationContent: () => ipcRenderer.invoke('database:list-creation-content'),
+    listClassOptions: (classRef) =>
+      ipcRenderer.invoke('database:list-class-options', classRef),
+    getSpeciesDetail: (speciesRef) =>
+      ipcRenderer.invoke('database:get-species-detail', speciesRef),
     sqliteVersion: () => ipcRenderer.invoke('database:sqlite-version'),
   },
   jsonFiles: {

@@ -9,7 +9,20 @@
  * database stores ids; the repository translates at its edge.
  */
 
-import type { AbilityCode, DamageRelation, Ref } from './ContentPack';
+import type {
+  AbilityCode,
+  ArmourType,
+  DamageRelation,
+  FeatCategory,
+  KnownGrantKind,
+  MasteryProperty,
+  Ref,
+  SpeciesSize,
+  SpellSchool,
+  VariantKind,
+  WeaponCategory,
+  WeaponProperty,
+} from './ContentPack';
 
 export type LevelingType = 'xp' | 'milestone';
 export type HpType = 'fixed' | 'rolled';
@@ -251,6 +264,90 @@ export interface CharacterSummary {
   level: number;
 }
 
+/** class_grant_kind.code. A pack may add a mechanic by seeding the vocabulary;
+ *  the known four are the ones creation knows how to offer. */
+export type GrantKind = KnownGrantKind;
+
+/** One class level that opens a number of picks of one kind. Picks are
+ *  incremental: the allowance at a level is the sum of every row reached. */
+export interface GrantSlotChoice {
+  level: number;
+  kind: GrantKind;
+  opens: number;
+}
+
+export interface ClassLevelCount {
+  level: number;
+  count: number;
+}
+
+export interface PreparedCount {
+  level: number;
+  spellLevel: number;
+  /** The table value. The casting-ability modifier is added at read time. */
+  maxPrepared: number;
+}
+
+export interface SpellSlotCount {
+  level: number;
+  slotLevel: number;
+  count: number;
+}
+
+/** A feat the character may choose, with the score gates its category uses. */
+export interface FeatChoice extends ContentChoice {
+  category: FeatCategory;
+  prerequisites: { ability: AbilityCode; minScore: number }[];
+}
+
+export interface SpellChoice extends ContentChoice {
+  level: number;
+  school: SpellSchool;
+  ritual: boolean;
+  concentration: boolean;
+  castingTime: string;
+  range: string;
+  duration: string;
+}
+
+export interface WeaponChoice extends ContentChoice {
+  category: WeaponCategory;
+  damageDice: string;
+  damageType: string;
+  properties: WeaponProperty[];
+  mastery: MasteryProperty | null;
+}
+
+export interface ArmourChoice {
+  type: ArmourType;
+  baseAc: number;
+  maxDexBonus: number | null;
+  stealthDisadvantage: boolean;
+}
+
+/** An item and the weapon and armour rows that hang off it, if any. */
+export interface ItemDetail extends ContentChoice {
+  weight: number;
+  costCp: number;
+  requiresAttunement: boolean;
+  weapon: WeaponChoice | null;
+  armour: ArmourChoice | null;
+}
+
+export interface GrantedSpellChoice {
+  spell: Ref;
+  name: string;
+  /** The class level the spell arrives. Null means innate. */
+  grantLevel: number | null;
+  replaceable: boolean;
+}
+
+export interface FeatureDetail extends ContentChoice {
+  description: string;
+  level: number | null;
+  grantedSpells: GrantedSpellChoice[];
+}
+
 /** A creation step's choice. Refs are resolved by the repository. */
 export interface SubclassChoice {
   ref: Ref;
@@ -273,6 +370,22 @@ export interface ClassChoice {
   skillChoice: ProficiencyChoice | null;
   toolChoice: ProficiencyChoice | null;
   subclasses: SubclassChoice[];
+  /** Level progression: picks, cantrips, prepared spells and slots. */
+  grantSlots: GrantSlotChoice[];
+  cantripCounts: ClassLevelCount[];
+  preparedCounts: PreparedCount[];
+  spellSlots: SpellSlotCount[];
+  slotRecovery: 'short_rest' | 'long_rest' | null;
+  masteryCategories: WeaponCategory[];
+  armourTypes: ArmourType[];
+}
+
+/** What a class can offer once the player has chosen it. Read by reference, so
+ *  the page never loads every spell or weapon in the library. */
+export interface ClassOptions {
+  feats: FeatChoice[];
+  spells: SpellChoice[];
+  weapons: WeaponChoice[];
 }
 
 export interface SpeciesVariantChoice {
@@ -284,6 +397,23 @@ export interface SpeciesChoice {
   ref: Ref;
   name: string;
   variants: SpeciesVariantChoice[];
+}
+
+export interface SpeciesVariantDetail {
+  ref: Ref;
+  name: string;
+  kind: VariantKind;
+  features: FeatureDetail[];
+}
+
+/** The species and everything its traits grant. Read when the player chooses
+ *  one, not on launch. */
+export interface SpeciesDetail extends ContentChoice {
+  size: SpeciesSize;
+  speed: number;
+  features: FeatureDetail[];
+  languages: ContentChoice[];
+  variants: SpeciesVariantDetail[];
 }
 
 export interface BackgroundChoice {
@@ -312,21 +442,22 @@ export interface ProficiencyPlan {
 }
 
 /** What a background offers at creation: the ability pool the three bonuses
- *  come from, the Origin feat pool (empty means "a feat of your choice"), and
- *  fixed skill and tool grants. */
-export interface BackgroundDetail {
-  ref: Ref;
+ *  come from, the Origin feat pool (empty means "a feat of your choice"), fixed
+ *  skill and tool grants, and the features and languages its traits carry. */
+export interface BackgroundDetail extends ContentChoice {
   abilities: AbilityCode[];
   originFeats: ContentChoice[];
   skills: ContentChoice[];
   tools: ContentChoice[];
+  features: FeatureDetail[];
+  languages: ContentChoice[];
 }
 
 /** The remaining creation steps' options, read in one call. */
 export interface CreationContent {
   skills: ContentChoice[];
   tools: ContentChoice[];
-  items: ContentChoice[];
+  items: ItemDetail[];
   conditions: ContentChoice[];
   backgrounds: BackgroundDetail[];
 }

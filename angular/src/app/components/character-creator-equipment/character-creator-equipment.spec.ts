@@ -8,7 +8,17 @@ describe('CharacterCreatorEquipment', () => {
   const content: CreationContent = {
     skills: [],
     tools: [],
-    items: [{ ref: 'my-homebrew/longsword', name: 'Longsword' }],
+    items: [
+      {
+        ref: 'my-homebrew/longsword',
+        name: 'Longsword',
+        weight: 3,
+        costCp: 1500,
+        requiresAttunement: false,
+        weapon: null,
+        armour: null,
+      },
+    ],
     conditions: [],
     backgrounds: [],
   };

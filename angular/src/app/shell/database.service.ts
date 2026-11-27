@@ -7,9 +7,12 @@ import type {
   Character,
   CharacterSummary,
   ClassChoice,
+  ClassOptions,
   CreationContent,
   OriginChoices,
+  SpeciesDetail,
 } from '@/models/Character';
+import type { Ref } from '@/models/ContentPack';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { PackSummary } from '@/models/PackSummary';
 import type { ImportTextOptions } from '@/packs/importPackText';
@@ -81,6 +84,14 @@ export class DatabaseService implements DatabaseApi {
 
   listCreationContent(): Promise<CreationContent> {
     return this.call((api) => api.listCreationContent());
+  }
+
+  listClassOptions(classRef: Ref): Promise<ClassOptions> {
+    return this.call((api) => api.listClassOptions(classRef));
+  }
+
+  getSpeciesDetail(speciesRef: Ref): Promise<SpeciesDetail | null> {
+    return this.call((api) => api.getSpeciesDetail(speciesRef));
   }
 
   sqliteVersion(): Promise<string> {

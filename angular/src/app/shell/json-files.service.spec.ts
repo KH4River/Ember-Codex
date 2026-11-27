@@ -24,6 +24,8 @@ const database: DatabaseApi = {
     conditions: [],
     backgrounds: [],
   }),
+  listClassOptions: async () => ({ feats: [], spells: [], weapons: [] }),
+  getSpeciesDetail: async () => null,
   sqliteVersion: async () => '3.0.0',
 };
 

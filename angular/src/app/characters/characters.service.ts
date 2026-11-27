@@ -4,9 +4,12 @@ import type {
   Character,
   CharacterSummary,
   ClassChoice,
+  ClassOptions,
   CreationContent,
   OriginChoices,
+  SpeciesDetail,
 } from '@/models/Character';
+import type { Ref } from '@/models/ContentPack';
 import type { CharacterImportResult } from '@/api/DatabaseApi';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 
@@ -72,6 +75,16 @@ export class CharactersService {
   /** Skills, tools, items, conditions and the background pools. */
   listCreationContent(): Promise<CreationContent> {
     return this.database.listCreationContent();
+  }
+
+  /** Feats, spells and mastery-eligible weapons for one class. */
+  listClassOptions(classRef: Ref): Promise<ClassOptions> {
+    return this.database.listClassOptions(classRef);
+  }
+
+  /** Traits, granted spells and languages for one species. */
+  getSpeciesDetail(speciesRef: Ref): Promise<SpeciesDetail | null> {
+    return this.database.getSpeciesDetail(speciesRef);
   }
 }
 

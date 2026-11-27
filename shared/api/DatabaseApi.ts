@@ -3,9 +3,12 @@ import type {
   Character,
   CharacterSummary,
   ClassChoice,
+  ClassOptions,
   CreationContent,
   OriginChoices,
+  SpeciesDetail,
 } from '../models/Character';
+import type { Ref } from '../models/ContentPack';
 import type {
   CharacterImportOutcome,
   CharacterImportTextOptions,
@@ -39,6 +42,11 @@ export interface DatabaseApi {
   listOrigins(): Promise<OriginChoices>;
   listClasses(): Promise<ClassChoice[]>;
   listCreationContent(): Promise<CreationContent>;
+  /** Feats, spells and mastery-eligible weapons for one chosen class. */
+  listClassOptions(classRef: Ref): Promise<ClassOptions>;
+  /** The species' traits, granted spells and languages, or null when the pack
+   *  that owns it is no longer installed. */
+  getSpeciesDetail(speciesRef: Ref): Promise<SpeciesDetail | null>;
   sqliteVersion(): Promise<string>;
 }
 

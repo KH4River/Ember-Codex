@@ -8,10 +8,13 @@ import {
 
 const background: BackgroundDetail = {
   ref: 'pack/acolyte',
+  name: 'Acolyte',
   abilities: ['INT', 'WIS', 'CHA'],
   originFeats: [],
   skills: [{ ref: 'pack/insight', name: 'Insight' }],
   tools: [{ ref: 'pack/calligraphers', name: "Calligrapher's Supplies" }],
+  features: [],
+  languages: [],
 };
 
 const fighter: ClassChoice = {
@@ -31,6 +34,13 @@ const fighter: ClassChoice = {
   },
   toolChoice: null,
   subclasses: [],
+  grantSlots: [],
+  cantripCounts: [],
+  preparedCounts: [],
+  spellSlots: [],
+  slotRecovery: null,
+  masteryCategories: [],
+  armourTypes: [],
 };
 
 const plan = (): ProficiencyPlan => buildProficiencyPlan(background, fighter, undefined);

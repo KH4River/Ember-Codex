@@ -28,6 +28,12 @@ function assertSlug(slug: unknown): asserts slug is string {
   }
 }
 
+function assertReference(ref: unknown): asserts ref is string {
+  if (typeof ref !== 'string' || ref.length === 0) {
+    throw new TypeError('database: a content reference must be a non-empty string');
+  }
+}
+
 function assertUuid(uuid: unknown): asserts uuid is string {
   if (typeof uuid !== 'string' || uuid.length !== 36) {
     throw new TypeError('database: a character uuid must be a 36-character string');
@@ -121,6 +127,14 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:list-origins', () => api.listOrigins());
   ipcMain.handle('database:list-classes', () => api.listClasses());
   ipcMain.handle('database:list-creation-content', () => api.listCreationContent());
+  ipcMain.handle('database:list-class-options', (_event, classRef: unknown) => {
+    assertReference(classRef);
+    return api.listClassOptions(classRef);
+  });
+  ipcMain.handle('database:get-species-detail', (_event, speciesRef: unknown) => {
+    assertReference(speciesRef);
+    return api.getSpeciesDetail(speciesRef);
+  });
   ipcMain.handle('database:sqlite-version', () => api.sqliteVersion());
 }
 

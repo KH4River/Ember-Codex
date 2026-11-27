@@ -24,6 +24,13 @@ describe('CharacterCreatorClassSelector', () => {
           tools: [],
         },
       ],
+      grantSlots: [],
+      cantripCounts: [],
+      preparedCounts: [],
+      spellSlots: [],
+      slotRecovery: null,
+      masteryCategories: [],
+      armourTypes: [],
     },
   ];
 

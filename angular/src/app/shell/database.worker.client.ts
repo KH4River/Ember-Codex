@@ -5,9 +5,12 @@ import type {
   Character,
   CharacterSummary,
   ClassChoice,
+  ClassOptions,
   CreationContent,
   OriginChoices,
+  SpeciesDetail,
 } from '@/models/Character';
+import type { Ref } from '@/models/ContentPack';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { PackSummary } from '@/models/PackSummary';
 import type { ImportTextOptions } from '@/packs/importPackText';
@@ -116,6 +119,14 @@ export class WorkerDatabaseClient implements DatabaseApi {
 
   listCreationContent(): Promise<CreationContent> {
     return this.call('listCreationContent', []);
+  }
+
+  listClassOptions(classRef: Ref): Promise<ClassOptions> {
+    return this.call('listClassOptions', [classRef]);
+  }
+
+  getSpeciesDetail(speciesRef: Ref): Promise<SpeciesDetail | null> {
+    return this.call('getSpeciesDetail', [speciesRef]);
   }
 
   sqliteVersion(): Promise<string> {
