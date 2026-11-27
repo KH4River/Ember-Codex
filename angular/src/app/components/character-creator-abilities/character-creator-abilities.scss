@@ -37,6 +37,33 @@
   margin-block-end: 0.75rem;
 }
 
+.roll-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-block-end: 0.75rem;
+}
+
+.roll {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-label-large);
+  cursor: pointer;
+}
+
+.roll:hover {
+  border-color: var(--mat-sys-primary);
+}
+
+.roll:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
 .ability-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -127,6 +154,31 @@
 .modifier {
   font: var(--mat-sys-title-large);
   color: var(--mat-sys-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.final-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block-start: 0.4rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.final-label {
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.final-score {
+  font: var(--mat-sys-title-large);
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
   font-variant-numeric: tabular-nums;
 }
 

@@ -88,6 +88,31 @@
 </section>
 
 <section class="step">
+  <h3>Background grants</h3>
+  <p class="hint">These proficiencies come from the background.</p>
+  @if (grantedSkills().length === 0 && grantedTools().length === 0) {
+    <p class="empty">This background grants no fixed skills or tools.</p>
+  } @else {
+    @if (grantedSkills().length > 0) {
+      <h4>Skills</h4>
+      <ul class="grants">
+        @for (skill of grantedSkills(); track skill.ref) {
+          <li>{{ skill.name }}</li>
+        }
+      </ul>
+    }
+    @if (grantedTools().length > 0) {
+      <h4>Tools</h4>
+      <ul class="grants">
+        @for (tool of grantedTools(); track tool.ref) {
+          <li>{{ tool.name }}</li>
+        }
+      </ul>
+    }
+  }
+</section>
+
+<section class="step">
   <h3>Origin feat</h3>
   <mat-form-field subscriptSizing="dynamic">
     <mat-label>Origin feat</mat-label>

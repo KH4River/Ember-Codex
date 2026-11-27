@@ -190,4 +190,35 @@ describe('CharacterCreatorAbilities', () => {
     expect(methods).toEqual(['standard']);
     expect(emitted?.map((entry) => entry.base)).toEqual([15, 14, 13, 12, 10, 8]);
   });
+
+  it('shows the final score after the background and ASI bonuses', async () => {
+    const fixture = await create(standardScores);
+    fixture.componentRef.setInput('backgroundAsi', [{ ability: 'STR', bonus: 2 }]);
+    fixture.componentRef.setInput('asiBonuses', [
+      { class: 'pack/fighter', level: 4, pickNo: 1, ability: 'STR', bonus: 1 },
+    ]);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+
+    expect(component.backgroundBonusOf('STR')).toBe(2);
+    expect(component.asiBonusOf('STR')).toBe(1);
+    expect(component.finalScore(standardScores[0])).toBe(18);
+    expect(component.modifier(component.finalScore(standardScores[0]))).toBe('+4');
+  });
+
+  it('fills all six scores from a roll and still accepts an edit', async () => {
+    const fixture = await create(standardScores);
+    let emitted: CharacterAbility[] | undefined;
+    fixture.componentInstance.abilitiesChanged.subscribe((value) => (emitted = value));
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+
+    fixture.componentInstance.roll();
+    random.mockRestore();
+
+    expect(emitted?.map((entry) => entry.base)).toEqual([18, 18, 18, 18, 18, 18]);
+
+    fixture.componentRef.setInput('abilities', emitted);
+    fixture.componentInstance.setBase(standardScores[0], '12');
+    expect(emitted?.[0].base).toBe(12);
+  });
 });

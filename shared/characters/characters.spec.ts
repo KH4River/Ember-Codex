@@ -34,6 +34,32 @@ describe('saving and loading a character', () => {
     expect(await loadCharacter(port, characterFixture.uuid)).toEqual(characterFixture);
   });
 
+  it('keeps equipped and attuned state through a save and load', async () => {
+    const character: Character = {
+      ...characterFixture,
+      items: [
+        { item: 'my-homebrew/longsword', quantity: 1, equipped: true, attuned: false },
+        { item: 'my-homebrew/ember-dagger', quantity: 1, equipped: false, attuned: true },
+      ],
+    };
+    await saveCharacter(port, character);
+
+    const loaded = (await loadCharacter(port, character.uuid))?.items ?? [];
+    expect(loaded).toHaveLength(2);
+    expect(loaded.find((entry) => entry.item === 'my-homebrew/longsword')).toEqual({
+      item: 'my-homebrew/longsword',
+      quantity: 1,
+      equipped: true,
+      attuned: false,
+    });
+    expect(loaded.find((entry) => entry.item === 'my-homebrew/ember-dagger')).toEqual({
+      item: 'my-homebrew/ember-dagger',
+      quantity: 1,
+      equipped: false,
+      attuned: true,
+    });
+  });
+
   it('stores the image columns 002 added', async () => {
     await saveCharacter(port, characterFixture);
 

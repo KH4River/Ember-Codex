@@ -460,6 +460,9 @@ export interface CreationContent {
   items: ItemDetail[];
   conditions: ContentChoice[];
   backgrounds: BackgroundDetail[];
+  /** Origin-category feats, for a background whose pool is "a feat of your
+   *  choice". */
+  originFeats: ContentChoice[];
 }
 
 /** The pools a creation step reads. The character file carries refs, not these. */

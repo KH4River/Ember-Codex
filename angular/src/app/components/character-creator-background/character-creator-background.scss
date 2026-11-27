@@ -36,3 +36,14 @@
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
   gap: 0.35rem 1rem;
 }
+
+.step h4 {
+  margin: 0.35rem 0 0.1rem;
+  font: var(--mat-sys-label-large);
+}
+
+.grants {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--mat-sys-on-surface);
+}

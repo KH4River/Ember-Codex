@@ -177,4 +177,20 @@ describe('CharacterCreatorBackground', () => {
 
     expect(emitted).toEqual([{ feat: 'my-homebrew/alert', origin: 'background' }]);
   });
+
+  it('shows the fixed skill and tool grants the background applies', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('grantedSkills', [
+      { ref: 'my-homebrew/skyriding', name: 'Skyriding' },
+    ]);
+    fixture.componentRef.setInput('grantedTools', [
+      { ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" },
+    ]);
+    await fixture.whenStable();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Skyriding');
+    expect(text).toContain("Smith's Tools");
+    expect(text).toContain('These proficiencies come from the background.');
+  });
 });

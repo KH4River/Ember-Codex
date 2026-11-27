@@ -97,6 +97,10 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.listClasses();
     case 'listCreationContent':
       return api.listCreationContent();
+    case 'listClassOptions':
+      return api.listClassOptions(request.args[0] as string);
+    case 'getSpeciesDetail':
+      return api.getSpeciesDetail(request.args[0] as string);
     case 'sqliteVersion':
       return api.sqliteVersion();
     default:

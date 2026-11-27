@@ -1,19 +1,44 @@
 import type { AbilityCode } from '../models/ContentPack';
-import type { Character, CharacterAbility } from '../models/Character';
+import type {
+  Character,
+  CharacterAbility,
+  CharacterAsiBonus,
+  CharacterBackgroundAsi,
+} from '../models/Character';
 
 /** Rules-derived values that must not be typed in by the player: saving-throw
  *  proficiency and hit points come from the chosen class and ability scores. */
 
+/** The final score from one base score and its two bonus sources. */
+export function effectiveAbilityScoreFor(
+  ability: AbilityCode,
+  base: number,
+  backgroundAsi: readonly CharacterBackgroundAsi[],
+  asiBonuses: readonly CharacterAsiBonus[],
+): number {
+  const background = bonusFor(backgroundAsi, ability);
+  const asi = bonusFor(asiBonuses, ability);
+  return base + background + asi;
+}
+
+function bonusFor(
+  bonuses: readonly { ability: AbilityCode; bonus: number }[],
+  ability: AbilityCode,
+): number {
+  return bonuses
+    .filter((entry) => entry.ability === ability)
+    .reduce((sum, entry) => sum + entry.bonus, 0);
+}
+
 /** The final score: the base, the background bonuses and every ASI bonus. */
 export function effectiveAbilityScore(character: Character, ability: AbilityCode): number {
   const base = character.abilities.find((entry) => entry.ability === ability)?.base ?? 10;
-  const background = character.backgroundAsi
-    .filter((entry) => entry.ability === ability)
-    .reduce((sum, entry) => sum + entry.bonus, 0);
-  const asi = character.asiBonuses
-    .filter((entry) => entry.ability === ability)
-    .reduce((sum, entry) => sum + entry.bonus, 0);
-  return base + background + asi;
+  return effectiveAbilityScoreFor(
+    ability,
+    base,
+    character.backgroundAsi,
+    character.asiBonuses,
+  );
 }
 
 export function abilityModifier(score: number): number {

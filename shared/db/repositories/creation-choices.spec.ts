@@ -281,6 +281,18 @@ describe('creation choices', () => {
     expect(await getSpeciesDetail(port, 'missing-pack/elf')).toBeNull();
   });
 
+  it('lists Origin-category feats as the open background pool', async () => {
+    await port.exec(`
+      INSERT INTO feat (source_id, slug, name, description, category_id) VALUES
+        ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'lucky', 'Lucky', 'x',
+         (SELECT id FROM feat_category WHERE code = 'origin'));
+    `);
+
+    const content = await listCreationContent(port);
+
+    expect(content.originFeats).toEqual([{ ref: 'my-homebrew/lucky', name: 'Lucky' }]);
+  });
+
   it('reads weapon and armour rows as item detail', async () => {
     const content = await listCreationContent(port);
 

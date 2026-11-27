@@ -11,13 +11,17 @@ import {
   matchesStandardArray,
   pointBuyCost,
   pointBuySpent,
+  rollAbilityScores,
 } from '@/characters/abilityScores';
+import { abilityModifier, effectiveAbilityScoreFor } from '@/characters/derive';
 import { AbilitiesService } from '@/data/abilities.service';
 import type {
   AbilityMethod,
   CharacterAbility,
+  CharacterAsiBonus,
   CharacterBackgroundAsi,
 } from '@/models/Character';
+import type { AbilityCode } from '@/models/ContentPack';
 
 interface MethodOption {
   readonly value: AbilityMethod;
@@ -45,6 +49,7 @@ export class CharacterCreatorAbilities {
 
   abilities = input.required<CharacterAbility[]>();
   backgroundAsi = input<CharacterBackgroundAsi[]>([]);
+  asiBonuses = input<CharacterAsiBonus[]>([]);
   method = input<AbilityMethod>('manual');
   abilitiesChanged = output<CharacterAbility[]>();
   methodChanged = output<AbilityMethod>();
@@ -74,9 +79,37 @@ export class CharacterCreatorAbilities {
   }
 
   modifier(score: number): string {
-    const modifier = Math.floor((score - 10) / 2);
+    const modifier = abilityModifier(score);
     if (modifier >= 0) return `+${modifier}`;
     return `${modifier}`;
+  }
+
+  /** The editor writes the base score. The final score adds the background and
+   *  ASI bonuses and is never editable here. */
+  finalScore(ability: CharacterAbility): number {
+    return effectiveAbilityScoreFor(
+      ability.ability,
+      ability.base,
+      this.backgroundAsi(),
+      this.asiBonuses(),
+    );
+  }
+
+  backgroundBonusOf(ability: AbilityCode): number {
+    return bonusOf(this.backgroundAsi(), ability);
+  }
+
+  asiBonusOf(ability: AbilityCode): number {
+    return bonusOf(this.asiBonuses(), ability);
+  }
+
+  /** Fill all six scores as if each were 4d6 drop lowest. The player can still
+   *  edit or reassign them. */
+  roll(): void {
+    const scores = rollAbilityScores();
+    this.abilitiesChanged.emit(
+      this.abilities().map((entry, index) => ({ ...entry, base: scores[index] ?? 10 })),
+    );
   }
 
   setMethod(method: AbilityMethod): void {
@@ -97,9 +130,7 @@ export class CharacterCreatorAbilities {
   /** A background bonus is added to this score later, so it lowers the
    *  headroom here. Together they still stop at 20. */
   maxBaseScore(ability: CharacterAbility): number {
-    const bonus = this.backgroundAsi()
-      .filter((entry) => entry.ability === ability.ability)
-      .reduce((sum, entry) => sum + entry.bonus, 0);
+    const bonus = this.backgroundBonusOf(ability.ability);
     return Math.max(1, ABILITY_SCORE_MAX - bonus);
   }
 
@@ -190,4 +221,13 @@ function readManualScore(value: string, max: number): number | null {
   const score = Number(value);
   if (!Number.isInteger(score)) return null;
   return Math.min(max, Math.max(1, score));
+}
+
+function bonusOf(
+  bonuses: readonly { ability: AbilityCode; bonus: number }[],
+  ability: AbilityCode,
+): number {
+  return bonuses
+    .filter((entry) => entry.ability === ability)
+    .reduce((sum, entry) => sum + entry.bonus, 0);
 }

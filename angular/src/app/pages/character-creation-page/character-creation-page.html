@@ -65,6 +65,8 @@
             [originFeatChoices]="originFeatChoices()"
             [backgroundAsi]="character().backgroundAsi"
             [originFeats]="character().originFeats"
+            [grantedSkills]="backgroundSkills()"
+            [grantedTools]="backgroundTools()"
             (backgroundChanged)="updateBackground($event)"
             (backgroundAsiChanged)="updateBackgroundAsi($event)"
             (originFeatsChanged)="updateOriginFeats($event)"
@@ -88,6 +90,7 @@
           <app-character-creator-abilities
             [abilities]="character().abilities"
             [backgroundAsi]="character().backgroundAsi"
+            [asiBonuses]="character().asiBonuses"
             [method]="creationRules().abilityMethod"
             (abilitiesChanged)="updateAbilities($event)"
             (methodChanged)="updateAbilityMethod($event)"

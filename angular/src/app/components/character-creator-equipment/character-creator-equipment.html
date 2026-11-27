@@ -30,3 +30,44 @@
     }
   }
 </section>
+
+<section class="step">
+  <h3>Carried items</h3>
+  <p class="hint">
+    Equipped items count on the sheet. Only items that require attunement can
+    be attuned, and at most {{ attunementCap }} can be attuned at once.
+  </p>
+  @if (warning(); as message) {
+    <p class="warning" role="alert">{{ message }}</p>
+  }
+  @if (items().length === 0) {
+    <p class="empty">No items carried yet.</p>
+  } @else {
+    <p class="hint">{{ attunedCount() }} of {{ attunementCap }} items attuned.</p>
+    <div class="carried-list">
+      @for (entry of carriedItems(); track entry.item.item) {
+        <div class="carried">
+          <span class="carried-name">{{ entry.detail?.name ?? entry.item.item }}</span>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              [checked]="entry.item.equipped"
+              (change)="setEquipped(entry.item.item, $any($event.target).checked)"
+            />
+            Equipped
+          </label>
+          @if (entry.detail?.requiresAttunement === true) {
+            <label class="toggle">
+              <input
+                type="checkbox"
+                [checked]="entry.item.attuned"
+                (change)="setAttuned(entry.item.item, $any($event.target).checked)"
+              />
+              Attuned
+            </label>
+          }
+        </div>
+      }
+    </div>
+  }
+</section>

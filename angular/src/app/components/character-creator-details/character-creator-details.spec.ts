@@ -38,6 +38,7 @@ describe('CharacterCreatorDetails', () => {
         languages: [],
       },
     ],
+    originFeats: [],
   };
 
   const plan: ProficiencyPlan = {

@@ -40,6 +40,15 @@
   </p>
 }
 
+@if (method() === 'manual') {
+  <div class="roll-row">
+    <button type="button" class="roll" (click)="roll()">
+      Roll 4d6, drop lowest
+    </button>
+    <span class="hint">Fills all six scores; you can still edit them.</span>
+  </div>
+}
+
 @if (error()) {
   <p class="error">Could not read the database: {{ error() }}</p>
 }
@@ -98,8 +107,23 @@
             />
           }
         }
-        <span class="modifier" aria-label="Modifier">{{ modifier(ability.base) }}</span>
+        <span class="modifier" aria-label="Modifier">{{ modifier(finalScore(ability)) }}</span>
       </div>
+      <div class="final-row">
+        <span class="final-label">Final</span>
+        <strong class="final-score">{{ finalScore(ability) }}</strong>
+      </div>
+      @if (backgroundBonusOf(ability.ability) > 0 || asiBonusOf(ability.ability) > 0) {
+        <span class="breakdown">
+          Base {{ ability.base }}
+          @if (backgroundBonusOf(ability.ability) > 0) {
+            · +{{ backgroundBonusOf(ability.ability) }} background
+          }
+          @if (asiBonusOf(ability.ability) > 0) {
+            · +{{ asiBonusOf(ability.ability) }} ASI
+          }
+        </span>
+      }
       @if (method() === 'point-buy') {
         <span class="cost">{{ costOf(ability.base) }} points</span>
       }

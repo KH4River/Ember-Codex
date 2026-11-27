@@ -7,6 +7,8 @@ import {
   pointBuyCost,
   pointBuySpent,
   abilityScoreProblems,
+  rollAbilityScore,
+  rollAbilityScores,
 } from './abilityScores';
 
 describe('ability score methods', () => {
@@ -64,5 +66,34 @@ describe('ability score methods', () => {
     expect(abilityScoreProblems(capped, 'manual')).toEqual([
       'ability scores no higher than 20',
     ]);
+  });
+});
+
+/** A source that returns the given die faces in order, so a roll is a known
+ *  number rather than a lucky one. */
+function scriptedRandom(faces: readonly number[]): () => number {
+  let index = 0;
+  return () => {
+    const face = faces[index] ?? 1;
+    index += 1;
+    return (face - 0.5) / 6;
+  };
+}
+
+describe('rolled ability scores', () => {
+  it('keeps the best three of four d6', () => {
+    expect(rollAbilityScore(scriptedRandom([1, 2, 3, 4]))).toBe(9);
+    expect(rollAbilityScore(scriptedRandom([6, 6, 6, 1]))).toBe(18);
+  });
+
+  it('fills six scores in ability order', () => {
+    expect(rollAbilityScores(scriptedRandom(new Array(24).fill(3)))).toEqual([
+      9, 9, 9, 9, 9, 9,
+    ]);
+  });
+
+  it('clamps a source outside the die range to a real face', () => {
+    expect(rollAbilityScore(() => 5)).toBe(18);
+    expect(rollAbilityScore(() => -1)).toBe(3);
   });
 });

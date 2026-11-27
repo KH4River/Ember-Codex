@@ -1,3 +1,4 @@
+import { ABILITY_CODES } from '../models/Character';
 import type { AbilityMethod, Character, CharacterAbility } from '../models/Character';
 
 /** The 2024 Player's Handbook ability-score methods and their limits. The
@@ -65,6 +66,28 @@ export function assignStandardArray(
 /** Every point-buy score starts at 8, which spends nothing. */
 export function blankPointBuy(abilities: readonly CharacterAbility[]): CharacterAbility[] {
   return abilities.map((entry) => ({ ...entry, base: POINT_BUY_MIN }));
+}
+
+/** A random source for the roll method. Injected so a spec can be
+ *  deterministic without patching the global `Math.random`. */
+export type RandomSource = () => number;
+
+/** 4d6, drop the lowest: the 2024 random method. A source outside 0..1 is
+ *  clamped to a real die face, so a caller cannot produce 2 or 19. */
+export function rollAbilityScore(random: RandomSource = Math.random): number {
+  const dice = [0, 0, 0, 0].map(() => rollDie(random));
+  dice.sort((a, b) => a - b);
+  const kept = dice.slice(1);
+  return kept.reduce((sum, face) => sum + face, 0);
+}
+
+/** Six scores in ability order, each rolled with the same source. */
+export function rollAbilityScores(random: RandomSource = Math.random): number[] {
+  return ABILITY_CODES.map(() => rollAbilityScore(random));
+}
+
+function rollDie(random: RandomSource): number {
+  return Math.min(6, Math.max(1, Math.floor(random() * 6) + 1));
 }
 
 type ScoreProblems = (scores: readonly number[]) => string[];

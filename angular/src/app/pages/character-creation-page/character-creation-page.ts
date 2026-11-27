@@ -14,6 +14,7 @@ import { CharacterCreatorSummary } from '@/components/character-creator-summary/
 import { CharactersService } from '@/characters/characters.service';
 import { abilityScoreProblems } from '@/characters/abilityScores';
 import { applyClassSavingThrows, derivedHpMax } from '@/characters/derive';
+import { originFeatPool } from '@/characters/originFeats';
 import { buildProficiencyPlan, proficiencyProblems, syncProficiencies } from '@/characters/proficiencies';
 import {
   ABILITY_CODES,
@@ -106,14 +107,18 @@ export class CharacterCreationPage implements OnInit {
     return detail?.abilities ?? [];
   });
 
-  readonly originFeatChoices = computed(() => {
-    const background = this.character().background;
-    const detail = this.content().backgrounds.find((entry) => entry.ref === background);
-    return detail?.originFeats ?? [];
-  });
-
   readonly backgroundDetail = computed(() =>
     this.content().backgrounds.find((entry) => entry.ref === this.character().background),
+  );
+
+  readonly backgroundSkills = computed(() => this.backgroundDetail()?.skills ?? []);
+
+  readonly backgroundTools = computed(() => this.backgroundDetail()?.tools ?? []);
+
+  /** An empty background pool means "an Origin feat of your choice", so the
+   *  category list becomes the pool. */
+  readonly originFeatChoices = computed(() =>
+    originFeatPool(this.backgroundDetail(), this.content().originFeats),
   );
 
   readonly selectedClassChoice = computed(() =>
@@ -405,7 +410,14 @@ function initialRules(): CharacterCreationRules {
 }
 
 function emptyContent(): CreationContent {
-  return { skills: [], tools: [], items: [], conditions: [], backgrounds: [] };
+  return {
+    skills: [],
+    tools: [],
+    items: [],
+    conditions: [],
+    backgrounds: [],
+    originFeats: [],
+  };
 }
 
 /** A new character: the placeholder image the creator has always shown, six

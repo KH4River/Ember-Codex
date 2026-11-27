@@ -31,6 +31,8 @@ export class CharacterCreatorBackground {
   originFeatChoices = input.required<ContentChoice[]>();
   backgroundAsi = input.required<CharacterBackgroundAsi[]>();
   originFeats = input.required<CharacterOriginFeat[]>();
+  grantedSkills = input<ContentChoice[]>([]);
+  grantedTools = input<ContentChoice[]>([]);
 
   backgroundChanged = output<string>();
   backgroundAsiChanged = output<CharacterBackgroundAsi[]>();

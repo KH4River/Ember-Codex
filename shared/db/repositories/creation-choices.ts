@@ -790,12 +790,13 @@ export async function getSpeciesDetail(
 // ---- Everything else one page load needs ----
 
 export async function listCreationContent(port: DatabasePort): Promise<CreationContent> {
-  const [skills, tools, items, conditions, read] = await Promise.all([
+  const [skills, tools, items, conditions, read, feats] = await Promise.all([
     choices(port, 'skill'),
     choices(port, 'tool'),
     listItems(port),
     choices(port, 'condition'),
     readFeatures(port),
+    listFeats(port),
   ]);
   return {
     skills,
@@ -803,6 +804,9 @@ export async function listCreationContent(port: DatabasePort): Promise<CreationC
     items,
     conditions,
     backgrounds: await backgroundDetails(port, read.features, read.languages),
+    originFeats: feats
+      .filter((feat) => feat.category === 'origin')
+      .map((feat) => ({ ref: feat.ref, name: feat.name })),
   };
 }
 
