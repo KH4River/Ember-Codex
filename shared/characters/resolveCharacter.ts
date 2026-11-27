@@ -1,6 +1,12 @@
 import type { DatabasePort } from '../db/DatabasePort';
-import { proficiencyPlanFor } from '../db/repositories/creation-choices';
-import type { Character } from '../models/Character';
+import {
+  listClasses,
+  listClassOptions,
+  proficiencyPlanFor,
+} from '../db/repositories/creation-choices';
+import { ABILITY_CODES } from '../models/Character';
+import type { AbilityCode, Ref } from '../models/ContentPack';
+import type { Character, ClassOptions } from '../models/Character';
 import {
   CLOSED_TABLES,
   resolveCode,
@@ -8,7 +14,13 @@ import {
   type ClosedTable,
   type KeyedTable,
 } from '../packs/references';
+import { effectiveAbilityScore } from './derive';
 import { CharacterImportError } from './errors';
+import {
+  buildGrantPlan,
+  grantContentProblems,
+  grantPlanProblems,
+} from './grants';
 import { proficiencyProblems } from './proficiencies';
 
 /** Every content reference a character names, resolved to this database's ids.
@@ -183,6 +195,7 @@ async function resolveAll(
   await validateBackgroundAsi(port, resolver, character, background);
   const resolvedClasses = await classes(resolver, character);
   await validateProficiencies(port, resolver, character, background, resolvedClasses);
+  await validateGrants(port, resolver, character);
 
   return {
     speciesId: idOf(species),
@@ -295,6 +308,52 @@ async function validateProficiencies(
   for (const problem of proficiencyProblems(plan, character)) {
     resolver.blockers.push(`character "${character.name}" ${problem}`);
   }
+}
+
+/** Class picks that no slot opens, a pick that names the wrong branch, a
+ *  duplicate feat, a missing score gate or a weapon the class cannot master.
+ *  Missing picks are a draft, not a corrupt file, so they are left to the
+ *  creator's save-ready check. */
+async function validateGrants(
+  port: DatabasePort,
+  resolver: ReferenceResolver,
+  character: Character,
+): Promise<void> {
+  const choices = await listClasses(port);
+  const known = character.classes.every((entry) =>
+    choices.some((candidate) => candidate.ref === entry.class),
+  );
+  if (!known) return;
+
+  const plan = buildGrantPlan(character.classes, choices);
+  const options = await classOptionsFor(port, character.classes);
+  const problems = [
+    ...grantPlanProblems(plan, character.grantPicks, character.asiBonuses, false),
+    ...grantContentProblems(character.grantPicks, options, effectiveScores(character)),
+  ];
+  for (const problem of problems) {
+    resolver.blockers.push(`character "${character.name}" must ${problem}`);
+  }
+}
+
+async function classOptionsFor(
+  port: DatabasePort,
+  classes: readonly { class: Ref }[],
+): Promise<Map<Ref, ClassOptions>> {
+  const options = new Map<Ref, ClassOptions>();
+  for (const entry of classes) {
+    if (options.has(entry.class)) continue;
+    options.set(entry.class, await listClassOptions(port, entry.class));
+  }
+  return options;
+}
+
+function effectiveScores(character: Character): Record<AbilityCode, number> {
+  const scores = {} as Record<AbilityCode, number>;
+  for (const ability of ABILITY_CODES) {
+    scores[ability] = effectiveAbilityScore(character, ability);
+  }
+  return scores;
 }
 
 async function abilities(

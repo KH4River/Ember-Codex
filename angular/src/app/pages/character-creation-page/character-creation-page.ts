@@ -8,12 +8,19 @@ import { CharacterCreatorBackground } from '@/components/character-creator-backg
 import { CharacterCreatorClassSelector } from '@/components/character-creator-class-selector/character-creator-class-selector';
 import { CharacterCreatorDetails } from '@/components/character-creator-details/character-creator-details';
 import { CharacterCreatorEquipment } from '@/components/character-creator-equipment/character-creator-equipment';
+import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
 import { CharacterCreatorSpecies, type SpeciesSelection } from '@/components/character-creator-species/character-creator-species';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
 import { abilityScoreProblems } from '@/characters/abilityScores';
 import { applyClassSavingThrows, derivedHpMax } from '@/characters/derive';
+import {
+  buildGrantPlan,
+  grantPlanProblems,
+  syncGrants,
+  type GrantSelection,
+} from '@/characters/grants';
 import { originFeatPool } from '@/characters/originFeats';
 import { buildProficiencyPlan, proficiencyProblems, syncProficiencies } from '@/characters/proficiencies';
 import {
@@ -30,6 +37,7 @@ import {
   type CharacterSkill,
   type CharacterTool,
   type ClassChoice,
+  type ClassOptions,
   type CreationContent,
   type OriginChoices,
   type SpeciesDetail,
@@ -43,6 +51,7 @@ import type { AbilityCode } from '@/models/ContentPack';
     CharacterCreatorRules,
     CharacterCreatorSummary,
     CharacterCreatorClassSelector,
+    CharacterCreatorGrants,
     CharacterCreatorBackground,
     CharacterCreatorSpecies,
     CharacterCreatorAbilities,
@@ -57,6 +66,7 @@ import type { AbilityCode } from '@/models/ContentPack';
 export class CharacterCreationPage implements OnInit {
   private readonly characters = inject(CharactersService);
   private speciesRequest = 0;
+  private classOptionsRequest = 0;
 
   /** The edit route passes the uuid it loaded. A new character has none. */
   readonly uuid = input<string>();
@@ -66,6 +76,7 @@ export class CharacterCreationPage implements OnInit {
   readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
   readonly content = signal<CreationContent>(emptyContent());
   readonly classes = signal<ClassChoice[]>([]);
+  readonly classOptions = signal<ClassOptions>(emptyClassOptions());
   readonly speciesDetail = signal<SpeciesDetail | null>(null);
   readonly selectedClass = signal<string | null>(null);
   readonly selectedSubclass = signal<string | null>(null);
@@ -146,6 +157,18 @@ export class CharacterCreationPage implements OnInit {
     ),
   );
 
+  readonly grantPlan = computed(() =>
+    buildGrantPlan(this.character().classes, this.classes()),
+  );
+
+  readonly grantProblems = computed(() =>
+    grantPlanProblems(
+      this.grantPlan(),
+      this.character().grantPicks,
+      this.character().asiBonuses,
+    ),
+  );
+
   /** The creation page cannot offer a choice until a pack supplies the rows. */
   readonly hasContent = computed(
     () =>
@@ -162,6 +185,7 @@ export class CharacterCreationPage implements OnInit {
       this.selectedSubclass(),
     ),
     ...proficiencyProblems(this.proficiencyPlan(), this.character()),
+    ...this.grantProblems(),
   ]);
 
   /** The save button is a promise the page can keep: it appears only when the
@@ -233,6 +257,7 @@ export class CharacterCreationPage implements OnInit {
   updateClass(choice: ClassChoice | null): void {
     this.selectedClass.set(choice?.ref ?? null);
     this.selectedSubclass.set(null);
+    void this.loadClassOptions(choice?.ref ?? null);
     this.character.update((character) => {
       const abilities =
         choice === null
@@ -244,7 +269,7 @@ export class CharacterCreationPage implements OnInit {
         classes: choice === null ? [] : [{ class: choice.ref, level: this.classLevel(), subclass: null }],
       };
       return this.withSyncedProficiencies(
-        this.withDerivedHp(next),
+        this.withSyncedGrants(this.withDerivedHp(next)),
         choice?.ref ?? null,
         null,
       );
@@ -282,11 +307,17 @@ export class CharacterCreationPage implements OnInit {
         classes: [{ ...character.classes[0], level, subclass }],
       };
       return this.withSyncedProficiencies(
-        this.withDerivedHp(next),
+        this.withSyncedGrants(this.withDerivedHp(next)),
         character.classes[0].class,
         subclass,
       );
     });
+  }
+
+  updateGrants(selection: GrantSelection): void {
+    this.character.update((character) =>
+      this.recalculateForCreation({ ...character, ...selection }),
+    );
   }
 
   updateBackgroundAsi(backgroundAsi: CharacterBackgroundAsi[]): void {
@@ -328,6 +359,14 @@ export class CharacterCreationPage implements OnInit {
     if (chosen === undefined) return character;
     const max = derivedHpMax(character, chosen.hitDie, this.classLevel());
     return { ...character, hp: { max, current: max, temp: character.hp.temp } };
+  }
+
+  /** Keep only the picks the new class and level still open. Legal choices
+   *  survive, and an ability bonus goes with the pick that held it. */
+  private withSyncedGrants(character: Character): Character {
+    const plan = buildGrantPlan(character.classes, this.classes());
+    const synced = syncGrants(plan, character.grantPicks, character.asiBonuses);
+    return { ...character, ...synced };
   }
 
   /** Add fixed grants and keep only the choices the new class/background
@@ -402,7 +441,28 @@ export class CharacterCreationPage implements OnInit {
       this.selectedClass.set(saved.classes[0]?.class ?? null);
       this.selectedSubclass.set(saved.classes[0]?.subclass ?? null);
       void this.loadSpeciesDetail(saved.species);
+      void this.loadClassOptions(saved.classes[0]?.class ?? null);
     } catch (error) {
+      this.problems.set([errorMessage(error)]);
+    }
+  }
+
+  /** The class's feat and weapon pools arrive after the class is chosen. A
+   *  slow answer for an earlier class must not replace the current one. */
+  private async loadClassOptions(ref: string | null): Promise<void> {
+    const request = this.classOptionsRequest + 1;
+    this.classOptionsRequest = request;
+    if (ref === null || ref === '') {
+      this.classOptions.set(emptyClassOptions());
+      return;
+    }
+    try {
+      const options = await this.characters.listClassOptions(ref);
+      if (request !== this.classOptionsRequest) return;
+      this.classOptions.set(options);
+    } catch (error) {
+      if (request !== this.classOptionsRequest) return;
+      this.classOptions.set(emptyClassOptions());
       this.problems.set([errorMessage(error)]);
     }
   }
@@ -447,6 +507,10 @@ function emptyContent(): CreationContent {
     backgrounds: [],
     originFeats: [],
   };
+}
+
+function emptyClassOptions(): ClassOptions {
+  return { feats: [], spells: [], weapons: [] };
 }
 
 /** A new character: the placeholder image the creator has always shown, six

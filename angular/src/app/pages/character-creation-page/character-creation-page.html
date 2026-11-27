@@ -52,6 +52,17 @@
             (subclassChanged)="updateSubclass($event)"
             (levelChanged)="updateClassLevel($event)"
           />
+
+          @if (selectedClassChoice(); as choice) {
+            <app-character-creator-grants
+              [classChoice]="choice"
+              [level]="classLevel()"
+              [options]="classOptions()"
+              [picks]="character().grantPicks"
+              [asiBonuses]="character().asiBonuses"
+              (grantsChanged)="updateGrants($event)"
+            />
+          }
         </div>
       </mat-tab>
 

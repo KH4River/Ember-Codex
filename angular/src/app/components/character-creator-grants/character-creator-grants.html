@@ -1,0 +1,144 @@
+<section class="grants-card">
+  <div class="section-head">
+    <h3>Class choices</h3>
+    <p class="hint">
+      Each class level opens the picks below. A choice that names a missing pack
+      is refused before the character is saved.
+    </p>
+  </div>
+
+  @if (slots().length === 0) {
+    <p class="empty">This class opens no choices at level {{ level() }}.</p>
+  } @else {
+    <div class="grant-list">
+      @for (row of rows(); track row.key) {
+        <article class="grant">
+          <header>
+            <h4>{{ kindLabel(row.slot.kind) }}</h4>
+            <span class="meta">
+              Class level {{ row.slot.level }} · pick {{ row.slot.pickNo }}
+            </span>
+          </header>
+
+          @switch (row.slot.kind) {
+            @case ('weapon_mastery') {
+              @if (options().weapons.length === 0) {
+                <p class="empty">
+                  No weapons of this class's mastery categories are installed.
+                </p>
+              } @else {
+                <label class="field">
+                  <span>Weapon</span>
+                  <select
+                    [value]="row.pick?.item ?? ''"
+                    (change)="chooseWeapon(row.slot, $any($event.target).value)"
+                  >
+                    <option value="">Choose a weapon</option>
+                    @for (weapon of options().weapons; track weapon.ref) {
+                      <option [value]="weapon.ref">{{ weapon.name }}</option>
+                    }
+                  </select>
+                </label>
+              }
+            }
+
+            @case ('asi_or_feat') {
+              <label class="field">
+                <span>Choice</span>
+                <select
+                  [value]="asiChoice(row)"
+                  (change)="chooseAsiChoice(row.slot, $any($event.target).value)"
+                >
+                  <option value="">Choose a feat or an ability increase</option>
+                  <option value="__asi">Ability score increase</option>
+                  @for (feat of kindFeats(row.slot.kind); track feat.ref) {
+                    <option [value]="feat.ref">{{ feat.name }}</option>
+                  }
+                </select>
+              </label>
+
+              @if (row.pick !== null && row.pick.feat === null) {
+                @if (row.bonuses.length === 0) {
+                  <div class="modes">
+                    <button
+                      type="button"
+                      class="mode"
+                      (click)="chooseAsiMode(row.slot, 'plus-two')"
+                    >
+                      +2 to one score
+                    </button>
+                    <button
+                      type="button"
+                      class="mode"
+                      (click)="chooseAsiMode(row.slot, 'two-ones')"
+                    >
+                      +1 to two scores
+                    </button>
+                  </div>
+                } @else if (isPlusTwo(row)) {
+                  <div class="asi-row">
+                    <label class="field">
+                      <span>Ability</span>
+                      <select
+                        [value]="row.bonuses[0].ability"
+                        (change)="setAsiAbility(row.slot, 0, $any($event.target).value)"
+                      >
+                        @for (ability of abilityCodes; track ability) {
+                          <option [value]="ability">{{ ability }}</option>
+                        }
+                      </select>
+                    </label>
+                    <span class="points">+2</span>
+                  </div>
+                } @else {
+                  @for (bonus of row.bonuses; track bonus.ability; let index = $index) {
+                    <div class="asi-row">
+                      <label class="field">
+                        <span>{{ index === 0 ? 'First ability' : 'Second ability' }}</span>
+                        <select
+                          [value]="bonus.ability"
+                          (change)="setAsiAbility(row.slot, index, $any($event.target).value)"
+                        >
+                          @for (ability of abilityCodes; track ability) {
+                            <option
+                              [value]="ability"
+                              [disabled]="otherBonusHas(row, index, ability)"
+                            >
+                              {{ ability }}
+                            </option>
+                          }
+                        </select>
+                      </label>
+                      <span class="points">+1</span>
+                    </div>
+                  }
+                }
+              }
+            }
+
+            @default {
+              @if (kindFeats(row.slot.kind).length === 0) {
+                <p class="empty">
+                  No {{ kindLabel(row.slot.kind) }} feats are installed.
+                </p>
+              } @else {
+                <label class="field">
+                  <span>Feat</span>
+                  <select
+                    [value]="row.pick?.feat ?? ''"
+                    (change)="chooseFeat(row.slot, $any($event.target).value)"
+                  >
+                    <option value="">Choose a feat</option>
+                    @for (feat of kindFeats(row.slot.kind); track feat.ref) {
+                      <option [value]="feat.ref">{{ feat.name }}</option>
+                    }
+                  </select>
+                </label>
+              }
+            }
+          }
+        </article>
+      }
+    </div>
+  }
+</section>
