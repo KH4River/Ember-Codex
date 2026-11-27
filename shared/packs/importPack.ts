@@ -768,6 +768,7 @@ async function writeClassSatellites(
 
   await writeGrants(port, classEntry, classId, blockers);
   await writeClassProgress(port, classEntry, classId);
+  await writeMulticlassPrereqs(port, classEntry, classId);
   await writeCantripDamageDice(port, classEntry, classId, sourceId);
   await writeClassProficiencies(port, classEntry, classId, sourceId);
   await writeClassChoices(port, classEntry, classId, sourceId);
@@ -817,6 +818,31 @@ async function writeClassProgress(
       classId,
       classEntry.slotRecovery,
     ]);
+  }
+}
+
+async function writeMulticlassPrereqs(
+  port: DatabasePort,
+  classEntry: PackClass,
+  classId: number,
+): Promise<void> {
+  await port.run('DELETE FROM class_multiclass_prereq WHERE class_id = ?', [classId]);
+  await port.run('DELETE FROM class_multiclass_prereq_rule WHERE class_id = ?', [classId]);
+
+  for (const [index, prereq] of (classEntry.multiclassPrereqs ?? []).entries()) {
+    const groupNo = index + 1;
+    await port.run(
+      'INSERT INTO class_multiclass_prereq_rule (class_id, group_no, choose) VALUES (?, ?, ?)',
+      [classId, groupNo, prereq.choose],
+    );
+    for (const ability of prereq.from) {
+      const abilityId = await requiredCode(port, 'ability', ability);
+      await port.run(
+        `INSERT INTO class_multiclass_prereq
+           (class_id, group_no, ability_id, min_score) VALUES (?, ?, ?, ?)`,
+        [classId, groupNo, abilityId, prereq.minScore],
+      );
+    }
   }
 }
 

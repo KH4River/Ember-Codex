@@ -433,6 +433,7 @@ async function classes(pack: Pack): Promise<PackClass[]> {
       armourTypes: orAbsent(await classArmourTypes(pack, row.id)),
       weaponCategories: orAbsent(await classWeaponCategories(pack, row.id)),
       masteryRequirements: orAbsent(await classMasteryRequirements(pack, row.id)),
+      multiclassPrereqs: orAbsent(await classMulticlassPrereqs(pack, row.id)),
       spells: orAbsent(await classSpells(pack, row.id)),
       features: orAbsent(await ownerFeatures(pack, 'class_id', row.id)),
       subclasses: orAbsent(await subclasses(pack, row.id)),
@@ -641,6 +642,43 @@ async function classMasteryRequirements(
     category,
     properties,
   }));
+}
+
+/** One object per group, in group order, with the abilities in table order. */
+async function classMulticlassPrereqs(
+  pack: Pack,
+  classId: number,
+): Promise<NonNullable<PackClass['multiclassPrereqs']>> {
+  const rows = await pack.port.all<{
+    group_no: number;
+    choose: number;
+    ability: AbilityCode;
+    min_score: number;
+  }>(
+    `SELECT r.group_no, r.choose, a.code AS ability, p.min_score
+       FROM class_multiclass_prereq_rule r
+       JOIN class_multiclass_prereq p
+         ON p.class_id = r.class_id AND p.group_no = r.group_no
+       JOIN ability a ON a.id = p.ability_id
+      WHERE r.class_id = ?
+      ORDER BY r.group_no, a.id`,
+    [classId],
+  );
+
+  const grouped = new Map<number, { choose: number; minScore: number; from: AbilityCode[] }>();
+  for (const row of rows) {
+    const group = grouped.get(row.group_no);
+    if (group === undefined) {
+      grouped.set(row.group_no, {
+        choose: row.choose,
+        minScore: row.min_score,
+        from: [row.ability],
+      });
+      continue;
+    }
+    group.from.push(row.ability);
+  }
+  return [...grouped.values()];
 }
 
 async function classSpells(pack: Pack, classId: number): Promise<string[]> {

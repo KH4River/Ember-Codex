@@ -39,6 +39,7 @@ const starPriest: ClassChoice = {
   slotRecovery: 'long_rest',
   masteryCategories: [],
   armourTypes: [],
+  multiclassPrereqs: [],
   spellcastingAbility: 'WIS',
   castingProgression: 'full',
 };

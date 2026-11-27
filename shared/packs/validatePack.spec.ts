@@ -188,6 +188,36 @@ describe('pack validation', () => {
       ]);
     });
 
+    it('accepts a multiclass prerequisite written as alternatives', async () => {
+      const file = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            multiclassPrereqs: [
+              { choose: 1, minScore: 13, from: ['STR', 'DEX'] },
+            ],
+          }),
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([]);
+    });
+
+    it('rejects a multiclass group that asks for more abilities than it lists', async () => {
+      const file = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            multiclassPrereqs: [
+              { choose: 2, minScore: 13, from: ['STR'] },
+            ],
+          }),
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([
+        'classes[0].multiclassPrereqs[0].choose cannot require 2 of 1 abilities',
+      ]);
+    });
+
     it('does not resolve a bare key to the same pack row the file no longer declares', async () => {
       // The replace loop would delete that row, so a reference to it is a
       // dangling reference even though it is still in the database.

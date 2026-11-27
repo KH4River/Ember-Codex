@@ -468,6 +468,30 @@ function classProgress(levels) {
   return { cantripCounts, spellSlots };
 }
 
+/** 2024 multiclassing needs 13 in the class's primary ability. The API lists
+ *  fixed abilities in `ability_scores` and alternatives in
+ *  `ability_score_options` ("Strength or Dexterity"), which is one group with
+ *  a choose count. */
+function multiclassPrereqs(row) {
+  const primary = row.primary_ability;
+  if (!primary) return [];
+
+  const groups = [];
+  for (const score of primary.ability_scores ?? []) {
+    groups.push({ choose: 1, minScore: 13, from: [abilityCode(score.name)] });
+  }
+  const options = primary.ability_score_options;
+  if (options) {
+    const from = (options.from?.options ?? []).map((option) =>
+      abilityCode(option.item.name),
+    );
+    if (from.length > 0) {
+      groups.push({ choose: options.choose, minScore: 13, from });
+    }
+  }
+  return groups;
+}
+
 async function buildClasses(equipment, proficiencies) {
   const rows = await mapLimit(await list('/classes'), 4, async (classEntry) => {
     const row = await detail(classEntry);
@@ -616,6 +640,7 @@ async function buildClasses(equipment, proficiencies) {
       toolChoice,
       armourTypes: [...armourTypes],
       weaponCategories: [...weaponCategories],
+      multiclassPrereqs: multiclassPrereqs(row),
       spells,
       features,
       subclasses,

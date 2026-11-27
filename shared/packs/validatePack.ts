@@ -310,6 +310,14 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
       `${atPath}.masteryRequirements[${index}].properties`,
     );
   }
+  for (const [index, prereq] of (classEntry.multiclassPrereqs ?? []).entries()) {
+    references.addVocabularyReferences(
+      'ability',
+      prereq.from,
+      heldBy,
+      `${atPath}.multiclassPrereqs[${index}].from`,
+    );
+  }
   for (const [index, ref] of (classEntry.skillChoice?.from ?? []).entries()) {
     references.addPackReference(
       'skill',
@@ -668,6 +676,7 @@ export async function validateReferences(
 
   const problems = await findRedefinedGlobalVocabulary(port, file);
   problems.push(...masteryRequirementProblems(file));
+  problems.push(...multiclassPrereqProblems(file));
   const declared = declaredKeys(file);
   for (const site of collectEveryReference(file)) {
     const problem = await checkOne(site, port, file.source.key, declared);
@@ -696,6 +705,39 @@ function masteryRequirementProblems(file: PackFile): string[] {
       }
       if (new Set(properties).size !== properties.length) {
         problems.push(`${atPath}.properties repeats a weapon property`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** A group must name at least one ability and ask for no more than it lists.
+ *  The score range is a database CHECK too; this reports it before BEGIN. */
+function multiclassPrereqProblems(file: PackFile): string[] {
+  const problems: string[] = [];
+  for (const [classIndex, classEntry] of (file.classes ?? []).entries()) {
+    for (const [index, prereq] of (classEntry.multiclassPrereqs ?? []).entries()) {
+      const atPath = `classes[${classIndex}].multiclassPrereqs[${index}]`;
+      const abilities = prereq.from ?? [];
+      if (abilities.length === 0) {
+        problems.push(`${atPath}.from must name at least one ability`);
+      }
+      if (!Number.isInteger(prereq.choose) || prereq.choose < 1) {
+        problems.push(`${atPath}.choose must be at least 1`);
+      } else if (prereq.choose > abilities.length) {
+        problems.push(
+          `${atPath}.choose cannot require ${prereq.choose} of ${abilities.length} abilities`,
+        );
+      }
+      if (
+        !Number.isInteger(prereq.minScore) ||
+        prereq.minScore < 1 ||
+        prereq.minScore > 20
+      ) {
+        problems.push(`${atPath}.minScore must be between 1 and 20`);
+      }
+      if (new Set(abilities).size !== abilities.length) {
+        problems.push(`${atPath}.from repeats an ability`);
       }
     }
   }

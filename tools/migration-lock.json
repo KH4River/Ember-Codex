@@ -4,5 +4,6 @@
   "003_creation_proficiencies.sql": "14347fd7ab3c0ea7698c433a08b2fead8077798664a808e36c3f779cbb38bb6f",
   "004_ability_method.sql": "d04a683dda00ed53e2fc7257a4b8d9358d5852d0d460aed6f90c903acdedfae9",
   "005_character_identity.sql": "623f84ab5dac3c8376c25a5e50c62975242f3c63bca785c5e81f8881890b3bfb",
-  "006_mastery_property_requirements.sql": "555a2d826ca716dbc53d7c1f03225dac0c2e38e438d8f90f3bf5a9891540ae65"
+  "006_mastery_property_requirements.sql": "555a2d826ca716dbc53d7c1f03225dac0c2e38e438d8f90f3bf5a9891540ae65",
+  "007_multiclass_prerequisites.sql": "73cfec0dd5144297b85c7728972d4d11926fb36e331407edc79afff81cd7aca9"
 }

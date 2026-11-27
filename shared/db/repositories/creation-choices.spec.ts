@@ -69,6 +69,19 @@ describe('creation choices', () => {
     expect(classes[1].subclasses).toEqual([]);
   });
 
+  it('reads a class multiclass gate as groups of alternatives', async () => {
+    const classes = await listClasses(port);
+    const fighter = classes.find((entry) => entry.ref === 'my-homebrew/fighter');
+    const starPriest = classes.find((entry) => entry.ref === 'my-homebrew/star-priest');
+
+    expect(fighter?.multiclassPrereqs).toEqual([
+      { choose: 1, minScore: 13, from: ['STR', 'DEX'] },
+    ]);
+    expect(starPriest?.multiclassPrereqs).toEqual([
+      { choose: 1, minScore: 13, from: ['WIS'] },
+    ]);
+  });
+
   it('offers the remaining steps with global vocabulary bare and pack rows qualified', async () => {
     const content = await listCreationContent(port);
 

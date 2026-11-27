@@ -377,6 +377,13 @@ export interface SubclassChoice {
   tools: ContentChoice[];
 }
 
+/** A class's multiclass gate: `choose` of `from` must reach `minScore`. */
+export interface MulticlassPrereq {
+  choose: number;
+  minScore: number;
+  from: AbilityCode[];
+}
+
 export interface ClassChoice {
   ref: Ref;
   name: string;
@@ -398,6 +405,8 @@ export interface ClassChoice {
   slotRecovery: 'short_rest' | 'long_rest' | null;
   masteryCategories: WeaponCategory[];
   armourTypes: ArmourType[];
+  /** Empty means the class has no multiclass requirement. */
+  multiclassPrereqs: MulticlassPrereq[];
   /** Null for a class that casts no spells. */
   spellcastingAbility: AbilityCode | null;
   castingProgression: CastingProgression;

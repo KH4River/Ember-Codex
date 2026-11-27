@@ -199,6 +199,13 @@ export interface PackClass {
    * `category` must also appear in `weaponCategories`.
    */
   masteryRequirements?: PackMasteryRequirement[];
+  /**
+   * The ability gate for taking this class as one of several. Each entry is
+   * a group: `choose` of its `from` abilities must reach `minScore`, so the
+   * Fighter's "Strength or Dexterity 13" is one group of two abilities and
+   * the Paladin's "Strength and Charisma 13" is two groups of one.
+   */
+  multiclassPrereqs?: PackMulticlassPrereq[];
   spells?: Ref[];
   features?: PackFeature[];
   subclasses?: PackSubclass[];
@@ -207,6 +214,12 @@ export interface PackClass {
 export interface PackMasteryRequirement {
   category: WeaponCategory;
   properties: WeaponProperty[];
+}
+
+export interface PackMulticlassPrereq {
+  choose: number;
+  minScore: number;
+  from: AbilityCode[];
 }
 
 /** A pool plus the number the player must choose from it. */

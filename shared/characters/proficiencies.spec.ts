@@ -41,6 +41,7 @@ const fighter: ClassChoice = {
   slotRecovery: null,
   masteryCategories: [],
   armourTypes: [],
+  multiclassPrereqs: [],
   spellcastingAbility: null,
   castingProgression: 'none',
 };

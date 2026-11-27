@@ -20,6 +20,7 @@ const fighter: PackClass = {
   toolChoice: { choose: 1, from: ['smiths-tools', 'thieves-tools'] },
   armourTypes: ['heavy', 'light', 'medium', 'shield'],
   weaponCategories: ['martial_melee', 'simple_melee'],
+  multiclassPrereqs: [{ choose: 1, minScore: 13, from: ['STR', 'DEX'] }],
   features: [
     {
       key: 'second-wind',
@@ -89,6 +90,7 @@ const rogue: PackClass = {
   masteryRequirements: [
     { category: 'martial_melee', properties: ['finesse', 'light'] },
   ],
+  multiclassPrereqs: [{ choose: 1, minScore: 13, from: ['DEX'] }],
 };
 
 const starPriest: PackClass = {
@@ -117,6 +119,7 @@ const starPriest: PackClass = {
   ],
   savingThrows: ['CON', 'WIS'],
   tools: [{ tool: 'smiths-tools' }],
+  multiclassPrereqs: [{ choose: 1, minScore: 13, from: ['WIS'] }],
   spells: ['srd-lite/fireball', 'guiding-bolt', 'starfall', 'word-of-light'],
   features: [
     {
@@ -626,6 +629,17 @@ INSERT INTO class_mastery_property_requirement (class_id, category_id, property_
   ((SELECT id FROM class WHERE slug = 'rogue'),
    (SELECT id FROM weapon_category WHERE code = 'martial_melee'),
    (SELECT id FROM weapon_property WHERE code = 'light'));
+
+INSERT INTO class_multiclass_prereq_rule (class_id, group_no, choose) VALUES
+  ((SELECT id FROM class WHERE slug = 'fighter'), 1, 1),
+  ((SELECT id FROM class WHERE slug = 'rogue'), 1, 1),
+  ((SELECT id FROM class WHERE slug = 'star-priest'), 1, 1);
+
+INSERT INTO class_multiclass_prereq (class_id, group_no, ability_id, min_score) VALUES
+  ((SELECT id FROM class WHERE slug = 'fighter'), 1, (SELECT id FROM ability WHERE code = 'STR'), 13),
+  ((SELECT id FROM class WHERE slug = 'fighter'), 1, (SELECT id FROM ability WHERE code = 'DEX'), 13),
+  ((SELECT id FROM class WHERE slug = 'rogue'), 1, (SELECT id FROM ability WHERE code = 'DEX'), 13),
+  ((SELECT id FROM class WHERE slug = 'star-priest'), 1, (SELECT id FROM ability WHERE code = 'WIS'), 13);
 
 INSERT INTO class_skill (class_id, skill_id) VALUES
   ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM skill WHERE slug = 'skyriding'));

@@ -74,6 +74,51 @@ describe('saving and loading a character', () => {
     });
   });
 
+  it('refuses a second class the character does not qualify for', async () => {
+    const unqualified: Character = {
+      ...characterFixture,
+      abilities: characterFixture.abilities.map((entry) =>
+        entry.ability === 'DEX' ? { ...entry, base: 10 } : entry,
+      ),
+      classes: [
+        { class: 'my-homebrew/fighter', level: 4, subclass: 'my-homebrew/champion' },
+        { class: 'my-homebrew/rogue', level: 1, subclass: null },
+      ],
+      spells: [],
+      cantrips: [],
+      grantedSpells: [],
+      spellSlotSpends: [],
+    };
+
+    await expect(saveCharacter(port, unqualified)).rejects.toThrow(
+      'meet the Rogue multiclass requirement: DEX 13',
+    );
+  });
+
+  it('accepts the same second class when the multiclass rule is off', async () => {
+    const unqualified: Character = {
+      ...characterFixture,
+      abilities: characterFixture.abilities.map((entry) =>
+        entry.ability === 'DEX' ? { ...entry, base: 10 } : entry,
+      ),
+      rules: { ...characterFixture.rules, obeyMulticlassRequirements: false },
+      classes: [
+        { class: 'my-homebrew/fighter', level: 4, subclass: 'my-homebrew/champion' },
+        { class: 'my-homebrew/rogue', level: 1, subclass: null },
+      ],
+      spells: [],
+      cantrips: [],
+      grantedSpells: [],
+      spellSlotSpends: [],
+    };
+
+    await saveCharacter(port, unqualified);
+
+    expect((await loadCharacter(port, unqualified.uuid))?.classes).toEqual(
+      unqualified.classes,
+    );
+  });
+
   it('lists a saved character with its species, background and total level', async () => {
     await saveCharacter(port, characterFixture);
 

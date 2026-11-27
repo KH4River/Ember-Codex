@@ -12,6 +12,7 @@ import type {
   GrantSlotChoice,
   GrantedSpellChoice,
   ItemDetail,
+  MulticlassPrereq,
   OriginChoices,
   PreparedCount,
   ProficiencyChoice,
@@ -226,6 +227,9 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
       slotRecovery: progression.slotRecovery.get(row.id) ?? null,
       masteryCategories: progression.masteryCategories.get(row.id) ?? [],
       armourTypes: progression.armourTypes.get(row.id) ?? [],
+      multiclassPrereqs: [
+        ...(progression.multiclassPrereqs.get(row.id)?.values() ?? []),
+      ],
       spellcastingAbility: row.spellcasting_ability,
       castingProgression: row.casting_progression,
     };
@@ -242,6 +246,7 @@ interface ClassProgression {
   slotRecovery: Map<number, 'short_rest' | 'long_rest'>;
   masteryCategories: Map<number, WeaponCategory[]>;
   armourTypes: Map<number, ArmourType[]>;
+  multiclassPrereqs: Map<number, Map<number, MulticlassPrereq>>;
 }
 
 function appendGroup<K, V>(groups: Map<K, V[]>, key: K, value: V): void {
@@ -297,6 +302,21 @@ async function readClassProgression(port: DatabasePort): Promise<ClassProgressio
   const armourRows = await port.all<{ class_id: number; type: ArmourType }>(
     'SELECT class_id, armour_type AS type FROM class_armour_type ORDER BY armour_type',
   );
+  const multiclassRows = await port.all<{
+    class_id: number;
+    groupNo: number;
+    choose: number;
+    ability: AbilityCode;
+    minScore: number;
+  }>(
+    `SELECT r.class_id, r.group_no AS groupNo, r.choose, a.code AS ability,
+            p.min_score AS minScore
+       FROM class_multiclass_prereq_rule r
+       JOIN class_multiclass_prereq p
+         ON p.class_id = r.class_id AND p.group_no = r.group_no
+       JOIN ability a ON a.id = p.ability_id
+      ORDER BY r.class_id, r.group_no, a.id`,
+  );
 
   const progression: ClassProgression = {
     grantSlots: new Map(),
@@ -306,6 +326,7 @@ async function readClassProgression(port: DatabasePort): Promise<ClassProgressio
     slotRecovery: new Map(),
     masteryCategories: new Map(),
     armourTypes: new Map(),
+    multiclassPrereqs: new Map(),
   };
   for (const row of grantRows) {
     appendGroup(progression.grantSlots, row.class_id, {
@@ -343,7 +364,37 @@ async function readClassProgression(port: DatabasePort): Promise<ClassProgressio
   for (const row of armourRows) {
     appendGroup(progression.armourTypes, row.class_id, row.type);
   }
+  for (const row of multiclassRows) {
+    appendMulticlassRow(progression.multiclassPrereqs, row);
+  }
   return progression;
+}
+
+/** The query returns one row per ability, so rows that share a group are
+ *  folded into the same requirement. The nested map keeps the group number
+ *  rather than trusting the rows to be contiguous. */
+function appendMulticlassRow(
+  groups: Map<number, Map<number, MulticlassPrereq>>,
+  row: {
+    class_id: number;
+    groupNo: number;
+    choose: number;
+    ability: AbilityCode;
+    minScore: number;
+  },
+): void {
+  const forClass = groups.get(row.class_id) ?? new Map<number, MulticlassPrereq>();
+  groups.set(row.class_id, forClass);
+  const existing = forClass.get(row.groupNo);
+  if (existing === undefined) {
+    forClass.set(row.groupNo, {
+      choose: row.choose,
+      minScore: row.minScore,
+      from: [row.ability],
+    });
+    return;
+  }
+  existing.from.push(row.ability);
 }
 
 async function choices(

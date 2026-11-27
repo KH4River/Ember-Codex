@@ -37,8 +37,8 @@ export const characterFixture: Character = {
     { ability: 'STR', base: 15, proficient: true },
     { ability: 'DEX', base: 14, proficient: false },
     { ability: 'CON', base: 13, proficient: true },
-    { ability: 'INT', base: 12, proficient: false },
-    { ability: 'WIS', base: 10, proficient: false },
+    { ability: 'INT', base: 10, proficient: false },
+    { ability: 'WIS', base: 12, proficient: false },
     { ability: 'CHA', base: 8, proficient: false },
   ],
   backgroundAsi: [

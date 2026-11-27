@@ -21,6 +21,7 @@ import {
   grantContentProblems,
   grantPlanProblems,
 } from './grants';
+import { multiclassRequirementProblems } from './multiclass';
 import { proficiencyProblems } from './proficiencies';
 import {
   buildSpellPlan,
@@ -337,6 +338,12 @@ async function validateClassChoices(
   const options = await classOptionsFor(port, character.classes);
   const scores = effectiveScores(character);
   const problems = [
+    ...multiclassRequirementProblems(
+      character.classes,
+      choices,
+      scores,
+      character.rules.obeyMulticlassRequirements,
+    ),
     ...grantPlanProblems(plan, character.grantPicks, character.asiBonuses, false),
     ...grantContentProblems(character.grantPicks, options, scores),
     ...spellProblems(character, choices, options, scores),
