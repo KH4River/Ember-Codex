@@ -83,4 +83,19 @@ describe('CharacterCreatorClassSelector', () => {
 
     expect(emitted).toEqual([7]);
   });
+
+  it('names its row and reports a removal', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('heading', 'Class 2');
+    fixture.componentRef.setInput('removable', true);
+    let removed = false;
+    fixture.componentInstance.removed.subscribe(() => (removed = true));
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('Class 2');
+
+    fixture.componentInstance.remove();
+
+    expect(removed).toBe(true);
+  });
 });

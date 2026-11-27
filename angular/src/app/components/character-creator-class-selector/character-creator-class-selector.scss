@@ -12,6 +12,13 @@
   background: var(--surface);
 }
 
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .section-head h3 {
   font: var(--mat-sys-title-small);
   margin-block-end: 0.2rem;

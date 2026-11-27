@@ -1,4 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -9,12 +10,16 @@ import type { ClassChoice } from '@/models/Character';
  *  cannot offer a class or subclass the database does not have. */
 @Component({
   selector: 'app-character-creator-class-selector',
-  imports: [MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
   templateUrl: './character-creator-class-selector.html',
   styleUrl: './character-creator-class-selector.scss',
 })
 export class CharacterCreatorClassSelector {
   classes = input.required<ClassChoice[]>();
+  /** A heading that distinguishes one class row from another. */
+  heading = input('Class and level');
+  /** The row can be dropped while another class remains. */
+  removable = input(false);
   selected = input<string | null>(null);
   subclass = input<string | null>(null);
   /** The character's level in this class, so a subclass that unlocks later is
@@ -23,6 +28,7 @@ export class CharacterCreatorClassSelector {
   classChanged = output<ClassChoice | null>();
   subclassChanged = output<string | null>();
   levelChanged = output<number>();
+  removed = output<void>();
 
   readonly subclasses = computed(() => {
     const chosen = this.classes().find((entry) => entry.ref === this.selected());
@@ -51,5 +57,9 @@ export class CharacterCreatorClassSelector {
     const level = Number(value);
     if (!Number.isInteger(level) || level < 1 || level > 20) return;
     this.levelChanged.emit(level);
+  }
+
+  remove(): void {
+    this.removed.emit();
   }
 }

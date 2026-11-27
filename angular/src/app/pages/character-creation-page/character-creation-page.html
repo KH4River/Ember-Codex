@@ -43,36 +43,77 @@
     <mat-tab-group animationDuration="150ms" mat-stretch-tabs="false">
       <mat-tab label="1. Class & Levels">
         <div class="tab-panel">
-          <app-character-creator-class-selector
-            [classes]="classes()"
-            [selected]="selectedClass()"
-            [subclass]="selectedSubclass()"
-            [level]="classLevel()"
-            (classChanged)="updateClass($event)"
-            (subclassChanged)="updateSubclass($event)"
-            (levelChanged)="updateClassLevel($event)"
-          />
-
-          @if (selectedClassChoice(); as choice) {
-            <app-character-creator-grants
-              [classChoice]="choice"
-              [level]="classLevel()"
-              [options]="classOptions()"
-              [picks]="character().grantPicks"
-              [asiBonuses]="character().asiBonuses"
-              (grantsChanged)="updateGrants($event)"
-            />
-
-            <app-character-creator-spells
-              [classChoice]="choice"
-              [level]="classLevel()"
-              [options]="classOptions()"
-              [castingModifier]="castingModifier()"
-              [spells]="character().spells"
-              [cantrips]="character().cantrips"
-              (spellsChanged)="updateSpells($event)"
+          @if (character().classes.length === 0) {
+            <app-character-creator-class-selector
+              [classes]="classes()"
+              [selected]="null"
+              [subclass]="null"
+              [level]="1"
+              heading="First class"
+              (classChanged)="chooseFirstClass($event)"
             />
           }
+
+          @for (entry of character().classes; track entry.class; let i = $index) {
+            <section class="class-block">
+              <app-character-creator-class-selector
+                [classes]="availableClasses(i)"
+                [selected]="entry.class"
+                [subclass]="entry.subclass"
+                [level]="entry.level"
+                [heading]="'Class ' + (i + 1)"
+                [removable]="character().classes.length > 1"
+                (classChanged)="updateClassAt(i, $event)"
+                (subclassChanged)="updateSubclassAt(i, $event)"
+                (levelChanged)="updateClassLevelAt(i, $event)"
+                (removed)="removeClassAt(i)"
+              />
+
+              @if (prereqHint(entry); as hint) {
+                <p class="hint">{{ hint }}</p>
+              }
+
+              @if (classChoiceFor(entry.class); as choice) {
+                <app-character-creator-grants
+                  [classChoice]="choice"
+                  [level]="entry.level"
+                  [options]="optionsFor(entry.class)"
+                  [picks]="character().grantPicks"
+                  [asiBonuses]="character().asiBonuses"
+                  (grantsChanged)="updateGrants($event)"
+                />
+
+                <app-character-creator-spells
+                  [classChoice]="choice"
+                  [level]="entry.level"
+                  [options]="optionsFor(entry.class)"
+                  [castingModifier]="castingModifierForEntry(entry)"
+                  [spells]="character().spells"
+                  [cantrips]="character().cantrips"
+                  (spellsChanged)="updateSpells($event)"
+                />
+              }
+            </section>
+          }
+
+          <div class="class-actions">
+            @if (character().classes.length > 0) {
+              <button
+                matButton="outlined"
+                type="button"
+                (click)="addClass()"
+                [disabled]="!canAddClass()"
+              >
+                Add another class
+              </button>
+              <span class="hint">Total level {{ totalLevel() }} of 20.</span>
+            } @else {
+              <span class="hint">
+                A second class is added explicitly, and each class keeps its own
+                level and choices.
+              </span>
+            }
+          </div>
         </div>
       </mat-tab>
 

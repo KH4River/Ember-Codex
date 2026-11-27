@@ -4,6 +4,7 @@ import {
   abilityModifier,
   applyClassSavingThrows,
   derivedHpMax,
+  derivedHpMaxForClasses,
   effectiveAbilityScore,
 } from './derive';
 
@@ -17,6 +18,15 @@ describe('derived character values', () => {
     expect(abilityModifier(14)).toBe(2);
     expect(derivedHpMax(characterFixture, 10, 1)).toBe(12);
     expect(derivedHpMax(characterFixture, 10, 4)).toBe(36);
+  });
+
+  it('takes the first class die and the fixed value for every other class level', () => {
+    expect(
+      derivedHpMaxForClasses(characterFixture, [
+        { hitDie: 10, level: 4 },
+        { hitDie: 8, level: 1 },
+      ]),
+    ).toBe(43);
   });
 
   it('takes saving-throw proficiency from the class, not the ability rows', () => {

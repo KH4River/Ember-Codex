@@ -4,6 +4,7 @@ import type {
   CharacterTool,
   ClassChoice,
   ContentChoice,
+  ProficiencyChoice,
   ProficiencyPlan,
   SubclassChoice,
 } from '../models/Character';
@@ -40,23 +41,52 @@ export function buildProficiencyPlan(
   classChoice: ClassChoice | undefined,
   subclass: SubclassChoice | undefined,
 ): ProficiencyPlan {
+  return buildProficiencyPlanFor(
+    background,
+    classChoice === undefined ? [] : [classChoice],
+    subclass === undefined ? [] : [subclass],
+  );
+}
+
+/** Every class contributes its fixed grants and its own counted pool. The
+ *  counts add up because the player must make each class's choice. */
+export function buildProficiencyPlanFor(
+  background: BackgroundDetail | undefined,
+  classChoices: readonly ClassChoice[],
+  subclasses: readonly SubclassChoice[],
+): ProficiencyPlan {
   const grantedSkills = dedupe([
     ...(background?.skills ?? []),
-    ...(classChoice?.skills ?? []),
-    ...(subclass?.skills ?? []),
+    ...classChoices.flatMap((choice) => choice.skills),
+    ...subclasses.flatMap((choice) => choice.skills),
   ]);
   const grantedTools = dedupe([
     ...(background?.tools ?? []),
-    ...(classChoice?.tools ?? []),
-    ...(subclass?.tools ?? []),
+    ...classChoices.flatMap((choice) => choice.tools),
+    ...subclasses.flatMap((choice) => choice.tools),
   ]);
 
   return {
     grantedSkills,
-    skillChoice: withoutGranted(classChoice?.skillChoice ?? null, grantedSkills),
+    skillChoice: combineChoices(classChoices.map((choice) => choice.skillChoice), grantedSkills),
     grantedTools,
-    toolChoice: withoutGranted(classChoice?.toolChoice ?? null, grantedTools),
+    toolChoice: combineChoices(classChoices.map((choice) => choice.toolChoice), grantedTools),
   };
+}
+
+function combineChoices(
+  choices: readonly (ProficiencyChoice | null)[],
+  granted: readonly ContentChoice[],
+): ProficiencyChoice | null {
+  const present = choices.filter((choice): choice is ProficiencyChoice => choice !== null);
+  if (present.length === 0) return null;
+  return withoutGranted(
+    {
+      choose: present.reduce((sum, choice) => sum + choice.choose, 0),
+      from: dedupe(present.flatMap((choice) => choice.from)),
+    },
+    granted,
+  );
 }
 
 interface Selected {

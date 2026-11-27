@@ -48,10 +48,34 @@ export function abilityModifier(score: number): number {
 /** 2024: level 1 is the class die plus the CON modifier. Each level after that
  *  adds the fixed value (half the die + 1) plus CON. */
 export function derivedHpMax(character: Character, hitDie: number, level: number): number {
+  const max = derivedHpMaxForClasses(character, [{ hitDie, level }]);
+  if (max === null) return 1;
+  return max;
+}
+
+/** The same rule across classes: the first class's first level takes the full
+ *  die, and every other class level -- including all of a second class -- takes
+ *  the fixed value. */
+export function derivedHpMaxForClasses(
+  character: Character,
+  classes: readonly { hitDie: number; level: number }[],
+): number | null {
+  const chosen = classes.filter((entry) => entry.level > 0);
+  const first = chosen[0];
+  if (first === undefined) return null;
+
   const modifier = abilityModifier(effectiveAbilityScore(character, 'CON'));
-  const firstLevel = Math.max(1, hitDie + modifier);
-  const perLevel = Math.max(1, Math.floor(hitDie / 2) + 1 + modifier);
-  return firstLevel + Math.max(0, level - 1) * perLevel;
+  const firstLevel = Math.max(1, first.hitDie + modifier);
+  const firstExtraLevels = Math.max(0, first.level - 1);
+  let max = firstLevel + firstExtraLevels * perLevelHp(first.hitDie, modifier);
+  for (const entry of chosen.slice(1)) {
+    max += entry.level * perLevelHp(entry.hitDie, modifier);
+  }
+  return max;
+}
+
+function perLevelHp(hitDie: number, modifier: number): number {
+  return Math.max(1, Math.floor(hitDie / 2) + 1 + modifier);
 }
 
 /** A class grants exactly its own saving-throw proficiencies; the player does

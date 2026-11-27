@@ -1,9 +1,14 @@
 <section class="class-card">
   <div class="section-head">
-    <h3>Class and level</h3>
-    <p class="hint">
-      A class's hit die sets hit points. A subclass opens at its own level.
-    </p>
+    <div>
+      <h3>{{ heading() }}</h3>
+      <p class="hint">
+        A class's hit die sets hit points. A subclass opens at its own level.
+      </p>
+    </div>
+    @if (removable()) {
+      <button matButton type="button" (click)="remove()">Remove class</button>
+    }
   </div>
 
   @if (classes().length === 0) {

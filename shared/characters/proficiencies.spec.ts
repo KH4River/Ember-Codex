@@ -2,6 +2,7 @@ import type { BackgroundDetail, ClassChoice, ProficiencyPlan } from '../models/C
 
 import {
   buildProficiencyPlan,
+  buildProficiencyPlanFor,
   proficiencyProblems,
   syncProficiencies,
 } from './proficiencies';
@@ -100,6 +101,33 @@ describe('proficiency plan', () => {
         { skill: 'pack/athletics', proficient: true },
       ],
       tools: [{ tool: 'pack/calligraphers', proficient: true }],
+    });
+  });
+
+  it('adds up the choice count when a character has two classes', () => {
+    const wizard: ClassChoice = {
+      ...fighter,
+      ref: 'pack/wizard',
+      name: 'Wizard',
+      skillChoice: {
+        choose: 1,
+        from: [
+          { ref: 'pack/arcana', name: 'Arcana' },
+          { ref: 'pack/history', name: 'History' },
+        ],
+      },
+    };
+
+    const twoClasses = buildProficiencyPlanFor(background, [fighter, wizard], []);
+
+    expect(twoClasses.skillChoice).toEqual({
+      choose: 3,
+      from: [
+        { ref: 'pack/athletics', name: 'Athletics' },
+        { ref: 'pack/acrobatics', name: 'Acrobatics' },
+        { ref: 'pack/arcana', name: 'Arcana' },
+        { ref: 'pack/history', name: 'History' },
+      ],
     });
   });
 });

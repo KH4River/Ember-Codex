@@ -15,15 +15,25 @@ import { CharacterCreatorSpells, type SpellSelection } from '@/components/charac
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
 import { abilityScoreProblems } from '@/characters/abilityScores';
-import { abilityModifier, applyClassSavingThrows, derivedHpMax, effectiveAbilityScore } from '@/characters/derive';
+import {
+  abilityModifier,
+  applyClassSavingThrows,
+  derivedHpMaxForClasses,
+  effectiveAbilityScore,
+} from '@/characters/derive';
 import {
   buildGrantPlan,
   grantPlanProblems,
   syncGrants,
   type GrantSelection,
 } from '@/characters/grants';
+import { classPrereqText, multiclassRequirementProblems } from '@/characters/multiclass';
 import { originFeatPool } from '@/characters/originFeats';
-import { buildProficiencyPlan, proficiencyProblems, syncProficiencies } from '@/characters/proficiencies';
+import {
+  buildProficiencyPlanFor,
+  proficiencyProblems,
+  syncProficiencies,
+} from '@/characters/proficiencies';
 import {
   buildSpellPlan,
   spellContentProblems,
@@ -37,6 +47,7 @@ import {
   type CharacterAbility,
   type CharacterBackgroundAsi,
   type CharacterBaseData,
+  type CharacterClass,
   type CharacterCondition,
   type CharacterCreationRules,
   type CharacterIdentity,
@@ -50,6 +61,7 @@ import {
   type CreationContent,
   type OriginChoices,
   type SpeciesDetail,
+  type SubclassChoice,
 } from '@/models/Character';
 import type { AbilityCode } from '@/models/ContentPack';
 
@@ -76,7 +88,6 @@ import type { AbilityCode } from '@/models/ContentPack';
 export class CharacterCreationPage implements OnInit {
   private readonly characters = inject(CharactersService);
   private speciesRequest = 0;
-  private classOptionsRequest = 0;
 
   /** The edit route passes the uuid it loaded. A new character has none. */
   readonly uuid = input<string>();
@@ -86,11 +97,9 @@ export class CharacterCreationPage implements OnInit {
   readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
   readonly content = signal<CreationContent>(emptyContent());
   readonly classes = signal<ClassChoice[]>([]);
-  readonly classOptions = signal<ClassOptions>(emptyClassOptions());
+  /** Each selected class keeps its own feat, spell and weapon pools. */
+  readonly classOptions = signal<Record<string, ClassOptions>>({});
   readonly speciesDetail = signal<SpeciesDetail | null>(null);
-  readonly selectedClass = signal<string | null>(null);
-  readonly selectedSubclass = signal<string | null>(null);
-  readonly classLevel = signal(1);
   readonly problems = signal<string[]>([]);
   readonly notice = signal<string | null>(null);
   readonly busy = signal(false);
@@ -110,19 +119,32 @@ export class CharacterCreationPage implements OnInit {
     const background = this.origins().backgrounds.find(
       (entry) => entry.ref === character.background,
     );
-    const klass = this.selectedClassChoice();
     const parts: string[] = [];
     if (species !== undefined) parts.push(species.name);
     if (background !== undefined) parts.push(background.name);
-    if (klass !== undefined) parts.push(`${klass.name} ${this.classLevel()}`);
+    const classParts: string[] = [];
+    for (const entry of character.classes) {
+      const choice = this.classChoiceFor(entry.class);
+      if (choice !== undefined) classParts.push(`${choice.name} ${entry.level}`);
+    }
+    if (classParts.length > 0) parts.push(classParts.join(' / '));
     return parts.join(' · ');
   });
 
-  /** 2024: 1st level is the class die plus the CON modifier. */
+  readonly totalLevel = computed(() =>
+    this.character().classes.reduce((sum, entry) => sum + entry.level, 0),
+  );
+
+  /** 2024: the first class die plus CON, then the fixed value for every other
+   *  class level, including all levels of a second class. */
   readonly derivedHp = computed(() => {
-    const chosen = this.classes().find((entry) => entry.ref === this.selectedClass());
-    if (chosen === undefined) return null;
-    return derivedHpMax(this.character(), chosen.hitDie, this.classLevel());
+    const levels: { hitDie: number; level: number }[] = [];
+    for (const entry of this.character().classes) {
+      const choice = this.classChoiceFor(entry.class);
+      if (choice === undefined) return null;
+      levels.push({ hitDie: choice.hitDie, level: entry.level });
+    }
+    return derivedHpMaxForClasses(this.character(), levels);
   });
 
   readonly backgroundAbilities = computed<AbilityCode[]>(() => {
@@ -149,21 +171,19 @@ export class CharacterCreationPage implements OnInit {
     originFeatPool(this.backgroundDetail(), this.content().originFeats),
   );
 
-  readonly selectedClassChoice = computed(() =>
-    this.classes().find((entry) => entry.ref === this.selectedClass()),
-  );
-
-  readonly selectedSubclassChoice = computed(() =>
-    this.selectedClassChoice()?.subclasses.find(
-      (entry) => entry.ref === this.selectedSubclass(),
-    ),
+  readonly subclassChoices = computed(() =>
+    this.character()
+      .classes.map((entry) => this.subclassChoiceFor(entry))
+      .filter((choice): choice is SubclassChoice => choice !== undefined),
   );
 
   readonly proficiencyPlan = computed(() =>
-    buildProficiencyPlan(
+    buildProficiencyPlanFor(
       this.backgroundDetail(),
-      this.selectedClassChoice(),
-      this.selectedSubclassChoice(),
+      this.character()
+        .classes.map((entry) => this.classChoiceFor(entry.class))
+        .filter((choice): choice is ClassChoice => choice !== undefined),
+      this.subclassChoices(),
     ),
   );
 
@@ -179,34 +199,68 @@ export class CharacterCreationPage implements OnInit {
     ),
   );
 
-  readonly castingModifier = computed(() => {
-    const choice = this.selectedClassChoice();
-    if (choice === undefined) return 0;
-    return this.castingModifierFor(this.character(), choice);
-  });
-
-  readonly spellPlan = computed(() => {
-    const choice = this.selectedClassChoice();
-    if (choice === undefined) return null;
-    return buildSpellPlan(choice, this.classLevel(), this.castingModifier());
-  });
-
   readonly spellProblems = computed(() => {
-    const choice = this.selectedClassChoice();
-    const plan = this.spellPlan();
-    if (choice === undefined || plan === null) return [];
     const character = this.character();
-    return [
-      ...spellPlanProblems(plan, character.spells, character.cantrips, choice.ref),
-      ...spellContentProblems(
-        plan,
-        character.spells,
-        character.cantrips,
-        choice.ref,
-        this.classOptions(),
-      ),
-    ];
+    const problems: string[] = [];
+    for (const entry of character.classes) {
+      const choice = this.classChoiceFor(entry.class);
+      if (choice === undefined) continue;
+      const plan = buildSpellPlan(
+        choice,
+        entry.level,
+        this.castingModifierFor(character, choice),
+      );
+      problems.push(
+        ...spellPlanProblems(plan, character.spells, character.cantrips, choice.ref),
+        ...spellContentProblems(
+          plan,
+          character.spells,
+          character.cantrips,
+          choice.ref,
+          this.optionsFor(choice.ref),
+        ),
+      );
+    }
+    return problems;
   });
+
+  readonly subclassProblems = computed(() => {
+    const problems: string[] = [];
+    for (const entry of this.character().classes) {
+      problems.push(
+        ...subclassRequirement(
+          entry.level,
+          this.classChoiceFor(entry.class),
+          entry.subclass,
+        ),
+      );
+    }
+    return problems;
+  });
+
+  readonly abilityScores = computed<Record<AbilityCode, number>>(() => {
+    const character = this.character();
+    const scores = {} as Record<AbilityCode, number>;
+    for (const ability of ABILITY_CODES) {
+      scores[ability] = effectiveAbilityScore(character, ability);
+    }
+    return scores;
+  });
+
+  readonly multiclassProblems = computed(() =>
+    multiclassRequirementProblems(
+      this.character().classes,
+      this.classes(),
+      this.abilityScores(),
+      this.creationRules().obeyMulticlassRequirements,
+    ),
+  );
+
+  readonly canAddClass = computed(
+    () =>
+      this.character().classes.length < this.classes().length &&
+      this.totalLevel() < 20,
+  );
 
   /** The creation page cannot offer a choice until a pack supplies the rows. */
   readonly hasContent = computed(
@@ -217,15 +271,16 @@ export class CharacterCreationPage implements OnInit {
   );
 
   readonly missing = computed(() => [
-    ...missingRequirements(this.character(), this.creationRules().abilityMethod),
-    ...subclassRequirement(
-      this.classLevel(),
-      this.selectedClassChoice(),
-      this.selectedSubclass(),
+    ...missingRequirements(
+      this.character(),
+      this.creationRules().abilityMethod,
+      this.totalLevel(),
     ),
+    ...this.subclassProblems(),
     ...proficiencyProblems(this.proficiencyPlan(), this.character()),
     ...this.grantProblems(),
     ...this.spellProblems(),
+    ...this.multiclassProblems(),
   ]);
 
   /** The save button is a promise the page can keep: it appears only when the
@@ -243,6 +298,38 @@ export class CharacterCreationPage implements OnInit {
     }
   }
 
+  classChoiceFor(ref: string): ClassChoice | undefined {
+    return this.classes().find((entry) => entry.ref === ref);
+  }
+
+  optionsFor(ref: string): ClassOptions {
+    return this.classOptions()[ref] ?? emptyClassOptions();
+  }
+
+  /** The classes a row may offer: every class nobody else has chosen. */
+  availableClasses(index: number): ClassChoice[] {
+    const chosen = new Set(
+      this.character()
+        .classes.filter((_, at) => at !== index)
+        .map((entry) => entry.class),
+    );
+    return this.classes().filter((entry) => !chosen.has(entry.ref));
+  }
+
+  /** Shown once a second class makes the gate relevant. */
+  prereqHint(entry: CharacterClass): string | null {
+    if (this.character().classes.length < 2) return null;
+    const choice = this.classChoiceFor(entry.class);
+    if (choice === undefined || choice.multiclassPrereqs.length === 0) return null;
+    return `Multiclassing requires ${classPrereqText(choice)}.`;
+  }
+
+  castingModifierForEntry(entry: CharacterClass): number {
+    const choice = this.classChoiceFor(entry.class);
+    if (choice === undefined) return 0;
+    return this.castingModifierFor(this.character(), choice);
+  }
+
   updateBaseData(baseData: CharacterBaseData): void {
     this.character.update((character) => ({
       ...character,
@@ -256,11 +343,8 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateAbilities(abilities: CharacterAbility[]): void {
-    const chosen = this.classes().find((entry) => entry.ref === this.selectedClass());
-    const derived =
-      chosen === undefined ? abilities : applyClassSavingThrows(abilities, chosen.savingThrows);
     this.character.update((character) =>
-      this.recalculateForCreation({ ...character, abilities: derived }),
+      this.recalculateForCreation({ ...character, abilities }),
     );
   }
 
@@ -288,74 +372,108 @@ export class CharacterCreationPage implements OnInit {
         backgroundAsi: backgroundChanged ? [] : character.backgroundAsi,
         originFeats: backgroundChanged ? [] : character.originFeats,
       };
-      return this.recalculateForCreation(
-        this.withSyncedProficiencies(next, this.selectedClass(), this.selectedSubclass()),
-      );
+      return this.recalculateForCreation(this.withSyncedProficiencies(next));
     });
   }
 
-  updateClass(choice: ClassChoice | null): void {
-    const changed = choice?.ref !== this.selectedClass();
-    this.selectedClass.set(choice?.ref ?? null);
-    this.selectedSubclass.set(null);
-    void this.loadClassOptions(choice?.ref ?? null);
+  addClass(): void {
+    if (this.totalLevel() >= 20) return;
+    const chosen = new Set(this.character().classes.map((entry) => entry.class));
+    const next = this.classes().find((entry) => !chosen.has(entry.ref));
+    if (next === undefined) return;
+    this.appendClass(next.ref);
+  }
+
+  /** The first class has no row yet, so the selector's change event is the
+   *  only way in. */
+  chooseFirstClass(choice: ClassChoice | null): void {
+    if (choice === null) return;
+    if (this.character().classes.length > 0) return;
+    this.appendClass(choice.ref);
+  }
+
+  private appendClass(ref: string): void {
     this.character.update((character) => {
-      const abilities =
-        choice === null
-          ? character.abilities
-          : applyClassSavingThrows(character.abilities, choice.savingThrows);
-      const next = {
+      const withClass: Character = {
         ...character,
-        abilities,
-        // A new class brings its own spell list; keeping the old rows would
-        // name spells the new class cannot cast.
-        spells: changed ? [] : character.spells,
-        cantrips: changed ? [] : character.cantrips,
-        classes: choice === null ? [] : [{ class: choice.ref, level: this.classLevel(), subclass: null }],
+        classes: [...character.classes, { class: ref, level: 1, subclass: null }],
       };
-      return this.withSyncedProficiencies(
-        this.withSyncedGrants(this.withDerivedHp(next)),
-        choice?.ref ?? null,
-        null,
-      );
+      return this.recalculateForCreation(this.withSyncedAll(withClass));
     });
+    void this.loadClassOptions(ref);
   }
 
-  updateSubclass(subclass: string | null): void {
-    const chosen = this.selectedClassChoice()?.subclasses.find(
-      (entry) => entry.ref === subclass,
-    );
-    if (chosen !== undefined && chosen.unlockLevel > this.classLevel()) return;
-    this.selectedSubclass.set(subclass);
+  removeClassAt(index: number): void {
+    this.character.update((character) => this.withoutClassAt(character, index));
+  }
+
+  updateClassAt(index: number, choice: ClassChoice | null): void {
+    if (choice === null) {
+      this.removeClassAt(index);
+      return;
+    }
+    const current = this.character().classes[index];
+    if (current === undefined || current.class === choice.ref) return;
+    const taken = this.character()
+      .classes.some((entry, at) => at !== index && entry.class === choice.ref);
+    if (taken) return;
+
+    const oldClass = current.class;
     this.character.update((character) => {
-      const classes = character.classes;
-      if (classes.length === 0) return character;
-      const next = {
+      const classes = character.classes.map((entry, at) =>
+        at === index
+          ? { class: choice.ref, level: entry.level, subclass: null }
+          : entry,
+      );
+      const next: Character = {
         ...character,
-        classes: [{ ...classes[0], subclass }],
+        classes,
+        // A new class brings its own choices, so nothing keyed to the old one
+        // can survive the change.
+        grantPicks: character.grantPicks.filter((entry) => entry.class !== oldClass),
+        asiBonuses: character.asiBonuses.filter((entry) => entry.class !== oldClass),
+        spells: character.spells.filter((entry) => entry.class !== oldClass),
+        cantrips: character.cantrips.filter((entry) => entry.class !== oldClass),
+        spellSlotSpends: character.spellSlotSpends.filter(
+          (entry) => entry.class !== oldClass,
+        ),
       };
-      return this.withSyncedProficiencies(next, this.selectedClass(), subclass);
+      return this.recalculateForCreation(this.withSyncedAll(next));
+    });
+    void this.loadClassOptions(choice.ref);
+  }
+
+  updateSubclassAt(index: number, subclass: string | null): void {
+    const current = this.character().classes[index];
+    if (current === undefined) return;
+    const choice = this.classChoiceFor(current.class);
+    const picked = choice?.subclasses.find((entry) => entry.ref === subclass);
+    if (picked !== undefined && picked.unlockLevel > current.level) return;
+
+    this.character.update((character) => {
+      const classes = character.classes.map((entry, at) =>
+        at === index ? { ...entry, subclass } : entry,
+      );
+      return this.withSyncedProficiencies({ ...character, classes });
     });
   }
 
-  updateClassLevel(value: number | string): void {
+  updateClassLevelAt(index: number, value: number | string): void {
     const level = Number(value);
+    const current = this.character().classes[index];
+    if (current === undefined) return;
     if (!Number.isInteger(level) || level < 1 || level > 20) return;
-    this.classLevel.set(level);
-    const current = this.selectedSubclassChoice();
-    const subclass = current !== undefined && current.unlockLevel <= level ? current.ref : null;
-    this.selectedSubclass.set(subclass);
+    if (this.totalLevel() - current.level + level > 20) return;
+
+    const choice = this.classChoiceFor(current.class);
+    const picked = choice?.subclasses.find((entry) => entry.ref === current.subclass);
+    const subclass = picked !== undefined && picked.unlockLevel <= level ? picked.ref : null;
+
     this.character.update((character) => {
-      if (character.classes.length === 0) return character;
-      const next = {
-        ...character,
-        classes: [{ ...character.classes[0], level, subclass }],
-      };
-      return this.withSyncedProficiencies(
-        this.withSyncedGrants(this.withSyncedSpells(this.withDerivedHp(next))),
-        character.classes[0].class,
-        subclass,
+      const classes = character.classes.map((entry, at) =>
+        at === index ? { ...entry, level, subclass } : entry,
       );
+      return this.recalculateForCreation(this.withSyncedAll({ ...character, classes }));
     });
   }
 
@@ -403,8 +521,9 @@ export class CharacterCreationPage implements OnInit {
     this.character.update((character) => ({ ...character, conditions }));
   }
 
-  /** Hit points belong to the class, so only a new character follows a change
-   *  to CON. Recomputing a stored character would silently heal it. */
+  /** Hit points belong to the classes, so only a new character follows a change
+   *  to CON or a class level. Recomputing a stored character would silently
+   *  heal it. */
   private recalculateForCreation(character: Character): Character {
     const uuid = this.uuid();
     if (uuid !== undefined && uuid !== '') return character;
@@ -412,13 +531,67 @@ export class CharacterCreationPage implements OnInit {
   }
 
   private withDerivedHp(character: Character): Character {
-    const chosen = this.classes().find((entry) => entry.ref === this.selectedClass());
-    if (chosen === undefined) return character;
-    const max = derivedHpMax(character, chosen.hitDie, this.classLevel());
+    const levels: { hitDie: number; level: number }[] = [];
+    for (const entry of character.classes) {
+      const choice = this.classChoiceFor(entry.class);
+      if (choice === undefined) return character;
+      levels.push({ hitDie: choice.hitDie, level: entry.level });
+    }
+    const max = derivedHpMaxForClasses(character, levels);
+    if (max === null) return character;
     return { ...character, hp: { max, current: max, temp: character.hp.temp } };
   }
 
-  /** Keep only the picks the new class and level still open. Legal choices
+  /** A class change rewrites saving throws, grants, spells and proficiencies
+   *  together, because each reads from the class list. */
+  private withSyncedAll(character: Character): Character {
+    return this.withSyncedGrants(
+      this.withSyncedSpells(
+        this.withSyncedProficiencies(this.withClassSavingThrows(character)),
+      ),
+    );
+  }
+
+  private withoutClassAt(character: Character, index: number): Character {
+    const removed = character.classes[index];
+    if (removed === undefined) return character;
+    const classes = character.classes.filter((_, at) => at !== index);
+    const next: Character = {
+      ...character,
+      classes,
+      grantPicks: character.grantPicks.filter((entry) => entry.class !== removed.class),
+      asiBonuses: character.asiBonuses.filter((entry) => entry.class !== removed.class),
+      spells: character.spells.filter((entry) => entry.class !== removed.class),
+      cantrips: character.cantrips.filter((entry) => entry.class !== removed.class),
+      spellSlotSpends: character.spellSlotSpends.filter(
+        (entry) => entry.class !== removed.class,
+      ),
+    };
+    return this.recalculateForCreation(this.withSyncedAll(next));
+  }
+
+  /** The first class grants its saving throws; later classes do not. Removing
+   *  the first class therefore hands them to the next one. */
+  private withClassSavingThrows(character: Character): Character {
+    const first = character.classes[0];
+    if (first === undefined) {
+      return {
+        ...character,
+        abilities: character.abilities.map((ability) => ({
+          ...ability,
+          proficient: false,
+        })),
+      };
+    }
+    const choice = this.classChoiceFor(first.class);
+    if (choice === undefined) return character;
+    return {
+      ...character,
+      abilities: applyClassSavingThrows(character.abilities, choice.savingThrows),
+    };
+  }
+
+  /** Keep only the picks every class and level still opens. Legal choices
    *  survive, and an ability bonus goes with the pick that held it. */
   private withSyncedGrants(character: Character): Character {
     const plan = buildGrantPlan(character.classes, this.classes());
@@ -426,26 +599,31 @@ export class CharacterCreationPage implements OnInit {
     return { ...character, ...synced };
   }
 
-  /** Keep only the spells the new level still allows. If the class's spell list
-   *  has not arrived yet, the rows are left for validation rather than wiped. */
+  /** Keep only the spells each class's level still allows. If that class's
+   *  spell list has not arrived yet, its rows are left for validation rather
+   *  than wiped. */
   private withSyncedSpells(character: Character): Character {
-    const choice = this.selectedClassChoice();
-    if (choice === undefined) return character;
-    if (this.classOptions().spells.length === 0) return character;
-    const level = character.classes[0]?.level ?? this.classLevel();
-    const plan = buildSpellPlan(
-      choice,
-      level,
-      this.castingModifierFor(character, choice),
-    );
-    const synced = syncSpells(
-      plan,
-      this.classOptions(),
-      character.spells,
-      character.cantrips,
-      choice.ref,
-    );
-    return { ...character, ...synced };
+    let next = character;
+    for (const entry of character.classes) {
+      const choice = this.classChoiceFor(entry.class);
+      const options = this.classOptions()[entry.class];
+      if (choice === undefined || options === undefined) continue;
+      if (options.spells.length === 0) continue;
+      const plan = buildSpellPlan(
+        choice,
+        entry.level,
+        this.castingModifierFor(next, choice),
+      );
+      const synced = syncSpells(
+        plan,
+        options,
+        next.spells,
+        next.cantrips,
+        choice.ref,
+      );
+      next = { ...next, ...synced };
+    }
+    return next;
   }
 
   private castingModifierFor(character: Character, choice: ClassChoice): number {
@@ -453,21 +631,28 @@ export class CharacterCreationPage implements OnInit {
     return abilityModifier(effectiveAbilityScore(character, choice.spellcastingAbility));
   }
 
-  /** Add fixed grants and keep only the choices the new class/background
-   *  still allows. */
-  private withSyncedProficiencies(
-    character: Character,
-    classRef: string | null,
-    subclassRef: string | null,
-  ): Character {
+  /** Add fixed grants and keep only the choices the new classes and background
+   *  still allow. */
+  private withSyncedProficiencies(character: Character): Character {
     const background = this.content().backgrounds.find(
       (entry) => entry.ref === character.background,
     );
-    const classChoice = this.classes().find((entry) => entry.ref === classRef);
-    const subclass = classChoice?.subclasses.find((entry) => entry.ref === subclassRef);
-    const plan = buildProficiencyPlan(background, classChoice, subclass);
+    const classChoices = character.classes
+      .map((entry) => this.classChoiceFor(entry.class))
+      .filter((choice): choice is ClassChoice => choice !== undefined);
+    const subclasses = character.classes
+      .map((entry) => this.subclassChoiceFor(entry))
+      .filter((choice): choice is SubclassChoice => choice !== undefined);
+    const plan = buildProficiencyPlanFor(background, classChoices, subclasses);
     const synced = syncProficiencies(plan, character.skills, character.tools);
     return { ...character, ...synced };
+  }
+
+  private subclassChoiceFor(entry: CharacterClass): SubclassChoice | undefined {
+    if (entry.subclass === null) return undefined;
+    return this.classChoiceFor(entry.class)?.subclasses.find(
+      (choice) => choice.ref === entry.subclass,
+    );
   }
 
   async save(): Promise<void> {
@@ -521,32 +706,25 @@ export class CharacterCreationPage implements OnInit {
       }
       this.character.set(saved);
       this.creationRules.set(rulesOf(saved));
-      this.classLevel.set(saved.classes[0]?.level ?? 1);
-      this.selectedClass.set(saved.classes[0]?.class ?? null);
-      this.selectedSubclass.set(saved.classes[0]?.subclass ?? null);
       void this.loadSpeciesDetail(saved.species);
-      void this.loadClassOptions(saved.classes[0]?.class ?? null);
+      for (const entry of saved.classes) {
+        void this.loadClassOptions(entry.class);
+      }
     } catch (error) {
       this.problems.set([errorMessage(error)]);
     }
   }
 
   /** The class's feat and weapon pools arrive after the class is chosen. A
-   *  slow answer for an earlier class must not replace the current one. */
-  private async loadClassOptions(ref: string | null): Promise<void> {
-    const request = this.classOptionsRequest + 1;
-    this.classOptionsRequest = request;
-    if (ref === null || ref === '') {
-      this.classOptions.set(emptyClassOptions());
-      return;
-    }
+   *  slow answer for a class no longer selected is discarded. */
+  private async loadClassOptions(ref: string): Promise<void> {
     try {
       const options = await this.characters.listClassOptions(ref);
-      if (request !== this.classOptionsRequest) return;
-      this.classOptions.set(options);
+      if (!this.character().classes.some((entry) => entry.class === ref)) return;
+      this.classOptions.update((all) => ({ ...all, [ref]: options }));
     } catch (error) {
-      if (request !== this.classOptionsRequest) return;
-      this.classOptions.set(emptyClassOptions());
+      if (!this.character().classes.some((entry) => entry.class === ref)) return;
+      this.classOptions.update((all) => ({ ...all, [ref]: emptyClassOptions() }));
       this.problems.set([errorMessage(error)]);
     }
   }
@@ -676,12 +854,17 @@ function rulesOf(character: Character): CharacterCreationRules {
   };
 }
 
-function missingRequirements(character: Character, method: AbilityMethod): string[] {
+function missingRequirements(
+  character: Character,
+  method: AbilityMethod,
+  totalLevel: number,
+): string[] {
   const problems: string[] = [];
   if (character.name.trim() === '') problems.push('a name');
   if (character.species.trim() === '') problems.push('a species');
   if (character.background.trim() === '') problems.push('a background');
   if (character.classes.length === 0) problems.push('a class');
+  if (totalLevel > 20) problems.push('a total level of 20 or less');
   if (character.backgroundAsi.length !== 3) {
     problems.push('three background ability bonuses');
   }
