@@ -1,0 +1,72 @@
+<section class="spells-card">
+  <div class="section-head">
+    <h3>{{ classChoice().name }} spells</h3>
+    <p class="hint">Cantrips are known; leveled spells are prepared.</p>
+  </div>
+
+  @if (plan().cantripCap === 0 && plan().maxSpellLevel === 0) {
+    <p class="empty">This class casts no spells at level {{ level() }}.</p>
+  } @else {
+    @if (warning(); as message) {
+      <p class="warning" role="alert">{{ message }}</p>
+    }
+
+    @if (plan().cantripCap > 0) {
+      <h4>
+        Cantrips
+        <span class="count">
+          {{ classCantrips().length }} of {{ plan().cantripCap }}
+        </span>
+      </h4>
+      @if (cantripChoices().length === 0) {
+        <p class="empty">No cantrips are installed for this class.</p>
+      } @else {
+        <div class="checklist">
+          @for (spell of cantripChoices(); track spell.ref) {
+            <label class="spell">
+              <input
+                type="checkbox"
+                [checked]="hasCantrip(spell.ref)"
+                (change)="toggleCantrip(spell.ref, $any($event.target).checked)"
+              />
+              {{ spell.name }}
+            </label>
+          }
+        </div>
+      }
+    }
+
+    @if (plan().maxSpellLevel > 0) {
+      <h4>
+        Prepared spells
+        <span class="count">
+          {{ preparedCount() }} of {{ plan().preparedCap }}
+        </span>
+      </h4>
+      @if (preparedChoices().length === 0) {
+        <p class="empty">No leveled spells are installed for this class.</p>
+      } @else {
+        <div class="checklist">
+          @for (spell of preparedChoices(); track spell.ref) {
+            <label class="spell">
+              <input
+                type="checkbox"
+                [checked]="isPrepared(spell.ref)"
+                (change)="toggleSpell(spell.ref, $any($event.target).checked)"
+              />
+              {{ spell.name }}
+              <span class="level">Level {{ spell.level }}</span>
+            </label>
+          }
+        </div>
+      }
+
+      <h4>Spell slots</h4>
+      <ul class="slots">
+        @for (slot of plan().slots; track slot.slotLevel) {
+          <li>Level {{ slot.slotLevel }}: {{ slot.count }} slots</li>
+        }
+      </ul>
+    }
+  }
+</section>

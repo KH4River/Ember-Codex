@@ -41,6 +41,8 @@ const fighter: ClassChoice = {
   slotRecovery: null,
   masteryCategories: [],
   armourTypes: [],
+  spellcastingAbility: null,
+  castingProgression: 'none',
 };
 
 const plan = (): ProficiencyPlan => buildProficiencyPlan(background, fighter, undefined);

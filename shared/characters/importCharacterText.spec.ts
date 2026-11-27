@@ -71,6 +71,25 @@ describe('importing character text', () => {
     }
   });
 
+  it('refuses a spell row the class cannot cast and writes nothing', async () => {
+    const text = await exportedFixture();
+    const target = await openPort(true);
+    try {
+      const illegal = editText(text, (character) => {
+        character['cantrips'] = [
+          { spell: 'my-homebrew/guiding-bolt', class: 'my-homebrew/star-priest' },
+        ];
+      });
+
+      await expect(importCharacterText(target, illegal)).rejects.toThrow(
+        /must use a cantrip in the Star Priest cantrip slot instead of "my-homebrew\/guiding-bolt"/,
+      );
+      expect(await countRows(target, 'player_character')).toBe(0);
+    } finally {
+      await target.close();
+    }
+  });
+
   it('reports a stored uuid as needs-mode and writes nothing', async () => {
     const text = await exportedFixture();
     const target = await openPort(true);

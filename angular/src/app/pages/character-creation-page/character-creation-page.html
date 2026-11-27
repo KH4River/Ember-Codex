@@ -62,6 +62,16 @@
               [asiBonuses]="character().asiBonuses"
               (grantsChanged)="updateGrants($event)"
             />
+
+            <app-character-creator-spells
+              [classChoice]="choice"
+              [level]="classLevel()"
+              [options]="classOptions()"
+              [castingModifier]="castingModifier()"
+              [spells]="character().spells"
+              [cantrips]="character().cantrips"
+              (spellsChanged)="updateSpells($event)"
+            />
           }
         </div>
       </mat-tab>

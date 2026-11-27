@@ -11,10 +11,11 @@ import { CharacterCreatorEquipment } from '@/components/character-creator-equipm
 import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
 import { CharacterCreatorSpecies, type SpeciesSelection } from '@/components/character-creator-species/character-creator-species';
+import { CharacterCreatorSpells, type SpellSelection } from '@/components/character-creator-spells/character-creator-spells';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
 import { abilityScoreProblems } from '@/characters/abilityScores';
-import { applyClassSavingThrows, derivedHpMax } from '@/characters/derive';
+import { abilityModifier, applyClassSavingThrows, derivedHpMax, effectiveAbilityScore } from '@/characters/derive';
 import {
   buildGrantPlan,
   grantPlanProblems,
@@ -23,6 +24,12 @@ import {
 } from '@/characters/grants';
 import { originFeatPool } from '@/characters/originFeats';
 import { buildProficiencyPlan, proficiencyProblems, syncProficiencies } from '@/characters/proficiencies';
+import {
+  buildSpellPlan,
+  spellContentProblems,
+  spellPlanProblems,
+  syncSpells,
+} from '@/characters/spells';
 import {
   ABILITY_CODES,
   type AbilityMethod,
@@ -57,6 +64,7 @@ import type { AbilityCode } from '@/models/ContentPack';
     CharacterCreatorAbilities,
     CharacterCreatorEquipment,
     CharacterCreatorDetails,
+    CharacterCreatorSpells,
     MatButtonModule,
     RouterLink,
   ],
@@ -169,6 +177,35 @@ export class CharacterCreationPage implements OnInit {
     ),
   );
 
+  readonly castingModifier = computed(() => {
+    const choice = this.selectedClassChoice();
+    if (choice === undefined) return 0;
+    return this.castingModifierFor(this.character(), choice);
+  });
+
+  readonly spellPlan = computed(() => {
+    const choice = this.selectedClassChoice();
+    if (choice === undefined) return null;
+    return buildSpellPlan(choice, this.classLevel(), this.castingModifier());
+  });
+
+  readonly spellProblems = computed(() => {
+    const choice = this.selectedClassChoice();
+    const plan = this.spellPlan();
+    if (choice === undefined || plan === null) return [];
+    const character = this.character();
+    return [
+      ...spellPlanProblems(plan, character.spells, character.cantrips, choice.ref),
+      ...spellContentProblems(
+        plan,
+        character.spells,
+        character.cantrips,
+        choice.ref,
+        this.classOptions(),
+      ),
+    ];
+  });
+
   /** The creation page cannot offer a choice until a pack supplies the rows. */
   readonly hasContent = computed(
     () =>
@@ -186,6 +223,7 @@ export class CharacterCreationPage implements OnInit {
     ),
     ...proficiencyProblems(this.proficiencyPlan(), this.character()),
     ...this.grantProblems(),
+    ...this.spellProblems(),
   ]);
 
   /** The save button is a promise the page can keep: it appears only when the
@@ -255,6 +293,7 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateClass(choice: ClassChoice | null): void {
+    const changed = choice?.ref !== this.selectedClass();
     this.selectedClass.set(choice?.ref ?? null);
     this.selectedSubclass.set(null);
     void this.loadClassOptions(choice?.ref ?? null);
@@ -266,6 +305,10 @@ export class CharacterCreationPage implements OnInit {
       const next = {
         ...character,
         abilities,
+        // A new class brings its own spell list; keeping the old rows would
+        // name spells the new class cannot cast.
+        spells: changed ? [] : character.spells,
+        cantrips: changed ? [] : character.cantrips,
         classes: choice === null ? [] : [{ class: choice.ref, level: this.classLevel(), subclass: null }],
       };
       return this.withSyncedProficiencies(
@@ -307,7 +350,7 @@ export class CharacterCreationPage implements OnInit {
         classes: [{ ...character.classes[0], level, subclass }],
       };
       return this.withSyncedProficiencies(
-        this.withSyncedGrants(this.withDerivedHp(next)),
+        this.withSyncedGrants(this.withSyncedSpells(this.withDerivedHp(next))),
         character.classes[0].class,
         subclass,
       );
@@ -318,6 +361,10 @@ export class CharacterCreationPage implements OnInit {
     this.character.update((character) =>
       this.recalculateForCreation({ ...character, ...selection }),
     );
+  }
+
+  updateSpells(selection: SpellSelection): void {
+    this.character.update((character) => ({ ...character, ...selection }));
   }
 
   updateBackgroundAsi(backgroundAsi: CharacterBackgroundAsi[]): void {
@@ -367,6 +414,33 @@ export class CharacterCreationPage implements OnInit {
     const plan = buildGrantPlan(character.classes, this.classes());
     const synced = syncGrants(plan, character.grantPicks, character.asiBonuses);
     return { ...character, ...synced };
+  }
+
+  /** Keep only the spells the new level still allows. If the class's spell list
+   *  has not arrived yet, the rows are left for validation rather than wiped. */
+  private withSyncedSpells(character: Character): Character {
+    const choice = this.selectedClassChoice();
+    if (choice === undefined) return character;
+    if (this.classOptions().spells.length === 0) return character;
+    const level = character.classes[0]?.level ?? this.classLevel();
+    const plan = buildSpellPlan(
+      choice,
+      level,
+      this.castingModifierFor(character, choice),
+    );
+    const synced = syncSpells(
+      plan,
+      this.classOptions(),
+      character.spells,
+      character.cantrips,
+      choice.ref,
+    );
+    return { ...character, ...synced };
+  }
+
+  private castingModifierFor(character: Character, choice: ClassChoice): number {
+    if (choice.spellcastingAbility === null) return 0;
+    return abilityModifier(effectiveAbilityScore(character, choice.spellcastingAbility));
   }
 
   /** Add fixed grants and keep only the choices the new class/background

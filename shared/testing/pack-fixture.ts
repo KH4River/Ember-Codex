@@ -102,7 +102,7 @@ const starPriest: PackClass = {
   ],
   savingThrows: ['CON', 'WIS'],
   tools: [{ tool: 'smiths-tools' }],
-  spells: ['srd-lite/fireball', 'starfall', 'word-of-light'],
+  spells: ['srd-lite/fireball', 'guiding-bolt', 'starfall', 'word-of-light'],
   features: [
     {
       key: 'star-favor',
@@ -237,6 +237,21 @@ export const packFixture: PackFile = {
     },
   ],
   spells: [
+    {
+      key: 'guiding-bolt',
+      name: 'Guiding Bolt',
+      spellLevel: 1,
+      school: 'evocation',
+      castingTime: '1 action',
+      spellRange: '120 feet',
+      duration: '1 round',
+      concentration: false,
+      ritual: false,
+      verbal: true,
+      somatic: true,
+      material: false,
+      materialCostCp: 0,
+    },
     {
       key: 'starfall',
       name: 'Starfall',
@@ -413,6 +428,8 @@ INSERT INTO spell (source_id, slug, name, spell_level, school, casting_time, spe
                    material_cost_cp, description) VALUES
   ((SELECT id FROM source WHERE slug = 'srd-lite'), 'fireball', 'Fireball', 3, 'evocation',
    '1 action', '150 feet', 'Instantaneous', 0, 0, 1, 1, 0, 0, NULL),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'guiding-bolt', 'Guiding Bolt', 1, 'evocation',
+   '1 action', '120 feet', '1 round', 0, 0, 1, 1, 0, 0, NULL),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'starfall', 'Starfall', 5, 'evocation',
    '1 action', '120 feet', 'Instantaneous', 0, 0, 1, 1, 1, 0, 'A falling star burns where it lands.'),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'word-of-light', 'Word of Light', 0, 'evocation',
@@ -596,6 +613,7 @@ INSERT INTO class_spell_slot (class_id, class_level, slot_level, slot_count) VAL
 
 INSERT INTO class_spell (class_id, spell_id) VALUES
   ((SELECT id FROM class WHERE slug = 'star-priest'), (SELECT id FROM spell WHERE slug = 'fireball')),
+  ((SELECT id FROM class WHERE slug = 'star-priest'), (SELECT id FROM spell WHERE slug = 'guiding-bolt')),
   ((SELECT id FROM class WHERE slug = 'star-priest'), (SELECT id FROM spell WHERE slug = 'starfall')),
   ((SELECT id FROM class WHERE slug = 'star-priest'), (SELECT id FROM spell WHERE slug = 'word-of-light'));
 

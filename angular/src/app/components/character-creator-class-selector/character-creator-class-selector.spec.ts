@@ -31,6 +31,8 @@ describe('CharacterCreatorClassSelector', () => {
       slotRecovery: null,
       masteryCategories: [],
       armourTypes: [],
+      spellcastingAbility: null,
+      castingProgression: 'none',
     },
   ];
 

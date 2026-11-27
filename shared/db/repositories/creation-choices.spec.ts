@@ -125,6 +125,8 @@ describe('creation choices', () => {
     expect(fighter.slotRecovery).toBeNull();
     expect(fighter.masteryCategories).toEqual(['martial_melee', 'simple_melee']);
     expect(fighter.armourTypes).toEqual(['heavy', 'light', 'medium', 'shield']);
+    expect(fighter.spellcastingAbility).toBeNull();
+    expect(fighter.castingProgression).toBe('none');
 
     expect(starPriest.grantSlots).toEqual([]);
     expect(starPriest.cantripCounts).toEqual([
@@ -143,6 +145,8 @@ describe('creation choices', () => {
     expect(starPriest.slotRecovery).toBe('long_rest');
     expect(starPriest.masteryCategories).toEqual([]);
     expect(starPriest.armourTypes).toEqual([]);
+    expect(starPriest.spellcastingAbility).toBe('WIS');
+    expect(starPriest.castingProgression).toBe('full');
   });
 
   it('scopes a class to its own spells and mastery-eligible weapons', async () => {
@@ -187,10 +191,11 @@ describe('creation choices', () => {
     const starPriest = await listClassOptions(port, 'my-homebrew/star-priest');
     expect(starPriest.spells.map((spell) => [spell.ref, spell.level])).toEqual([
       ['my-homebrew/word-of-light', 0],
+      ['my-homebrew/guiding-bolt', 1],
       ['srd-lite/fireball', 3],
       ['my-homebrew/starfall', 5],
     ]);
-    expect(starPriest.spells[1]).toEqual({
+    expect(starPriest.spells[2]).toEqual({
       ref: 'srd-lite/fireball',
       name: 'Fireball',
       level: 3,

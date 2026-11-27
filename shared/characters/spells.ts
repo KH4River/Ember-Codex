@@ -1,0 +1,216 @@
+import type {
+  CharacterCantrip,
+  CharacterSpell,
+  ClassChoice,
+  ClassLevelCount,
+  ClassOptions,
+  PreparedCount,
+  SpellSlotCount,
+} from '../models/Character';
+import type { Ref } from '../models/ContentPack';
+
+/** What one class level allows a caster to know and prepare, and the slots it
+ *  can spend. The prepared table value is a table lookup, so the character's
+ *  casting-ability modifier is added here rather than stored. */
+
+export interface SpellPlan {
+  className: string;
+  cantripCap: number;
+  preparedCap: number;
+  maxSpellLevel: number;
+  /** The slots a character of this class level has, by slot level. */
+  slots: SpellSlotCount[];
+}
+
+export interface SpellSelection {
+  spells: CharacterSpell[];
+  cantrips: CharacterCantrip[];
+}
+
+export function buildSpellPlan(
+  choice: ClassChoice,
+  level: number,
+  castingModifier: number,
+): SpellPlan {
+  const slots = slotsAt(choice.spellSlots, level);
+  const maxSpellLevel = slots.reduce(
+    (highest, slot) => Math.max(highest, slot.slotLevel),
+    0,
+  );
+  return {
+    className: choice.name,
+    cantripCap: latestCantripCount(choice.cantripCounts, level),
+    preparedCap: Math.max(
+      0,
+      latestPreparedCount(choice.preparedCounts, level) + castingModifier,
+    ),
+    maxSpellLevel,
+    slots,
+  };
+}
+
+/** Rows are per class level, so the highest row reached is the allowance. */
+function latestCantripCount(rows: readonly ClassLevelCount[], level: number): number {
+  let best: ClassLevelCount | null = null;
+  for (const row of rows) {
+    if (row.level > level) continue;
+    if (best === null || row.level > best.level) best = row;
+  }
+  return best?.count ?? 0;
+}
+
+/** The table has one row per spell level; the highest spell level reached is
+ *  the prepared total this class uses. */
+function latestPreparedCount(rows: readonly PreparedCount[], level: number): number {
+  let best: PreparedCount | null = null;
+  for (const row of rows) {
+    if (row.level > level) continue;
+    if (
+      best === null ||
+      row.level > best.level ||
+      (row.level === best.level && row.spellLevel > best.spellLevel)
+    ) {
+      best = row;
+    }
+  }
+  return best?.maxPrepared ?? 0;
+}
+
+function slotsAt(rows: readonly SpellSlotCount[], level: number): SpellSlotCount[] {
+  let reached = 0;
+  for (const row of rows) {
+    if (row.level <= level) reached = Math.max(reached, row.level);
+  }
+  const counts = new Map<number, number>();
+  for (const row of rows) {
+    if (row.level !== reached) continue;
+    counts.set(row.slotLevel, (counts.get(row.slotLevel) ?? 0) + row.count);
+  }
+  return [...counts.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([slotLevel, count]) => ({ level: reached, slotLevel, count }));
+}
+
+/** The stored rows against the level's limits. Missing choices are a draft,
+ *  not an error; an overfilled list is. */
+export function spellPlanProblems(
+  plan: SpellPlan,
+  spells: readonly CharacterSpell[],
+  cantrips: readonly CharacterCantrip[],
+  classRef: Ref,
+): string[] {
+  const problems: string[] = [];
+  const classCantrips = cantrips.filter((entry) => entry.class === classRef);
+  if (classCantrips.length > plan.cantripCap) {
+    problems.push(
+      `keep at most ${plan.cantripCap} ${plan.className} cantrips (currently ${classCantrips.length})`,
+    );
+  }
+  const prepared = spells.filter(
+    (entry) => entry.class === classRef && entry.prepared,
+  ).length;
+  if (prepared > plan.preparedCap) {
+    problems.push(
+      `keep at most ${plan.preparedCap} prepared ${plan.className} spells (currently ${prepared})`,
+    );
+  }
+  return problems;
+}
+
+/** Rows must name a spell the class lists, a cantrip must be a cantrip, and a
+ *  prepared spell must not exceed the highest slot the level has. */
+export function spellContentProblems(
+  plan: SpellPlan,
+  spells: readonly CharacterSpell[],
+  cantrips: readonly CharacterCantrip[],
+  classRef: Ref,
+  options: ClassOptions,
+): string[] {
+  const problems: string[] = [];
+  const listed = new Map(options.spells.map((spell) => [spell.ref, spell]));
+
+  for (const row of cantrips.filter((entry) => entry.class === classRef)) {
+    const spell = listed.get(row.spell);
+    if (spell === undefined) {
+      problems.push(
+        `choose a ${plan.className} cantrip instead of "${row.spell}", which the class does not list`,
+      );
+      continue;
+    }
+    if (spell.level !== 0) {
+      problems.push(
+        `use a cantrip in the ${plan.className} cantrip slot instead of "${row.spell}"`,
+      );
+    }
+  }
+
+  for (const row of spells.filter((entry) => entry.class === classRef)) {
+    const spell = listed.get(row.spell);
+    if (spell === undefined) {
+      problems.push(`add "${row.spell}" to the ${plan.className} spell list first`);
+      continue;
+    }
+    if (spell.level === 0) {
+      problems.push(`prepare a leveled spell instead of cantrip "${row.spell}"`);
+      continue;
+    }
+    if (plan.maxSpellLevel === 0) {
+      problems.push(
+        `remove "${row.spell}"; the ${plan.className} has no spell slots at this level`,
+      );
+      continue;
+    }
+    if (spell.level > plan.maxSpellLevel) {
+      problems.push(
+        `choose a ${plan.className} spell of level ${plan.maxSpellLevel} or lower instead of "${row.spell}"`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** Drops the rows the new level no longer allows and keeps the legal ones.
+ *  Other classes' rows are untouched, so multiclass data cannot be lost by a
+ *  single class's level change. */
+export function syncSpells(
+  plan: SpellPlan,
+  options: ClassOptions,
+  spells: readonly CharacterSpell[],
+  cantrips: readonly CharacterCantrip[],
+  classRef: Ref,
+): SpellSelection {
+  const listed = new Map(options.spells.map((spell) => [spell.ref, spell]));
+  const cantrip = (ref: Ref): boolean => listed.get(ref)?.level === 0;
+  const leveled = (ref: Ref): boolean => {
+    const spell = listed.get(ref);
+    if (spell === undefined) return false;
+    return spell.level > 0 && spell.level <= plan.maxSpellLevel;
+  };
+
+  const keptCantrips = cantrips
+    .filter((entry) => entry.class === classRef && cantrip(entry.spell))
+    .slice(0, plan.cantripCap);
+  let prepared = 0;
+  const keptSpells: CharacterSpell[] = [];
+  for (const row of spells) {
+    if (row.class !== classRef || !leveled(row.spell)) continue;
+    if (!row.prepared) {
+      keptSpells.push(row);
+      continue;
+    }
+    if (prepared >= plan.preparedCap) continue;
+    prepared += 1;
+    keptSpells.push(row);
+  }
+
+  return {
+    spells: [
+      ...spells.filter((entry) => entry.class !== classRef),
+      ...keptSpells,
+    ],
+    cantrips: [
+      ...cantrips.filter((entry) => entry.class !== classRef),
+      ...keptCantrips,
+    ],
+  };
+}

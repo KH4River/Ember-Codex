@@ -6,7 +6,7 @@ import {
 } from '../db/repositories/creation-choices';
 import { ABILITY_CODES } from '../models/Character';
 import type { AbilityCode, Ref } from '../models/ContentPack';
-import type { Character, ClassOptions } from '../models/Character';
+import type { Character, ClassChoice, ClassOptions } from '../models/Character';
 import {
   CLOSED_TABLES,
   resolveCode,
@@ -14,7 +14,7 @@ import {
   type ClosedTable,
   type KeyedTable,
 } from '../packs/references';
-import { effectiveAbilityScore } from './derive';
+import { abilityModifier, effectiveAbilityScore } from './derive';
 import { CharacterImportError } from './errors';
 import {
   buildGrantPlan,
@@ -22,6 +22,11 @@ import {
   grantPlanProblems,
 } from './grants';
 import { proficiencyProblems } from './proficiencies';
+import {
+  buildSpellPlan,
+  spellContentProblems,
+  spellPlanProblems,
+} from './spells';
 
 /** Every content reference a character names, resolved to this database's ids.
  *  Resolution happens before BEGIN, so a missing pack or a missing row leaves
@@ -195,7 +200,7 @@ async function resolveAll(
   await validateBackgroundAsi(port, resolver, character, background);
   const resolvedClasses = await classes(resolver, character);
   await validateProficiencies(port, resolver, character, background, resolvedClasses);
-  await validateGrants(port, resolver, character);
+  await validateClassChoices(port, resolver, character);
 
   return {
     speciesId: idOf(species),
@@ -310,11 +315,12 @@ async function validateProficiencies(
   }
 }
 
-/** Class picks that no slot opens, a pick that names the wrong branch, a
- *  duplicate feat, a missing score gate or a weapon the class cannot master.
- *  Missing picks are a draft, not a corrupt file, so they are left to the
- *  creator's save-ready check. */
-async function validateGrants(
+/** Class picks and spells the character's classes and levels do not allow:
+ *  a pick no slot opens, a pick that names the wrong branch, a duplicate feat,
+ *  a missing score gate, a weapon the class cannot master, a spell the class
+ *  does not list or a spell above its highest slot. Missing picks and empty
+ *  spell lists are a draft, so the creator's save-ready check owns those. */
+async function validateClassChoices(
   port: DatabasePort,
   resolver: ReferenceResolver,
   character: Character,
@@ -327,14 +333,73 @@ async function validateGrants(
 
   const plan = buildGrantPlan(character.classes, choices);
   const options = await classOptionsFor(port, character.classes);
+  const scores = effectiveScores(character);
   const problems = [
     ...grantPlanProblems(plan, character.grantPicks, character.asiBonuses, false),
-    ...grantContentProblems(character.grantPicks, options, effectiveScores(character)),
+    ...grantContentProblems(character.grantPicks, options, scores),
+    ...spellProblems(character, choices, options, scores),
   ];
   for (const problem of problems) {
     resolver.blockers.push(`character "${character.name}" must ${problem}`);
   }
 }
+
+function spellProblems(
+  character: Character,
+  choices: readonly ClassChoice[],
+  options: ReadonlyMap<Ref, ClassOptions>,
+  scores: Readonly<Record<AbilityCode, number>>,
+): string[] {
+  const problems: string[] = [];
+  for (const entry of character.classes) {
+    const choice = choices.find((candidate) => candidate.ref === entry.class);
+    if (choice === undefined) continue;
+    const plan = buildSpellPlan(choice, entry.level, castingModifier(choice, scores));
+    const classOptions = options.get(entry.class) ?? emptyClassOptions();
+    problems.push(
+      ...spellPlanProblems(plan, character.spells, character.cantrips, entry.class),
+      ...spellContentProblems(
+        plan,
+        character.spells,
+        character.cantrips,
+        entry.class,
+        classOptions,
+      ),
+    );
+  }
+  problems.push(...straySpellClasses(character));
+  return problems;
+}
+
+/** A spell row must name a class the character actually has. */
+function straySpellClasses(character: Character): string[] {
+  const known = new Set(character.classes.map((entry) => entry.class));
+  const problems: string[] = [];
+  for (const row of character.spells) {
+    if (!known.has(row.class)) {
+      problems.push(`use a class the character has for spell "${row.spell}"`);
+    }
+  }
+  for (const row of character.cantrips) {
+    if (!known.has(row.class)) {
+      problems.push(`use a class the character has for cantrip "${row.spell}"`);
+    }
+  }
+  return problems;
+}
+
+function castingModifier(
+  choice: ClassChoice,
+  scores: Readonly<Record<AbilityCode, number>>,
+): number {
+  if (choice.spellcastingAbility === null) return 0;
+  return abilityModifier(scores[choice.spellcastingAbility] ?? 10);
+}
+
+function emptyClassOptions(): ClassOptions {
+  return { feats: [], spells: [], weapons: [] };
+}
+
 
 async function classOptionsFor(
   port: DatabasePort,

@@ -12,6 +12,7 @@
 import type {
   AbilityCode,
   ArmourType,
+  CastingProgression,
   DamageRelation,
   FeatCategory,
   KnownGrantKind,
@@ -378,6 +379,9 @@ export interface ClassChoice {
   slotRecovery: 'short_rest' | 'long_rest' | null;
   masteryCategories: WeaponCategory[];
   armourTypes: ArmourType[];
+  /** Null for a class that casts no spells. */
+  spellcastingAbility: AbilityCode | null;
+  castingProgression: CastingProgression;
 }
 
 /** What a class can offer once the player has chosen it. Read by reference, so

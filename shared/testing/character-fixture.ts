@@ -81,7 +81,7 @@ export const characterFixture: Character = {
   originFeats: [{ feat: 'my-homebrew/alert', origin: 'background' }],
   epicBoons: [{ feat: 'my-homebrew/ember-brand', thresholdXp: 30000 }],
   grantedSpells: [{ feature: 'my-homebrew/star-favor', spell: 'my-homebrew/word-of-light' }],
-  spells: [{ spell: 'srd-lite/fireball', class: 'my-homebrew/star-priest', prepared: true }],
+  spells: [{ spell: 'my-homebrew/guiding-bolt', class: 'my-homebrew/star-priest', prepared: true }],
   cantrips: [{ spell: 'my-homebrew/word-of-light', class: 'my-homebrew/star-priest' }],
   items: [{ item: 'my-homebrew/longsword', quantity: 1, equipped: true, attuned: false }],
   conditions: [

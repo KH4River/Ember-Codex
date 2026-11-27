@@ -31,6 +31,8 @@ const fighter: ClassChoice = {
   slotRecovery: null,
   masteryCategories: [],
   armourTypes: [],
+  spellcastingAbility: null,
+  castingProgression: 'none',
 };
 
 const options: ClassOptions = {
