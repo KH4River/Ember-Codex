@@ -40,6 +40,7 @@ export interface ResolvedCharacter {
   backgroundAsi: { abilityId: number; bonus: number }[];
   skills: { skillId: number; proficient: boolean }[];
   tools: { toolId: number; proficient: boolean }[];
+  languages: { languageId: number }[];
   classes: { classId: number; level: number; subclassId: number | null }[];
   grantPicks: {
     classId: number;
@@ -210,6 +211,7 @@ async function resolveAll(
     backgroundAsi: await backgroundAsi(resolver, character),
     skills: await skills(resolver, character),
     tools: await tools(resolver, character),
+    languages: await languages(resolver, character),
     classes: resolvedClasses,
     grantPicks: await grantPicks(port, resolver, character),
     asiBonuses: await asiBonuses(resolver, character),
@@ -467,6 +469,18 @@ async function tools(
   for (const tool of character.tools) {
     const toolId = await resolver.keyedRef('tool', tool.tool);
     if (toolId.found) rows.push({ toolId: toolId.id, proficient: tool.proficient });
+  }
+  return rows;
+}
+
+async function languages(
+  resolver: ReferenceResolver,
+  character: Character,
+): Promise<ResolvedCharacter['languages']> {
+  const rows: ResolvedCharacter['languages'] = [];
+  for (const language of character.languages) {
+    const languageId = await resolver.keyedRef('language', language.language);
+    if (languageId.found) rows.push({ languageId: languageId.id });
   }
   return rows;
 }

@@ -109,6 +109,23 @@ export interface CharacterBackgroundAsi {
   bonus: number;
 }
 
+/** player_character's narrative columns. 2024 treats these as roleplaying
+ *  aids, so every field is optional and null means "not chosen". */
+export interface CharacterIdentity {
+  alignment: string | null;
+  appearance: string | null;
+  backstory: string | null;
+  personalityTraits: string | null;
+  ideals: string | null;
+  bonds: string | null;
+  flaws: string | null;
+}
+
+/** character_language */
+export interface CharacterLanguage {
+  language: Ref;
+}
+
 /** character_skill */
 export interface CharacterSkill {
   skill: Ref;
@@ -234,11 +251,13 @@ export interface Character {
   hp: CharacterHp;
   inspiration: boolean;
   rests: CharacterRests;
+  identity: CharacterIdentity;
   rules: CharacterRules;
   abilities: CharacterAbility[];
   backgroundAsi: CharacterBackgroundAsi[];
   skills: CharacterSkill[];
   tools: CharacterTool[];
+  languages: CharacterLanguage[];
   classes: CharacterClass[];
   grantPicks: CharacterGrantPick[];
   asiBonuses: CharacterAsiBonus[];
@@ -463,6 +482,7 @@ export interface CreationContent {
   tools: ContentChoice[];
   items: ItemDetail[];
   conditions: ContentChoice[];
+  languages: ContentChoice[];
   backgrounds: BackgroundDetail[];
   /** Origin-category feats, for a background whose pool is "a feat of your
    *  choice". */

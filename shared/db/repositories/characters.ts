@@ -13,6 +13,7 @@ import type {
   CharacterGrantPick,
   CharacterGrantedSpell,
   CharacterItem,
+  CharacterLanguage,
   CharacterOriginFeat,
   CharacterSkill,
   CharacterSpell,
@@ -35,6 +36,7 @@ const CHILD_TABLES = [
   'character_background_asi',
   'character_skill',
   'character_tool',
+  'character_language',
   'character_grant_pick',
   'character_asi_bonus',
   'character_origin_feat',
@@ -164,6 +166,13 @@ export async function writeCharacterRoot(
     bool(character.inspiration),
     character.rests.short,
     character.rests.long,
+    character.identity.alignment,
+    character.identity.appearance,
+    character.identity.backstory,
+    character.identity.personalityTraits,
+    character.identity.ideals,
+    character.identity.bonds,
+    character.identity.flaws,
   ];
 
   if (existingId !== undefined) {
@@ -173,6 +182,8 @@ export async function writeCharacterRoot(
               species_id = ?, variant_id = ?, background_id = ?,
               experience_points = ?, hp_max = ?, hp_current = ?, hp_temp = ?,
               inspiration = ?, short_rest_count = ?, long_rest_count = ?,
+              alignment = ?, appearance = ?, backstory = ?, personality_traits = ?,
+              ideals = ?, bonds = ?, flaws = ?,
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
         WHERE id = ?`,
       [...values, existingId],
@@ -185,8 +196,9 @@ export async function writeCharacterRoot(
        (uuid, name, image_src, image_alt_text,
         species_id, variant_id, background_id,
         experience_points, hp_max, hp_current, hp_temp,
-        inspiration, short_rest_count, long_rest_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        inspiration, short_rest_count, long_rest_count,
+        alignment, appearance, backstory, personality_traits, ideals, bonds, flaws)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [character.uuid, ...values],
   );
   const created = await findCharacterId(port, character.uuid);
@@ -213,6 +225,7 @@ export async function writeCharacterRows(
   await writeBackgroundAsi(port, characterId, resolved);
   await writeSkills(port, characterId, resolved);
   await writeTools(port, characterId, resolved);
+  await writeLanguages(port, characterId, resolved);
   await writeClasses(port, characterId, resolved);
   await writeGrantPicks(port, characterId, resolved);
   await writeAsiBonuses(port, characterId, resolved);
@@ -298,6 +311,19 @@ async function writeTools(
     await port.run(
       'INSERT INTO character_tool (character_id, tool_id, is_proficient) VALUES (?, ?, ?)',
       [characterId, tool.toolId, bool(tool.proficient)],
+    );
+  }
+}
+
+async function writeLanguages(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const language of resolved.languages) {
+    await port.run(
+      'INSERT INTO character_language (character_id, language_id) VALUES (?, ?)',
+      [characterId, language.languageId],
     );
   }
 }
@@ -528,6 +554,13 @@ interface CharacterRootRow {
   inspiration: number;
   short_rest_count: number;
   long_rest_count: number;
+  alignment: string | null;
+  appearance: string | null;
+  backstory: string | null;
+  personality_traits: string | null;
+  ideals: string | null;
+  bonds: string | null;
+  flaws: string | null;
 }
 
 export async function loadCharacter(
@@ -538,7 +571,8 @@ export async function loadCharacter(
     `SELECT id, uuid, name, image_src, image_alt_text,
             species_id, variant_id, background_id, experience_points,
             hp_max, hp_current, hp_temp, inspiration,
-            short_rest_count, long_rest_count
+            short_rest_count, long_rest_count,
+            alignment, appearance, backstory, personality_traits, ideals, bonds, flaws
        FROM player_character WHERE uuid = ?`,
     [uuid],
   );
@@ -556,11 +590,21 @@ export async function loadCharacter(
     hp: { max: root.hp_max, current: root.hp_current, temp: root.hp_temp },
     inspiration: root.inspiration === 1,
     rests: { short: root.short_rest_count, long: root.long_rest_count },
+    identity: {
+      alignment: root.alignment,
+      appearance: root.appearance,
+      backstory: root.backstory,
+      personalityTraits: root.personality_traits,
+      ideals: root.ideals,
+      bonds: root.bonds,
+      flaws: root.flaws,
+    },
     rules: await readRules(port, id),
     abilities: await readAbilities(port, id),
     backgroundAsi: await readBackgroundAsi(port, id),
     skills: await readSkills(port, id),
     tools: await readTools(port, id),
+    languages: await readLanguages(port, id),
     classes: await readClasses(port, id),
     grantPicks: await readGrantPicks(port, id),
     asiBonuses: await readAsiBonuses(port, id),
@@ -676,6 +720,22 @@ async function readTools(port: DatabasePort, characterId: number): Promise<Chara
     tool: reference(row.owner, row.slug),
     proficient: row.proficient === 1,
   }));
+}
+
+async function readLanguages(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterLanguage[]> {
+  const rows = await port.all<RefRow>(
+    `SELECT l.slug, o.slug AS owner
+       FROM character_language cl
+       JOIN language l ON l.id = cl.language_id
+       LEFT JOIN source o ON o.id = l.source_id
+      WHERE cl.character_id = ?
+      ORDER BY o.slug, l.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({ language: reference(row.owner, row.slug) }));
 }
 
 async function readClasses(port: DatabasePort, characterId: number): Promise<CharacterClass[]> {

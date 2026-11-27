@@ -39,7 +39,9 @@ import {
   type CharacterBaseData,
   type CharacterCondition,
   type CharacterCreationRules,
+  type CharacterIdentity,
   type CharacterItem,
+  type CharacterLanguage,
   type CharacterOriginFeat,
   type CharacterSkill,
   type CharacterTool,
@@ -389,6 +391,14 @@ export class CharacterCreationPage implements OnInit {
     this.character.update((character) => ({ ...character, items }));
   }
 
+  updateLanguages(languages: CharacterLanguage[]): void {
+    this.character.update((character) => ({ ...character, languages }));
+  }
+
+  updateIdentity(identity: CharacterIdentity): void {
+    this.character.update((character) => ({ ...character, identity }));
+  }
+
   updateConditions(conditions: CharacterCondition[]): void {
     this.character.update((character) => ({ ...character, conditions }));
   }
@@ -578,6 +588,7 @@ function emptyContent(): CreationContent {
     tools: [],
     items: [],
     conditions: [],
+    languages: [],
     backgrounds: [],
     originFeats: [],
   };
@@ -601,6 +612,15 @@ function initialCharacter(): Character {
     hp: { max: 1, current: 1, temp: 0 },
     inspiration: false,
     rests: { short: 0, long: 0 },
+    identity: {
+      alignment: null,
+      appearance: null,
+      backstory: null,
+      personalityTraits: null,
+      ideals: null,
+      bonds: null,
+      flaws: null,
+    },
     rules: {
       hpType: 'fixed',
       hpRollL1: null,
@@ -612,6 +632,7 @@ function initialCharacter(): Character {
     backgroundAsi: [],
     skills: [],
     tools: [],
+    languages: [],
     classes: [],
     grantPicks: [],
     asiBonuses: [],

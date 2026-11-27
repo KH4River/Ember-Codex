@@ -27,13 +27,13 @@ describe('database bridge', () => {
 
   it('records the applied schema version in user_version', async () => {
     const row = await port.get<{ user_version: number }>('PRAGMA user_version');
-    expect(row?.user_version).toBe(4);
+    expect(row?.user_version).toBe(5);
   });
 
   it('is idempotent: a second migration run changes nothing', async () => {
     await runMigrations(port, MIGRATIONS);
     const row = await port.get<{ user_version: number }>('PRAGMA user_version');
-    expect(row?.user_version).toBe(4);
+    expect(row?.user_version).toBe(5);
     expect(await listAbilities(port)).toHaveLength(6);
   });
 
@@ -201,7 +201,7 @@ describe('Capacitor statement split', () => {
     await runMigrations(port, MIGRATIONS);
 
     const row = await port.get<{ user_version: number }>('PRAGMA user_version');
-    expect(row?.user_version).toBe(4);
+    expect(row?.user_version).toBe(5);
     expect(await listAbilities(port)).toHaveLength(6);
     await port.close();
   });

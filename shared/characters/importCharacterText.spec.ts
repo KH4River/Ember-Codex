@@ -1,5 +1,6 @@
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
+import { loadCharacter } from '../db/repositories/characters';
 import { characterFixture } from '../testing/character-fixture';
 import { FIXTURE_SQL } from '../testing/pack-fixture';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
@@ -68,6 +69,32 @@ describe('importing character text', () => {
       expect(await countRows(empty, 'player_character')).toBe(0);
     } finally {
       await empty.close();
+    }
+  });
+
+  it('imports a file written before identity and languages existed', async () => {
+    const text = await exportedFixture();
+    const older = editText(text, (character) => {
+      delete character['identity'];
+      delete character['languages'];
+    });
+    const target = await openPort(true);
+    try {
+      await importCharacterText(target, older);
+
+      const loaded = await loadCharacter(target, characterFixture.uuid);
+      expect(loaded?.identity).toEqual({
+        alignment: null,
+        appearance: null,
+        backstory: null,
+        personalityTraits: null,
+        ideals: null,
+        bonds: null,
+        flaws: null,
+      });
+      expect(loaded?.languages).toEqual([]);
+    } finally {
+      await target.close();
     }
   });
 

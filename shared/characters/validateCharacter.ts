@@ -12,6 +12,7 @@ import type {
   CharacterGrantPick,
   CharacterGrantedSpell,
   CharacterItem,
+  CharacterLanguage,
   CharacterOriginFeat,
   CharacterSkill,
   CharacterSpell,
@@ -39,11 +40,13 @@ const CHARACTER_KEYS = [
   'hp',
   'inspiration',
   'rests',
+  'identity',
   'rules',
   'abilities',
   'backgroundAsi',
   'skills',
   'tools',
+  'languages',
   'classes',
   'grantPicks',
   'asiBonuses',
@@ -249,6 +252,7 @@ function readCharacter(reader: CharacterReader, raw: Record<string, unknown>): C
     hp: readHp(reader, reader.object('hp')),
     inspiration: reader.boolean(raw, 'inspiration', 'inspiration'),
     rests: readRests(reader, reader.object('rests', false)),
+    identity: readIdentity(reader, reader.object('identity', false)),
     rules: readRules(reader, reader.object('rules', false)),
     abilities: reader.rows('abilities', 'abilities').map((row) => readAbility(reader, row)),
     backgroundAsi: reader
@@ -256,6 +260,7 @@ function readCharacter(reader: CharacterReader, raw: Record<string, unknown>): C
       .map((row) => readBackgroundAsi(reader, row)),
     skills: reader.rows('skills', 'skills').map((row) => readSkill(reader, row)),
     tools: reader.rows('tools', 'tools').map((row) => readTool(reader, row)),
+    languages: reader.rows('languages', 'languages').map((row) => readLanguage(reader, row)),
     classes: reader.rows('classes', 'classes').map((row) => readClass(reader, row)),
     grantPicks: reader
       .rows('grantPicks', 'grant picks')
@@ -309,6 +314,27 @@ function readRests(reader: CharacterReader, raw: Record<string, unknown>): Chara
   return {
     short: reader.integer(raw, 'short', '"rests.short"', 0),
     long: reader.integer(raw, 'long', '"rests.long"', 0),
+  };
+}
+
+/** Missing identity keys are absent, not invalid: files written before 005
+ *  simply have no narrative fields. */
+function readIdentity(
+  reader: CharacterReader,
+  raw: Record<string, unknown>,
+): Character['identity'] {
+  return {
+    alignment: reader.nullableString(raw, 'alignment', '"identity.alignment"'),
+    appearance: reader.nullableString(raw, 'appearance', '"identity.appearance"'),
+    backstory: reader.nullableString(raw, 'backstory', '"identity.backstory"'),
+    personalityTraits: reader.nullableString(
+      raw,
+      'personalityTraits',
+      '"identity.personalityTraits"',
+    ),
+    ideals: reader.nullableString(raw, 'ideals', '"identity.ideals"'),
+    bonds: reader.nullableString(raw, 'bonds', '"identity.bonds"'),
+    flaws: reader.nullableString(raw, 'flaws', '"identity.flaws"'),
   };
 }
 
@@ -385,6 +411,12 @@ function readTool(reader: CharacterReader, raw: Record<string, unknown>): Charac
   return {
     tool: reader.requiredString(raw, 'tool', '"tools.tool"'),
     proficient: reader.boolean(raw, 'proficient', '"tools.proficient"'),
+  };
+}
+
+function readLanguage(reader: CharacterReader, raw: Record<string, unknown>): CharacterLanguage {
+  return {
+    language: reader.requiredString(raw, 'language', '"languages.language"'),
   };
 }
 

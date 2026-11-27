@@ -101,6 +101,90 @@
 </section>
 
 <section class="step">
+  <h3>Languages</h3>
+  @if (content().languages.length === 0) {
+    <p class="empty">No languages are installed.</p>
+  } @else {
+    <p class="hint">Record the languages the character speaks in addition to their species grants.</p>
+    <div class="checklist">
+      @for (language of content().languages; track language.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isLanguage(language.ref)"
+            (change)="toggleLanguage(language.ref, $any($event.target).checked)"
+          />
+          {{ language.name }}
+        </label>
+      }
+    </div>
+  }
+</section>
+
+<section class="step">
+  <h3>Identity</h3>
+  <p class="hint">Roleplaying aids; none of these are required.</p>
+  <div class="identity-grid">
+    <label class="field">
+      <span>Alignment</span>
+      <input
+        type="text"
+        [value]="identity().alignment ?? ''"
+        (change)="setIdentity('alignment', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>Appearance</span>
+      <input
+        type="text"
+        [value]="identity().appearance ?? ''"
+        (change)="setIdentity('appearance', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>Personality traits</span>
+      <input
+        type="text"
+        [value]="identity().personalityTraits ?? ''"
+        (change)="setIdentity('personalityTraits', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>Ideals</span>
+      <input
+        type="text"
+        [value]="identity().ideals ?? ''"
+        (change)="setIdentity('ideals', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>Bonds</span>
+      <input
+        type="text"
+        [value]="identity().bonds ?? ''"
+        (change)="setIdentity('bonds', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>Flaws</span>
+      <input
+        type="text"
+        [value]="identity().flaws ?? ''"
+        (change)="setIdentity('flaws', $any($event.target).value)"
+      />
+    </label>
+    <label class="field wide">
+      <span>Backstory</span>
+      <textarea
+        rows="4"
+        [value]="identity().backstory ?? ''"
+        (change)="setIdentity('backstory', $any($event.target).value)"
+      ></textarea>
+    </label>
+  </div>
+</section>
+
+<section class="step">
   <h3>Conditions</h3>
   @if (content().conditions.length === 0) {
     <p class="empty">No conditions are installed.</p>

@@ -1,8 +1,18 @@
 import { TestBed } from '@angular/core/testing';
 
-import type { CreationContent, ProficiencyPlan } from '@/models/Character';
+import type { CharacterIdentity, CreationContent, ProficiencyPlan } from '@/models/Character';
 
 import { CharacterCreatorDetails } from './character-creator-details';
+
+const identity: CharacterIdentity = {
+  alignment: null,
+  appearance: null,
+  backstory: null,
+  personalityTraits: null,
+  ideals: null,
+  bonds: null,
+  flaws: null,
+};
 
 describe('CharacterCreatorDetails', () => {
   const content: CreationContent = {
@@ -26,6 +36,7 @@ describe('CharacterCreatorDetails', () => {
       },
     ],
     conditions: [{ ref: 'frightened', name: 'Frightened' }],
+    languages: [{ ref: 'my-homebrew/old-tongue', name: 'Old Tongue' }],
     backgrounds: [
       {
         ref: 'my-homebrew/wayfarer',
@@ -64,6 +75,8 @@ describe('CharacterCreatorDetails', () => {
     fixture.componentRef.setInput('plan', plan);
     fixture.componentRef.setInput('skills', []);
     fixture.componentRef.setInput('tools', []);
+    fixture.componentRef.setInput('languages', []);
+    fixture.componentRef.setInput('identity', identity);
     fixture.componentRef.setInput('conditions', []);
     await fixture.whenStable();
     return fixture;
@@ -102,5 +115,32 @@ describe('CharacterCreatorDetails', () => {
       [{ condition: 'frightened', remainingRounds: null, severity: 1 }],
       [],
     ]);
+  });
+
+  it('adds and removes a chosen language', async () => {
+    const fixture = await create();
+    const emitted: unknown[] = [];
+    fixture.componentInstance.languagesChanged.subscribe((value) => emitted.push(value));
+
+    fixture.componentInstance.toggleLanguage('my-homebrew/old-tongue', true);
+    fixture.componentInstance.toggleLanguage('my-homebrew/old-tongue', false);
+
+    expect(emitted).toEqual([
+      [{ language: 'my-homebrew/old-tongue' }],
+      [],
+    ]);
+  });
+
+  it('stores an identity field as text, and an empty field as absent', async () => {
+    const fixture = await create();
+    const emitted: CharacterIdentity[] = [];
+    fixture.componentInstance.identityChanged.subscribe((value) => emitted.push(value));
+
+    fixture.componentInstance.setIdentity('alignment', 'Chaotic Good');
+    fixture.componentInstance.setIdentity('alignment', '');
+
+    expect(emitted[0].alignment).toBe('Chaotic Good');
+    expect(emitted[1].alignment).toBeNull();
+    expect(emitted[1].backstory).toBeNull();
   });
 });

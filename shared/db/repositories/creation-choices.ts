@@ -348,7 +348,7 @@ async function readClassProgression(port: DatabasePort): Promise<ClassProgressio
 
 async function choices(
   port: DatabasePort,
-  table: 'skill' | 'tool' | 'condition',
+  table: 'skill' | 'tool' | 'condition' | 'language',
 ): Promise<ContentChoice[]> {
   const rows = await port.all<OwnedRow>(
     `SELECT t.slug, t.name, o.slug AS owner
@@ -801,11 +801,12 @@ export async function getSpeciesDetail(
 // ---- Everything else one page load needs ----
 
 export async function listCreationContent(port: DatabasePort): Promise<CreationContent> {
-  const [skills, tools, items, conditions, read, feats] = await Promise.all([
+  const [skills, tools, items, conditions, languages, read, feats] = await Promise.all([
     choices(port, 'skill'),
     choices(port, 'tool'),
     listItems(port),
     choices(port, 'condition'),
+    choices(port, 'language'),
     readFeatures(port),
     listFeats(port),
   ]);
@@ -814,6 +815,7 @@ export async function listCreationContent(port: DatabasePort): Promise<CreationC
     tools,
     items,
     conditions,
+    languages,
     backgrounds: await backgroundDetails(port, read.features, read.languages),
     originFeats: feats
       .filter((feat) => feat.category === 'origin')

@@ -17,6 +17,15 @@ export const characterFixture: Character = {
   hp: { max: 10, current: 7, temp: 2 },
   inspiration: true,
   rests: { short: 1, long: 2 },
+  identity: {
+    alignment: 'Chaotic Good',
+    appearance: 'Tall, with copper hair.',
+    backstory: 'Trained on the road.',
+    personalityTraits: 'Always moving.',
+    ideals: 'Freedom.',
+    bonds: 'The crew.',
+    flaws: 'Impatient.',
+  },
   rules: {
     hpType: 'fixed',
     hpRollL1: null,
@@ -45,6 +54,7 @@ export const characterFixture: Character = {
     { tool: 'my-homebrew/smiths-tools', proficient: true },
     { tool: 'my-homebrew/thieves-tools', proficient: true },
   ],
+  languages: [{ language: 'my-homebrew/old-tongue' }],
   classes: [
     { class: 'my-homebrew/fighter', level: 4, subclass: 'my-homebrew/champion' },
     { class: 'my-homebrew/star-priest', level: 1, subclass: null },

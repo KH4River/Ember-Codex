@@ -106,6 +106,7 @@ describe('built-in SRD content', () => {
           .map((entry) => ({ skill: entry.ref, proficient: true })),
       ].sort((left, right) => left.skill.localeCompare(right.skill)),
       tools: detail.tools.map((entry) => ({ tool: entry.ref, proficient: true })),
+      languages: [],
       classes: [{ class: fighter.ref, level: 1, subclass: null }],
       grantPicks: [],
       asiBonuses: [],

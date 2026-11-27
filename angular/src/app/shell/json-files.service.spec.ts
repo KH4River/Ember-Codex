@@ -22,6 +22,7 @@ const database: DatabaseApi = {
     tools: [],
     items: [],
     conditions: [],
+    languages: [],
     backgrounds: [],
     originFeats: [],
   }),

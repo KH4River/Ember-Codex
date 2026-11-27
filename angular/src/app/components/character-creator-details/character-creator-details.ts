@@ -2,15 +2,20 @@ import { Component, input, output } from '@angular/core';
 
 import type {
   CharacterCondition,
+  CharacterIdentity,
+  CharacterLanguage,
   CharacterSkill,
   CharacterTool,
   CreationContent,
   ProficiencyPlan,
 } from '@/models/Character';
 
+type IdentityField = keyof CharacterIdentity;
+
 /** The steps after equipment: the proficiencies the background and class
- *  grant, and any conditions the character starts with. Fixed grants are
- *  locked; a class choice is a pool with a count. */
+ *  grant, the languages the player adds, the narrative identity fields, and
+ *  any conditions the character starts with. Fixed grants are locked; a class
+ *  choice is a pool with a count. */
 @Component({
   selector: 'app-character-creator-details',
   templateUrl: './character-creator-details.html',
@@ -21,10 +26,14 @@ export class CharacterCreatorDetails {
   plan = input.required<ProficiencyPlan>();
   skills = input.required<CharacterSkill[]>();
   tools = input.required<CharacterTool[]>();
+  languages = input.required<CharacterLanguage[]>();
+  identity = input.required<CharacterIdentity>();
   conditions = input.required<CharacterCondition[]>();
 
   skillsChanged = output<CharacterSkill[]>();
   toolsChanged = output<CharacterTool[]>();
+  languagesChanged = output<CharacterLanguage[]>();
+  identityChanged = output<CharacterIdentity>();
   conditionsChanged = output<CharacterCondition[]>();
 
   skillChoiceCount(): number {
@@ -140,6 +149,29 @@ export class CharacterCreatorDetails {
       return;
     }
     this.conditionsChanged.emit(current.filter((entry) => entry.condition !== ref));
+  }
+
+  isLanguage(ref: string): boolean {
+    return this.languages().some((entry) => entry.language === ref);
+  }
+
+  toggleLanguage(ref: string, checked: boolean): void {
+    const current = this.languages();
+    if (!checked) {
+      this.languagesChanged.emit(current.filter((entry) => entry.language !== ref));
+      return;
+    }
+    if (this.isLanguage(ref)) return;
+    this.languagesChanged.emit([...current, { language: ref }]);
+  }
+
+  /** An empty box stores null: the identity fields are optional roleplaying
+   *  aids, not validation gates. */
+  setIdentity(field: IdentityField, value: string): void {
+    this.identityChanged.emit({
+      ...this.identity(),
+      [field]: value === '' ? null : value,
+    });
   }
 
   private emitSkills(selected: Set<string>): void {

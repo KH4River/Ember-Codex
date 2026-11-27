@@ -27,6 +27,7 @@ const content: CreationContent = {
     detail('my-homebrew/ring-four', 'Ring Four', true),
   ],
   conditions: [],
+  languages: [],
   backgrounds: [],
   originFeats: [],
 };

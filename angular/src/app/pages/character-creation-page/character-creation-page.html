@@ -157,9 +157,13 @@
             [plan]="proficiencyPlan()"
             [skills]="character().skills"
             [tools]="character().tools"
+            [languages]="character().languages"
+            [identity]="character().identity"
             [conditions]="character().conditions"
             (skillsChanged)="updateSkills($event)"
             (toolsChanged)="updateTools($event)"
+            (languagesChanged)="updateLanguages($event)"
+            (identityChanged)="updateIdentity($event)"
             (conditionsChanged)="updateConditions($event)"
           />
         </div>
