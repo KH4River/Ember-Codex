@@ -193,9 +193,20 @@ export interface PackClass {
   toolChoice?: PackProficiencyChoice;
   armourTypes?: ArmourType[];
   weaponCategories?: WeaponCategory[];
+  /**
+   * A weapon in `category` is mastery-eligible only if it has at least one of
+   * `properties`. The rows are alternatives: Finesse OR Light, not both.
+   * `category` must also appear in `weaponCategories`.
+   */
+  masteryRequirements?: PackMasteryRequirement[];
   spells?: Ref[];
   features?: PackFeature[];
   subclasses?: PackSubclass[];
+}
+
+export interface PackMasteryRequirement {
+  category: WeaponCategory;
+  properties: WeaponProperty[];
 }
 
 /** A pool plus the number the player must choose from it. */

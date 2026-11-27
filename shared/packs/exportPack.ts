@@ -432,6 +432,7 @@ async function classes(pack: Pack): Promise<PackClass[]> {
       toolChoice: await classChoice(pack, row.id, 'tool'),
       armourTypes: orAbsent(await classArmourTypes(pack, row.id)),
       weaponCategories: orAbsent(await classWeaponCategories(pack, row.id)),
+      masteryRequirements: orAbsent(await classMasteryRequirements(pack, row.id)),
       spells: orAbsent(await classSpells(pack, row.id)),
       features: orAbsent(await ownerFeatures(pack, 'class_id', row.id)),
       subclasses: orAbsent(await subclasses(pack, row.id)),
@@ -610,6 +611,36 @@ async function classWeaponCategories(pack: Pack, classId: number): Promise<Weapo
     [classId],
   );
   return rows.map((row) => row.code);
+}
+
+/** Rows are alternatives, so the export groups them back into one object per
+ *  category. Ordering is by code on both sides. */
+async function classMasteryRequirements(
+  pack: Pack,
+  classId: number,
+): Promise<NonNullable<PackClass['masteryRequirements']>> {
+  const rows = await pack.port.all<{ category: WeaponCategory; property: WeaponProperty }>(
+    `SELECT wc.code AS category, wp.code AS property
+       FROM class_mastery_property_requirement r
+       JOIN weapon_category wc ON wc.id = r.category_id
+       JOIN weapon_property wp ON wp.id = r.property_id
+      WHERE r.class_id = ?
+      ORDER BY wc.code, wp.code`,
+    [classId],
+  );
+  const grouped = new Map<WeaponCategory, WeaponProperty[]>();
+  for (const row of rows) {
+    const properties = grouped.get(row.category);
+    if (properties === undefined) {
+      grouped.set(row.category, [row.property]);
+      continue;
+    }
+    properties.push(row.property);
+  }
+  return [...grouped.entries()].map(([category, properties]) => ({
+    category,
+    properties,
+  }));
 }
 
 async function classSpells(pack: Pack, classId: number): Promise<string[]> {

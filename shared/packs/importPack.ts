@@ -875,6 +875,7 @@ async function writeClassProficiencies(
     ]);
   }
 
+  await port.run('DELETE FROM class_mastery_property_requirement WHERE class_id = ?', [classId]);
   await port.run('DELETE FROM class_weapon_category WHERE class_id = ?', [classId]);
   for (const category of classEntry.weaponCategories ?? []) {
     const categoryId = await requiredCode(port, 'weapon_category', category);
@@ -882,6 +883,18 @@ async function writeClassProficiencies(
       'INSERT INTO class_weapon_category (class_id, category_id) VALUES (?, ?)',
       [classId, categoryId],
     );
+  }
+
+  for (const requirement of classEntry.masteryRequirements ?? []) {
+    const categoryId = await requiredCode(port, 'weapon_category', requirement.category);
+    for (const property of requirement.properties) {
+      const propertyId = await requiredCode(port, 'weapon_property', property);
+      await port.run(
+        `INSERT INTO class_mastery_property_requirement
+           (class_id, category_id, property_id) VALUES (?, ?, ?)`,
+        [classId, categoryId, propertyId],
+      );
+    }
   }
 }
 

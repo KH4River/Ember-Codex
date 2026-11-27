@@ -47,6 +47,7 @@ describe('creation choices', () => {
 
     expect(classes.map((entry) => entry.ref)).toEqual([
       'my-homebrew/fighter',
+      'my-homebrew/rogue',
       'my-homebrew/star-priest',
     ]);
     expect(classes[0].hitDie).toBe(10);
@@ -111,8 +112,12 @@ describe('creation choices', () => {
 
   it('reads class progression as data, not special cases', async () => {
     const classes = await listClasses(port);
-    const fighter = classes[0];
-    const starPriest = classes[1];
+    const fighter = classes.find((entry) => entry.ref === 'my-homebrew/fighter');
+    const starPriest = classes.find((entry) => entry.ref === 'my-homebrew/star-priest');
+
+    if (fighter === undefined || starPriest === undefined) {
+      throw new Error('the fixture must provide Fighter and Star Priest');
+    }
 
     expect(fighter.grantSlots).toEqual([
       { level: 1, kind: 'fighting_style', opens: 1 },
@@ -186,6 +191,15 @@ describe('creation choices', () => {
         properties: ['versatile'],
         mastery: 'sap',
       },
+      {
+        ref: 'my-homebrew/rapier',
+        name: 'Rapier',
+        category: 'martial_melee',
+        damageDice: '1d8',
+        damageType: 'piercing',
+        properties: ['finesse'],
+        mastery: 'vex',
+      },
     ]);
 
     const starPriest = await listClassOptions(port, 'my-homebrew/star-priest');
@@ -207,6 +221,16 @@ describe('creation choices', () => {
       duration: 'Instantaneous',
     });
     expect(starPriest.weapons).toEqual([]);
+  });
+
+  it('applies a mastery property requirement to a category', async () => {
+    const rogue = await listClassOptions(port, 'my-homebrew/rogue');
+
+    expect(rogue.weapons.map((weapon) => weapon.ref)).toEqual([
+      'my-homebrew/ember-dagger',
+      'my-homebrew/rapier',
+      'my-homebrew/shortbow',
+    ]);
   });
 
   it('returns no options for a class reference the library does not have', async () => {

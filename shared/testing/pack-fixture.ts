@@ -76,6 +76,21 @@ const fighter: PackClass = {
   ],
 };
 
+const rogue: PackClass = {
+  key: 'rogue',
+  name: 'Rogue',
+  hitDie: 8,
+  spellcastingAbility: null,
+  castingProgression: 'none',
+  slotRecovery: null,
+  savingThrows: ['DEX', 'INT'],
+  armourTypes: ['light'],
+  weaponCategories: ['martial_melee', 'simple_melee', 'simple_ranged'],
+  masteryRequirements: [
+    { category: 'martial_melee', properties: ['finesse', 'light'] },
+  ],
+};
+
 const starPriest: PackClass = {
   key: 'star-priest',
   name: 'Star Priest',
@@ -195,7 +210,7 @@ export const packFixture: PackFile = {
       ],
     },
   ],
-  classes: [fighter, starPriest],
+  classes: [fighter, rogue, starPriest],
   feats: [
     {
       key: 'alert',
@@ -380,6 +395,20 @@ export const packFixture: PackFile = {
       },
     },
     {
+      key: 'rapier',
+      name: 'Rapier',
+      weight: 2,
+      costCp: 2500,
+      requiresAttunement: false,
+      weapon: {
+        category: 'martial_melee',
+        damageDice: '1d8',
+        damageType: 'piercing',
+        masteryProperty: 'vex',
+        properties: ['finesse'],
+      },
+    },
+    {
       key: 'shortbow',
       name: 'Shortbow',
       weight: 2,
@@ -546,6 +575,7 @@ INSERT INTO feature (source_id, slug, name, description, level, background_id) V
 
 INSERT INTO class (source_id, slug, name, hit_die, spellcasting_ability_id, casting_progression) VALUES
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'fighter', 'Fighter', 10, NULL, 'none'),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'rogue', 'Rogue', 8, NULL, 'none'),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'star-priest', 'Star Priest', 8,
    (SELECT id FROM ability WHERE code = 'WIS'), 'full');
 
@@ -570,6 +600,8 @@ INSERT INTO class_tool_choice_rule (class_id, choose) VALUES
 INSERT INTO class_saving_throw (class_id, ability_id) VALUES
   ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM ability WHERE code = 'CON')),
   ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM ability WHERE code = 'STR')),
+  ((SELECT id FROM class WHERE slug = 'rogue'), (SELECT id FROM ability WHERE code = 'DEX')),
+  ((SELECT id FROM class WHERE slug = 'rogue'), (SELECT id FROM ability WHERE code = 'INT')),
   ((SELECT id FROM class WHERE slug = 'star-priest'), (SELECT id FROM ability WHERE code = 'CON')),
   ((SELECT id FROM class WHERE slug = 'star-priest'), (SELECT id FROM ability WHERE code = 'WIS'));
 
@@ -577,11 +609,23 @@ INSERT INTO class_armour_type (class_id, armour_type) VALUES
   ((SELECT id FROM class WHERE slug = 'fighter'), 'light'),
   ((SELECT id FROM class WHERE slug = 'fighter'), 'medium'),
   ((SELECT id FROM class WHERE slug = 'fighter'), 'heavy'),
-  ((SELECT id FROM class WHERE slug = 'fighter'), 'shield');
+  ((SELECT id FROM class WHERE slug = 'fighter'), 'shield'),
+  ((SELECT id FROM class WHERE slug = 'rogue'), 'light');
 
 INSERT INTO class_weapon_category (class_id, category_id) VALUES
   ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM weapon_category WHERE code = 'simple_melee')),
-  ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM weapon_category WHERE code = 'martial_melee'));
+  ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM weapon_category WHERE code = 'martial_melee')),
+  ((SELECT id FROM class WHERE slug = 'rogue'), (SELECT id FROM weapon_category WHERE code = 'simple_melee')),
+  ((SELECT id FROM class WHERE slug = 'rogue'), (SELECT id FROM weapon_category WHERE code = 'simple_ranged')),
+  ((SELECT id FROM class WHERE slug = 'rogue'), (SELECT id FROM weapon_category WHERE code = 'martial_melee'));
+
+INSERT INTO class_mastery_property_requirement (class_id, category_id, property_id) VALUES
+  ((SELECT id FROM class WHERE slug = 'rogue'),
+   (SELECT id FROM weapon_category WHERE code = 'martial_melee'),
+   (SELECT id FROM weapon_property WHERE code = 'finesse')),
+  ((SELECT id FROM class WHERE slug = 'rogue'),
+   (SELECT id FROM weapon_category WHERE code = 'martial_melee'),
+   (SELECT id FROM weapon_property WHERE code = 'light'));
 
 INSERT INTO class_skill (class_id, skill_id) VALUES
   ((SELECT id FROM class WHERE slug = 'fighter'), (SELECT id FROM skill WHERE slug = 'skyriding'));
@@ -665,6 +709,7 @@ INSERT INTO item (source_id, slug, name, weight, cost_cp, description, requires_
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'ember-dagger', 'Ember Dagger', 1, 500,
    'A blade that never cools.', 1),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'longsword', 'Longsword', 3, 1500, NULL, 0),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'rapier', 'Rapier', 2, 2500, NULL, 0),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'shortbow', 'Shortbow', 2, 2500, NULL, 0),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'traveler-pack', 'Traveler''s Pack', 5, 400, NULL, 0);
 
@@ -686,6 +731,10 @@ VALUES
    (SELECT id FROM weapon_category WHERE code = 'martial_melee'), '1d8',
    (SELECT id FROM damage_type WHERE slug = 'slashing'), '1d10', 1, 1, NULL, NULL,
    (SELECT id FROM mastery_property WHERE code = 'sap')),
+  ((SELECT id FROM item WHERE slug = 'rapier'),
+   (SELECT id FROM weapon_category WHERE code = 'martial_melee'), '1d8',
+   (SELECT id FROM damage_type WHERE slug = 'piercing'), NULL, 0, 0, NULL, NULL,
+   (SELECT id FROM mastery_property WHERE code = 'vex')),
   ((SELECT id FROM item WHERE slug = 'shortbow'),
    (SELECT id FROM weapon_category WHERE code = 'simple_ranged'), '1d6',
    (SELECT id FROM damage_type WHERE slug = 'piercing'), NULL, 0, 0, NULL,
@@ -696,6 +745,7 @@ INSERT INTO weapon_property_map (item_id, property_id) VALUES
   ((SELECT id FROM item WHERE slug = 'ember-dagger'), (SELECT id FROM weapon_property WHERE code = 'finesse')),
   ((SELECT id FROM item WHERE slug = 'ember-dagger'), (SELECT id FROM weapon_property WHERE code = 'light')),
   ((SELECT id FROM item WHERE slug = 'longsword'), (SELECT id FROM weapon_property WHERE code = 'versatile')),
+  ((SELECT id FROM item WHERE slug = 'rapier'), (SELECT id FROM weapon_property WHERE code = 'finesse')),
   ((SELECT id FROM item WHERE slug = 'shortbow'), (SELECT id FROM weapon_property WHERE code = 'two_handed'));
 
 INSERT INTO damage_modifier (damage_type_id, relation) VALUES

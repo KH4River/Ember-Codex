@@ -296,6 +296,20 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
   }
 
   collectProficiencies(references, heldBy, atPath, classEntry);
+  for (const [index, requirement] of (classEntry.masteryRequirements ?? []).entries()) {
+    references.addVocabularyReference(
+      'weapon_category',
+      requirement.category,
+      heldBy,
+      `${atPath}.masteryRequirements[${index}].category`,
+    );
+    references.addVocabularyReferences(
+      'weapon_property',
+      requirement.properties,
+      heldBy,
+      `${atPath}.masteryRequirements[${index}].properties`,
+    );
+  }
   for (const [index, ref] of (classEntry.skillChoice?.from ?? []).entries()) {
     references.addPackReference(
       'skill',
@@ -653,10 +667,37 @@ export async function validateReferences(
   }
 
   const problems = await findRedefinedGlobalVocabulary(port, file);
+  problems.push(...masteryRequirementProblems(file));
   const declared = declaredKeys(file);
   for (const site of collectEveryReference(file)) {
     const problem = await checkOne(site, port, file.source.key, declared);
     if (problem !== undefined) problems.push(problem);
+  }
+  return problems;
+}
+
+/** A requirement only makes sense inside a category the class may master, and
+ *  each category needs at least one property to test. Reference existence is
+ *  checked by the vocabulary pass; this is the cross-field rule. */
+function masteryRequirementProblems(file: PackFile): string[] {
+  const problems: string[] = [];
+  for (const [classIndex, classEntry] of (file.classes ?? []).entries()) {
+    const allowed = new Set(classEntry.weaponCategories ?? []);
+    for (const [index, requirement] of (classEntry.masteryRequirements ?? []).entries()) {
+      const atPath = `classes[${classIndex}].masteryRequirements[${index}]`;
+      if (!allowed.has(requirement.category)) {
+        problems.push(
+          `${atPath}.category "${requirement.category}" is not in classes[${classIndex}].weaponCategories`,
+        );
+      }
+      const properties = requirement.properties ?? [];
+      if (properties.length === 0) {
+        problems.push(`${atPath}.properties must name at least one weapon property`);
+      }
+      if (new Set(properties).size !== properties.length) {
+        problems.push(`${atPath}.properties repeats a weapon property`);
+      }
+    }
   }
   return problems;
 }

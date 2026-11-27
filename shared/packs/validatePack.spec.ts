@@ -157,10 +157,35 @@ describe('pack validation', () => {
       const file = {
         ...aPackFile(),
         backgrounds: [aBackground({ originFeats: ['alert'] })],
-        classes: [aClass({ spells: ['srd-5.2.1/fireball'] })],
+        classes: [
+          aClass({
+            spells: ['srd-5.2.1/fireball'],
+            weaponCategories: ['martial_melee'],
+            masteryRequirements: [
+              { category: 'martial_melee', properties: ['finesse', 'light'] },
+            ],
+          }),
+        ],
         feats: [{ key: 'alert', name: 'Alert', description: 'x', category: 'general' }],
       };
       expect(await problemsFoundIn(file)).toEqual([]);
+    });
+
+    it('rejects a mastery requirement for a category the class cannot master', async () => {
+      const file = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            weaponCategories: ['martial_melee'],
+            masteryRequirements: [
+              { category: 'martial_ranged', properties: ['finesse'] },
+            ],
+          }),
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([
+        'classes[0].masteryRequirements[0].category "martial_ranged" is not in classes[0].weaponCategories',
+      ]);
     });
 
     it('does not resolve a bare key to the same pack row the file no longer declares', async () => {

@@ -693,7 +693,7 @@ export async function listClassOptions(
   const resolution = await resolveReference(port, 'class', classRef, null);
   if (!resolution.found) return { feats: [], spells: [], weapons: [] };
 
-  const [feats, spells, categoryRows] = await Promise.all([
+  const [feats, spells, categoryRows, requirements] = await Promise.all([
     listFeats(port),
     readClassSpells(port, resolution.id),
     port.all<{ code: WeaponCategory }>(
@@ -704,12 +704,48 @@ export async function listClassOptions(
         ORDER BY wc.code`,
       [resolution.id],
     ),
+    readMasteryRequirements(port, resolution.id),
   ]);
-  const weapons = await readWeapons(
+  const weapons = [...(await readWeapons(
     port,
     categoryRows.map((row) => row.code),
+  )).values()].filter((weapon) => masteryEligible(weapon, requirements));
+  return { feats, spells, weapons };
+}
+
+/** A property requirement is a list of alternatives: Finesse OR Light. */
+async function readMasteryRequirements(
+  port: DatabasePort,
+  classId: number,
+): Promise<Map<WeaponCategory, Set<WeaponProperty>>> {
+  const rows = await port.all<{ category: WeaponCategory; property: WeaponProperty }>(
+    `SELECT wc.code AS category, wp.code AS property
+       FROM class_mastery_property_requirement r
+       JOIN weapon_category wc ON wc.id = r.category_id
+       JOIN weapon_property wp ON wp.id = r.property_id
+      WHERE r.class_id = ?
+      ORDER BY wc.code, wp.code`,
+    [classId],
   );
-  return { feats, spells, weapons: [...weapons.values()] };
+  const requirements = new Map<WeaponCategory, Set<WeaponProperty>>();
+  for (const row of rows) {
+    const properties = requirements.get(row.category);
+    if (properties === undefined) {
+      requirements.set(row.category, new Set([row.property]));
+      continue;
+    }
+    properties.add(row.property);
+  }
+  return requirements;
+}
+
+function masteryEligible(
+  weapon: WeaponChoice,
+  requirements: ReadonlyMap<WeaponCategory, ReadonlySet<WeaponProperty>>,
+): boolean {
+  const required = requirements.get(weapon.category);
+  if (required === undefined) return true;
+  return weapon.properties.some((property) => required.has(property));
 }
 
 async function readClassSpells(port: DatabasePort, classId: number): Promise<SpellChoice[]> {
