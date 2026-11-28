@@ -250,12 +250,27 @@ async function buildFeats() {
     const row = await detail(feat);
     const category = FEAT_CATEGORIES.get(row.type);
     if (category === undefined) throw new Error(`unknown feat type ${row.type}`);
-    return {
+    const result = {
       key: row.index,
       name: row.name,
       description: row.description,
       category,
     };
+    const prerequisite = row.prerequisites ?? {};
+    if (typeof prerequisite.minimum_level === 'number') {
+      result.minLevel = prerequisite.minimum_level;
+    }
+    if (prerequisite.feature_named) {
+      result.featurePrereqs = [{ choose: 1, from: [prerequisite.feature_named] }];
+    } else if (Array.isArray(prerequisite.features)) {
+      result.featurePrereqs = [
+        { choose: 1, from: prerequisite.features.map((entry) => entry.index ?? entry) },
+      ];
+    }
+    if (row.repeatable === true || prerequisite.repeatable === true) {
+      result.repeatable = true;
+    }
+    return result;
   });
 }
 
@@ -310,7 +325,44 @@ function traitFeature(key, trait, level) {
       replaceable: false,
     }));
   }
+  applyTraitChoices(feature, trait.index);
   return feature;
+}
+
+/** The 2024 traits whose choice is data, not prose. Matching on the trait's
+ *  own index keeps the mapping visible and stops a rewrite of the description
+ *  from silently changing the mechanics. */
+function applyTraitChoices(feature, index) {
+  if (index === 'skillful') {
+    feature.choices = [{ key: 'skill', kind: 'skill', choose: 1 }];
+  }
+  if (index === 'versatile') {
+    feature.choices = [{ key: 'origin-feat', kind: 'origin_feat', choose: 1 }];
+  }
+  if (index === 'keen-senses') {
+    feature.choices = [
+      {
+        key: 'skill',
+        kind: 'skill',
+        choose: 1,
+        options: [{ skill: 'insight' }, { skill: 'perception' }, { skill: 'survival' }],
+      },
+    ];
+  }
+  if (
+    index === 'elven-lineage' ||
+    index === 'gnomish-lineage' ||
+    index === 'fiendish-legacy'
+  ) {
+    feature.choices = [
+      {
+        key: 'casting-ability',
+        kind: 'ability',
+        choose: 1,
+        options: [{ ability: 'INT' }, { ability: 'WIS' }, { ability: 'CHA' }],
+      },
+    ];
+  }
 }
 
 async function buildSpecies() {
@@ -364,13 +416,9 @@ async function buildSpecies() {
 async function buildBackgrounds(proficiencies, equipment) {
   return mapLimit(await list('/backgrounds'), 6, async (background) => {
     const row = await detail(background);
-    if ((row.proficiency_choices ?? []).length > 0) {
-      console.warn(
-        `background ${row.index} has a proficiency choice; this format carries fixed grants only`,
-      );
-    }
     const skills = [];
     const tools = [];
+    let toolChoice;
     for (const entry of row.proficiencies ?? []) {
       const proficiency = proficiencies.get(entry.index) ?? (await proficiencyDetail(entry));
       if (proficiency.type === 'Skills' && proficiency.reference?.url?.includes('/skills/')) {
@@ -384,6 +432,22 @@ async function buildBackgrounds(proficiencies, equipment) {
         tools.push({ tool: proficiency.reference.index });
       }
     }
+    for (const choice of row.proficiency_choices ?? []) {
+      const pool = [];
+      for (const option of choice.from?.options ?? []) {
+        const item = option.item;
+        if (!item) continue;
+        const proficiency = proficiencies.get(item.index) ?? (await proficiencyDetail(item));
+        if (
+          isToolType(proficiency.type) &&
+          proficiency.reference?.url?.includes('/equipment/') &&
+          equipment.tools.some((tool) => tool.key === proficiency.reference.index)
+        ) {
+          pool.push(proficiency.reference.index);
+        }
+      }
+      if (pool.length > 0) toolChoice = { choose: choice.choose, from: pool };
+    }
 
     const result = {
       key: row.index,
@@ -393,8 +457,39 @@ async function buildBackgrounds(proficiencies, equipment) {
     if (row.feat) result.originFeats = [row.feat.index];
     if (skills.length > 0) result.skills = skills;
     if (tools.length > 0) result.tools = tools;
+    if (toolChoice) result.toolChoice = toolChoice;
+    const packages = startingEquipmentFrom(
+      `${row.index}-package`,
+      row.equipment_options ?? row.starting_equipment_options,
+    );
+    if (packages.length > 0) result.startingEquipment = packages;
     return result;
   });
+}
+
+/** The API's package shape differs by collection, so this accepts the item
+ *  reference wherever it appears and keeps only what the format can store. */
+function startingEquipmentFrom(prefix, options) {
+  const packages = [];
+  for (const [index, option] of (options ?? []).entries()) {
+    const entries = [];
+    for (const item of option.from?.options ?? option.items ?? []) {
+      const reference = item.item ?? item;
+      if (!reference?.index) continue;
+      entries.push({ item: reference.index, quantity: item.count ?? 1 });
+    }
+    if (Array.isArray(option.money)) {
+      for (const money of option.money) entries.push({ moneyCp: gpToCp(money) });
+    } else if (option.money) {
+      entries.push({ moneyCp: gpToCp(option.money) });
+    }
+    packages.push({
+      key: `${prefix}-${index + 1}`,
+      name: option.desc ?? option.name ?? `Package ${index + 1}`,
+      entries,
+    });
+  }
+  return packages;
 }
 
 const TOOL_PROFICIENCY_TYPES = new Set([
@@ -492,8 +587,81 @@ function multiclassPrereqs(row) {
   return groups;
 }
 
-async function buildClasses(equipment, proficiencies) {
-  const rows = await mapLimit(await list('/classes'), 4, async (classEntry) => {
+function applyClassFeatureChoices(feature, className) {
+  if (className === 'rogue' && feature.key === 'expertise') {
+    feature.choices = [
+      {
+        key: 'expertise',
+        kind: 'skill_expertise',
+        choose: 2,
+        counts: [
+          { level: 1, count: 2 },
+          { level: 6, count: 4 },
+        ],
+      },
+    ];
+  }
+  if (className === 'rogue' && feature.key === 'thieves-cant') {
+    feature.choices = [{ key: 'language', kind: 'language', choose: 1 }];
+  }
+  if (className === 'wizard' && feature.key === 'spellcasting') {
+    const counts = [];
+    for (let level = 1; level <= 20; level++) {
+      counts.push({ level, count: 6 + 2 * (level - 1) });
+    }
+    feature.choices = [
+      { key: 'spellbook', kind: 'spellbook', choose: 6, counts },
+    ];
+  }
+  if (className === 'cleric' && feature.key === 'divine-order') {
+    addOrderOptions(feature, [
+      {
+        key: 'cleric-divine-order-protector',
+        name: 'Protector',
+        description: 'Heavy armour and martial weapons.',
+        armourTypes: ['heavy'],
+        weaponCategories: ['martial_melee', 'martial_ranged'],
+      },
+      {
+        key: 'cleric-divine-order-thaumaturge',
+        name: 'Thaumaturge',
+        description: 'One extra Cleric cantrip and a bonus to Arcana and Religion checks.',
+        choices: [{ key: 'cantrip', kind: 'spell', choose: 1 }],
+      },
+    ]);
+  }
+  if (className === 'druid' && feature.key === 'primal-order') {
+    addOrderOptions(feature, [
+      {
+        key: 'druid-primal-order-magician',
+        name: 'Magician',
+        description: 'One extra Druid cantrip and a bonus to Arcana and Nature checks.',
+        choices: [{ key: 'cantrip', kind: 'spell', choose: 1 }],
+      },
+      {
+        key: 'druid-primal-order-warden',
+        name: 'Warden',
+        description: 'Medium armour and martial weapons.',
+        armourTypes: ['medium'],
+        weaponCategories: ['martial_melee', 'martial_ranged'],
+      },
+    ]);
+  }
+}
+
+function addOrderOptions(feature, options) {
+  feature.options = options.map((option) => ({ ...option, level: 1 }));
+  feature.choices = [
+    {
+      key: 'order',
+      kind: 'feature_option',
+      choose: 1,
+      options: options.map((option) => ({ feature: option.key })),
+    },
+  ];
+}
+
+async function buildClasses(equipment, proficiencies) {  const rows = await mapLimit(await list('/classes'), 4, async (classEntry) => {
     const row = await detail(classEntry);
     const levels = await api(pathOf(row.class_levels));
     const ability = row.spellcasting?.spellcasting_ability?.name ?? null;
@@ -509,12 +677,14 @@ async function buildClasses(equipment, proficiencies) {
     const features = [];
     for (const { level, ref } of featureRefs.values()) {
       const feature = await api(pathOf(ref.url));
-      features.push({
+      const entry = {
         key: feature.index,
         name: feature.name,
         description: feature.description,
         level,
-      });
+      };
+      applyClassFeatureChoices(entry, row.index);
+      features.push(entry);
     }
 
     const fixedSkills = new Set();
@@ -614,6 +784,10 @@ async function buildClasses(equipment, proficiencies) {
         key: sub.index,
         name: sub.name,
         unlockLevel,
+        castingProgression:
+          sub.index === 'eldritch-knight' || sub.index === 'arcane-trickster'
+            ? 'third'
+            : 'none',
         features: features.map((feature) => ({
           key: `${sub.index}-${slug(feature.name)}`,
           name: feature.name,
@@ -643,6 +817,10 @@ async function buildClasses(equipment, proficiencies) {
       multiclassPrereqs: multiclassPrereqs(row),
       spells,
       features,
+      startingEquipment: startingEquipmentFrom(
+        `${row.index}-package`,
+        row.starting_equipment_options ?? row.equipment_options,
+      ),
       subclasses,
     };
   });
@@ -665,7 +843,7 @@ async function main() {
 
   const pack = {
     format: 'ember-codex.pack',
-    formatVersion: 2,
+    formatVersion: 1,
     source: SOURCE,
     skills: vocabulary.skills,
     tools: equipment.tools,
