@@ -14,6 +14,8 @@ describe('CharacterCreatorRules', () => {
     ignoreCoinWeight: true,
     obeyMulticlassRequirements: false,
     abilityMethod: 'manual',
+    strictRules: false,
+    allowCustomEquipment: false,
   };
 
   beforeEach(async () => {

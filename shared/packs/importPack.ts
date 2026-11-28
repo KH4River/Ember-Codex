@@ -18,9 +18,13 @@ import type {
   PackEffect,
   PackFeat,
   PackFeature,
+  PackFeatureChoiceOption,
   PackFile,
   PackItem,
+  PackInvocation,
+  PackPremade,
   PackSpell,
+  PackStartingEquipment,
   PackSubclass,
   PackWeapon,
 } from '../models/ContentPack';
@@ -47,6 +51,7 @@ export interface ImportOptions {
 export interface ImportResult {
   sourceId: number;
   sourceSlug: string;
+  warnings: string[];
 }
 
 /** Carries every blocker found, so one error can list them all. */
@@ -116,6 +121,8 @@ interface PackIds {
   spells: Map<string, number>;
   effects: Map<string, number>;
   items: Map<string, number>;
+  invocations: Map<string, number>;
+  premades: Map<string, number>;
 }
 
 function newPackIds(): PackIds {
@@ -134,6 +141,8 @@ function newPackIds(): PackIds {
     spells: new Map(),
     effects: new Map(),
     items: new Map(),
+    invocations: new Map(),
+    premades: new Map(),
   };
 }
 
@@ -265,6 +274,9 @@ function collectEffects(file: PackFile, features: readonly FeatureEntry[]): Pack
   for (const spell of file.spells ?? []) {
     for (const effect of spell.effects ?? []) effects.push(effect);
   }
+  for (const invocation of file.invocations ?? []) {
+    for (const effect of invocation.effects ?? []) effects.push(effect);
+  }
   return effects;
 }
 
@@ -289,6 +301,7 @@ async function upsertFeature(
   feature: PackFeature,
   owner: FeatureOwner,
   ownerId: number,
+  parentId: number | null,
 ): Promise<number> {
   const ownerIds: (number | null)[] = [];
   for (const column of FEATURE_OWNERS) {
@@ -303,20 +316,28 @@ async function upsertFeature(
   if (existing !== undefined) {
     await port.run(
       `UPDATE feature
-          SET name = ?, description = ?, level = ?,
+          SET name = ?, description = ?, level = ?, parent_feature_id = ?,
               class_id = ?, subclass_id = ?, species_id = ?, variant_id = ?, background_id = ?
         WHERE id = ?`,
-      [feature.name, feature.description, feature.level, ...ownerIds, existing],
+      [feature.name, feature.description, feature.level, parentId, ...ownerIds, existing],
     );
     return existing;
   }
 
   await port.run(
     `INSERT INTO feature
-       (source_id, slug, name, description, level,
+       (source_id, slug, name, description, level, parent_feature_id,
         class_id, subclass_id, species_id, variant_id, background_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [sourceId, feature.key, feature.name, feature.description, feature.level, ...ownerIds],
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      sourceId,
+      feature.key,
+      feature.name,
+      feature.description,
+      feature.level,
+      parentId,
+      ...ownerIds,
+    ],
   );
   return (await findId(port, 'feature', sourceId, feature.key))!;
 }
@@ -334,10 +355,15 @@ async function writeContent(
   await writeOrigins(port, file, sourceId, ids);
   await writeClasses(port, file, sourceId, ids);
   await writeFeats(port, file, sourceId, ids);
+  await writeInvocations(port, file, sourceId, ids);
   await writeFeatures(port, sourceId, ids, features);
+  await writeFeatureChoices(port, sourceId, ids, features);
+  await writeBackgroundToolChoices(port, file, sourceId, ids);
   await writeSpells(port, file, sourceId, ids);
   await writeEffects(port, sourceId, ids, effects);
   await writeItems(port, file, sourceId, ids);
+  await writeStartingEquipment(port, file, sourceId, ids);
+  await writePremades(port, file, sourceId, ids);
 
   return ids;
 }
@@ -459,6 +485,11 @@ async function writeClasses(
   for (const classEntry of file.classes ?? []) {
     const classId = ids.classes.get(classEntry.key)!;
     for (const subclass of classEntry.subclasses ?? []) {
+      let abilityId: number | null = null;
+      const ability = subclass.spellcastingAbility ?? null;
+      if (ability !== null) {
+        abilityId = await requiredCode(port, 'ability', ability);
+      }
       ids.subclasses.set(
         subclass.key,
         await upsert(
@@ -466,8 +497,8 @@ async function writeClasses(
           'subclass',
           sourceId,
           subclass.key,
-          ['class_id', 'name', 'unlock_level'],
-          [classId, subclass.name, subclass.unlockLevel],
+          ['class_id', 'name', 'unlock_level', 'spellcasting_ability_id'],
+          [classId, subclass.name, subclass.unlockLevel, abilityId],
         ),
       );
     }
@@ -484,11 +515,46 @@ async function writeFeats(
     const categoryId = await requiredCode(port, 'feat_category', feat.category);
     ids.feats.set(
       feat.key,
-      await upsert(port, 'feat', sourceId, feat.key, ['name', 'description', 'category_id'], [
-        feat.name,
-        feat.description,
-        categoryId,
-      ]),
+      await upsert(
+        port,
+        'feat',
+        sourceId,
+        feat.key,
+        ['name', 'description', 'category_id', 'min_level', 'repeatable'],
+        [
+          feat.name,
+          feat.description,
+          categoryId,
+          feat.minLevel ?? null,
+          bool(feat.repeatable ?? false),
+        ],
+      ),
+    );
+  }
+}
+
+async function writeInvocations(
+  port: DatabasePort,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const invocation of file.invocations ?? []) {
+    ids.invocations.set(
+      invocation.key,
+      await upsert(
+        port,
+        'invocation',
+        sourceId,
+        invocation.key,
+        ['name', 'description', 'min_level', 'repeatable'],
+        [
+          invocation.name,
+          invocation.description,
+          invocation.minLevel ?? 1,
+          bool(invocation.repeatable ?? false),
+        ],
+      ),
     );
   }
 }
@@ -503,8 +569,244 @@ async function writeFeatures(
     const ownerId = ownerIdFor(entry, ids);
     ids.features.set(
       entry.feature.key,
-      await upsertFeature(port, sourceId, entry.feature, entry.owner, ownerId),
+      await upsertFeature(port, sourceId, entry.feature, entry.owner, ownerId, null),
     );
+  }
+  for (const entry of features) {
+    const parentId = ids.features.get(entry.feature.key)!;
+    const ownerId = ownerIdFor(entry, ids);
+    for (const option of entry.feature.options ?? []) {
+      await writeChildFeature(port, sourceId, ids, option, entry.owner, ownerId, parentId);
+    }
+  }
+}
+
+async function writeChildFeature(
+  port: DatabasePort,
+  sourceId: number,
+  ids: PackIds,
+  feature: PackFeature,
+  owner: FeatureOwner,
+  ownerId: number,
+  parentId: number,
+): Promise<void> {
+  const featureId = await upsertFeature(port, sourceId, feature, owner, ownerId, parentId);
+  ids.features.set(feature.key, featureId);
+  for (const option of feature.options ?? []) {
+    await writeChildFeature(port, sourceId, ids, option, owner, ownerId, featureId);
+  }
+}
+
+async function writeFeatureChoices(
+  port: DatabasePort,
+  sourceId: number,
+  ids: PackIds,
+  features: readonly FeatureEntry[],
+): Promise<void> {
+  for (const entry of features) {
+    await writeOneFeatureChoices(port, sourceId, ids, entry.feature);
+    await writeChildChoices(port, sourceId, ids, entry.feature);
+  }
+}
+
+async function writeChildChoices(
+  port: DatabasePort,
+  sourceId: number,
+  ids: PackIds,
+  feature: PackFeature,
+): Promise<void> {
+  for (const option of feature.options ?? []) {
+    await writeOneFeatureChoices(port, sourceId, ids, option);
+    await writeChildChoices(port, sourceId, ids, option);
+  }
+}
+
+async function writeOneFeatureChoices(
+  port: DatabasePort,
+  sourceId: number,
+  ids: PackIds,
+  feature: PackFeature,
+): Promise<void> {
+  const featureId = ids.features.get(feature.key)!;
+  for (const choice of feature.choices ?? []) {
+    const kind = choice.kind ?? 'unknown';
+    await ensureChoiceKind(port, kind);
+    const choiceId = await upsertChoice(port, featureId, choice.key, kind, choice.choose ?? 1);
+
+    await port.run('DELETE FROM feature_choice_count WHERE choice_id = ?', [choiceId]);
+    for (const count of choice.counts ?? []) {
+      await port.run(
+        'INSERT INTO feature_choice_count (choice_id, level, count) VALUES (?, ?, ?)',
+        [choiceId, count.level, count.count],
+      );
+    }
+
+    await port.run('DELETE FROM feature_choice_option WHERE choice_id = ?', [choiceId]);
+    let optionNo = 0;
+    for (const option of choice.options ?? []) {
+      optionNo += 1;
+      const column = await choiceOptionColumn(port, sourceId, kind, option);
+      const names = ['choice_id', 'option_no', column.name];
+      await port.run(
+        `INSERT INTO feature_choice_option (${names.join(', ')}) VALUES (?, ?, ?)`,
+        [choiceId, optionNo, column.value],
+      );
+    }
+  }
+
+  await writeFeatureTraining(port, featureId, feature);
+}
+
+async function ensureChoiceKind(port: DatabasePort, kind: string): Promise<void> {
+  const row = await port.get<{ present: number }>(
+    'SELECT 1 AS present FROM feature_choice_kind WHERE code = ?',
+    [kind],
+  );
+  if (row === undefined) {
+    await port.run(
+      'INSERT INTO feature_choice_kind (code, description) VALUES (?, ?)',
+      [kind, 'A choice kind added by a pack'],
+    );
+  }
+}
+
+async function upsertChoice(
+  port: DatabasePort,
+  featureId: number,
+  key: string,
+  kind: string,
+  choose: number,
+): Promise<number> {
+  const existing = await port.get<{ id: number }>(
+    'SELECT id FROM feature_choice WHERE feature_id = ? AND choice_key = ?',
+    [featureId, key],
+  );
+  if (existing !== undefined) {
+    await port.run('UPDATE feature_choice SET kind = ?, choose = ? WHERE id = ?', [
+      kind,
+      choose,
+      existing.id,
+    ]);
+    return existing.id;
+  }
+  await port.run(
+    'INSERT INTO feature_choice (feature_id, choice_key, kind, choose) VALUES (?, ?, ?, ?)',
+    [featureId, key, kind, choose],
+  );
+  const created = await port.get<{ id: number }>(
+    'SELECT id FROM feature_choice WHERE feature_id = ? AND choice_key = ?',
+    [featureId, key],
+  );
+  if (created === undefined) throw new PackImportError([`feature choice "${key}" was not written`]);
+  return created.id;
+}
+
+interface ChoiceOptionColumn {
+  name: string;
+  value: number | string;
+}
+
+/** The one payload column a choice option fills. A kind this version does not
+ *  know falls back to option_text instead of dropping the pack. */
+async function choiceOptionColumn(
+  port: DatabasePort,
+  sourceId: number,
+  kind: string,
+  option: PackFeatureChoiceOption,
+): Promise<ChoiceOptionColumn> {
+  if ('text' in option) return { name: 'option_text', value: option.text };
+  if ('skill' in option) {
+    return { name: 'skill_id', value: await requiredReference(port, 'skill', option.skill, sourceId) };
+  }
+  if ('tool' in option) {
+    return { name: 'tool_id', value: await requiredReference(port, 'tool', option.tool, sourceId) };
+  }
+  if ('language' in option) {
+    return {
+      name: 'language_id',
+      value: await requiredReference(port, 'language', option.language, sourceId),
+    };
+  }
+  if ('feat' in option) {
+    return { name: 'feat_id', value: await requiredReference(port, 'feat', option.feat, sourceId) };
+  }
+  if ('spell' in option) {
+    return { name: 'spell_id', value: await requiredReference(port, 'spell', option.spell, sourceId) };
+  }
+  if ('ability' in option) {
+    return { name: 'ability_id', value: await requiredCode(port, 'ability', option.ability) };
+  }
+  if ('feature' in option) {
+    return {
+      name: 'option_feature_id',
+      value: await requiredReference(port, 'feature', option.feature, sourceId),
+    };
+  }
+  if ('invocation' in option) {
+    return {
+      name: 'invocation_id',
+      value: await requiredReference(port, 'invocation', option.invocation, sourceId),
+    };
+  }
+  return { name: 'option_text', value: kind };
+}
+
+async function writeFeatureTraining(
+  port: DatabasePort,
+  featureId: number,
+  feature: PackFeature,
+): Promise<void> {
+  await port.run('DELETE FROM feature_armour_type WHERE feature_id = ?', [featureId]);
+  for (const armourType of feature.armourTypes ?? []) {
+    await port.run(
+      'INSERT INTO feature_armour_type (feature_id, armour_type) VALUES (?, ?)',
+      [featureId, armourType],
+    );
+  }
+  await port.run('DELETE FROM feature_weapon_category WHERE feature_id = ?', [featureId]);
+  for (const category of feature.weaponCategories ?? []) {
+    await port.run(
+      'INSERT INTO feature_weapon_category (feature_id, category) VALUES (?, ?)',
+      [featureId, category],
+    );
+  }
+}
+
+async function writeBackgroundToolChoices(
+  port: DatabasePort,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const background of file.backgrounds ?? []) {
+    const backgroundId = ids.backgrounds.get(background.key)!;
+    await port.run('DELETE FROM background_tool_choice WHERE background_id = ?', [backgroundId]);
+    if (background.toolChoice === undefined) {
+      await port.run('DELETE FROM background_tool_choice_rule WHERE background_id = ?', [backgroundId]);
+      continue;
+    }
+    const existing = await port.get<{ background_id: number }>(
+      'SELECT background_id FROM background_tool_choice_rule WHERE background_id = ?',
+      [backgroundId],
+    );
+    if (existing === undefined) {
+      await port.run(
+        'INSERT INTO background_tool_choice_rule (background_id, choose) VALUES (?, ?)',
+        [backgroundId, background.toolChoice.choose],
+      );
+    } else {
+      await port.run(
+        'UPDATE background_tool_choice_rule SET choose = ? WHERE background_id = ?',
+        [background.toolChoice.choose, backgroundId],
+      );
+    }
+    for (const tool of background.toolChoice.from) {
+      const toolId = await requiredReference(port, 'tool', tool, sourceId);
+      await port.run(
+        'INSERT INTO background_tool_choice (background_id, tool_id) VALUES (?, ?)',
+        [backgroundId, toolId],
+      );
+    }
   }
 }
 
@@ -571,6 +873,186 @@ async function writeEffects(
         effect.description ?? null,
         effect.baseValue,
       ]),
+    );
+  }
+}
+
+/** A premade resolves its four references after every parent collection has
+ *  been written, so a recipe may point at another installed pack. */
+async function writeStartingEquipment(
+  port: DatabasePort,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const classEntry of file.classes ?? []) {
+    await writeStartingPackages(
+      port,
+      sourceId,
+      ids,
+      classEntry.startingEquipment ?? [],
+      { classId: ids.classes.get(classEntry.key)!, backgroundId: null },
+    );
+  }
+  for (const background of file.backgrounds ?? []) {
+    await writeStartingPackages(
+      port,
+      sourceId,
+      ids,
+      background.startingEquipment ?? [],
+      { classId: null, backgroundId: ids.backgrounds.get(background.key)! },
+    );
+  }
+}
+
+async function writeStartingPackages(
+  port: DatabasePort,
+  sourceId: number,
+  ids: PackIds,
+  packages: readonly PackStartingEquipment[],
+  owner: { classId: number | null; backgroundId: number | null },
+): Promise<void> {
+  const keep = new Set(packages.map((entry) => entry.key));
+  const existing = await port.all<{ id: number; slug: string }>(
+    owner.classId === null
+      ? 'SELECT id, slug FROM starting_equipment_option WHERE background_id = ?'
+      : 'SELECT id, slug FROM starting_equipment_option WHERE class_id = ?',
+    [owner.classId ?? owner.backgroundId],
+  );
+  for (const row of existing) {
+    if (keep.has(row.slug)) continue;
+    await port.run('DELETE FROM starting_equipment_option WHERE id = ?', [row.id]);
+  }
+
+  for (const [index, entry] of packages.entries()) {
+    const optionId = await upsertStartingOption(port, sourceId, entry, index + 1, owner);
+    await port.run('DELETE FROM starting_equipment_entry WHERE option_id = ?', [optionId]);
+    for (const [entryIndex, item] of entry.entries.entries()) {
+      await writeStartingEntry(port, sourceId, optionId, entryIndex + 1, item, ids);
+    }
+  }
+}
+
+async function upsertStartingOption(
+  port: DatabasePort,
+  sourceId: number,
+  entry: PackStartingEquipment,
+  optionNo: number,
+  owner: { classId: number | null; backgroundId: number | null },
+): Promise<number> {
+  const existing = await port.get<{ id: number }>(
+    'SELECT id FROM starting_equipment_option WHERE source_id = ? AND slug = ?',
+    [sourceId, entry.key],
+  );
+  if (existing !== undefined) {
+    await port.run(
+      `UPDATE starting_equipment_option
+          SET name = ?, class_id = ?, background_id = ?, option_no = ?
+        WHERE id = ?`,
+      [entry.name, owner.classId, owner.backgroundId, optionNo, existing.id],
+    );
+    return existing.id;
+  }
+  await port.run(
+    `INSERT INTO starting_equipment_option
+       (source_id, slug, name, class_id, background_id, option_no)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [sourceId, entry.key, entry.name, owner.classId, owner.backgroundId, optionNo],
+  );
+  const created = await port.get<{ id: number }>(
+    'SELECT id FROM starting_equipment_option WHERE source_id = ? AND slug = ?',
+    [sourceId, entry.key],
+  );
+  if (created === undefined) throw new PackImportError(['a starting package was not written']);
+  return created.id;
+}
+
+async function writeStartingEntry(
+  port: DatabasePort,
+  sourceId: number,
+  optionId: number,
+  entryNo: number,
+  entry: PackStartingEquipment['entries'][number],
+  ids: PackIds,
+): Promise<void> {
+  if ('item' in entry) {
+    await port.run(
+      `INSERT INTO starting_equipment_entry (option_id, entry_no, item_id, quantity)
+       VALUES (?, ?, ?, ?)`,
+      [optionId, entryNo, await requiredReference(port, 'item', entry.item, sourceId), entry.quantity],
+    );
+    return;
+  }
+  if ('moneyCp' in entry) {
+    await port.run(
+      'INSERT INTO starting_equipment_entry (option_id, entry_no, money_cp) VALUES (?, ?, ?)',
+      [optionId, entryNo, entry.moneyCp],
+    );
+    return;
+  }
+  await port.run(
+    'INSERT INTO starting_equipment_entry (option_id, entry_no, choose) VALUES (?, ?, ?)',
+    [optionId, entryNo, entry.choose],
+  );
+  for (const item of entry.from) {
+    await port.run(
+      `INSERT INTO starting_equipment_choice_option (option_id, entry_no, item_id)
+       VALUES (?, ?, ?)`,
+      [optionId, entryNo, await requiredReference(port, 'item', item, sourceId)],
+    );
+  }
+}
+
+async function writePremades(
+  port: DatabasePort,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const premade of file.premades ?? []) {
+    const classId = await requiredReference(port, 'class', premade.class, sourceId);
+    const speciesId = await requiredReference(port, 'species', premade.species, sourceId);
+    const backgroundId = await requiredReference(
+      port,
+      'background',
+      premade.background,
+      sourceId,
+    );
+    let variantId: number | null = null;
+    if (premade.variant !== undefined) {
+      variantId = await requiredReference(
+        port,
+        'species_variant',
+        premade.variant,
+        sourceId,
+      );
+      const belongs = await port.get<{ present: number }>(
+        'SELECT 1 AS present FROM species_variant WHERE id = ? AND species_id = ?',
+        [variantId, speciesId],
+      );
+      if (belongs === undefined) {
+        throw new PackImportError([
+          `premade "${premade.key}" chooses variant "${premade.variant}" which does not belong to species "${premade.species}"`,
+        ]);
+      }
+    }
+    ids.premades.set(
+      premade.key,
+      await upsert(
+        port,
+        'premade',
+        sourceId,
+        premade.key,
+        ['name', 'description', 'class_id', 'species_id', 'variant_id', 'background_id'],
+        [
+          premade.name,
+          premade.description ?? null,
+          classId,
+          speciesId,
+          variantId,
+          backgroundId,
+        ],
+      ),
     );
   }
 }
@@ -754,6 +1236,58 @@ async function writeSubclassSatellites(
       'INSERT INTO subclass_armour_type (subclass_id, armour_type) VALUES (?, ?)',
       [subclassId, armourType],
     );
+  }
+
+  await writeSubclassProgress(port, subclass, subclassId, sourceId);
+}
+
+async function writeSubclassProgress(
+  port: DatabasePort,
+  subclass: PackSubclass,
+  subclassId: number,
+  sourceId: number,
+): Promise<void> {
+  await port.run('DELETE FROM subclass_cantrip_count WHERE subclass_id = ?', [
+    subclassId,
+  ]);
+  for (const count of subclass.cantripCounts ?? []) {
+    await port.run(
+      'INSERT INTO subclass_cantrip_count (subclass_id, class_level, cantrips) VALUES (?, ?, ?)',
+      [subclassId, count.level, count.cantrips],
+    );
+  }
+
+  await port.run('DELETE FROM subclass_prepared_count WHERE subclass_id = ?', [
+    subclassId,
+  ]);
+  for (const count of subclass.preparedCounts ?? []) {
+    await port.run(
+      `INSERT INTO subclass_prepared_count
+         (subclass_id, class_level, spell_level, max_prepared)
+       VALUES (?, ?, ?, ?)`,
+      [subclassId, count.level, count.spellLevel, count.maxPrepared],
+    );
+  }
+
+  await port.run('DELETE FROM subclass_spell_slot WHERE subclass_id = ?', [
+    subclassId,
+  ]);
+  for (const slot of subclass.spellSlots ?? []) {
+    await port.run(
+      `INSERT INTO subclass_spell_slot
+         (subclass_id, class_level, slot_level, slot_count)
+       VALUES (?, ?, ?, ?)`,
+      [subclassId, slot.level, slot.slotLevel, slot.slotCount],
+    );
+  }
+
+  await port.run('DELETE FROM subclass_spell WHERE subclass_id = ?', [subclassId]);
+  for (const spellRef of subclass.spells ?? []) {
+    const spellId = await requiredReference(port, 'spell', spellRef, sourceId);
+    await port.run('INSERT INTO subclass_spell (subclass_id, spell_id) VALUES (?, ?)', [
+      subclassId,
+      spellId,
+    ]);
   }
 }
 
@@ -1016,6 +1550,21 @@ async function writeFeatSatellites(
       featId,
       ids.effects.get(effect.key)!,
     ]);
+  }
+
+  await port.run('DELETE FROM feat_prereq_feature_group WHERE feat_id = ?', [featId]);
+  for (const [index, group] of (feat.featurePrereqs ?? []).entries()) {
+    const groupNo = index + 1;
+    await port.run(
+      'INSERT INTO feat_prereq_feature_group (feat_id, group_no, choose) VALUES (?, ?, ?)',
+      [featId, groupNo, group.choose],
+    );
+    for (const feature of group.from) {
+      await port.run(
+        'INSERT INTO feat_prereq_feature_option (feat_id, group_no, feature_id) VALUES (?, ?, ?)',
+        [featId, groupNo, await requiredReference(port, 'feature', feature, sourceId)],
+      );
+    }
   }
 }
 
@@ -1486,6 +2035,51 @@ async function writeItemSatellites(
   await writeDamageModifiers(port, 'item_damage_modifier', itemId, item.damageModifiers);
 }
 
+async function writeInvocationSatellites(
+  port: DatabasePort,
+  invocation: PackInvocation,
+  ids: PackIds,
+  sourceId: number,
+): Promise<void> {
+  const invocationId = ids.invocations.get(invocation.key);
+  if (invocationId === undefined) return;
+
+  await port.run('DELETE FROM invocation_prereq_feature WHERE invocation_id = ?', [invocationId]);
+  for (const feature of invocation.featurePrereqs ?? []) {
+    await port.run(
+      'INSERT INTO invocation_prereq_feature (invocation_id, feature_id) VALUES (?, ?)',
+      [invocationId, await requiredReference(port, 'feature', feature, sourceId)],
+    );
+  }
+  await port.run('DELETE FROM invocation_prereq_invocation WHERE invocation_id = ?', [
+    invocationId,
+  ]);
+  for (const required of invocation.invocationPrereqs ?? []) {
+    await port.run(
+      'INSERT INTO invocation_prereq_invocation (invocation_id, required_invocation_id) VALUES (?, ?)',
+      [invocationId, await requiredReference(port, 'invocation', required, sourceId)],
+    );
+  }
+  await port.run('DELETE FROM invocation_prereq_subclass WHERE invocation_id = ?', [
+    invocationId,
+  ]);
+  for (const subclass of invocation.subclassPrereqs ?? []) {
+    await port.run(
+      'INSERT INTO invocation_prereq_subclass (invocation_id, subclass_id) VALUES (?, ?)',
+      [invocationId, await requiredReference(port, 'subclass', subclass, sourceId)],
+    );
+  }
+  await port.run('DELETE FROM invocation_effect WHERE invocation_id = ?', [invocationId]);
+  for (const effect of invocation.effects ?? []) {
+    const effectId = ids.effects.get(effect.key);
+    if (effectId === undefined) continue;
+    await port.run(
+      'INSERT INTO invocation_effect (invocation_id, effect_id) VALUES (?, ?)',
+      [invocationId, effectId],
+    );
+  }
+}
+
 async function writeSatellites(
   port: DatabasePort,
   file: PackFile,
@@ -1512,6 +2106,9 @@ async function writeSatellites(
   }
   for (const effect of effects) {
     await writeEffectSatellites(port, effect, ids, sourceId);
+  }
+  for (const invocation of file.invocations ?? []) {
+    await writeInvocationSatellites(port, invocation, ids, sourceId);
   }
   await writeAmmunitionMarkers(port, file, ids);
   for (const item of file.items ?? []) {
@@ -1563,7 +2160,7 @@ export async function importPack(
   input: unknown,
   options: ImportOptions = {},
 ): Promise<ImportResult> {
-  const file = await validatePack(port, input);
+  const { file, warnings } = await validatePack(port, input);
   const existing = await findPackSource(port, file.source.key);
   const slug = await targetSlugFor(port, file, existing, options);
 
@@ -1585,7 +2182,7 @@ export async function importPack(
 
     await deleteRemoved(port, sourceId, file);
     await port.exec('COMMIT');
-    return { sourceId, sourceSlug: slug };
+    return { sourceId, sourceSlug: slug, warnings };
   } catch (error) {
     await port.exec('ROLLBACK');
     throw error;

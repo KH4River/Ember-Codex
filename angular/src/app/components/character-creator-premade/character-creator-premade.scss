@@ -1,0 +1,40 @@
+.premade {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-block-end: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.premade-head .hint {
+  max-width: 60ch;
+  margin-block-start: 0.35rem;
+}
+
+.premade-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.premade-picker .field {
+  flex: 1 1 18rem;
+}
+
+.premade-detail {
+  margin: 0;
+  color: var(--muted);
+  font: var(--mat-sys-body-small);
+}
+
+.notes {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--muted);
+  font: var(--mat-sys-body-small);
+}
+
+.notes li + li {
+  margin-block-start: 0.2rem;
+}

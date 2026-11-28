@@ -200,7 +200,8 @@ const IMPORT_STEP = {
   source: 0,
   skill: 1, tool: 1, language: 1, condition: 1,
   species: 2, species_variant: 3, background: 4, class: 5, subclass: 6,
-  feat: 7, feature: 8, spell: 9, effect: 10, item: 11,
+  feat: 7, invocation: 7, feature: 8, spell: 9, effect: 10, item: 11,
+  starting_equipment_option: 12, premade: 13,
 };
 // Every pack-owned table needs a step. A new content table with no step
 // would be silently skipped by the importer, and nothing else would say so.
@@ -386,6 +387,19 @@ expect('the image URL and alt text round-trip',
 ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'fighter', 'Fighter', 10, 'none')`, src);
 const fighter = idOf('class', 'fighter');
 ins(`INSERT INTO character_class (character_id, class_id, level) VALUES (?, ?, 5)`, pc, fighter);
+
+ins(`INSERT INTO species (source_id, slug, name, size, speed) VALUES (?, 'human', 'Human', 'medium', 30)`, src);
+const human = idOf('species', 'human');
+ins(`INSERT INTO species_variant (source_id, slug, species_id, variant_kind, name)
+     VALUES (?, 'premade-elf', ?, 'lineage', 'Premade Elf')`, src, elf);
+const premadeVariant = idOf('species_variant', 'premade-elf');
+ins(`INSERT INTO premade (source_id, slug, name, class_id, species_id, variant_id, background_id)
+     VALUES (?, 'roadwarden', 'Roadwarden', ?, ?, ?, ?)`, src, fighter, elf, premadeVariant, bg);
+expect('a premade stores its level-1 recipe',
+  q('SELECT name FROM premade WHERE slug = ?', 'roadwarden').name, 'Roadwarden');
+expectFail('a premade variant must belong to its species', () =>
+  ins(`INSERT INTO premade (source_id, slug, name, class_id, species_id, variant_id, background_id)
+       VALUES (?, 'wrong-elf', 'Wrong Elf', ?, ?, ?, ?)`, src, fighter, human, premadeVariant, bg));
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 4, 'asi_or_feat', 1)`, fighter);
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 6, 'asi_or_feat', 1)`, fighter);
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 1, 'fighting_style', 1)`, fighter);
@@ -758,19 +772,19 @@ accepts('Warlock Pact Magic recovers on a short rest', () =>
 
 // Both generation columns exist so the read can pick the right one.
 ins(`INSERT INTO character_class (character_id, class_id, level) VALUES (?, ?, 2)`, pc, warlock);
-ins(`INSERT INTO character_spell_slot_spends (character_id, class_id, slot_level, spent, short_rest_generation) VALUES (?, ?, 1, 1, 0)`, pc, warlock);
-const wlkRow = q('SELECT * FROM character_spell_slot_spends WHERE character_id = ? AND class_id = ?', pc, warlock);
+ins(`INSERT INTO character_spell_slot_spends (character_id, pool, slot_level, spent, short_rest_generation) VALUES (?, 'pact', 1, 1, 0)`, pc);
+const wlkRow = q('SELECT * FROM character_spell_slot_spends WHERE character_id = ? AND pool = ?', pc, 'pact');
 expect('spell slot spends carry both rest generations',
   `short=${wlkRow.short_rest_generation} long=${wlkRow.long_rest_generation}`,
   'short=0 long=0');
 
 ins('UPDATE player_character SET short_rest_count = short_rest_count + 1 WHERE id = ?', pc);
 expect('a short rest refreshes Warlock slots by moving the counter only',
-  q('SELECT short_rest_generation FROM character_spell_slot_spends WHERE character_id = ? AND class_id = ?', pc, warlock).short_rest_generation,
+  q('SELECT short_rest_generation FROM character_spell_slot_spends WHERE character_id = ? AND pool = ?', pc, 'pact').short_rest_generation,
   0);
 
 expectFail('negative slot spend rejected', () =>
-  ins(`INSERT INTO character_spell_slot_spends (character_id, class_id, slot_level, spent) VALUES (?, ?, 2, -1)`, pc, warlock));
+  ins(`INSERT INTO character_spell_slot_spends (character_id, pool, slot_level, spent) VALUES (?, 'pact', 2, -1)`, pc));
 
 // ---- Delete policy ----
 // The whole character subtree, not just its root row. Counting player_character
@@ -822,6 +836,7 @@ expect('deleting a character cascades to its rows (no orphans)',
 accepts('unused pack deletes cleanly', () => {
   ins(`DELETE FROM source WHERE id = ?`, src);
   expect('every species row went with the pack', count('species'), 0);
+  expect('every premade went with the pack', count('premade'), 0);
 });
 
 db.exec('PRAGMA foreign_key_check');

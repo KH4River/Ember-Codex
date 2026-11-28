@@ -8,6 +8,7 @@ import {
   listClasses,
   listCreationContent,
   listOrigins,
+  listPremades,
 } from './creation-choices';
 
 /** A creation selector must offer only content the database has, and it must
@@ -42,6 +43,24 @@ describe('creation choices', () => {
     ]);
   });
 
+  it('reads a premade recipe with its targets and display names', async () => {
+    expect(await listPremades(port)).toEqual([
+      {
+        ref: 'my-homebrew/roadwarden',
+        name: 'Roadwarden',
+        description: 'A fighter who learned to keep a caravan safe.',
+        class: 'my-homebrew/fighter',
+        className: 'Fighter',
+        species: 'my-homebrew/human',
+        speciesName: 'Human',
+        variant: null,
+        variantName: null,
+        background: 'my-homebrew/wayfarer',
+        backgroundName: 'Wayfarer',
+      },
+    ]);
+  });
+
   it('nests each subclass under the class that owns it', async () => {
     const classes = await listClasses(port);
 
@@ -64,9 +83,81 @@ describe('creation choices', () => {
         unlockLevel: 3,
         skills: [{ ref: 'my-homebrew/skyriding', name: 'Skyriding' }],
         tools: [{ ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" }],
+        grantedSpells: [],
+        spellcastingAbility: null,
+        cantripCounts: [],
+        preparedCounts: [],
+        spellSlots: [],
+        spells: [],
+        armourTypes: ['heavy'],
+        castingProgression: 'none',
+        features: [
+          {
+            ref: 'my-homebrew/improved-critical',
+            name: 'Improved Critical',
+            description: 'Your weapon attacks score a critical hit on a roll of 19 or 20.',
+            level: 3,
+            grantedSpells: [],
+            choices: [],
+            armourTypes: [],
+            weaponCategories: [],
+            options: [],
+          },
+        ],
       },
     ]);
     expect(classes[1].subclasses).toEqual([]);
+  });
+
+  it('reads a spell a subclass feature grants', async () => {
+    await port.exec(`
+      INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable) VALUES
+        ((SELECT id FROM feature WHERE slug = 'improved-critical'),
+         (SELECT id FROM spell WHERE slug = 'word-of-light'), 3, 0);
+    `);
+
+    const classes = await listClasses(port);
+    const champion = classes[0].subclasses[0];
+
+    expect(champion.grantedSpells).toEqual([
+      {
+        spell: 'my-homebrew/word-of-light',
+        name: 'Word of Light',
+        grantLevel: 3,
+        replaceable: false,
+      },
+    ]);
+  });
+
+  it('reads a subclass that casts on its own', async () => {
+    await port.exec(`
+      UPDATE subclass
+         SET spellcasting_ability_id = (SELECT id FROM ability WHERE code = 'INT')
+       WHERE slug = 'champion';
+      INSERT INTO subclass_cantrip_count (subclass_id, class_level, cantrips)
+        VALUES ((SELECT id FROM subclass WHERE slug = 'champion'), 3, 2);
+      INSERT INTO subclass_prepared_count
+        (subclass_id, class_level, spell_level, max_prepared)
+        VALUES ((SELECT id FROM subclass WHERE slug = 'champion'), 3, 1, 3);
+      INSERT INTO subclass_spell_slot
+        (subclass_id, class_level, slot_level, slot_count)
+        VALUES ((SELECT id FROM subclass WHERE slug = 'champion'), 3, 1, 2);
+      INSERT INTO subclass_spell (subclass_id, spell_id)
+        VALUES ((SELECT id FROM subclass WHERE slug = 'champion'),
+                (SELECT id FROM spell WHERE slug = 'word-of-light'));
+    `);
+
+    const champion = (await listClasses(port))[0].subclasses[0];
+
+    expect(champion.spellcastingAbility).toBe('INT');
+    expect(champion.cantripCounts).toEqual([{ level: 3, count: 2 }]);
+    expect(champion.preparedCounts).toEqual([
+      { level: 3, spellLevel: 1, maxPrepared: 3 },
+    ]);
+    expect(champion.spellSlots).toEqual([{ level: 3, slotLevel: 1, count: 2 }]);
+    expect(champion.spells.map((spell) => spell.ref)).toEqual([
+      'my-homebrew/word-of-light',
+    ]);
   });
 
   it('reads a class multiclass gate as groups of alternatives', async () => {
@@ -109,6 +200,7 @@ describe('creation choices', () => {
         originFeats: [{ ref: 'my-homebrew/alert', name: 'Alert' }],
         skills: [{ ref: 'my-homebrew/skyriding', name: 'Skyriding' }],
         tools: [{ ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" }],
+        toolChoice: null,
         features: [
           {
             ref: 'my-homebrew/roadwise',
@@ -116,6 +208,10 @@ describe('creation choices', () => {
             description: 'You gain a knack for reading roads and maps.',
             level: null,
             grantedSpells: [],
+            choices: [],
+            armourTypes: [],
+            weaponCategories: [],
+            options: [],
           },
         ],
         languages: [],
@@ -176,15 +272,24 @@ describe('creation choices', () => {
         name: 'Alert',
         category: 'general',
         prerequisites: [{ ability: 'DEX', minScore: 13 }],
+        minLevel: null,
+        repeatable: false,
+        featurePrereqs: [],
+        prereqText: null,
       },
       {
         ref: 'my-homebrew/ember-brand',
         name: 'Ember Brand',
         category: 'general',
         prerequisites: [],
+        minLevel: null,
+        repeatable: false,
+        featurePrereqs: [],
+        prereqText: null,
       },
     ]);
     expect(fighter.spells).toEqual([]);
+    expect(fighter.invocations).toEqual([]);
     expect(fighter.weapons).toEqual([
       {
         ref: 'my-homebrew/ember-dagger',
@@ -234,6 +339,7 @@ describe('creation choices', () => {
       duration: 'Instantaneous',
     });
     expect(starPriest.weapons).toEqual([]);
+    expect(starPriest.invocations).toEqual([]);
   });
 
   it('applies a mastery property requirement to a category', async () => {
@@ -251,6 +357,7 @@ describe('creation choices', () => {
       feats: [],
       spells: [],
       weapons: [],
+      invocations: [],
     });
   });
 
@@ -269,6 +376,10 @@ describe('creation choices', () => {
           description: 'You can see in dim light within 60 feet as if it were bright light.',
           level: null,
           grantedSpells: [],
+          choices: [],
+          armourTypes: [],
+          weaponCategories: [],
+          options: [],
         },
       ],
       languages: [],
@@ -284,6 +395,10 @@ describe('creation choices', () => {
               description: 'You do not need to sleep.',
               level: null,
               grantedSpells: [],
+              choices: [],
+              armourTypes: [],
+              weaponCategories: [],
+              options: [],
             },
           ],
         },

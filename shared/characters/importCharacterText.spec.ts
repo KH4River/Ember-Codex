@@ -212,18 +212,25 @@ describe('importing character text', () => {
     }
   });
 
-  it('checks the background ability distribution before writing', async () => {
+  it('keeps a legacy +2/+1/+1 background distribution with a warning', async () => {
     const text = await exportedFixture();
     const target = await openPort(true);
     try {
       const broken = editText(text, (character) => {
-        character['backgroundAsi'] = [{ ability: 'DEX', bonus: 1 }];
+        character['backgroundAsi'] = [
+          { ability: 'DEX', bonus: 2 },
+          { ability: 'CON', bonus: 1 },
+          { ability: 'WIS', bonus: 1 },
+        ];
       });
 
-      await expect(importCharacterText(target, broken)).rejects.toThrow(
-        /background bonuses|three rows/,
+      const outcome = await importCharacterText(target, broken);
+
+      expect(outcome.status).toBe('imported');
+      expect(outcome.warnings).toEqual(
+        expect.arrayContaining([expect.stringMatching(/background bonuses/)])
       );
-      expect(await countRows(target, 'player_character')).toBe(0);
+      expect(await countRows(target, 'player_character')).toBe(1);
     } finally {
       await target.close();
     }
@@ -245,7 +252,7 @@ describe('importing character text', () => {
 
       const overCount = editText(text, (character) => {
         const skills = character['skills'] as { skill: string; proficient: boolean }[];
-        character['skills'] = [...skills, { skill: 'my-homebrew/stealth', proficient: true }];
+        character['skills'] = [...skills, { skill: 'my-homebrew/stealth', proficient: true, expertise: false }];
       });
       await expect(importCharacterText(target, overCount)).rejects.toThrow(
         /class requires 1 skill choices/,
@@ -267,15 +274,18 @@ describe('importing character text', () => {
     }
   });
 
-  it('rejects an unknown character key instead of dropping it silently', async () => {
+  it('keeps an unknown character key and warns about it', async () => {
     const text = await exportedFixture();
-    const target = await openPort(false);
+    const target = await openPort(true);
     try {
       const typo = editText(text, (character) => {
         character['spellz'] = [];
       });
 
-      await expect(importCharacterText(target, typo)).rejects.toThrow(/unknown character key/);
+      const outcome = await importCharacterText(target, typo);
+
+      expect(outcome.status).toBe('imported');
+      expect(outcome.warnings).toContain('ignored unknown character key "spellz"');
     } finally {
       await target.close();
     }

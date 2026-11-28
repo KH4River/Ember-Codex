@@ -14,6 +14,7 @@ const background: BackgroundDetail = {
   originFeats: [],
   skills: [{ ref: 'pack/insight', name: 'Insight' }],
   tools: [{ ref: 'pack/calligraphers', name: "Calligrapher's Supplies" }],
+  toolChoice: null,
   features: [],
   languages: [],
 };
@@ -45,6 +46,8 @@ const fighter: ClassChoice = {
   multiclassPrereqs: [],
   spellcastingAbility: null,
   castingProgression: 'none',
+  weaponCategories: [],
+  features: [],
 };
 
 const plan = (): ProficiencyPlan => buildProficiencyPlan(background, fighter, undefined);
@@ -64,7 +67,7 @@ describe('proficiency plan', () => {
   it('reports a missing grant, an outside pick and a wrong count', () => {
     expect(
       proficiencyProblems(plan(), {
-        skills: [{ skill: 'pack/athletics', proficient: true }],
+        skills: [{ skill: 'pack/athletics', proficient: true, expertise: false }],
         tools: [],
       }),
     ).toEqual([
@@ -76,9 +79,9 @@ describe('proficiency plan', () => {
     expect(
       proficiencyProblems(plan(), {
         skills: [
-          { skill: 'pack/insight', proficient: true },
-          { skill: 'pack/stealth', proficient: true },
-          { skill: 'pack/athletics', proficient: true },
+          { skill: 'pack/insight', proficient: true, expertise: false },
+          { skill: 'pack/stealth', proficient: true, expertise: false },
+          { skill: 'pack/athletics', proficient: true, expertise: false },
         ],
         tools: [{ tool: 'pack/calligraphers', proficient: true }],
       }),
@@ -90,15 +93,15 @@ describe('proficiency plan', () => {
       syncProficiencies(
         plan(),
         [
-          { skill: 'pack/athletics', proficient: true },
-          { skill: 'pack/stealth', proficient: true },
+          { skill: 'pack/athletics', proficient: true, expertise: false },
+          { skill: 'pack/stealth', proficient: true, expertise: false },
         ],
         [],
       ),
     ).toEqual({
       skills: [
-        { skill: 'pack/insight', proficient: true },
-        { skill: 'pack/athletics', proficient: true },
+        { skill: 'pack/insight', proficient: true, expertise: false },
+        { skill: 'pack/athletics', proficient: true, expertise: false },
       ],
       tools: [{ tool: 'pack/calligraphers', proficient: true }],
     });

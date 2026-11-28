@@ -3,15 +3,7 @@ import type { CharacterImportResult } from '../shared/api/DatabaseApi';
 import { createDatabaseApi } from '../shared/api/createDatabaseApi';
 import type { DatabasePort } from '../shared/db/DatabasePort';
 import type { Ability } from '../shared/models/Ability';
-import type {
-  Character,
-  CharacterSummary,
-  ClassChoice,
-  ClassOptions,
-  CreationContent,
-  OriginChoices,
-  SpeciesDetail,
-} from '../shared/models/Character';
+import type { Character, CharacterSummary, ClassChoice, ClassOptions, CreationContent, OriginChoices, PremadeChoice, SpeciesDetail } from '../shared/models/Character';
 import type { Ref } from '../shared/models/ContentPack';
 import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
 import type { PackSummary } from '../shared/models/PackSummary';
@@ -55,6 +47,7 @@ export class MainDatabaseApi implements DatabaseApi {
     return this.api.loadCharacter(uuid);
   }
 
+
   saveCharacter(character: Character): Promise<string> {
     return this.api.saveCharacter(character);
   }
@@ -84,6 +77,10 @@ export class MainDatabaseApi implements DatabaseApi {
 
   listCreationContent(): Promise<CreationContent> {
     return this.api.listCreationContent();
+  }
+
+  listPremades(): Promise<PremadeChoice[]> {
+    return this.api.listPremades();
   }
 
   listClassOptions(classRef: Ref): Promise<ClassOptions> {

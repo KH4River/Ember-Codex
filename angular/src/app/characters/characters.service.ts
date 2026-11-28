@@ -7,6 +7,7 @@ import type {
   ClassOptions,
   CreationContent,
   OriginChoices,
+  PremadeChoice,
   SpeciesDetail,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
@@ -30,6 +31,7 @@ export class CharactersService {
   load(uuid: string): Promise<Character | null> {
     return this.database.loadCharacter(uuid);
   }
+
 
   /** Returns the uuid that was written. */
   save(character: Character): Promise<string> {
@@ -75,6 +77,11 @@ export class CharactersService {
   /** Skills, tools, items, conditions and the background pools. */
   listCreationContent(): Promise<CreationContent> {
     return this.database.listCreationContent();
+  }
+
+  /** Level-1 starting characters supplied by installed packs. */
+  listPremades(): Promise<PremadeChoice[]> {
+    return this.database.listPremades();
   }
 
   /** Feats, spells and mastery-eligible weapons for one class. */

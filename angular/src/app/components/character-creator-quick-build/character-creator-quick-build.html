@@ -1,0 +1,74 @@
+<section class="card quick-build">
+  <div class="quick-build-head">
+    <div>
+      <h2 class="card-title">Quick build</h2>
+      <p class="hint">
+        Choose a name, class and species. Quick build fills the background,
+        ability scores, proficiencies, equipment and class picks from installed
+        content at level 1. Every step stays editable before you save.
+      </p>
+    </div>
+    <div class="actions">
+      <button
+        matButton="filled"
+        type="button"
+        (click)="build()"
+        [disabled]="!canBuild() || busy()"
+      >
+        Quick build
+      </button>
+      <button
+        matButton="outlined"
+        type="button"
+        (click)="randomize()"
+        [disabled]="!canBuild() || busy()"
+      >
+        Randomize
+      </button>
+    </div>
+  </div>
+
+  <div class="fields">
+    <mat-form-field class="field" subscriptSizing="dynamic">
+      <mat-label>Name</mat-label>
+      <input
+        matInput
+        type="text"
+        [value]="name()"
+        (input)="updateName($any($event.target).value)"
+      />
+    </mat-form-field>
+
+    <mat-form-field class="field" subscriptSizing="dynamic">
+      <mat-label>Class</mat-label>
+      <mat-select
+        [value]="selectedClass()"
+        (selectionChange)="chooseClass($event.value)"
+      >
+        @for (entry of classes(); track entry.ref) {
+          <mat-option [value]="entry.ref">{{ entry.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field class="field" subscriptSizing="dynamic">
+      <mat-label>Species</mat-label>
+      <mat-select
+        [value]="selectedSpecies()"
+        (selectionChange)="chooseSpecies($event.value)"
+      >
+        @for (entry of species(); track entry.ref) {
+          <mat-option [value]="entry.ref">{{ entry.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
+
+  @if (notes().length > 0) {
+    <ul class="notes" role="status">
+      @for (note of notes(); track note) {
+        <li>{{ note }}</li>
+      }
+    </ul>
+  }
+</section>

@@ -24,6 +24,9 @@ export const KEYED_TABLES = [
   'tool',
   'language',
   'condition',
+  'premade',
+  'invocation',
+  'starting_equipment_option',
 ] as const;
 
 export type KeyedTable = (typeof KEYED_TABLES)[number];

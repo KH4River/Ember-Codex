@@ -34,6 +34,8 @@ const fighter: ClassChoice = {
   multiclassPrereqs: [],
   spellcastingAbility: null,
   castingProgression: 'none',
+  weaponCategories: [],
+  features: [],
 };
 
 const options: ClassOptions = {

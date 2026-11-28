@@ -57,6 +57,8 @@ describe('pack validation', () => {
     hitDie: 10,
     spellcastingAbility: null,
     castingProgression: 'none',
+    weaponCategories: [],
+    features: [],
     slotRecovery: null,
     ...overrides,
   });
@@ -118,9 +120,10 @@ describe('pack validation', () => {
       expect(() => validateStructure(aPackFile())).not.toThrow();
     });
 
-    it('rejects a misspelled collection rather than dropping its contents', () => {
+    it('warns about a misspelled collection rather than dropping its contents', () => {
       const file = { ...aPackFile(), spellz: [] };
-      expect(() => validateStructure(file)).toThrow(/unknown top-level key "spellz"/);
+      const result = validateStructure(file);
+      expect(result.warnings).toContain('ignored unknown top-level key "spellz"');
     });
 
     it('rejects a collection that is not an array', () => {
@@ -133,9 +136,28 @@ describe('pack validation', () => {
       expect(() => validateStructure(file)).toThrow(/"format" must be "ember-codex.pack"/);
     });
 
-    it('rejects a formatVersion this build does not read', () => {
-      const file = { ...aPackFile(), formatVersion: 3 };
-      expect(() => validateStructure(file)).toThrow(/"formatVersion" must be 1 or 2/);
+    it('reads a newer formatVersion best-effort with a warning', () => {
+      const file = { ...aPackFile(), formatVersion: 2 };
+      const result = validateStructure(file);
+      expect(result.warnings).toContainEqual(
+        expect.stringContaining('formatVersion 2'),
+      );
+    });
+
+    it('accepts premade recipes in the baseline version', () => {
+      const file = {
+        ...aPackFile(),
+        premades: [
+          {
+            key: 'roadwarden',
+            name: 'Roadwarden',
+            class: 'fighter',
+            species: 'human',
+            background: 'wayfarer',
+          },
+        ],
+      };
+      expect(() => validateStructure(file)).not.toThrow();
     });
 
     it('rejects a pack with no key', () => {
@@ -185,6 +207,45 @@ describe('pack validation', () => {
       };
       expect(await problemsFoundIn(file)).toEqual([
         'classes[0].masteryRequirements[0].category "martial_ranged" is not in classes[0].weaponCategories',
+      ]);
+    });
+
+    it('accepts a premade that references local origin and class content', async () => {
+      const file = {
+        ...aPackFile(),
+        species: [{ key: 'human', name: 'Human', size: 'medium', speed: 30 }],
+        backgrounds: [aBackground()],
+        classes: [aClass()],
+        premades: [
+          {
+            key: 'roadwarden',
+            name: 'Roadwarden',
+            class: 'fighter',
+            species: 'human',
+            background: 'wayfarer',
+          },
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([]);
+    });
+
+    it('rejects a premade whose class is not in the pack or installed', async () => {
+      const file = {
+        ...aPackFile(),
+        species: [{ key: 'human', name: 'Human', size: 'medium', speed: 30 }],
+        backgrounds: [aBackground()],
+        premades: [
+          {
+            key: 'roadwarden',
+            name: 'Roadwarden',
+            class: 'wizard',
+            species: 'human',
+            background: 'wayfarer',
+          },
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([
+        'class "wizard" is referenced by premade "roadwarden" at premades[0].class but is not in this pack',
       ]);
     });
 

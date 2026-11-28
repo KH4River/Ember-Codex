@@ -73,6 +73,8 @@ export interface CharacterCreationRules {
   ignoreCoinWeight: boolean;
   obeyMulticlassRequirements: boolean;
   abilityMethod: AbilityMethod;
+  strictRules: boolean;
+  allowCustomEquipment: boolean;
 }
 
 /** character_rule_preference */
@@ -82,6 +84,8 @@ export interface CharacterRules {
   ignoreCoinWeight: boolean;
   obeyMulticlassRequirements: boolean;
   abilityMethod: AbilityMethod;
+  strictRules: boolean;
+  allowCustomEquipment: boolean;
 }
 
 export interface CharacterHp {
@@ -130,6 +134,30 @@ export interface CharacterLanguage {
 export interface CharacterSkill {
   skill: Ref;
   proficient: boolean;
+  expertise: boolean;
+}
+
+/**
+ * character_feature_choice. The payload is a typed union, not eight nullable
+ * fields: the exported file names exactly one pick. `valueText` preserves a
+ * pick whose choice kind this version does not know.
+ */
+export type CharacterFeatureChoicePayload =
+  | { skill: Ref }
+  | { tool: Ref }
+  | { language: Ref }
+  | { feat: Ref }
+  | { spell: Ref }
+  | { ability: AbilityCode }
+  | { feature: Ref }
+  | { invocation: Ref }
+  | { valueText: string };
+
+export interface CharacterFeatureChoice {
+  feature: Ref;
+  choiceKey: string;
+  pickNo: number;
+  payload: CharacterFeatureChoicePayload;
 }
 
 /** character_tool */
@@ -187,6 +215,7 @@ export interface CharacterSpell {
   spell: Ref;
   class: Ref;
   prepared: boolean;
+  inSpellbook: boolean;
 }
 
 /** character_cantrip */
@@ -231,12 +260,23 @@ export interface CharacterDamageModifier {
 
 /** character_spell_slot_spends */
 export interface CharacterSpellSlotSpend {
-  class: Ref;
+  pool: 'spellcasting' | 'pact';
   slotLevel: number;
   spent: number;
   shortRestGeneration: number;
   longRestGeneration: number;
+  /** A pre-013 file named a class. Kept only while resolving so the importer
+   *  can map a Warlock's rows to the pact pool; never exported. */
+  legacyClass?: Ref;
 }
+
+/** character_purchase: a custom purchase's receipt. */
+export interface CharacterPurchase {
+  item: Ref;
+  quantity: number;
+  costCp: number;
+}
+
 
 /** One row of every character table, in the portable reference form. */
 export interface Character {
@@ -256,6 +296,7 @@ export interface Character {
   abilities: CharacterAbility[];
   backgroundAsi: CharacterBackgroundAsi[];
   skills: CharacterSkill[];
+  featureChoices: CharacterFeatureChoice[];
   tools: CharacterTool[];
   languages: CharacterLanguage[];
   classes: CharacterClass[];
@@ -263,10 +304,14 @@ export interface Character {
   asiBonuses: CharacterAsiBonus[];
   originFeats: CharacterOriginFeat[];
   epicBoons: CharacterEpicBoon[];
+  invocations: Ref[];
   grantedSpells: CharacterGrantedSpell[];
   spells: CharacterSpell[];
   cantrips: CharacterCantrip[];
   items: CharacterItem[];
+  goldCp: number;
+  startingOptions: Ref[];
+  purchases: CharacterPurchase[];
   conditions: CharacterCondition[];
   effects: CharacterEffectUses[];
   damageModifiers: CharacterDamageModifier[];
@@ -318,6 +363,20 @@ export interface SpellSlotCount {
 export interface FeatChoice extends ContentChoice {
   category: FeatCategory;
   prerequisites: { ability: AbilityCode; minScore: number }[];
+  minLevel?: number | null;
+  repeatable?: boolean;
+  featurePrereqs?: { choose: number; from: ContentChoice[] }[];
+  prereqText?: string | null;
+}
+
+export interface InvocationChoice extends ContentChoice {
+  description: string;
+  minLevel: number;
+  repeatable: boolean;
+  featurePrereqs: ContentChoice[];
+  invocationPrereqs: ContentChoice[];
+  subclassPrereqs: ContentChoice[];
+  effects: ContentChoice[];
 }
 
 export interface SpellChoice extends ContentChoice {
@@ -366,6 +425,30 @@ export interface FeatureDetail extends ContentChoice {
   description: string;
   level: number | null;
   grantedSpells: GrantedSpellChoice[];
+  /** Absent on a detail read before the choice tables existed. */
+  choices?: FeatureChoiceDetail[];
+  armourTypes?: ArmourType[];
+  weaponCategories?: WeaponCategory[];
+  /** Named child features a feature_option choice points at. */
+  options?: FeatureDetail[];
+}
+
+/** One option inside a feature choice. `ref` is null only for a text option,
+ *  which is the escape hatch for a choice kind this version does not know. */
+export interface FeatureChoiceOption {
+  kind: string;
+  ref: Ref | null;
+  name: string;
+  description: string | null;
+  text: string | null;
+}
+
+export interface FeatureChoiceDetail {
+  key: string;
+  kind: string;
+  choose: number;
+  counts: ClassLevelCount[];
+  options: FeatureChoiceOption[];
 }
 
 /** A creation step's choice. Refs are resolved by the repository. */
@@ -375,6 +458,23 @@ export interface SubclassChoice {
   unlockLevel: number;
   skills: ContentChoice[];
   tools: ContentChoice[];
+  /** Spells the subclass's features grant outright, so the class block can
+   *  show them without a second read. */
+  grantedSpells: GrantedSpellChoice[];
+  /** Null when the subclass adds no casting of its own. Eldritch Knight and
+   *  Arcane Trickster name INT here even though their class names none. */
+  spellcastingAbility: AbilityCode | null;
+  cantripCounts: ClassLevelCount[];
+  preparedCounts: PreparedCount[];
+  spellSlots: SpellSlotCount[];
+  /** The subclass's own pickable spell list, added to the class list. */
+  spells: SpellChoice[];
+  /** Subclass features, excluding named child options. */
+  features?: FeatureDetail[];
+  /** Training the subclass itself grants (Eldritch Knight armour). */
+  armourTypes?: ArmourType[];
+  /** Third-caster subclasses contribute one third of their level. */
+  castingProgression?: CastingProgression;
 }
 
 /** A class's multiclass gate: `choose` of `from` must reach `minScore`. */
@@ -404,12 +504,16 @@ export interface ClassChoice {
   spellSlots: SpellSlotCount[];
   slotRecovery: 'short_rest' | 'long_rest' | null;
   masteryCategories: WeaponCategory[];
+  /** Weapon categories the class is trained with. */
+  weaponCategories: WeaponCategory[];
   armourTypes: ArmourType[];
   /** Empty means the class has no multiclass requirement. */
   multiclassPrereqs: MulticlassPrereq[];
   /** Null for a class that casts no spells. */
   spellcastingAbility: AbilityCode | null;
   castingProgression: CastingProgression;
+  /** Class features at or below level 20, excluding named child options. */
+  features: FeatureDetail[];
 }
 
 /** What a class can offer once the player has chosen it. Read by reference, so
@@ -418,6 +522,7 @@ export interface ClassOptions {
   feats: FeatChoice[];
   spells: SpellChoice[];
   weapons: WeaponChoice[];
+  invocations?: InvocationChoice[];
 }
 
 export interface SpeciesVariantChoice {
@@ -471,6 +576,8 @@ export interface ProficiencyPlan {
   skillChoice: ProficiencyChoice | null;
   grantedTools: ContentChoice[];
   toolChoice: ProficiencyChoice | null;
+  armourTypes: ArmourType[];
+  weaponCategories: WeaponCategory[];
 }
 
 /** What a background offers at creation: the ability pool the three bonuses
@@ -481,6 +588,8 @@ export interface BackgroundDetail extends ContentChoice {
   originFeats: ContentChoice[];
   skills: ContentChoice[];
   tools: ContentChoice[];
+  /** The background's own proficiency choice (Soldier: one Gaming Set). */
+  toolChoice: ProficiencyChoice | null;
   features: FeatureDetail[];
   languages: ContentChoice[];
 }
@@ -502,4 +611,21 @@ export interface CreationContent {
 export interface OriginChoices {
   species: SpeciesChoice[];
   backgrounds: BackgroundChoice[];
+}
+
+/** A pack's level-1 starting character. Only the player-facing choices are
+ *  stored; Quick Build fills the rest. Names are included so a picker does not
+ *  need to join the other creation lists. */
+export interface PremadeChoice {
+  ref: Ref;
+  name: string;
+  description: string | null;
+  class: Ref;
+  className: string;
+  species: Ref;
+  speciesName: string;
+  variant: Ref | null;
+  variantName: string | null;
+  background: Ref;
+  backgroundName: string;
 }

@@ -11,6 +11,7 @@ import {
   listClasses,
   listCreationContent,
   listOrigins,
+  listPremades,
 } from '../db/repositories/creation-choices';
 import { exportCharacter } from '../characters/exportCharacter';
 import { importCharacterResult } from '../characters/importCharacterResult';
@@ -56,6 +57,7 @@ export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseAp
       return (await loadCharacter(await port(), uuid)) ?? null;
     },
 
+
     async saveCharacter(character) {
       return saveCharacter(await port(), character);
     },
@@ -82,6 +84,10 @@ export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseAp
 
     async listCreationContent() {
       return listCreationContent(await port());
+    },
+
+    async listPremades() {
+      return listPremades(await port());
     },
 
     async listClassOptions(classRef) {

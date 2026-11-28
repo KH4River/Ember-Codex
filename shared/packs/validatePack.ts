@@ -5,11 +5,14 @@ import type {
   PackFeat,
   PackFeature,
   PackFile,
+  PackInvocation,
   PackItem,
+  PackPremade,
   PackSkill,
   PackSkillRef,
   PackSpecies,
   PackSpell,
+  PackStartingEquipment,
   PackSubclass,
   PackToolRef,
 } from '../models/ContentPack';
@@ -61,6 +64,8 @@ const TOP_LEVEL_KEYS = [
   'spells',
   'effects',
   'items',
+  'invocations',
+  'premades',
 ] as const;
 
 const COLLECTIONS = TOP_LEVEL_KEYS.filter((key) => key !== 'format' && key !== 'formatVersion' && key !== 'source');
@@ -87,9 +92,15 @@ function describeJsonValue(value: unknown): string {
 
 // ---- Phase 1: structure ----
 
+export interface PackStructureResult {
+  file: PackFile;
+  warnings: string[];
+}
+
 /** Throws on the first problem: once `species` is known not to be an array,
- *  every check below it would be reporting on nothing. */
-export function validateStructure(input: unknown): PackFile {
+ *  every check below it would be reporting on nothing. An unknown key or a
+ *  newer format version is a warning so the rest of the file is not lost. */
+export function validateStructure(input: unknown): PackStructureResult {
   if (!isJsonObject(input)) {
     throw new PackValidationError([
       `a pack file must be a JSON object, got ${describeJsonValue(input)}`,
@@ -102,10 +113,17 @@ export function validateStructure(input: unknown): PackFile {
       `"format" must be "ember-codex.pack", got ${JSON.stringify(file['format'])}`,
     ]);
   }
-  if (file['formatVersion'] !== 1 && file['formatVersion'] !== 2) {
+  const warnings: string[] = [];
+  const formatVersion = file['formatVersion'];
+  if (typeof formatVersion !== 'number') {
     throw new PackValidationError([
-      `"formatVersion" must be 1 or 2, got ${JSON.stringify(file['formatVersion'])}`,
+      `"formatVersion" must be 1, got ${JSON.stringify(formatVersion)}`,
     ]);
+  }
+  if (formatVersion !== 1) {
+    warnings.push(
+      `this pack declares formatVersion ${formatVersion}; reading its known fields best-effort`,
+    );
   }
 
   assertSourceBlock(file['source']);
@@ -113,9 +131,7 @@ export function validateStructure(input: unknown): PackFile {
   // A typo in "spellz" would otherwise drop every spell in the file.
   for (const key of Object.keys(file)) {
     if (!TOP_LEVEL_KEYS.includes(key as (typeof TOP_LEVEL_KEYS)[number])) {
-      throw new PackValidationError([
-        `unknown top-level key "${key}"; a pack file has ${TOP_LEVEL_KEYS.join(', ')}`,
-      ]);
+      warnings.push(`ignored unknown top-level key "${key}"`);
     }
   }
 
@@ -126,7 +142,7 @@ export function validateStructure(input: unknown): PackFile {
     }
   }
 
-  return file as unknown as PackFile;
+  return { file: file as unknown as PackFile, warnings };
 }
 
 function assertSourceBlock(source: unknown): void {
@@ -237,6 +253,12 @@ function collectEveryReference(file: PackFile): readonly ReferenceSite[] {
   for (const [index, item] of (file.items ?? []).entries()) {
     collectItem(references, item, index);
   }
+  for (const [index, invocation] of (file.invocations ?? []).entries()) {
+    collectInvocation(references, invocation, index);
+  }
+  for (const [index, premade] of (file.premades ?? []).entries()) {
+    collectPremade(references, premade, index);
+  }
 
   return references.all();
 }
@@ -271,7 +293,65 @@ function collectBackground(
   references.addVocabularyReferences('ability', background.abilities, heldBy, `${atPath}.abilities`);
   references.addPackReferences('feat', background.originFeats, heldBy, `${atPath}.originFeats`);
   collectProficiencies(references, heldBy, atPath, background);
+  if (background.toolChoice !== undefined) {
+    references.addPackReferences(
+      'tool',
+      background.toolChoice.from,
+      heldBy,
+      `${atPath}.toolChoice.from`,
+    );
+  }
+  collectStartingEquipment(references, background.startingEquipment, heldBy, atPath);
   collectFeatures(references, background.features, `${atPath}.features`);
+}
+
+function collectStartingEquipment(
+  references: ReferenceCollector,
+  packages: readonly PackStartingEquipment[] | undefined,
+  heldBy: string,
+  atPath: string,
+): void {
+  for (const [packageIndex, entry] of (packages ?? []).entries()) {
+    for (const [entryIndex, line] of entry.entries.entries()) {
+      const linePath = `${atPath}.startingEquipment[${packageIndex}].entries[${entryIndex}]`;
+      if ('item' in line) {
+        references.addPackReference('item', line.item, heldBy, `${linePath}.item`);
+      }
+      if ('from' in line) {
+        references.addPackReferences('item', line.from, heldBy, `${linePath}.from`);
+      }
+    }
+  }
+}
+
+function collectInvocation(
+  references: ReferenceCollector,
+  invocation: PackInvocation,
+  index: number,
+): void {
+  const heldBy = `invocation "${invocation.key}"`;
+  const atPath = `invocations[${index}]`;
+  references.addPackReferences(
+    'feature',
+    invocation.featurePrereqs,
+    heldBy,
+    `${atPath}.featurePrereqs`,
+  );
+  references.addPackReferences(
+    'invocation',
+    invocation.invocationPrereqs,
+    heldBy,
+    `${atPath}.invocationPrereqs`,
+  );
+  references.addPackReferences(
+    'subclass',
+    invocation.subclassPrereqs,
+    heldBy,
+    `${atPath}.subclassPrereqs`,
+  );
+  for (const [effectIndex, effect] of (invocation.effects ?? []).entries()) {
+    collectEffect(references, effect, heldBy, `${atPath}.effects[${effectIndex}]`);
+  }
 }
 
 function collectClass(references: ReferenceCollector, classEntry: PackClass, index: number): void {
@@ -343,6 +423,7 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
       `${atPath}.cantripDamageDice[${index}].spell`,
     );
   }
+  collectStartingEquipment(references, classEntry.startingEquipment, heldBy, atPath);
   collectFeatures(references, classEntry.features, `${atPath}.features`);
 
   for (const [subclassIndex, subclass] of (classEntry.subclasses ?? []).entries()) {
@@ -353,6 +434,15 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
 function collectSubclass(references: ReferenceCollector, subclass: PackSubclass, atPath: string): void {
   const heldBy = `subclass "${subclass.key}"`;
 
+  if (subclass.spellcastingAbility !== null && subclass.spellcastingAbility !== undefined) {
+    references.addVocabularyReference(
+      'ability',
+      subclass.spellcastingAbility,
+      heldBy,
+      `${atPath}.spellcastingAbility`,
+    );
+  }
+  references.addPackReferences('spell', subclass.spells, heldBy, `${atPath}.spells`);
   collectProficiencies(references, heldBy, atPath, subclass);
   collectFeatures(references, subclass.features, `${atPath}.features`);
 }
@@ -408,9 +498,18 @@ function collectFeat(references: ReferenceCollector, feat: PackFeat, index: numb
   for (const [effectIndex, effect] of (feat.effects ?? []).entries()) {
     collectEffect(references, effect, heldBy, `${atPath}.effects[${effectIndex}]`);
   }
+  for (const [groupIndex, group] of (feat.featurePrereqs ?? []).entries()) {
+    references.addPackReferences(
+      'feature',
+      group.from,
+      heldBy,
+      `${atPath}.featurePrereqs[${groupIndex}].from`,
+    );
+  }
 }
 
 function collectSpell(references: ReferenceCollector, spell: PackSpell, index: number): void {
+  const heldBy = `spell "${spell.key}"`;
   for (const [damageIndex, damage] of (spell.damageTypes ?? []).entries()) {
     references.addVocabularyReference(
       'damage_type',
@@ -453,6 +552,22 @@ function collectItem(references: ReferenceCollector, item: PackItem, index: numb
   collectDamageModifiers(references, heldBy, `${atPath}.damageModifiers`, item.damageModifiers);
 }
 
+function collectPremade(
+  references: ReferenceCollector,
+  premade: PackPremade,
+  index: number,
+): void {
+  const heldBy = `premade "${premade.key}"`;
+  const atPath = `premades[${index}]`;
+
+  references.addPackReference('class', premade.class, heldBy, `${atPath}.class`);
+  references.addPackReference('species', premade.species, heldBy, `${atPath}.species`);
+  if (premade.variant !== undefined) {
+    references.addPackReference('species_variant', premade.variant, heldBy, `${atPath}.variant`);
+  }
+  references.addPackReference('background', premade.background, heldBy, `${atPath}.background`);
+}
+
 /** Features nest inside the thing that owns them, never inside another feature. */
 function collectFeatures(
   references: ReferenceCollector,
@@ -481,6 +596,44 @@ function collectFeatures(
       `${featurePath}.damageModifiers`,
       feature.damageModifiers,
     );
+    collectFeatureChoices(references, feature, heldBy, featurePath);
+    collectFeatures(references, feature.options, `${featurePath}.options`);
+  }
+}
+
+function collectFeatureChoices(
+  references: ReferenceCollector,
+  feature: PackFeature,
+  heldBy: string,
+  featurePath: string,
+): void {
+  for (const [choiceIndex, choice] of (feature.choices ?? []).entries()) {
+    const choicePath = `${featurePath}.choices[${choiceIndex}]`;
+    for (const [optionIndex, option] of (choice.options ?? []).entries()) {
+      const atPath = `${choicePath}.options[${optionIndex}]`;
+      if ('skill' in option) {
+        references.addPackReference('skill', option.skill, heldBy, `${atPath}.skill`);
+      } else if ('tool' in option) {
+        references.addPackReference('tool', option.tool, heldBy, `${atPath}.tool`);
+      } else if ('language' in option) {
+        references.addPackReference('language', option.language, heldBy, `${atPath}.language`);
+      } else if ('feat' in option) {
+        references.addPackReference('feat', option.feat, heldBy, `${atPath}.feat`);
+      } else if ('spell' in option) {
+        references.addPackReference('spell', option.spell, heldBy, `${atPath}.spell`);
+      } else if ('ability' in option) {
+        references.addVocabularyReference('ability', option.ability, heldBy, `${atPath}.ability`);
+      } else if ('feature' in option) {
+        references.addPackReference('feature', option.feature, heldBy, `${atPath}.feature`);
+      } else if ('invocation' in option) {
+        references.addPackReference(
+          'invocation',
+          option.invocation,
+          heldBy,
+          `${atPath}.invocation`,
+        );
+      }
+    }
   }
 }
 
@@ -579,6 +732,7 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
     for (const feature of features ?? []) {
       add('feature', feature.key);
       for (const effect of feature.effects ?? []) add('effect', effect.key);
+      addFeatures(feature.options);
     }
   };
 
@@ -598,10 +752,16 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
   for (const entry of file.backgrounds ?? []) {
     add('background', entry.key);
     addFeatures(entry.features);
+    for (const starting of entry.startingEquipment ?? []) {
+      add('starting_equipment_option', starting.key);
+    }
   }
   for (const entry of file.classes ?? []) {
     add('class', entry.key);
     addFeatures(entry.features);
+    for (const starting of entry.startingEquipment ?? []) {
+      add('starting_equipment_option', starting.key);
+    }
     for (const subclass of entry.subclasses ?? []) {
       add('subclass', subclass.key);
       addFeatures(subclass.features);
@@ -620,6 +780,11 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
     add('item', entry.key);
     for (const effect of entry.effects ?? []) add('effect', effect.key);
   }
+  for (const entry of file.invocations ?? []) {
+    add('invocation', entry.key);
+    for (const effect of entry.effects ?? []) add('effect', effect.key);
+  }
+  for (const entry of file.premades ?? []) add('premade', entry.key);
 
   return keys;
 }
@@ -675,12 +840,38 @@ export async function validateReferences(
   }
 
   const problems = await findRedefinedGlobalVocabulary(port, file);
+  problems.push(...premadeProblems(file));
   problems.push(...masteryRequirementProblems(file));
   problems.push(...multiclassPrereqProblems(file));
   const declared = declaredKeys(file);
   for (const site of collectEveryReference(file)) {
     const problem = await checkOne(site, port, file.source.key, declared);
     if (problem !== undefined) problems.push(problem);
+  }
+  return problems;
+}
+
+/** A premade names four things and nothing else. The keys are unique in the
+ *  database, but a duplicate in one file would otherwise fail after BEGIN. */
+function premadeProblems(file: PackFile): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const [index, premade] of (file.premades ?? []).entries()) {
+    const atPath = `premades[${index}]`;
+    for (const field of ['key', 'name', 'class', 'species', 'background'] as const) {
+      if (!isNonEmptyString(premade[field])) {
+        problems.push(`${atPath}.${field} must be a non-empty string`);
+      }
+    }
+    if (isNonEmptyString(premade.key)) {
+      if (seen.has(premade.key)) {
+        problems.push(`${atPath}.key "${premade.key}" repeats a premade key`);
+      }
+      seen.add(premade.key);
+    }
+    if (premade.variant !== undefined && !isNonEmptyString(premade.variant)) {
+      problems.push(`${atPath}.variant must be a non-empty string when present`);
+    }
   }
   return problems;
 }
@@ -788,13 +979,138 @@ async function checkOne(
   return describeUnresolved(site, result.reason);
 }
 
-/** Runs phase 1 then phase 2, and throws once with everything found. */
+/** Runs phase 1 then phase 2, and throws once with everything found. Content
+ *  gaps are warnings: the parts the app can represent still import. */
+export interface PackValidationResult {
+  file: PackFile;
+  warnings: string[];
+}
+
 export async function validatePack(
   port: DatabasePort,
   input: unknown,
-): Promise<PackFile> {
-  const file = validateStructure(input);
+): Promise<PackValidationResult> {
+  const { file, warnings } = validateStructure(input);
   const problems = await validateReferences(port, file);
   if (problems.length > 0) throw new PackValidationError(problems);
-  return file;
+  return { file, warnings: [...warnings, ...packWarnings(file)] };
+}
+
+/** Findings that keep the pack importable. A typo in the file is still
+ *  visible, but the rest of the pack is not lost. */
+export function packWarnings(file: PackFile): string[] {
+  const warnings: string[] = [];
+  warnings.push(...featureChoiceWarnings(file));
+  warnings.push(...backgroundToolChoiceWarnings(file));
+  return warnings;
+}
+
+function featureChoiceWarnings(file: PackFile): string[] {
+  const warnings: string[] = [];
+  for (const [index, background] of (file.backgrounds ?? []).entries()) {
+    collectFeatureChoiceWarnings(background.features ?? [], warnings, `backgrounds[${index}].features`);
+  }
+  for (const [speciesIndex, species] of (file.species ?? []).entries()) {
+    collectFeatureChoiceWarnings(species.features ?? [], warnings, `species[${speciesIndex}].features`);
+    for (const [variantIndex, variant] of (species.variants ?? []).entries()) {
+      collectFeatureChoiceWarnings(
+        variant.features ?? [],
+        warnings,
+        `species[${speciesIndex}].variants[${variantIndex}].features`,
+      );
+    }
+  }
+  for (const [classIndex, classEntry] of (file.classes ?? []).entries()) {
+    collectFeatureChoiceWarnings(
+      classEntry.features ?? [],
+      warnings,
+      `classes[${classIndex}].features`,
+    );
+    for (const [subclassIndex, subclass] of (classEntry.subclasses ?? []).entries()) {
+      collectFeatureChoiceWarnings(
+        subclass.features ?? [],
+        warnings,
+        `classes[${classIndex}].subclasses[${subclassIndex}].features`,
+      );
+    }
+  }
+  return warnings;
+}
+
+function collectFeatureChoiceWarnings(
+  features: readonly PackFeature[],
+  warnings: string[],
+  path: string,
+): void {
+  for (const [index, feature] of features.entries()) {
+    const at = `${path}[${index}]`;
+    for (const [choiceIndex, choice] of (feature.choices ?? []).entries()) {
+      const choiceAt = `${at}.choices[${choiceIndex}]`;
+      if (!isNonEmptyString(choice.key)) {
+        warnings.push(`${choiceAt}.key is missing; the choice is kept only as text`);
+      }
+      if (!Number.isInteger(choice.choose) || (choice.choose ?? 0) < 1) {
+        warnings.push(`${choiceAt}.choose must be at least 1; using 1`);
+      }
+      for (const [countIndex, count] of (choice.counts ?? []).entries()) {
+        if (!Number.isInteger(count.level) || count.level < 1 || count.level > 20) {
+          warnings.push(`${choiceAt}.counts[${countIndex}].level must be between 1 and 20`);
+        }
+        if (!Number.isInteger(count.count) || count.count < 0) {
+          warnings.push(`${choiceAt}.counts[${countIndex}].count cannot be negative`);
+        }
+      }
+      for (const [optionIndex, option] of (choice.options ?? []).entries()) {
+        if (!optionMatchesKind(choice.kind, option)) {
+          warnings.push(
+            `${choiceAt}.options[${optionIndex}] does not match choice kind "${choice.kind}"; it is kept as text`,
+          );
+        }
+      }
+    }
+    collectFeatureChoiceWarnings(feature.options ?? [], warnings, `${at}.options`);
+    for (const [optionIndex, option] of (feature.options ?? []).entries()) {
+      const optionAt = `${at}.options[${optionIndex}]`;
+      if (!isNonEmptyString(option.key)) {
+        warnings.push(`${optionAt}.key is missing; the child feature cannot be referenced`);
+      }
+    }
+  }
+}
+
+function optionMatchesKind(kind: string, option: unknown): boolean {
+  if (!isJsonObject(option)) return false;
+  if ('text' in option) return true;
+  const expected = OPTION_KEY_FOR_KIND[kind];
+  if (expected === undefined) return false;
+  return expected in option;
+}
+
+const OPTION_KEY_FOR_KIND: Readonly<Record<string, string>> = {
+  skill: 'skill',
+  skill_expertise: 'skill',
+  tool: 'tool',
+  language: 'language',
+  origin_feat: 'feat',
+  ability: 'ability',
+  spell: 'spell',
+  spellbook: 'spell',
+  feature_option: 'feature',
+  invocation: 'invocation',
+};
+
+function backgroundToolChoiceWarnings(file: PackFile): string[] {
+  const warnings: string[] = [];
+  for (const [index, background] of (file.backgrounds ?? []).entries()) {
+    const choice = background.toolChoice;
+    if (choice === undefined) continue;
+    const at = `backgrounds[${index}].toolChoice`;
+    if (choice.from.length === 0) {
+      warnings.push(`${at} has no pool; the background grants no tool choice`);
+    }
+    if (choice.choose > choice.from.length) {
+      warnings.push(`${at}.choose is larger than its pool; the picker is capped at the pool`);
+    }
+  }
+  return warnings;
 }

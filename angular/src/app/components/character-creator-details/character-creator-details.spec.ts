@@ -45,6 +45,7 @@ describe('CharacterCreatorDetails', () => {
         originFeats: [{ ref: 'my-homebrew/alert', name: 'Alert' }],
         skills: [{ ref: 'my-homebrew/skyriding', name: 'Skyriding' }],
         tools: [{ ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" }],
+        toolChoice: null,
         features: [],
         languages: [],
       },
@@ -63,6 +64,8 @@ describe('CharacterCreatorDetails', () => {
       choose: 1,
       from: [{ ref: 'my-homebrew/thieves-tools', name: "Thieves' Tools" }],
     },
+    armourTypes: [],
+    weaponCategories: [],
   };
 
   const create = async () => {
@@ -85,7 +88,7 @@ describe('CharacterCreatorDetails', () => {
   it('keeps a granted skill locked and counts the class choice', async () => {
     const fixture = await create();
     fixture.componentRef.setInput('skills', [
-      { skill: 'my-homebrew/skyriding', proficient: true },
+      { skill: 'my-homebrew/skyriding', proficient: true, expertise: false },
     ]);
     await fixture.whenStable();
     const emitted: unknown[] = [];
@@ -96,8 +99,8 @@ describe('CharacterCreatorDetails', () => {
 
     expect(emitted).toEqual([
       [
-        { skill: 'my-homebrew/skyriding', proficient: true },
-        { skill: 'my-homebrew/stealth', proficient: true },
+        { skill: 'my-homebrew/skyriding', proficient: true, expertise: false },
+        { skill: 'my-homebrew/stealth', proficient: true, expertise: false },
       ],
     ]);
     expect(fixture.componentInstance.isSkillSelected('my-homebrew/skyriding')).toBe(true);

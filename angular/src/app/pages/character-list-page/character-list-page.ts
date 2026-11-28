@@ -25,6 +25,7 @@ export class CharacterListPage {
 
   readonly characters = signal<CharacterSummary[]>([]);
   readonly problems = signal<string[]>([]);
+  readonly warnings = signal<string[]>([]);
   readonly notice = signal<string | null>(null);
   readonly busy = signal(false);
   readonly pendingImport = signal<PendingImport | null>(null);
@@ -35,6 +36,7 @@ export class CharacterListPage {
   }
 
   async importPicked(): Promise<void> {
+    this.warnings.set([]);
     await this.busyDuring(async () => {
       const result = await this.charactersService.importPicked();
       if (result === null) {
@@ -93,6 +95,7 @@ export class CharacterListPage {
     contents: string,
     options: CharacterImportTextOptions,
   ): Promise<void> {
+    this.warnings.set([]);
     await this.busyDuring(async () => {
       await this.handleImport(await this.charactersService.import(contents, options));
     });
@@ -107,6 +110,7 @@ export class CharacterListPage {
       this.problems.set(result.blockers);
       return;
     }
+    this.warnings.set(result.outcome.warnings);
     if (result.outcome.status === 'needs-mode') {
       this.pendingImport.set({
         contents: result.outcome.contents,

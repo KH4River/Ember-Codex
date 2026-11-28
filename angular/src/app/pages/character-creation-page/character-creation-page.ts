@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
@@ -8,19 +8,36 @@ import { CharacterCreatorBackground } from '@/components/character-creator-backg
 import { CharacterCreatorClassSelector } from '@/components/character-creator-class-selector/character-creator-class-selector';
 import { CharacterCreatorDetails } from '@/components/character-creator-details/character-creator-details';
 import { CharacterCreatorEquipment } from '@/components/character-creator-equipment/character-creator-equipment';
+import { CharacterCreatorFeatureChoices } from '@/components/character-creator-feature-choices/character-creator-feature-choices';
 import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
+import { CharacterCreatorPremade } from '@/components/character-creator-premade/character-creator-premade';
+import {
+  CharacterCreatorQuickBuild,
+  type QuickBuildChoice,
+} from '@/components/character-creator-quick-build/character-creator-quick-build';
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
 import { CharacterCreatorSpecies, type SpeciesSelection } from '@/components/character-creator-species/character-creator-species';
 import { CharacterCreatorSpells, type SpellSelection } from '@/components/character-creator-spells/character-creator-spells';
+import { CharacterCreatorStart, type CreationMode } from '@/components/character-creator-start/character-creator-start';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
-import { abilityScoreProblems } from '@/characters/abilityScores';
+import {
+  CharacterDraftService,
+  type CharacterDraft,
+} from '@/characters/character-draft.service';
+import { abilityScoreProblems, type RandomSource } from '@/characters/abilityScores';
 import {
   abilityModifier,
   applyClassSavingThrows,
   derivedHpMaxForClasses,
   effectiveAbilityScore,
 } from '@/characters/derive';
+import { emptyCharacter } from '@/characters/emptyCharacter';
+import {
+  featureChoiceProblems,
+  featureChoiceProjections,
+  type FeatureScope,
+} from '@/characters/featureChoices';
 import {
   buildGrantPlan,
   grantPlanProblems,
@@ -34,10 +51,13 @@ import {
   proficiencyProblems,
   syncProficiencies,
 } from '@/characters/proficiencies';
+import { quickBuildCharacter } from '@/characters/quickBuild';
 import {
   buildSpellPlan,
+  optionsWithSubclassSpells,
   spellContentProblems,
   spellPlanProblems,
+  spellcastingAbilityFor,
   syncSpells,
 } from '@/characters/spells';
 import {
@@ -50,6 +70,7 @@ import {
   type CharacterClass,
   type CharacterCondition,
   type CharacterCreationRules,
+  type CharacterFeatureChoice,
   type CharacterIdentity,
   type CharacterItem,
   type CharacterLanguage,
@@ -59,7 +80,10 @@ import {
   type ClassChoice,
   type ClassOptions,
   type CreationContent,
+  type FeatureDetail,
+  type GrantedSpellChoice,
   type OriginChoices,
+  type PremadeChoice,
   type SpeciesDetail,
   type SubclassChoice,
 } from '@/models/Character';
@@ -73,12 +97,16 @@ import type { AbilityCode } from '@/models/ContentPack';
     CharacterCreatorSummary,
     CharacterCreatorClassSelector,
     CharacterCreatorGrants,
+    CharacterCreatorQuickBuild,
+    CharacterCreatorPremade,
+    CharacterCreatorStart,
     CharacterCreatorBackground,
     CharacterCreatorSpecies,
     CharacterCreatorAbilities,
     CharacterCreatorEquipment,
     CharacterCreatorDetails,
     CharacterCreatorSpells,
+    CharacterCreatorFeatureChoices,
     MatButtonModule,
     RouterLink,
   ],
@@ -87,6 +115,7 @@ import type { AbilityCode } from '@/models/ContentPack';
 })
 export class CharacterCreationPage implements OnInit {
   private readonly characters = inject(CharactersService);
+  private readonly drafts = inject(CharacterDraftService);
   private speciesRequest = 0;
 
   /** The edit route passes the uuid it loaded. A new character has none. */
@@ -97,12 +126,19 @@ export class CharacterCreationPage implements OnInit {
   readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
   readonly content = signal<CreationContent>(emptyContent());
   readonly classes = signal<ClassChoice[]>([]);
+  readonly premades = signal<PremadeChoice[]>([]);
   /** Each selected class keeps its own feat, spell and weapon pools. */
   readonly classOptions = signal<Record<string, ClassOptions>>({});
   readonly speciesDetail = signal<SpeciesDetail | null>(null);
   readonly problems = signal<string[]>([]);
   readonly notice = signal<string | null>(null);
+  readonly quickBuildNotes = signal<string[]>([]);
   readonly busy = signal(false);
+  /** A new character picks a starting point before any of the steps appear. */
+  readonly mode = signal<CreationMode | null>(null);
+  /** Quick build and premade reveal the steps once they produce a character. */
+  readonly hasGenerated = signal(false);
+  readonly draft = signal<CharacterDraft | null>(null);
 
   readonly baseData = computed<CharacterBaseData>(() => {
     const character = this.character();
@@ -187,6 +223,42 @@ export class CharacterCreationPage implements OnInit {
     ),
   );
 
+  /** Features whose choices the character must answer. A class feature's scope
+   *  is its class level; a species or background feature uses the character's
+   *  total level. */
+  readonly featureScopes = computed<FeatureScope[]>(() => {
+    const character = this.character();
+    const totalLevel = this.totalLevel();
+    const scopes: FeatureScope[] = [];
+    for (const entry of character.classes) {
+      const choice = this.classChoiceFor(entry.class);
+      if (choice === undefined) continue;
+      for (const feature of choice.features ?? []) {
+        scopes.push({ feature, level: entry.level });
+      }
+      const subclass = this.subclassChoiceFor(entry);
+      for (const feature of subclass?.features ?? []) {
+        scopes.push({ feature, level: entry.level });
+      }
+    }
+    const species = this.speciesDetail();
+    for (const feature of species?.features ?? []) {
+      scopes.push({ feature, level: totalLevel });
+    }
+    const variant = species?.variants.find((entry) => entry.ref === character.variant);
+    for (const feature of variant?.features ?? []) {
+      scopes.push({ feature, level: totalLevel });
+    }
+    for (const feature of this.backgroundDetail()?.features ?? []) {
+      scopes.push({ feature, level: totalLevel });
+    }
+    return scopes;
+  });
+
+  readonly featureWarnings = computed(
+    () => featureChoiceProblems(this.character(), this.featureScopes()).warnings,
+  );
+
   readonly grantPlan = computed(() =>
     buildGrantPlan(this.character().classes, this.classes()),
   );
@@ -205,10 +277,12 @@ export class CharacterCreationPage implements OnInit {
     for (const entry of character.classes) {
       const choice = this.classChoiceFor(entry.class);
       if (choice === undefined) continue;
+      const subclass = this.subclassChoiceFor(entry);
       const plan = buildSpellPlan(
         choice,
         entry.level,
-        this.castingModifierFor(character, choice),
+        this.castingModifierFor(character, choice, subclass),
+        subclass,
       );
       problems.push(
         ...spellPlanProblems(plan, character.spells, character.cantrips, choice.ref),
@@ -217,7 +291,7 @@ export class CharacterCreationPage implements OnInit {
           character.spells,
           character.cantrips,
           choice.ref,
-          this.optionsFor(choice.ref),
+          this.spellOptionsFor(entry),
         ),
       );
     }
@@ -270,18 +344,44 @@ export class CharacterCreationPage implements OnInit {
       this.classes().length > 0,
   );
 
-  readonly missing = computed(() => [
-    ...missingRequirements(
-      this.character(),
-      this.creationRules().abilityMethod,
-      this.totalLevel(),
-    ),
-    ...this.subclassProblems(),
-    ...proficiencyProblems(this.proficiencyPlan(), this.character()),
-    ...this.grantProblems(),
-    ...this.spellProblems(),
-    ...this.multiclassProblems(),
-  ]);
+  /** The edit route has a stored character and skips the starting-point step. */
+  readonly isNew = computed(() => {
+    const uuid = this.uuid();
+    return uuid === undefined || uuid === '';
+  });
+
+  readonly choosingMode = computed(
+    () => this.isNew() && this.mode() === null,
+  );
+
+  /** Step by step shows the tabs at once; the generated modes open them only
+   *  after a character exists. */
+  readonly showSteps = computed(
+    () => !this.isNew() || this.mode() === 'step-by-step' || this.hasGenerated(),
+  );
+
+  readonly modeLabel = computed(() => {
+    const mode = this.mode();
+    if (mode === null) return '';
+    return MODE_LABELS[mode];
+  });
+
+  readonly missing = computed(() => {
+    const problems = [
+      ...missingRequirements(
+        this.character(),
+        this.creationRules().abilityMethod,
+        this.totalLevel(),
+      ),
+      ...this.subclassProblems(),
+      ...proficiencyProblems(this.proficiencyPlan(), this.character()),
+      ...this.grantProblems(),
+      ...this.spellProblems(),
+      ...this.multiclassProblems(),
+    ];
+    if (this.creationRules().strictRules) problems.push(...this.featureWarnings());
+    return problems;
+  });
 
   /** The save button is a promise the page can keep: it appears only when the
    *  character has every row the schema requires. */
@@ -289,17 +389,63 @@ export class CharacterCreationPage implements OnInit {
 
   constructor() {
     void this.loadChoices();
+    effect(() => {
+      if (!this.isNew() || !this.hasGenerated()) return;
+      const character = this.character();
+      const rules = this.creationRules();
+      const mode = this.mode() ?? 'step-by-step';
+      this.drafts.save({ character, rules, mode, step: 0, updatedAt: Date.now() });
+    });
   }
 
   ngOnInit(): void {
     const uuid = this.uuid();
     if (uuid !== undefined && uuid !== '') {
       void this.loadCharacter(uuid);
+      return;
     }
+    const draft = this.drafts.load();
+    if (draft !== null) this.draft.set(draft);
+  }
+
+  resumeDraft(): void {
+    const draft = this.draft();
+    if (draft === null) return;
+    this.character.set(draft.character);
+    this.creationRules.set(draft.rules);
+    this.mode.set(draft.mode as CreationMode);
+    this.hasGenerated.set(true);
+    this.draft.set(null);
+    this.notice.set('Resumed the unfinished character.');
+    void this.loadSpeciesDetail(draft.character.species);
+    for (const entry of draft.character.classes) void this.loadClassOptions(entry.class);
+  }
+
+  discardDraft(): void {
+    this.drafts.clear();
+    this.draft.set(null);
   }
 
   classChoiceFor(ref: string): ClassChoice | undefined {
     return this.classes().find((entry) => entry.ref === ref);
+  }
+
+  /** The class's and its chosen subclass's features, for the choice picker. */
+  featuresForClass(entry: CharacterClass): FeatureDetail[] {
+    const choice = this.classChoiceFor(entry.class);
+    if (choice === undefined) return [];
+    const subclass = this.subclassChoiceFor(entry);
+    return [...(choice.features ?? []), ...(subclass?.features ?? [])];
+  }
+
+  /** Species traits plus the chosen variant's traits. */
+  speciesFeatures(): FeatureDetail[] {
+    const species = this.speciesDetail();
+    if (species === null) return [];
+    const variant = species.variants.find(
+      (entry) => entry.ref === this.character().variant,
+    );
+    return [...species.features, ...(variant?.features ?? [])];
   }
 
   optionsFor(ref: string): ClassOptions {
@@ -327,7 +473,51 @@ export class CharacterCreationPage implements OnInit {
   castingModifierForEntry(entry: CharacterClass): number {
     const choice = this.classChoiceFor(entry.class);
     if (choice === undefined) return 0;
-    return this.castingModifierFor(this.character(), choice);
+    return this.castingModifierFor(
+      this.character(),
+      choice,
+      this.subclassChoiceFor(entry),
+    );
+  }
+
+  /** A class with no cantrips and no spell slots at this level has no spell
+   *  choices, so its section is left out. A subclass can act as the caster
+   *  (Eldritch Knight) or grant spells outright, which keeps the section in
+   *  place. */
+  showsSpells(entry: CharacterClass): boolean {
+    const choice = this.classChoiceFor(entry.class);
+    if (choice === undefined) return false;
+    const subclass = this.subclassChoiceFor(entry);
+    const plan = buildSpellPlan(
+      choice,
+      entry.level,
+      this.castingModifierFor(this.character(), choice, subclass),
+      subclass,
+    );
+    return (
+      plan.cantripCap > 0 ||
+      plan.maxSpellLevel > 0 ||
+      this.grantedSpellsAt(entry).length > 0
+    );
+  }
+
+  /** The class list plus the subclass's own list, so a Fighter/Eldritch Knight
+   *  sees its subclass spells beside the class ones. */
+  spellOptionsFor(entry: CharacterClass): ClassOptions {
+    return optionsWithSubclassSpells(
+      this.optionsFor(entry.class),
+      this.subclassChoiceFor(entry),
+    );
+  }
+
+  /** Spells the chosen subclass grants by this class level. They are always
+   *  available, so they sit beside the pickable list rather than in it. */
+  grantedSpellsAt(entry: CharacterClass): GrantedSpellChoice[] {
+    const subclass = this.subclassChoiceFor(entry);
+    if (subclass === undefined) return [];
+    return subclass.grantedSpells.filter(
+      (spell) => spell.grantLevel === null || spell.grantLevel <= entry.level,
+    );
   }
 
   updateBaseData(baseData: CharacterBaseData): void {
@@ -338,8 +528,116 @@ export class CharacterCreationPage implements OnInit {
     }));
   }
 
+  updateName(name: string): void {
+    this.updateBaseData({ ...this.baseData(), name });
+  }
+
   updateRules(rules: CharacterCreationRules): void {
     this.creationRules.set(rules);
+  }
+
+  chooseMode(mode: CreationMode): void {
+    this.mode.set(mode);
+  }
+
+  /** Returning to the choice hides the steps until the next mode produces a
+   *  character, so the page never shows an empty set of tabs. */
+  changeMode(): void {
+    this.mode.set(null);
+    this.hasGenerated.set(false);
+  }
+
+  /** Quick Build and Randomize write the ordinary page state, so every step
+   *  below renders the result and save() stays the only write path. */
+  async quickBuild(choice: QuickBuildChoice): Promise<void> {
+    await this.generateCharacter(choice, undefined);
+  }
+
+  async randomize(choice: QuickBuildChoice): Promise<void> {
+    await this.generateCharacter(choice, Math.random);
+  }
+
+  /** A premade pins the name, class, species, variant and background; the
+   *  generator supplies everything else at level 1. */
+  async usePremade(premade: PremadeChoice): Promise<void> {
+    this.updateName(premade.name);
+    await this.generateCharacter(
+      {
+        classRef: premade.class,
+        speciesRef: premade.species,
+        backgroundRef: premade.background,
+        variantRef: premade.variant,
+      },
+      undefined,
+    );
+  }
+
+  private async generateCharacter(
+    choice: QuickBuildChoice,
+    random: RandomSource | undefined,
+  ): Promise<void> {
+    if (this.busy()) return;
+    const name = this.character().name.trim();
+    const problems: string[] = [];
+    if (name === '') problems.push('still needed: a name');
+    if (choice.classRef === '') problems.push('still needed: a class');
+    if (choice.speciesRef === '') problems.push('still needed: a species');
+    if (problems.length > 0) {
+      this.problems.set(problems);
+      return;
+    }
+
+    this.busy.set(true);
+    this.problems.set([]);
+    this.notice.set(null);
+    this.quickBuildNotes.set([]);
+    try {
+      const options = await this.ensureClassOptions(choice.classRef);
+      const result = quickBuildCharacter(
+        {
+          uuid: this.character().uuid,
+          name,
+          classRef: choice.classRef,
+          speciesRef: choice.speciesRef,
+          backgroundRef: choice.backgroundRef,
+          variantRef: choice.variantRef,
+          random,
+        },
+        {
+          classes: this.classes(),
+          content: this.content(),
+          options,
+        },
+      );
+      if (result === null) {
+        this.problems.set([
+          `no installed class matches "${choice.classRef}"; install its pack first`,
+        ]);
+        return;
+      }
+      this.character.set(result.character);
+      this.creationRules.update((rules) => ({ ...rules, abilityMethod: 'standard' }));
+      this.hasGenerated.set(true);
+      this.quickBuildNotes.set(result.notes);
+      let message = 'Rolled a character to review.';
+      if (random === undefined) message = 'Built a character to review.';
+      this.notice.set(message);
+      void this.loadSpeciesDetail(choice.speciesRef);
+    } catch (error) {
+      this.problems.set([errorMessage(error)]);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** The class pools arrive after a class is chosen, so Quick Build reads them
+   *  before it can fill the grants. */
+  private async ensureClassOptions(ref: string): Promise<ClassOptions> {
+    const cached = this.classOptions()[ref];
+    if (cached !== undefined) return cached;
+    const options = await this.characters.listClassOptions(ref);
+    this.classOptions.update((all) => ({ ...all, [ref]: options }));
+    return options;
   }
 
   updateAbilities(abilities: CharacterAbility[]): void {
@@ -434,9 +732,6 @@ export class CharacterCreationPage implements OnInit {
         asiBonuses: character.asiBonuses.filter((entry) => entry.class !== oldClass),
         spells: character.spells.filter((entry) => entry.class !== oldClass),
         cantrips: character.cantrips.filter((entry) => entry.class !== oldClass),
-        spellSlotSpends: character.spellSlotSpends.filter(
-          (entry) => entry.class !== oldClass,
-        ),
       };
       return this.recalculateForCreation(this.withSyncedAll(next));
     });
@@ -454,7 +749,8 @@ export class CharacterCreationPage implements OnInit {
       const classes = character.classes.map((entry, at) =>
         at === index ? { ...entry, subclass } : entry,
       );
-      return this.withSyncedProficiencies({ ...character, classes });
+      // A subclass can bring proficiencies and its own spell progression.
+      return this.withSyncedAll({ ...character, classes });
     });
   }
 
@@ -495,6 +791,23 @@ export class CharacterCreationPage implements OnInit {
 
   updateOriginFeats(originFeats: CharacterOriginFeat[]): void {
     this.character.update((character) => ({ ...character, originFeats }));
+  }
+
+  updateFeatureChoices(featureChoices: CharacterFeatureChoice[]): void {
+    this.character.update((character) =>
+      this.withFeatureProjections({ ...character, featureChoices }),
+    );
+  }
+
+  /** A feature choice also writes the projection the sheet reads. The choice
+   *  row remains the source of truth for which feature granted it. */
+  private withFeatureProjections(character: Character): Character {
+    const projected = featureChoiceProjections(character.featureChoices);
+    const skills = mergeSkills(character.skills, projected.skills);
+    const tools = mergeTools(character.tools, projected.tools);
+    const languages = mergeLanguages(character.languages, projected.languages);
+    const originFeats = mergeOriginFeats(character.originFeats, projected.originFeats);
+    return { ...character, skills, tools, languages, originFeats };
   }
 
   updateSkills(skills: CharacterSkill[]): void {
@@ -563,9 +876,6 @@ export class CharacterCreationPage implements OnInit {
       asiBonuses: character.asiBonuses.filter((entry) => entry.class !== removed.class),
       spells: character.spells.filter((entry) => entry.class !== removed.class),
       cantrips: character.cantrips.filter((entry) => entry.class !== removed.class),
-      spellSlotSpends: character.spellSlotSpends.filter(
-        (entry) => entry.class !== removed.class,
-      ),
     };
     return this.recalculateForCreation(this.withSyncedAll(next));
   }
@@ -608,15 +918,18 @@ export class CharacterCreationPage implements OnInit {
       const choice = this.classChoiceFor(entry.class);
       const options = this.classOptions()[entry.class];
       if (choice === undefined || options === undefined) continue;
-      if (options.spells.length === 0) continue;
+      const subclass = this.subclassChoiceFor(entry);
+      const spellOptions = optionsWithSubclassSpells(options, subclass);
+      if (spellOptions.spells.length === 0) continue;
       const plan = buildSpellPlan(
         choice,
         entry.level,
-        this.castingModifierFor(next, choice),
+        this.castingModifierFor(next, choice, subclass),
+        subclass,
       );
       const synced = syncSpells(
         plan,
-        options,
+        spellOptions,
         next.spells,
         next.cantrips,
         choice.ref,
@@ -626,9 +939,14 @@ export class CharacterCreationPage implements OnInit {
     return next;
   }
 
-  private castingModifierFor(character: Character, choice: ClassChoice): number {
-    if (choice.spellcastingAbility === null) return 0;
-    return abilityModifier(effectiveAbilityScore(character, choice.spellcastingAbility));
+  private castingModifierFor(
+    character: Character,
+    choice: ClassChoice,
+    subclass: SubclassChoice | undefined,
+  ): number {
+    const ability = spellcastingAbilityFor(choice, subclass);
+    if (ability === null) return 0;
+    return abilityModifier(effectiveAbilityScore(character, ability));
   }
 
   /** Add fixed grants and keep only the choices the new classes and background
@@ -648,7 +966,7 @@ export class CharacterCreationPage implements OnInit {
     return { ...character, ...synced };
   }
 
-  private subclassChoiceFor(entry: CharacterClass): SubclassChoice | undefined {
+  subclassChoiceFor(entry: CharacterClass): SubclassChoice | undefined {
     if (entry.subclass === null) return undefined;
     return this.classChoiceFor(entry.class)?.subclasses.find(
       (choice) => choice.ref === entry.subclass,
@@ -670,6 +988,8 @@ export class CharacterCreationPage implements OnInit {
       const toSave = withRules(character, this.creationRules());
       const uuid = await this.characters.save(toSave);
       this.character.set({ ...toSave, uuid });
+      this.drafts.clear();
+      this.draft.set(null);
       this.notice.set(
         this.uuid() === undefined || this.uuid() === ''
           ? 'Saved the character.'
@@ -684,14 +1004,16 @@ export class CharacterCreationPage implements OnInit {
 
   private async loadChoices(): Promise<void> {
     try {
-      const [origins, classes, content] = await Promise.all([
+      const [origins, classes, content, premades] = await Promise.all([
         this.characters.listOrigins(),
         this.characters.listClasses(),
         this.characters.listCreationContent(),
+        this.characters.listPremades(),
       ]);
       this.origins.set(origins);
       this.classes.set(classes);
       this.content.set(content);
+      this.premades.set(premades);
     } catch (error) {
       this.problems.set([errorMessage(error)]);
     }
@@ -757,8 +1079,16 @@ function initialRules(): CharacterCreationRules {
     ignoreCoinWeight: true,
     obeyMulticlassRequirements: false,
     abilityMethod: 'manual',
+    strictRules: false,
+    allowCustomEquipment: false,
   };
 }
+
+const MODE_LABELS: Record<CreationMode, string> = {
+  'step-by-step': 'Step by step',
+  'quick-build': 'Quick build',
+  premade: 'Premade',
+};
 
 function emptyContent(): CreationContent {
   return {
@@ -773,58 +1103,13 @@ function emptyContent(): CreationContent {
 }
 
 function emptyClassOptions(): ClassOptions {
-  return { feats: [], spells: [], weapons: [] };
+  return { feats: [], spells: [], weapons: [], invocations: [] };
 }
 
 /** A new character: the placeholder image the creator has always shown, six
  *  ability rows and empty lists for every step that has not run yet. */
 function initialCharacter(): Character {
-  return {
-    uuid: crypto.randomUUID(),
-    name: '',
-    image: { src: 'https://placehold.co/100x100', altText: 'Placeholder image' },
-    species: '',
-    variant: null,
-    background: '',
-    experiencePoints: 0,
-    hp: { max: 1, current: 1, temp: 0 },
-    inspiration: false,
-    rests: { short: 0, long: 0 },
-    identity: {
-      alignment: null,
-      appearance: null,
-      backstory: null,
-      personalityTraits: null,
-      ideals: null,
-      bonds: null,
-      flaws: null,
-    },
-    rules: {
-      hpType: 'fixed',
-      hpRollL1: null,
-      ignoreCoinWeight: true,
-      obeyMulticlassRequirements: false,
-      abilityMethod: 'manual',
-    },
-    abilities: ABILITY_CODES.map((ability) => ({ ability, base: 10, proficient: false })),
-    backgroundAsi: [],
-    skills: [],
-    tools: [],
-    languages: [],
-    classes: [],
-    grantPicks: [],
-    asiBonuses: [],
-    originFeats: [],
-    epicBoons: [],
-    grantedSpells: [],
-    spells: [],
-    cantrips: [],
-    items: [],
-    conditions: [],
-    effects: [],
-    damageModifiers: [],
-    spellSlotSpends: [],
-  };
+  return emptyCharacter(crypto.randomUUID());
 }
 
 /** The rules screen carries the levelling choice; the character stores it as
@@ -838,6 +1123,8 @@ function withRules(character: Character, rules: CharacterCreationRules): Charact
       ignoreCoinWeight: rules.ignoreCoinWeight,
       obeyMulticlassRequirements: rules.obeyMulticlassRequirements,
       abilityMethod: rules.abilityMethod,
+      strictRules: rules.strictRules,
+      allowCustomEquipment: rules.allowCustomEquipment,
     },
     experiencePoints: rules.levelingType === 'xp' ? (character.experiencePoints ?? 0) : null,
   };
@@ -851,6 +1138,8 @@ function rulesOf(character: Character): CharacterCreationRules {
     ignoreCoinWeight: character.rules.ignoreCoinWeight,
     obeyMulticlassRequirements: character.rules.obeyMulticlassRequirements,
     abilityMethod: character.rules.abilityMethod,
+    strictRules: character.rules.strictRules,
+    allowCustomEquipment: character.rules.allowCustomEquipment,
   };
 }
 
@@ -865,11 +1154,22 @@ function missingRequirements(
   if (character.background.trim() === '') problems.push('a background');
   if (character.classes.length === 0) problems.push('a class');
   if (totalLevel > 20) problems.push('a total level of 20 or less');
-  if (character.backgroundAsi.length !== 3) {
-    problems.push('three background ability bonuses');
+  if (!legalBackgroundAsi(character.backgroundAsi)) {
+    problems.push('a legal background bonus (+2/+1 or +1/+1/+1)');
   }
   problems.push(...abilityScoreProblems(character, method));
   return problems;
+}
+
+/** The 2024 shapes: +2/+1 on two different abilities, or +1/+1/+1 on three. */
+function legalBackgroundAsi(rows: readonly CharacterBackgroundAsi[]): boolean {
+  const abilities = new Set(rows.map((row) => row.ability));
+  if (abilities.size !== rows.length) return false;
+  if (rows.length === 2) {
+    return rows.some((row) => row.bonus === 2) && rows.some((row) => row.bonus === 1);
+  }
+  if (rows.length === 3) return rows.every((row) => row.bonus === 1);
+  return false;
 }
 
 /** A class that has opened its subclass by this level requires one. */
@@ -887,4 +1187,49 @@ function subclassRequirement(
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return 'the character could not be saved';
+}
+
+function mergeSkills(
+  current: CharacterSkill[],
+  added: readonly string[],
+): CharacterSkill[] {
+  const rows = [...current];
+  for (const skill of added) {
+    if (rows.some((entry) => entry.skill === skill)) continue;
+    rows.push({ skill, proficient: true, expertise: false });
+  }
+  return rows;
+}
+
+function mergeTools(current: CharacterTool[], added: readonly string[]): CharacterTool[] {
+  const rows = [...current];
+  for (const tool of added) {
+    if (rows.some((entry) => entry.tool === tool)) continue;
+    rows.push({ tool, proficient: true });
+  }
+  return rows;
+}
+
+function mergeLanguages(
+  current: CharacterLanguage[],
+  added: readonly string[],
+): CharacterLanguage[] {
+  const rows = [...current];
+  for (const language of added) {
+    if (rows.some((entry) => entry.language === language)) continue;
+    rows.push({ language });
+  }
+  return rows;
+}
+
+function mergeOriginFeats(
+  current: CharacterOriginFeat[],
+  added: readonly string[],
+): CharacterOriginFeat[] {
+  const rows = [...current];
+  for (const feat of added) {
+    if (rows.some((entry) => entry.feat === feat)) continue;
+    rows.push({ feat, origin: 'species' });
+  }
+  return rows;
 }

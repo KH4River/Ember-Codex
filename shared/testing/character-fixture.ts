@@ -32,6 +32,8 @@ export const characterFixture: Character = {
     ignoreCoinWeight: true,
     obeyMulticlassRequirements: true,
     abilityMethod: 'standard',
+    strictRules: false,
+    allowCustomEquipment: false,
   },
   abilities: [
     { ability: 'STR', base: 15, proficient: true },
@@ -47,8 +49,16 @@ export const characterFixture: Character = {
     { ability: 'WIS', bonus: 1 },
   ],
   skills: [
-    { skill: 'my-homebrew/skyriding', proficient: true },
-    { skill: 'my-homebrew/stealth', proficient: true },
+    { skill: 'my-homebrew/skyriding', proficient: true, expertise: false },
+    { skill: 'my-homebrew/stealth', proficient: true, expertise: false },
+  ],
+  featureChoices: [
+    {
+      feature: 'my-homebrew/second-wind',
+      choiceKey: 'practice',
+      pickNo: 1,
+      payload: { skill: 'my-homebrew/skyriding' },
+    },
   ],
   tools: [
     { tool: 'my-homebrew/smiths-tools', proficient: true },
@@ -90,10 +100,14 @@ export const characterFixture: Character = {
   ],
   originFeats: [{ feat: 'my-homebrew/alert', origin: 'background' }],
   epicBoons: [{ feat: 'my-homebrew/ember-brand', thresholdXp: 30000 }],
+  invocations: [],
   grantedSpells: [{ feature: 'my-homebrew/star-favor', spell: 'my-homebrew/word-of-light' }],
-  spells: [{ spell: 'my-homebrew/guiding-bolt', class: 'my-homebrew/star-priest', prepared: true }],
+  spells: [{ spell: 'my-homebrew/guiding-bolt', class: 'my-homebrew/star-priest', prepared: true, inSpellbook: true }],
   cantrips: [{ spell: 'my-homebrew/word-of-light', class: 'my-homebrew/star-priest' }],
   items: [{ item: 'my-homebrew/longsword', quantity: 1, equipped: true, attuned: false }],
+  goldCp: 0,
+  startingOptions: [],
+  purchases: [],
   conditions: [
     { condition: 'frightened', remainingRounds: null, severity: 1 },
     { condition: 'my-homebrew/marked', remainingRounds: 3, severity: 1 },
@@ -155,7 +169,7 @@ export const characterFixture: Character = {
   ],
   spellSlotSpends: [
     {
-      class: 'my-homebrew/star-priest',
+      pool: 'spellcasting',
       slotLevel: 1,
       spent: 1,
       shortRestGeneration: 0,

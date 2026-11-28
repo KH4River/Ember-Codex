@@ -21,11 +21,27 @@
 <section class="step">
   <h3>Background ability bonuses</h3>
   <p class="hint">
-    Apply +2/+1/+1 or +1/+1/+1 to the background's three abilities. These
-    bonuses cannot raise a score above 20.
+    Apply +2/+1 to two of the background's abilities, or +1/+1/+1 to all
+    three. These bonuses cannot raise a score above 20.
   </p>
   @if (warning(); as message) {
     <p class="warning">{{ message }}</p>
+  }
+  @if (hasLegacyDistribution()) {
+    <div class="warning" role="status">
+      <p>
+        This character was saved with the old +2/+1/+1 distribution, which the
+        2024 rules do not allow. It was kept as written. Choose a legal shape:
+      </p>
+      <div class="distribution">
+        <button matButton="outlined" type="button" (click)="repairAsPlusTwoOne()">
+          Keep +2/+1
+        </button>
+        <button matButton="outlined" type="button" (click)="repairAsEven()">
+          Use +1/+1/+1
+        </button>
+      </div>
+    </div>
   }
   @if (backgroundAbilities().length === 0) {
     <p class="empty">Choose a background first.</p>
@@ -35,11 +51,11 @@
         <input
           type="radio"
           name="background-distribution"
-          [checked]="distribution() === '2/1/1'"
+          [checked]="distribution() === '2/1'"
           [disabled]="!canUsePlusTwoDistribution()"
-          (change)="setDistribution('2/1/1')"
+          (change)="setDistribution('2/1')"
         />
-        +2/+1/+1
+        +2/+1
       </label>
       <label>
         <input
@@ -67,7 +83,7 @@
       }
     </div>
 
-    @if (distribution() === '2/1/1' && backgroundAsi().length === 3) {
+    @if (distribution() === '2/1' && backgroundAsi().length === 2) {
       <p class="hint">Which ability gets the +2?</p>
       <div class="checklist">
         @for (entry of backgroundAsi(); track entry.ability) {

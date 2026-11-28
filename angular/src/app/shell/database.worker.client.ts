@@ -8,6 +8,7 @@ import type {
   ClassOptions,
   CreationContent,
   OriginChoices,
+  PremadeChoice,
   SpeciesDetail,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
@@ -90,6 +91,7 @@ export class WorkerDatabaseClient implements DatabaseApi {
     return this.call('loadCharacter', [uuid]);
   }
 
+
   saveCharacter(character: Character): Promise<string> {
     return this.call('saveCharacter', [character]);
   }
@@ -119,6 +121,10 @@ export class WorkerDatabaseClient implements DatabaseApi {
 
   listCreationContent(): Promise<CreationContent> {
     return this.call('listCreationContent', []);
+  }
+
+  listPremades(): Promise<PremadeChoice[]> {
+    return this.call('listPremades', []);
   }
 
   listClassOptions(classRef: Ref): Promise<ClassOptions> {

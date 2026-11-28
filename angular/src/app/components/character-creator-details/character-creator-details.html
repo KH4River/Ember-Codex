@@ -47,6 +47,22 @@
       }
     </div>
   }
+
+  @if (proficientSkills().length > 0) {
+    <p class="hint">Expertise doubles the proficiency bonus. It is separate from proficiency.</p>
+    <div class="checklist">
+      @for (entry of proficientSkills(); track entry.skill) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isExpertise(entry.skill)"
+            (change)="toggleExpertise(entry.skill, $any($event.target).checked)"
+          />
+          {{ skillName(entry.skill) }}
+        </label>
+      }
+    </div>
+  }
 </section>
 
 <section class="step">

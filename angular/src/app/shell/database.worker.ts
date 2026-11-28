@@ -97,6 +97,8 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.listClasses();
     case 'listCreationContent':
       return api.listCreationContent();
+    case 'listPremades':
+      return api.listPremades();
     case 'listClassOptions':
       return api.listClassOptions(request.args[0] as string);
     case 'getSpeciesDetail':

@@ -65,13 +65,39 @@ export function buildProficiencyPlanFor(
     ...classChoices.flatMap((choice) => choice.tools),
     ...subclasses.flatMap((choice) => choice.tools),
   ]);
+  const toolChoices = classChoices.map((choice) => choice.toolChoice);
+  if (background?.toolChoice !== undefined && background.toolChoice !== null) {
+    toolChoices.push(background.toolChoice);
+  }
+  const armourTypes = uniqueValues([
+    ...classChoices.flatMap((choice) => choice.armourTypes),
+    ...subclasses.flatMap((choice) => choice.armourTypes ?? []),
+    ...classChoices.flatMap((choice) =>
+      (choice.features ?? []).flatMap((feature) => feature.armourTypes ?? []),
+    ),
+    ...subclasses.flatMap((choice) =>
+      (choice.features ?? []).flatMap((feature) => feature.armourTypes ?? []),
+    ),
+  ]);
+  const weaponCategories = uniqueValues([
+    ...classChoices.flatMap((choice) => choice.weaponCategories),
+    ...classChoices.flatMap((choice) =>
+      (choice.features ?? []).flatMap((feature) => feature.weaponCategories ?? []),
+    ),
+  ]);
 
   return {
     grantedSkills,
     skillChoice: combineChoices(classChoices.map((choice) => choice.skillChoice), grantedSkills),
     grantedTools,
-    toolChoice: combineChoices(classChoices.map((choice) => choice.toolChoice), grantedTools),
+    toolChoice: combineChoices(toolChoices, grantedTools),
+    armourTypes,
+    weaponCategories,
   };
+}
+
+function uniqueValues<T>(values: readonly T[]): T[] {
+  return values.filter((value, index) => values.indexOf(value) === index);
 }
 
 function combineChoices(
@@ -162,12 +188,19 @@ export function syncProficiencies(
   skills: readonly CharacterSkill[],
   tools: readonly CharacterTool[],
 ): { skills: CharacterSkill[]; tools: CharacterTool[] } {
+  const expertise = new Set(
+    skills.filter((entry) => entry.expertise).map((entry) => entry.skill),
+  );
   return {
     skills: syncOne(
       plan.grantedSkills,
       plan.skillChoice,
       skills.map((entry) => entry.skill),
-    ).map((skill) => ({ skill, proficient: true })),
+    ).map((skill) => ({
+      skill,
+      proficient: true,
+      expertise: expertise.has(skill),
+    })),
     tools: syncOne(
       plan.grantedTools,
       plan.toolChoice,

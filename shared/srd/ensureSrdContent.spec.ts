@@ -5,6 +5,7 @@ import {
   listClasses,
   listCreationContent,
   listOrigins,
+  listPremades,
 } from '../db/repositories/creation-choices';
 import { listPacks } from '../db/repositories/sources';
 import type { Character } from '../models/Character';
@@ -29,15 +30,38 @@ describe('built-in SRD content', () => {
     await port.close();
   });
 
-  it('imports the generated 5.2.1 pack once', async () => {
+  it('imports the generated 5.2.1 pack and the starters once', async () => {
     await ensureSrdContent(port);
     await ensureSrdContent(port);
 
-    expect(await listPacks(port)).toHaveLength(1);
-    expect((await listPacks(port))[0]).toMatchObject({
+    const packs = await listPacks(port);
+    expect(packs).toHaveLength(2);
+    expect(packs.find((entry) => entry.slug === 'srd-5.2.1')).toMatchObject({
       slug: 'srd-5.2.1',
       name: 'System Reference Document 5.2.1',
       version: '5.2.1',
+    });
+    expect(packs.find((entry) => entry.slug === 'ember-starters')).toMatchObject({
+      slug: 'ember-starters',
+      name: 'Ember Codex Starters',
+    });
+  });
+
+  it('offers the starter premades against the bundled SRD', async () => {
+    await ensureSrdContent(port);
+
+    const premades = await listPremades(port);
+
+    expect(premades.map((entry) => entry.name)).toEqual([
+      'Bran Ironhand',
+      'Lia Nightshade',
+      'Torgga Stonefoot',
+    ]);
+    expect(premades.find((entry) => entry.name === 'Lia Nightshade')).toMatchObject({
+      class: 'srd-5.2.1/rogue',
+      species: 'srd-5.2.1/elf',
+      variant: 'srd-5.2.1/elven-lineage-high-elf',
+      background: 'srd-5.2.1/criminal',
     });
   });
 
@@ -99,11 +123,11 @@ describe('built-in SRD content', () => {
       background: background.ref,
       backgroundAsi: detail.abilities.map((ability) => ({ ability, bonus: 1 })),
       skills: [
-        ...detail.skills.map((entry) => ({ skill: entry.ref, proficient: true })),
+        ...detail.skills.map((entry) => ({ skill: entry.ref, proficient: true, expertise: false })),
         ...(fighter.skillChoice?.from ?? [])
           .filter((entry) => !detail.skills.some((granted) => granted.ref === entry.ref))
           .slice(0, fighter.skillChoice?.choose ?? 0)
-          .map((entry) => ({ skill: entry.ref, proficient: true })),
+          .map((entry) => ({ skill: entry.ref, proficient: true, expertise: false })),
       ].sort((left, right) => left.skill.localeCompare(right.skill)),
       tools: detail.tools.map((entry) => ({ tool: entry.ref, proficient: true })),
       languages: [],
@@ -115,6 +139,7 @@ describe('built-in SRD content', () => {
         origin: 'background',
       })),
       epicBoons: [],
+      featureChoices: [],
       grantedSpells: [],
       spells: [],
       cantrips: [],

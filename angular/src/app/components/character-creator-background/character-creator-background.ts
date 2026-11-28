@@ -1,4 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
@@ -13,14 +14,14 @@ import type {
 } from '@/models/Character';
 import type { AbilityCode } from '@/models/ContentPack';
 
-type Distribution = '2/1/1' | '1/1/1';
+type Distribution = '2/1' | '1/1/1';
 
 /** The background, the three ability bonuses it grants, and its Origin feat.
  *  The pools come from the background the player chose; a stale pick from a
  *  previous background is the page's to clear. */
 @Component({
   selector: 'app-character-creator-background',
-  imports: [MatFormFieldModule, MatSelectModule],
+  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule],
   templateUrl: './character-creator-background.html',
   styleUrl: './character-creator-background.scss',
 })
@@ -47,7 +48,10 @@ export class CharacterCreatorBackground {
   readonly distribution = computed<Distribution>(() => {
     const preferred = this.preferredDistribution();
     if (preferred !== null) return preferred;
-    return this.backgroundAsi().some((entry) => entry.bonus === 2) ? '2/1/1' : '1/1/1';
+    const rows = this.backgroundAsi();
+    if (rows.length === 0) return '2/1';
+    if (rows.length === 2) return '2/1';
+    return rows.some((entry) => entry.bonus === 2) ? '2/1' : '1/1/1';
   });
 
   choseBackground(background: string): void {
@@ -69,33 +73,45 @@ export class CharacterCreatorBackground {
       return;
     }
     if (distribution === '1/1/1') {
-      if (!this.allCanTake(current, 1)) {
+      if (!this.allCanTake(current.slice(0, 3), 1)) {
         this.refuse();
         return;
       }
       this.warning.set(null);
       this.preferredDistribution.set(distribution);
-      this.backgroundAsiChanged.emit(current.map((entry) => ({ ...entry, bonus: 1 })));
+      this.backgroundAsiChanged.emit(
+        current.slice(0, 3).map((entry) => ({ ...entry, bonus: 1 })),
+      );
       return;
     }
-    const plusTwo = this.pickPlusTwo(current);
-    if (plusTwo === null) {
-      this.refuse();
-      return;
-    }
-    const rest = current.filter((entry) => entry.ability !== plusTwo);
-    if (!this.allCanTake(rest, 1)) {
+    const selected = this.plusTwoPair(current);
+    if (selected === null) {
       this.refuse();
       return;
     }
     this.warning.set(null);
     this.preferredDistribution.set(distribution);
-    this.backgroundAsiChanged.emit(
-      current.map((entry) => ({
-        ...entry,
-        bonus: entry.ability === plusTwo ? 2 : 1,
-      })),
+    this.backgroundAsiChanged.emit(selected);
+  }
+
+  /** The two rows a legal +2/+1 shape can keep, preferring the current +2. */
+  private plusTwoPair(
+    current: readonly CharacterBackgroundAsi[],
+  ): CharacterBackgroundAsi[] | null {
+    const plusTwo =
+      current.find((entry) => entry.bonus === 2 && this.canTakeBackgroundBonus(entry.ability, 2)) ??
+      current.find((entry) => this.canTakeBackgroundBonus(entry.ability, 2));
+    if (plusTwo === undefined) return null;
+    const other = current.find(
+      (entry) =>
+        entry.ability !== plusTwo.ability &&
+        this.canTakeBackgroundBonus(entry.ability, 1),
     );
+    if (other === undefined) return null;
+    return [
+      { ability: plusTwo.ability, bonus: 2 },
+      { ability: other.ability, bonus: 1 },
+    ];
   }
 
   toggleBackgroundAbility(code: AbilityCode, checked: boolean): void {
@@ -104,7 +120,7 @@ export class CharacterCreatorBackground {
       this.backgroundAsiChanged.emit(current.filter((entry) => entry.ability !== code));
       return;
     }
-    if (current.length >= 3) return;
+    if (current.length >= this.selectedLimit()) return;
     const bonus = this.nextBackgroundBonus();
     if (!this.canTakeBackgroundBonus(code, bonus)) {
       this.refuse();
@@ -132,23 +148,48 @@ export class CharacterCreatorBackground {
    *  cannot raise a score above 20. */
   canAddBackgroundAbility(code: AbilityCode): boolean {
     if (this.isBackgroundAbility(code)) return true;
-    if (this.backgroundAsi().length >= 3) return false;
+    if (this.backgroundAsi().length >= this.selectedLimit()) return false;
     return this.canTakeBackgroundBonus(code, this.nextBackgroundBonus());
   }
 
   canUsePlusTwoDistribution(): boolean {
     const current = this.backgroundAsi();
     if (current.length === 0) return true;
-    const plusTwo = this.pickPlusTwo(current);
-    if (plusTwo === null) return false;
-    return this.allCanTake(
-      current.filter((entry) => entry.ability !== plusTwo),
-      1,
-    );
+    return this.plusTwoPair(current) !== null;
   }
 
   canUseEvenDistribution(): boolean {
+    if (this.backgroundAsi().length > 3) return false;
     return this.allCanTake(this.backgroundAsi(), 1);
+  }
+
+  /** A stored or imported legacy character can carry +2/+1/+1. Keep it on
+   *  screen and offer the two legal shapes instead of silently rewriting it. */
+  hasLegacyDistribution(): boolean {
+    const rows = this.backgroundAsi();
+    return rows.length === 3 && rows.some((entry) => entry.bonus === 2);
+  }
+
+  repairAsPlusTwoOne(): void {
+    const repaired = this.plusTwoPair(this.backgroundAsi());
+    if (repaired === null) {
+      this.refuse();
+      return;
+    }
+    this.warning.set(null);
+    this.preferredDistribution.set('2/1');
+    this.backgroundAsiChanged.emit(repaired);
+  }
+
+  repairAsEven(): void {
+    const rows = this.backgroundAsi();
+    if (!this.allCanTake(rows, 1)) {
+      this.refuse();
+      return;
+    }
+    this.warning.set(null);
+    this.preferredDistribution.set('1/1/1');
+    this.backgroundAsiChanged.emit(rows.map((entry) => ({ ...entry, bonus: 1 })));
   }
 
   originFeat(): string | null {
@@ -163,19 +204,16 @@ export class CharacterCreatorBackground {
     this.originFeatsChanged.emit([{ feat: ref, origin: 'background' }]);
   }
 
-  private nextBackgroundBonus(): number {
-    const wantsPlusTwo = this.distribution() === '2/1/1' && this.plusTwoAbility() === null;
-    if (wantsPlusTwo) return 2;
-    return 1;
+  private selectedLimit(): number {
+    if (this.distribution() === '2/1') return 2;
+    return 3;
   }
 
-  private pickPlusTwo(current: readonly CharacterBackgroundAsi[]): AbilityCode | null {
-    const chosen = this.plusTwoAbility();
-    if (chosen !== null && this.canTakeBackgroundBonus(chosen, 2)) return chosen;
-    for (const entry of current) {
-      if (this.canTakeBackgroundBonus(entry.ability, 2)) return entry.ability;
-    }
-    return null;
+  private nextBackgroundBonus(): number {
+    const wantsPlusTwo =
+      this.distribution() === '2/1' && this.plusTwoAbility() === null;
+    if (wantsPlusTwo) return 2;
+    return 1;
   }
 
   private allCanTake(entries: readonly CharacterBackgroundAsi[], bonus: number): boolean {

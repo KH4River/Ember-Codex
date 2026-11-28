@@ -1,0 +1,103 @@
+<section class="step">
+  <h3>Feature choices</h3>
+  @if (features().length === 0) {
+    <p class="empty">This step has no feature choices.</p>
+  } @else {
+    @for (feature of features(); track feature.ref) {
+      @if ((feature.choices ?? []).length > 0) {
+        <article class="feature">
+          <h4>{{ feature.name }}</h4>
+          <p class="muted">{{ feature.description }}</p>
+          @for (choice of feature.choices ?? []; track choice.key) {
+            <div class="choice">
+              <p class="hint">
+                {{ choice.kind }} ({{ picksFor(feature.ref, choice.key).length }}/{{
+                  expected(choice)
+                }} chosen)
+              </p>
+
+              @if (choice.options.length === 0) {
+                @if (choice.kind === 'ability') {
+                  <div class="checklist">
+                    @for (ability of abilityCodes; track ability) {
+                      <label>
+                        <input
+                          type="checkbox"
+                          [checked]="isPicked(feature.ref, choice.key, ability, 'ability')"
+                          [disabled]="
+                            !isPicked(feature.ref, choice.key, ability, 'ability') &&
+                            picksFor(feature.ref, choice.key).length >= expected(choice)
+                          "
+                          (change)="
+                            toggle(feature, choice.key, 'ability', ability, $any($event.target).checked)
+                          "
+                        />
+                        {{ ability }}
+                      </label>
+                    }
+                  </div>
+                } @else if (choice.kind === 'skill_expertise') {
+                  <div class="checklist">
+                    @for (skill of proficientSkills(); track skill.skill) {
+                      <label>
+                        <input
+                          type="checkbox"
+                          [checked]="isPicked(feature.ref, choice.key, skill.skill, 'skill')"
+                          [disabled]="
+                            !isPicked(feature.ref, choice.key, skill.skill, 'skill') &&
+                            picksFor(feature.ref, choice.key).length >= expected(choice)
+                          "
+                          (change)="
+                            toggle(feature, choice.key, 'skill', skill.skill, $any($event.target).checked)
+                          "
+                        />
+                        {{ skill.skill }}
+                      </label>
+                    }
+                  </div>
+                } @else {
+                  <p class="empty">
+                    This pack leaves the pool open. Record the pick on the sheet;
+                    the choice is kept as written.
+                  </p>
+                }
+              } @else {
+                <div class="checklist">
+                  @for (option of choice.options; track option.ref ?? option.text) {
+                    @if (option.ref !== null) {
+                      <label>
+                        <input
+                          type="checkbox"
+                          [checked]="isPicked(feature.ref, choice.key, option.ref, choice.kind)"
+                          [disabled]="
+                            !isPicked(feature.ref, choice.key, option.ref, choice.kind) &&
+                            picksFor(feature.ref, choice.key).length >= expected(choice)
+                          "
+                          (change)="
+                            toggle(
+                              feature,
+                              choice.key,
+                              choice.kind,
+                              option.ref,
+                              $any($event.target).checked
+                            )
+                          "
+                        />
+                        {{ option.name }}
+                        @if (option.description !== null) {
+                          <span class="muted">{{ option.description }}</span>
+                        }
+                      </label>
+                    } @else {
+                      <p class="muted">{{ option.text }}</p>
+                    }
+                  }
+                </div>
+              }
+            </div>
+          }
+        </article>
+      }
+    }
+  }
+</section>

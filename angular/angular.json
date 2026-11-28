@@ -51,7 +51,9 @@
                   // Run `npx ng build --stats-json && node
                   // ../tools/analyze-bundle.mjs` from this folder before
                   // assuming something is bloating it.
-                  "maximumWarning": "800kB",
+                  // The creation wizard and the sheet page are the two
+                  // feature surfaces; the rest is framework and Material.
+                  "maximumWarning": "900kB",
                   "maximumError": "1MB"
                 },
                 {

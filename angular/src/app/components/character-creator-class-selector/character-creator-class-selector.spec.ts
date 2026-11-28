@@ -22,6 +22,12 @@ describe('CharacterCreatorClassSelector', () => {
           unlockLevel: 3,
           skills: [],
           tools: [],
+          grantedSpells: [],
+          spellcastingAbility: null,
+          cantripCounts: [],
+          preparedCounts: [],
+          spellSlots: [],
+          spells: [],
         },
       ],
       grantSlots: [],
@@ -34,6 +40,8 @@ describe('CharacterCreatorClassSelector', () => {
       multiclassPrereqs: [],
       spellcastingAbility: null,
       castingProgression: 'none',
+      weaponCategories: [],
+      features: [],
     },
   ];
 

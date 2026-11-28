@@ -49,7 +49,7 @@ describe('PacksService', () => {
     outcome: {
       status: 'imported',
       file: aPack(),
-      result: { sourceId: 1, sourceSlug: 'my-homebrew' },
+      result: { sourceId: 1, sourceSlug: 'my-homebrew', warnings: [] },
     },
   };
 

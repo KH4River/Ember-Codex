@@ -32,6 +32,19 @@
   padding: 0.35rem 1rem 1rem;
 }
 
+.build-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  margin-block-end: 0.85rem;
+}
+
+.build-mode button {
+  min-height: 2rem;
+  padding-inline: 0.5rem;
+}
+
 .tab-panel {
   display: flex;
   flex-direction: column;

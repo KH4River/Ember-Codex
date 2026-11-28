@@ -5,6 +5,8 @@ import type {
   CharacterSpell,
   ClassChoice,
   ClassOptions,
+  GrantedSpellChoice,
+  SubclassChoice,
 } from '@/models/Character';
 import { buildSpellPlan } from '@/characters/spells';
 
@@ -28,13 +30,30 @@ export class CharacterCreatorSpells {
   castingModifier = input(0);
   spells = input.required<CharacterSpell[]>();
   cantrips = input.required<CharacterCantrip[]>();
+  /** The chosen subclass, when it adds spells or casting of its own. */
+  subclass = input<SubclassChoice>();
   spellsChanged = output<SpellSelection>();
 
   readonly warning = signal<string | null>(null);
 
   readonly plan = computed(() =>
-    buildSpellPlan(this.classChoice(), this.level(), this.castingModifier()),
+    buildSpellPlan(
+      this.classChoice(),
+      this.level(),
+      this.castingModifier(),
+      this.subclass(),
+    ),
   );
+
+  /** Spells the chosen subclass grants outright: always available, never part
+   *  of the pickable list. */
+  readonly grantedSpells = computed<GrantedSpellChoice[]>(() => {
+    const subclass = this.subclass();
+    if (subclass === undefined) return [];
+    return subclass.grantedSpells.filter(
+      (spell) => spell.grantLevel === null || spell.grantLevel <= this.level(),
+    );
+  });
 
   readonly cantripChoices = computed(() =>
     this.options().spells.filter((spell) => spell.level === 0),
@@ -124,7 +143,7 @@ export class CharacterCreatorSpells {
       return;
     }
     this.emitSpells(
-      [...current, { spell: ref, class: classRef, prepared: true }],
+      [...current, { spell: ref, class: classRef, prepared: true, inSpellbook: true }],
       this.cantrips(),
     );
   }

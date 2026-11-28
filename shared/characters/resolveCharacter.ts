@@ -6,7 +6,7 @@ import {
 } from '../db/repositories/creation-choices';
 import { ABILITY_CODES } from '../models/Character';
 import type { AbilityCode, Ref } from '../models/ContentPack';
-import type { Character, ClassChoice, ClassOptions } from '../models/Character';
+import type { Character, ClassChoice, ClassOptions, CharacterFeatureChoicePayload } from '../models/Character';
 import {
   CLOSED_TABLES,
   resolveCode,
@@ -25,13 +25,26 @@ import { multiclassRequirementProblems } from './multiclass';
 import { proficiencyProblems } from './proficiencies';
 import {
   buildSpellPlan,
+  optionsWithSubclassSpells,
   spellContentProblems,
   spellPlanProblems,
+  spellcastingAbilityFor,
 } from './spells';
 
 /** Every content reference a character names, resolved to this database's ids.
  *  Resolution happens before BEGIN, so a missing pack or a missing row leaves
  *  the database untouched. */
+
+export type ResolvedFeatureChoicePayload =
+  | { skillId: number }
+  | { toolId: number }
+  | { languageId: number }
+  | { featId: number }
+  | { spellId: number }
+  | { abilityId: number }
+  | { featureId: number }
+  | { invocationId: number }
+  | { valueText: string };
 
 export interface ResolvedCharacter {
   speciesId: number;
@@ -39,7 +52,13 @@ export interface ResolvedCharacter {
   backgroundId: number;
   abilities: { abilityId: number; base: number; proficient: boolean }[];
   backgroundAsi: { abilityId: number; bonus: number }[];
-  skills: { skillId: number; proficient: boolean }[];
+  skills: { skillId: number; proficient: boolean; expertise: boolean }[];
+  featureChoices: {
+    featureId: number;
+    choiceKey: string;
+    pickNo: number;
+    payload: ResolvedFeatureChoicePayload;
+  }[];
   tools: { toolId: number; proficient: boolean }[];
   languages: { languageId: number }[];
   classes: { classId: number; level: number; subclassId: number | null }[];
@@ -60,10 +79,14 @@ export interface ResolvedCharacter {
   }[];
   originFeats: { featId: number; origin: string }[];
   epicBoons: { featId: number; thresholdXp: number | null }[];
+  invocations: { invocationId: number }[];
   grantedSpells: { featureId: number; spellId: number }[];
-  spells: { spellId: number; classId: number; prepared: boolean }[];
+  spells: { spellId: number; classId: number; prepared: boolean; inSpellbook: boolean }[];
   cantrips: { spellId: number; classId: number }[];
   items: { itemId: number; quantity: number; equipped: boolean; attuned: boolean }[];
+  goldCp: number;
+  startingOptions: { optionId: number }[];
+  purchases: { itemId: number; quantity: number; costCp: number }[];
   conditions: { conditionId: number; remainingRounds: number | null; severity: number }[];
   effects: {
     effectId: number;
@@ -81,7 +104,7 @@ export interface ResolvedCharacter {
     conditionsNote: string | null;
   }[];
   spellSlotSpends: {
-    classId: number;
+    pool: 'spellcasting' | 'pact';
     slotLevel: number;
     spent: number;
     shortRestGeneration: number;
@@ -102,8 +125,20 @@ function idOf(reference: Reference): number {
   return 0;
 }
 
+function totalLevelWarning(character: Character, resolver: ReferenceResolver): void {
+  const total = character.classes.reduce((sum, entry) => sum + entry.level, 0);
+  if (total <= 20) return;
+  const classes = character.classes
+    .map((entry) => `${entry.class} ${entry.level}`)
+    .join(' and ');
+  resolver.warnings.push(
+    `character "${character.name}" has ${total} levels across ${classes}; the 2024 ceiling is 20`,
+  );
+}
+
 class ReferenceResolver {
   readonly blockers: string[] = [];
+  readonly warnings: string[] = [];
   private readonly keyed = new Map<string, number>();
   private readonly codes = new Map<string, number>();
   private readonly missing = new Set<string>();
@@ -176,11 +211,16 @@ class ReferenceResolver {
 export async function resolveCharacter(
   port: DatabasePort,
   character: Character,
-): Promise<ResolvedCharacter> {
+): Promise<CharacterResolution> {
   const resolver = new ReferenceResolver(port, character.name);
   const resolved = await resolveAll(port, resolver, character);
   if (resolver.blockers.length > 0) throw new CharacterImportError(resolver.blockers);
-  return resolved;
+  return { resolved, warnings: resolver.warnings };
+}
+
+export interface CharacterResolution {
+  resolved: ResolvedCharacter;
+  warnings: string[];
 }
 
 async function resolveAll(
@@ -201,6 +241,7 @@ async function resolveAll(
   await validateVariant(port, resolver, character.name, species, variant);
   await validateBackgroundAsi(port, resolver, character, background);
   const resolvedClasses = await classes(resolver, character);
+  totalLevelWarning(character, resolver);
   await validateProficiencies(port, resolver, character, background, resolvedClasses);
   await validateClassChoices(port, resolver, character);
 
@@ -211,6 +252,7 @@ async function resolveAll(
     abilities: await abilities(resolver, character),
     backgroundAsi: await backgroundAsi(resolver, character),
     skills: await skills(resolver, character),
+    featureChoices: await featureChoices(port, resolver, character),
     tools: await tools(resolver, character),
     languages: await languages(resolver, character),
     classes: resolvedClasses,
@@ -218,14 +260,18 @@ async function resolveAll(
     asiBonuses: await asiBonuses(resolver, character),
     originFeats: await originFeats(resolver, character),
     epicBoons: await epicBoons(resolver, character),
+    invocations: await invocations(resolver, character),
     grantedSpells: await grantedSpells(port, resolver, character),
     spells: await spells(resolver, character),
     cantrips: await cantrips(resolver, character),
     items: await items(resolver, character),
+    goldCp: character.goldCp,
+    startingOptions: await startingOptions(resolver, character),
+    purchases: await purchases(resolver, character),
     conditions: await conditions(resolver, character),
     effects: await effects(resolver, character),
     damageModifiers: await damageModifiers(resolver, character),
-    spellSlotSpends: await spellSlotSpends(resolver, character),
+    spellSlotSpends: await spellSlotSpends(port, resolver, character),
   };
 }
 
@@ -253,9 +299,10 @@ async function validateVariant(
   }
 }
 
-/** The distribution is app-enforced: zero rows means "not chosen yet", and a
- *  complete choice is exactly three rows summing to three, drawn from the
- *  background's own pool. */
+/** The distribution is app-enforced: zero rows means "not chosen yet". A
+ *  complete choice is either +2/+1 on two different background abilities or
+ *  +1/+1/+1 on all three. A legacy +2/+1/+1 shape is kept and warned about;
+ *  it never blocks an import. */
 async function validateBackgroundAsi(
   port: DatabasePort,
   resolver: ReferenceResolver,
@@ -264,19 +311,10 @@ async function validateBackgroundAsi(
 ): Promise<void> {
   const rows = character.backgroundAsi;
   if (rows.length === 0) return;
-  if (rows.length !== 3) {
-    resolver.blockers.push(
-      `character "${character.name}" must apply its background bonuses as three rows`,
-    );
-    return;
-  }
-  const twos = rows.filter((row) => row.bonus === 2).length;
-  const ones = rows.filter((row) => row.bonus === 1).length;
-  const distribution = twos === 0 ? ones === 3 : twos === 1 && ones === 2;
-  if (!distribution) {
-    resolver.blockers.push(
-      `character "${character.name}" must apply +2/+1/+1 or +1/+1/+1 to its background abilities`,
-    );
+
+  const distributionProblem = backgroundAsiProblem(rows);
+  if (distributionProblem !== null) {
+    resolver.warnings.push(`character "${character.name}" ${distributionProblem}`);
   }
   if (!background.found) return;
 
@@ -289,11 +327,38 @@ async function validateBackgroundAsi(
   const allowed = new Set(pool.map((row) => row.code));
   for (const row of rows) {
     if (!allowed.has(row.ability)) {
-      resolver.blockers.push(
+      resolver.warnings.push(
         `character "${character.name}" takes a background bonus to ${row.ability}, which the background does not offer`,
       );
     }
+    if (effectiveAbilityScore(character, row.ability) > 20) {
+      resolver.warnings.push(
+        `character "${character.name}" has a background bonus that raises ${row.ability} above 20`,
+      );
+    }
   }
+}
+
+/** Null when the rows are one of the two legal shapes, otherwise a sentence
+ *  the resolver prefixes with the character's name. */
+function backgroundAsiProblem(
+  rows: Readonly<Character['backgroundAsi']>,
+): string | null {
+  const abilities = new Set(rows.map((row) => row.ability));
+  if (abilities.size !== rows.length) {
+    return 'applies two background bonuses to the same ability';
+  }
+  if (rows.length === 2) {
+    const twos = rows.filter((row) => row.bonus === 2).length;
+    const ones = rows.filter((row) => row.bonus === 1).length;
+    if (twos === 1 && ones === 1) return null;
+    return 'must apply its two background bonuses as +2/+1';
+  }
+  if (rows.length === 3) {
+    if (rows.every((row) => row.bonus === 1)) return null;
+    return 'must apply its background bonuses as +2/+1 or +1/+1/+1';
+  }
+  return 'must apply its background bonuses as +2/+1 or +1/+1/+1';
 }
 
 async function validateProficiencies(
@@ -312,10 +377,24 @@ async function validateProficiencies(
       classId: entry.classId,
       subclassId: entry.subclassId,
     })),
+    await selectedOptionFeatures(resolver, character),
   );
   for (const problem of proficiencyProblems(plan, character)) {
     resolver.blockers.push(`character "${character.name}" ${problem}`);
   }
+}
+
+async function selectedOptionFeatures(
+  resolver: ReferenceResolver,
+  character: Character,
+): Promise<number[]> {
+  const ids: number[] = [];
+  for (const pick of character.featureChoices) {
+    if (!('feature' in pick.payload)) continue;
+    const feature = await resolver.keyedRef('feature', pick.payload.feature);
+    if (feature.found) ids.push(feature.id);
+  }
+  return ids;
 }
 
 /** Class picks and spells the character's classes and levels do not allow:
@@ -363,8 +442,20 @@ function spellProblems(
   for (const entry of character.classes) {
     const choice = choices.find((candidate) => candidate.ref === entry.class);
     if (choice === undefined) continue;
-    const plan = buildSpellPlan(choice, entry.level, castingModifier(choice, scores));
-    const classOptions = options.get(entry.class) ?? emptyClassOptions();
+    const subclass = choice.subclasses.find(
+      (candidate) => candidate.ref === entry.subclass,
+    );
+    const ability = spellcastingAbilityFor(choice, subclass);
+    const plan = buildSpellPlan(
+      choice,
+      entry.level,
+      castingModifier(ability, scores),
+      subclass,
+    );
+    const classOptions = optionsWithSubclassSpells(
+      options.get(entry.class) ?? emptyClassOptions(),
+      subclass,
+    );
     problems.push(
       ...spellPlanProblems(plan, character.spells, character.cantrips, entry.class),
       ...spellContentProblems(
@@ -398,15 +489,15 @@ function straySpellClasses(character: Character): string[] {
 }
 
 function castingModifier(
-  choice: ClassChoice,
+  ability: AbilityCode | null,
   scores: Readonly<Record<AbilityCode, number>>,
 ): number {
-  if (choice.spellcastingAbility === null) return 0;
-  return abilityModifier(scores[choice.spellcastingAbility] ?? 10);
+  if (ability === null) return 0;
+  return abilityModifier(scores[ability] ?? 10);
 }
 
 function emptyClassOptions(): ClassOptions {
-  return { feats: [], spells: [], weapons: [] };
+  return { feats: [], spells: [], weapons: [], invocations: [] };
 }
 
 
@@ -463,9 +554,95 @@ async function skills(
   const rows: ResolvedCharacter['skills'] = [];
   for (const skill of character.skills) {
     const skillId = await resolver.keyedRef('skill', skill.skill);
-    if (skillId.found) rows.push({ skillId: skillId.id, proficient: skill.proficient });
+    if (skillId.found) {
+      rows.push({
+        skillId: skillId.id,
+        proficient: skill.proficient,
+        expertise: skill.expertise,
+      });
+    }
   }
   return rows;
+}
+
+async function featureChoices(
+  port: DatabasePort,
+  resolver: ReferenceResolver,
+  character: Character,
+): Promise<ResolvedCharacter['featureChoices']> {
+  const rows: ResolvedCharacter['featureChoices'] = [];
+  for (const pick of character.featureChoices) {
+    const featureId = await resolver.keyedRef('feature', pick.feature);
+    if (!featureId.found) continue;
+
+    const choice = await port.get<{ present: number }>(
+      'SELECT 1 AS present FROM feature_choice WHERE feature_id = ? AND choice_key = ?',
+      [featureId.id, pick.choiceKey],
+    );
+    if (choice === undefined) {
+      resolver.blockers.push(
+        `character "${character.name}" picks a choice "${pick.choiceKey}" the feature does not declare`,
+      );
+      continue;
+    }
+
+    const payload = await resolveChoicePayload(resolver, pick.payload);
+    if (payload === null) continue;
+    rows.push({
+      featureId: featureId.id,
+      choiceKey: pick.choiceKey,
+      pickNo: pick.pickNo,
+      payload,
+    });
+  }
+  return rows;
+}
+
+async function resolveChoicePayload(
+  resolver: ReferenceResolver,
+  payload: CharacterFeatureChoicePayload,
+): Promise<ResolvedFeatureChoicePayload | null> {
+  if ('skill' in payload) {
+    const skill = await resolver.keyedRef('skill', payload.skill);
+    if (!skill.found) return null;
+    return { skillId: skill.id };
+  }
+  if ('tool' in payload) {
+    const tool = await resolver.keyedRef('tool', payload.tool);
+    if (!tool.found) return null;
+    return { toolId: tool.id };
+  }
+  if ('language' in payload) {
+    const language = await resolver.keyedRef('language', payload.language);
+    if (!language.found) return null;
+    return { languageId: language.id };
+  }
+  if ('feat' in payload) {
+    const feat = await resolver.keyedRef('feat', payload.feat);
+    if (!feat.found) return null;
+    return { featId: feat.id };
+  }
+  if ('spell' in payload) {
+    const spell = await resolver.keyedRef('spell', payload.spell);
+    if (!spell.found) return null;
+    return { spellId: spell.id };
+  }
+  if ('ability' in payload) {
+    const ability = await resolver.codeRef('ability', payload.ability);
+    if (!ability.found) return null;
+    return { abilityId: ability.id };
+  }
+  if ('feature' in payload) {
+    const feature = await resolver.keyedRef('feature', payload.feature);
+    if (!feature.found) return null;
+    return { featureId: feature.id };
+  }
+  if ('invocation' in payload) {
+    const invocation = await resolver.keyedRef('invocation', payload.invocation);
+    if (!invocation.found) return null;
+    return { invocationId: invocation.id };
+  }
+  return { valueText: payload.valueText };
 }
 
 async function tools(
@@ -605,6 +782,18 @@ async function epicBoons(
   return rows;
 }
 
+async function invocations(
+  resolver: ReferenceResolver,
+  character: Character,
+): Promise<ResolvedCharacter['invocations']> {
+  const rows: ResolvedCharacter['invocations'] = [];
+  for (const invocation of character.invocations) {
+    const invocationId = await resolver.keyedRef('invocation', invocation);
+    if (invocationId.found) rows.push({ invocationId: invocationId.id });
+  }
+  return rows;
+}
+
 async function grantedSpells(
   port: DatabasePort,
   resolver: ReferenceResolver,
@@ -640,7 +829,12 @@ async function spells(
     const spellId = await resolver.keyedRef('spell', spell.spell);
     const classId = await resolver.keyedRef('class', spell.class);
     if (spellId.found && classId.found) {
-      rows.push({ spellId: spellId.id, classId: classId.id, prepared: spell.prepared });
+      rows.push({
+        spellId: spellId.id,
+        classId: classId.id,
+        prepared: spell.prepared,
+        inSpellbook: spell.inSpellbook,
+      });
     }
   }
   return rows;
@@ -674,6 +868,36 @@ async function items(
         quantity: item.quantity,
         equipped: item.equipped,
         attuned: item.attuned,
+      });
+    }
+  }
+  return rows;
+}
+
+async function startingOptions(
+  resolver: ReferenceResolver,
+  character: Character,
+): Promise<ResolvedCharacter['startingOptions']> {
+  const rows: ResolvedCharacter['startingOptions'] = [];
+  for (const option of character.startingOptions) {
+    const optionId = await resolver.keyedRef('starting_equipment_option', option);
+    if (optionId.found) rows.push({ optionId: optionId.id });
+  }
+  return rows;
+}
+
+async function purchases(
+  resolver: ReferenceResolver,
+  character: Character,
+): Promise<ResolvedCharacter['purchases']> {
+  const rows: ResolvedCharacter['purchases'] = [];
+  for (const purchase of character.purchases) {
+    const itemId = await resolver.keyedRef('item', purchase.item);
+    if (itemId.found) {
+      rows.push({
+        itemId: itemId.id,
+        quantity: purchase.quantity,
+        costCp: purchase.costCp,
       });
     }
   }
@@ -755,21 +979,38 @@ async function damageModifiers(
 }
 
 async function spellSlotSpends(
+  port: DatabasePort,
   resolver: ReferenceResolver,
   character: Character,
 ): Promise<ResolvedCharacter['spellSlotSpends']> {
   const rows: ResolvedCharacter['spellSlotSpends'] = [];
   for (const spend of character.spellSlotSpends) {
-    const classId = await resolver.keyedRef('class', spend.class);
-    if (classId.found) {
-      rows.push({
-        classId: classId.id,
-        slotLevel: spend.slotLevel,
-        spent: spend.spent,
-        shortRestGeneration: spend.shortRestGeneration,
-        longRestGeneration: spend.longRestGeneration,
-      });
-    }
+    const pool = await slotPoolFor(port, resolver, spend);
+    rows.push({
+      pool,
+      slotLevel: spend.slotLevel,
+      spent: spend.spent,
+      shortRestGeneration: spend.shortRestGeneration,
+      longRestGeneration: spend.longRestGeneration,
+    });
   }
   return rows;
+}
+
+/** Pre-013 files named a class. The class's progression decides whether that
+ *  pool is Pact Magic; the export from now on writes the pool directly. */
+async function slotPoolFor(
+  port: DatabasePort,
+  resolver: ReferenceResolver,
+  spend: Character['spellSlotSpends'][number],
+): Promise<'spellcasting' | 'pact'> {
+  if (spend.legacyClass === undefined) return spend.pool;
+  const classId = await resolver.keyedRef('class', spend.legacyClass);
+  if (!classId.found) return spend.pool;
+  const row = await port.get<{ casting_progression: string }>(
+    'SELECT casting_progression FROM class WHERE id = ?',
+    [classId.id],
+  );
+  if (row?.casting_progression === 'pact') return 'pact';
+  return spend.pool;
 }

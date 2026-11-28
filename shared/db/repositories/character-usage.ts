@@ -107,6 +107,13 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
              WHERE e.feat_id = ?`,
       via: 'character_epic_boon',
     },
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feature_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.feat_id = ?`,
+      via: 'character_feature_choice',
+    },
   ],
   feature: [
     {
@@ -122,6 +129,29 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
               JOIN player_character c ON c.id = g.character_id
              WHERE g.feature_id = ?`,
       via: 'character_granted_spell',
+    },
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feature_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.feature_id = ?`,
+      via: 'character_feature_choice',
+    },
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feature_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.option_feature_id = ?`,
+      via: 'character_feature_choice',
+    },
+  ],
+  invocation: [
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feature_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.invocation_id = ?`,
+      via: 'character_feature_choice',
     },
   ],
   spell: [
@@ -145,6 +175,13 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
               JOIN player_character c ON c.id = g.character_id
              WHERE g.spell_id = ?`,
       via: 'character_granted_spell',
+    },
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feature_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.spell_id = ?`,
+      via: 'character_feature_choice',
     },
   ],
   effect: [
@@ -178,6 +215,13 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
              WHERE dm.item_id = ?`,
       via: 'character_damage_modifier',
     },
+    {
+      sql: `SELECT c.name AS character
+              FROM character_purchase p
+              JOIN player_character c ON c.id = p.character_id
+             WHERE p.item_id = ?`,
+      via: 'character_purchase',
+    },
   ],
   skill: [
     {
@@ -187,6 +231,13 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
              WHERE s.skill_id = ?`,
       via: 'character_skill',
     },
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feature_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.skill_id = ?`,
+      via: 'character_feature_choice',
+    },
   ],
   tool: [
     {
@@ -195,6 +246,13 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
               JOIN player_character c ON c.id = t.character_id
              WHERE t.tool_id = ?`,
       via: 'character_tool',
+    },
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feature_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.tool_id = ?`,
+      via: 'character_feature_choice',
     },
   ],
   condition: [
@@ -206,7 +264,25 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
       via: 'character_condition',
     },
   ],
-  language: [],
+  language: [
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feature_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.language_id = ?`,
+      via: 'character_feature_choice',
+    },
+  ],
+  starting_equipment_option: [
+    {
+      sql: `SELECT c.name AS character
+              FROM character_starting_option x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.option_id = ?`,
+      via: 'character_starting_option',
+    },
+  ],
+  premade: [],
 };
 
 export async function charactersUsing(

@@ -38,4 +38,32 @@
       Obey multiclass requirements
     </mat-slide-toggle>
   </section>
+
+  <section class="field">
+    <h3>Strict rules</h3>
+    <p class="hint">
+      Off by default: an incomplete choice is kept and reported. Turn it on to
+      block saving until every rule finding is resolved.
+    </p>
+    <mat-slide-toggle
+      [checked]="rules().strictRules"
+      (change)="updateRule('strictRules', $event.checked)"
+    >
+      Block saving on unresolved choices
+    </mat-slide-toggle>
+  </section>
+
+  <section class="field">
+    <h3>Custom equipment</h3>
+    <p class="hint">
+      Off by default: equipment comes from the class and background packages.
+      Turn it on to buy extra gear and record what it cost.
+    </p>
+    <mat-slide-toggle
+      [checked]="rules().allowCustomEquipment"
+      (change)="updateRule('allowCustomEquipment', $event.checked)"
+    >
+      Allow custom purchases
+    </mat-slide-toggle>
+  </section>
 </div>

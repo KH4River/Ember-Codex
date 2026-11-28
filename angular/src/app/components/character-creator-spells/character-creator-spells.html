@@ -1,12 +1,27 @@
 <section class="spells-card">
   <div class="section-head">
     <h3>{{ classChoice().name }} spells</h3>
-    <p class="hint">Cantrips are known; leveled spells are prepared.</p>
+    <p class="hint">
+      Cantrips are known; leveled spells are prepared. Granted spells are always
+      available.
+    </p>
   </div>
 
-  @if (plan().cantripCap === 0 && plan().maxSpellLevel === 0) {
-    <p class="empty">This class casts no spells at level {{ level() }}.</p>
-  } @else {
+  @if (grantedSpells().length > 0) {
+    <h4>Granted spells</h4>
+    <ul class="granted">
+      @for (grant of grantedSpells(); track grant.spell) {
+        <li>
+          {{ grant.name }}
+          @if (grant.replaceable) {
+            <span class="badge">Replaceable</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (plan().cantripCap > 0 || plan().maxSpellLevel > 0) {
     @if (warning(); as message) {
       <p class="warning" role="alert">{{ message }}</p>
     }
@@ -68,5 +83,7 @@
         }
       </ul>
     }
+  } @else if (grantedSpells().length === 0) {
+    <p class="empty">This class casts no spells at level {{ level() }}.</p>
   }
 </section>

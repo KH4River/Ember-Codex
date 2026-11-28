@@ -1,0 +1,700 @@
+import type { AbilityCode, Ref } from '../models/ContentPack';
+import type {
+  BackgroundDetail,
+  Character,
+  CharacterAsiBonus,
+  CharacterBackgroundAsi,
+  CharacterCantrip,
+  CharacterFeatureChoice,
+  CharacterGrantPick,
+  CharacterItem,
+  CharacterOriginFeat,
+  CharacterSkill,
+  CharacterSpell,
+  CharacterTool,
+  ClassChoice,
+  ClassOptions,
+  CreationContent,
+  FeatChoice,
+  FeatureDetail,
+  ProficiencyChoice,
+  SubclassChoice,
+} from '../models/Character';
+import { ABILITY_CODES } from '../models/Character';
+import {
+  assignStandardArrayByPriority,
+  type RandomSource,
+} from './abilityScores';
+import {
+  abilityModifier,
+  applyClassSavingThrows,
+  derivedHpMaxForClasses,
+  effectiveAbilityScoreFor,
+} from './derive';
+import { emptyCharacter } from './emptyCharacter';
+import { expectedCount } from './featureChoices';
+import {
+  buildGrantPlan,
+  featCategoryFor,
+  grantKindLabel,
+  type ExpectedGrantSlot,
+} from './grants';
+import { originFeatPool } from './originFeats';
+import { buildProficiencyPlanFor } from './proficiencies';
+import { buildSpellPlan, optionsWithSubclassSpells, spellcastingAbilityFor } from './spells';
+
+/** Quick Build fills an ordinary character from installed content. The same
+ *  generator backs Randomize; the only difference is whether a random source
+ *  chooses between the legal options. Class and species always come from the
+ *  player, never from the source. */
+
+export interface QuickBuildRequest {
+  uuid: string;
+  name: string;
+  classRef: Ref;
+  speciesRef: Ref;
+  variantRef?: Ref | null;
+  backgroundRef?: Ref | null;
+  random?: RandomSource;
+}
+
+export interface QuickBuildSources {
+  classes: readonly ClassChoice[];
+  content: CreationContent;
+  options: ClassOptions;
+}
+
+export interface QuickBuildResult {
+  character: Character;
+  notes: string[];
+}
+
+export function quickBuildCharacter(
+  request: QuickBuildRequest,
+  sources: QuickBuildSources,
+): QuickBuildResult | null {
+  const classChoice = sources.classes.find((entry) => entry.ref === request.classRef);
+  if (classChoice === undefined) return null;
+
+  const random = request.random;
+  const notes: string[] = [];
+  const background = chooseBackground(
+    request,
+    classChoice,
+    sources.content.backgrounds,
+    random,
+  );
+  notes.push(backgroundNote(background));
+
+  const priority = classScorePriority(classChoice);
+  const subclass = classChoice.subclasses.find((entry) => entry.unlockLevel <= 1);
+  const base = emptyCharacter(request.uuid, request.name);
+  const abilities = assignStandardArrayByPriority(base.abilities, priority);
+  notes.push(
+    "Assigned the standard array, with the class's primary abilities first.",
+  );
+
+  const backgroundAsi = chooseBackgroundAsi(background, priority, random);
+  const scoresBeforeGrants = scoresFor(abilities, backgroundAsi, []);
+  const grantPlan = buildGrantPlan(
+    [{ class: classChoice.ref, level: 1 }],
+    sources.classes,
+  );
+  const grants = chooseGrants(
+    grantPlan,
+    sources.options,
+    scoresBeforeGrants,
+    priority,
+    random,
+  );
+
+  const scores = scoresFor(abilities, backgroundAsi, grants.bonuses);
+  const spells = chooseSpells(classChoice, subclass, sources.options, scores, random);
+  const proficiencies = chooseProficiencies(
+    background,
+    classChoice,
+    subclass,
+    random,
+  );
+  const equipment = chooseEquipment(
+    classChoice,
+    sources.options,
+    sources.content,
+    random,
+  );
+  const originFeats = chooseOriginFeat(background, sources.content, random);
+  const choices = chooseFeatureChoices(
+    classChoice,
+    subclass,
+    sources,
+    proficiencies.skills,
+    priority,
+    random,
+    notes,
+  );
+
+  const character: Character = {
+    ...base,
+    species: request.speciesRef,
+    variant: request.variantRef ?? null,
+    background: background?.ref ?? '',
+    rules: { ...base.rules, abilityMethod: 'standard' },
+    abilities: applyClassSavingThrows(abilities, classChoice.savingThrows),
+    backgroundAsi,
+    skills: proficiencies.skills,
+    tools: proficiencies.tools,
+    classes: [{ class: classChoice.ref, level: 1, subclass: subclass?.ref ?? null }],
+    grantPicks: grants.picks,
+    asiBonuses: grants.bonuses,
+    originFeats,
+    spells: spells.spells,
+    cantrips: spells.cantrips,
+    items: equipment.items,
+    featureChoices: choices,
+  };
+
+  notes.push(...grants.notes, ...spells.notes, ...equipment.notes);
+  return {
+    character: withDerivedHp(applyChoiceProjections(character), classChoice),
+    notes,
+  };
+}
+
+/** The class's own ability priorities, strongest first. Spellcasting and the
+ *  multiclass gate name the class's primary abilities; a class with neither
+ *  falls back to its saving throws. */
+export function classPrimaryAbilities(classChoice: ClassChoice): AbilityCode[] {
+  const codes: AbilityCode[] = [];
+  if (classChoice.spellcastingAbility !== null) {
+    codes.push(classChoice.spellcastingAbility);
+  }
+  for (const prereq of classChoice.multiclassPrereqs) {
+    codes.push(...prereq.from);
+  }
+  if (codes.length === 0) codes.push(...classChoice.savingThrows);
+  return unique(codes);
+}
+
+/** The standard array follows this order. CON comes before the remaining
+ *  codes because every class needs it, and saving throws are worth more than
+ *  a score the class never uses. */
+export function classScorePriority(classChoice: ClassChoice): AbilityCode[] {
+  const codes: AbilityCode[] = [
+    ...classPrimaryAbilities(classChoice),
+    'CON',
+    ...classChoice.savingThrows,
+    ...ABILITY_CODES,
+  ];
+  return unique(codes);
+}
+
+function unique(codes: readonly AbilityCode[]): AbilityCode[] {
+  return codes.filter((code, index) => codes.indexOf(code) === index);
+}
+
+function chooseBackground(
+  request: QuickBuildRequest,
+  classChoice: ClassChoice,
+  backgrounds: readonly BackgroundDetail[],
+  random?: RandomSource,
+): BackgroundDetail | undefined {
+  const named = request.backgroundRef;
+  if (named !== undefined && named !== null && named !== '') {
+    const explicit = backgrounds.find((entry) => entry.ref === named);
+    if (explicit !== undefined) return explicit;
+  }
+
+  const primary = classPrimaryAbilities(classChoice);
+  const preferred = backgrounds.filter((background) =>
+    background.abilities.some((ability) => primary.includes(ability)),
+  );
+  if (preferred.length > 0) return pick(preferred, random);
+  return pick(backgrounds, random);
+}
+
+function backgroundNote(background: BackgroundDetail | undefined): string {
+  if (background === undefined) {
+    return 'No background is installed; choose one before saving.';
+  }
+  return `Chose the background "${background.name}".`;
+}
+
+function orderByPriority(
+  abilities: readonly AbilityCode[],
+  priority: readonly AbilityCode[],
+): AbilityCode[] {
+  const order = [...priority, ...ABILITY_CODES];
+  return [...abilities].sort(
+    (left, right) => order.indexOf(left) - order.indexOf(right),
+  );
+}
+
+/** A background grants +2/+1 across two of its abilities, or +1/+1/+1 across
+ *  all three. Quick Build takes the +2/+1 shape and puts the +2 on the class's
+ *  strongest background ability, or picks it at random when the caller supplied
+ *  a source. */
+function chooseBackgroundAsi(
+  background: BackgroundDetail | undefined,
+  priority: readonly AbilityCode[],
+  random?: RandomSource,
+): CharacterBackgroundAsi[] {
+  if (background === undefined) return [];
+  const pool = background.abilities.filter(
+    (ability, index) => background.abilities.indexOf(ability) === index,
+  );
+  const chosen = orderByPriority(pool, priority).slice(0, 2);
+  if (chosen.length < 2) {
+    return chosen.map((ability) => ({ ability, bonus: 1 }));
+  }
+  const plusTwo = pick(chosen, random) ?? chosen[0];
+  return chosen.map((ability) => {
+    let bonus = 1;
+    if (ability === plusTwo) bonus = 2;
+    return { ability, bonus };
+  });
+}
+
+function scoresFor(
+  abilities: Character['abilities'],
+  backgroundAsi: readonly CharacterBackgroundAsi[],
+  asiBonuses: readonly CharacterAsiBonus[],
+): Record<AbilityCode, number> {
+  const scores = {} as Record<AbilityCode, number>;
+  for (const ability of ABILITY_CODES) {
+    const base = abilities.find((entry) => entry.ability === ability)?.base ?? 10;
+    scores[ability] = effectiveAbilityScoreFor(
+      ability,
+      base,
+      backgroundAsi,
+      asiBonuses,
+    );
+  }
+  return scores;
+}
+
+interface GrantChoices {
+  picks: CharacterGrantPick[];
+  bonuses: CharacterAsiBonus[];
+  notes: string[];
+}
+
+function chooseGrants(
+  plan: readonly ExpectedGrantSlot[],
+  options: ClassOptions,
+  scores: Readonly<Record<AbilityCode, number>>,
+  priority: readonly AbilityCode[],
+  random?: RandomSource,
+): GrantChoices {
+  const picks: CharacterGrantPick[] = [];
+  const bonuses: CharacterAsiBonus[] = [];
+  const notes: string[] = [];
+  const usedFeats = new Set<Ref>();
+  const usedWeapons = new Set<Ref>();
+
+  for (const slot of plan) {
+    if (slot.kind === 'weapon_mastery') {
+      const weapon = pick(
+        options.weapons.filter((entry) => !usedWeapons.has(entry.ref)),
+        random,
+      );
+      if (weapon === undefined) {
+        notes.push(
+          `No mastery weapon is installed for ${slot.className}; the slot is left open.`,
+        );
+        picks.push(emptyPick(slot));
+        continue;
+      }
+      usedWeapons.add(weapon.ref);
+      picks.push({ ...emptyPick(slot), item: weapon.ref });
+      continue;
+    }
+
+    if (slot.kind === 'asi_or_feat') {
+      const feat = pick(legalFeats(options, slot, scores, usedFeats), random);
+      if (feat !== undefined) {
+        usedFeats.add(feat.ref);
+        picks.push({ ...emptyPick(slot), feat: feat.ref });
+        continue;
+      }
+      const chosen = twoAbilityBonuses(priority);
+      picks.push(emptyPick(slot));
+      for (const entry of chosen) {
+        bonuses.push({
+          class: slot.class,
+          level: slot.level,
+          pickNo: slot.pickNo,
+          ...entry,
+        });
+      }
+      notes.push(
+        `No general feat matched the ability scores, so two ability scores improved at ${slot.className} level ${slot.level}.`,
+      );
+      continue;
+    }
+
+    const feat = pick(legalFeats(options, slot, scores, usedFeats), random);
+    if (feat === undefined) {
+      notes.push(
+        `No ${grantKindLabel(slot.kind)} content is installed for ${slot.className}; the slot is left open.`,
+      );
+      picks.push(emptyPick(slot));
+      continue;
+    }
+    usedFeats.add(feat.ref);
+    picks.push({ ...emptyPick(slot), feat: feat.ref });
+  }
+  return { picks, bonuses, notes };
+}
+
+function legalFeats(
+  options: ClassOptions,
+  slot: ExpectedGrantSlot,
+  scores: Readonly<Record<AbilityCode, number>>,
+  usedFeats: ReadonlySet<Ref>,
+): FeatChoice[] {
+  const category = featCategoryFor(slot.kind);
+  return options.feats.filter(
+    (feat) =>
+      feat.category === category &&
+      !usedFeats.has(feat.ref) &&
+      feat.prerequisites.every(
+        (prereq) => (scores[prereq.ability] ?? 10) >= prereq.minScore,
+      ),
+  );
+}
+
+function twoAbilityBonuses(
+  priority: readonly AbilityCode[],
+): { ability: AbilityCode; bonus: number }[] {
+  const distinct = unique(priority);
+  if (distinct.length >= 2) {
+    return [
+      { ability: distinct[0], bonus: 1 },
+      { ability: distinct[1], bonus: 1 },
+    ];
+  }
+  if (distinct.length === 1) return [{ ability: distinct[0], bonus: 2 }];
+  return [];
+}
+
+function emptyPick(slot: ExpectedGrantSlot): CharacterGrantPick {
+  return {
+    class: slot.class,
+    level: slot.level,
+    kind: slot.kind,
+    pickNo: slot.pickNo,
+    feat: null,
+    item: null,
+  };
+}
+
+interface SpellChoices {
+  spells: CharacterSpell[];
+  cantrips: CharacterCantrip[];
+  notes: string[];
+}
+
+function chooseSpells(
+  classChoice: ClassChoice,
+  subclass: SubclassChoice | undefined,
+  options: ClassOptions,
+  scores: Readonly<Record<AbilityCode, number>>,
+  random?: RandomSource,
+): SpellChoices {
+  const ability = spellcastingAbilityFor(classChoice, subclass);
+  let castingModifier = 0;
+  if (ability !== null) {
+    castingModifier = abilityModifier(scores[ability] ?? 10);
+  }
+  const plan = buildSpellPlan(classChoice, 1, castingModifier, subclass);
+  const choices = optionsWithSubclassSpells(options, subclass);
+  const cantripOptions = choices.spells.filter((spell) => spell.level === 0);
+  const spellOptions = choices.spells.filter(
+    (spell) => spell.level > 0 && spell.level <= plan.maxSpellLevel,
+  );
+  const cantrips = pickMany(cantripOptions, plan.cantripCap, random);
+  const spells = pickMany(spellOptions, plan.preparedCap, random);
+
+  const notes: string[] = [];
+  if (cantrips.length < plan.cantripCap) {
+    notes.push(
+      `Only ${cantrips.length} of ${plan.cantripCap} ${classChoice.name} cantrips are available.`,
+    );
+  }
+  if (spells.length < plan.preparedCap) {
+    notes.push(
+      `Only ${spells.length} of ${plan.preparedCap} ${classChoice.name} prepared spells are available.`,
+    );
+  }
+
+  return {
+    spells: spells.map((spell) => ({
+      spell: spell.ref,
+      class: classChoice.ref,
+      prepared: true,
+      inSpellbook: true,
+    })),
+    cantrips: cantrips.map((spell) => ({
+      spell: spell.ref,
+      class: classChoice.ref,
+    })),
+    notes,
+  };
+}
+
+interface ProficiencySelection {
+  skills: CharacterSkill[];
+  tools: CharacterTool[];
+}
+
+function chooseProficiencies(
+  background: BackgroundDetail | undefined,
+  classChoice: ClassChoice,
+  subclass: SubclassChoice | undefined,
+  random?: RandomSource,
+): ProficiencySelection {
+  let subclasses: SubclassChoice[] = [];
+  if (subclass !== undefined) subclasses = [subclass];
+  const plan = buildProficiencyPlanFor(background, [classChoice], subclasses);
+  const skills = new Set(plan.grantedSkills.map((entry) => entry.ref));
+  const tools = new Set(plan.grantedTools.map((entry) => entry.ref));
+  fillPool(skills, plan.skillChoice, random);
+  fillPool(tools, plan.toolChoice, random);
+  return {
+    skills: [...skills].map((skill) => ({ skill, proficient: true, expertise: false })),
+    tools: [...tools].map((tool) => ({ tool, proficient: true })),
+  };
+}
+
+function fillPool(
+  selected: Set<Ref>,
+  choice: ProficiencyChoice | null,
+  random?: RandomSource,
+): void {
+  if (choice === null) return;
+  let remaining = choice.choose;
+  while (remaining > 0) {
+    const candidates = choice.from.filter((entry) => !selected.has(entry.ref));
+    const next = pick(candidates, random);
+    if (next === undefined) return;
+    selected.add(next.ref);
+    remaining -= 1;
+  }
+}
+
+interface EquipmentSelection {
+  items: CharacterItem[];
+  notes: string[];
+}
+
+/** The pack format has no starting kit, so Quick Build equips the first
+ *  armour the class trains with and the first weapon it can master. Both stay
+ *  on the Equipment step for the player to change. */
+function chooseEquipment(
+  classChoice: ClassChoice,
+  options: ClassOptions,
+  content: CreationContent,
+  random?: RandomSource,
+): EquipmentSelection {
+  const armour = pick(
+    content.items.filter(
+      (item) =>
+        item.armour !== null &&
+        classChoice.armourTypes.includes(item.armour.type) &&
+        !item.requiresAttunement,
+    ),
+    random,
+  );
+  const weapon = pick(options.weapons, random);
+
+  const items: CharacterItem[] = [];
+  const names: string[] = [];
+  if (armour !== undefined) {
+    items.push({ item: armour.ref, quantity: 1, equipped: true, attuned: false });
+    names.push(armour.name);
+  }
+  if (weapon !== undefined) {
+    items.push({ item: weapon.ref, quantity: 1, equipped: true, attuned: false });
+    names.push(weapon.name);
+  }
+  if (names.length === 0) {
+    return {
+      items,
+      notes: [
+        'No usable starting armour or weapon is installed; add equipment on the Equipment step.',
+      ],
+    };
+  }
+  return {
+    items,
+    notes: [`Equipped ${names.join(' and ')}; the pack describes no starting kit.`],
+  };
+}
+
+function chooseOriginFeat(
+  background: BackgroundDetail | undefined,
+  content: CreationContent,
+  random?: RandomSource,
+): CharacterOriginFeat[] {
+  const feat = pick(originFeatPool(background, content.originFeats), random);
+  if (feat === undefined) return [];
+  return [{ feat: feat.ref, origin: 'background' }];
+}
+
+function withDerivedHp(character: Character, classChoice: ClassChoice): Character {
+  const max =
+    derivedHpMaxForClasses(character, [
+      { hitDie: classChoice.hitDie, level: 1 },
+    ]) ?? 1;
+  return { ...character, hp: { max, current: max, temp: character.hp.temp } };
+}
+
+function chooseFeatureChoices(
+  classChoice: ClassChoice,
+  subclass: SubclassChoice | undefined,
+  sources: QuickBuildSources,
+  proficientSkills: readonly CharacterSkill[],
+  priority: readonly AbilityCode[],
+  random: RandomSource | undefined,
+  notes: string[],
+): CharacterFeatureChoice[] {
+  const features = [...(classChoice.features ?? []), ...(subclass?.features ?? [])];
+  const choices: CharacterFeatureChoice[] = [];
+  for (const feature of features) {
+    for (const choice of feature.choices ?? []) {
+      const count = expectedCount(choice, 1);
+      const payloads = choicePayloads(choice.kind, choice, sources, proficientSkills, priority, random);
+      let pickNo = 0;
+      for (const payload of payloads.slice(0, count)) {
+        pickNo += 1;
+        choices.push({
+          feature: feature.ref,
+          choiceKey: choice.key,
+          pickNo,
+          payload,
+        });
+      }
+      if (payloads.length < count) {
+        notes.push(
+          `${feature.name} offers ${payloads.length} of ${count} "${choice.key}" picks; the rest are left open.`,
+        );
+      }
+    }
+  }
+  return choices;
+}
+
+function choicePayloads(
+  kind: string,
+  choice: NonNullable<FeatureDetail['choices']>[number],
+  sources: QuickBuildSources,
+  proficientSkills: readonly CharacterSkill[],
+  priority: readonly AbilityCode[],
+  random: RandomSource | undefined,
+): CharacterFeatureChoice['payload'][] {
+  const payloads: CharacterFeatureChoice['payload'][] = [];
+  for (const option of choice.options) {
+    if (option.ref === null) continue;
+    payloads.push(payloadForOption(kind, option.ref));
+  }
+  if (payloads.length > 0) return payloads;
+
+  const openPool = openPoolFor(kind, sources, proficientSkills, priority);
+  const picked = pickMany(openPool, expectedCount(choice, 1), random);
+  return picked.map((ref) => payloadForOption(kind, ref));
+}
+
+/** The open pool a kind falls back to when the pack declares no options. */
+function openPoolFor(
+  kind: string,
+  sources: QuickBuildSources,
+  proficientSkills: readonly CharacterSkill[],
+  priority: readonly AbilityCode[],
+): string[] {
+  if (kind === 'ability') return [...priority, ...ABILITY_CODES].filter(uniqueRef);
+  if (kind === 'skill') return sources.content.skills.map((entry) => entry.ref);
+  if (kind === 'skill_expertise') {
+    return proficientSkills.map((entry) => entry.skill);
+  }
+  if (kind === 'tool') return sources.content.tools.map((entry) => entry.ref);
+  if (kind === 'language') return sources.content.languages.map((entry) => entry.ref);
+  if (kind === 'origin_feat') return sources.content.originFeats.map((entry) => entry.ref);
+  if (kind === 'spell' || kind === 'spellbook') {
+    return sources.options.spells.map((entry) => entry.ref);
+  }
+  return [];
+}
+
+function uniqueRef(value: string, index: number, values: readonly string[]): boolean {
+  return values.indexOf(value) === index;
+}
+
+function payloadForOption(kind: string, ref: string): CharacterFeatureChoice['payload'] {
+  if (kind === 'ability') return { ability: ref as AbilityCode };
+  if (kind === 'skill' || kind === 'skill_expertise') return { skill: ref };
+  if (kind === 'tool') return { tool: ref };
+  if (kind === 'language') return { language: ref };
+  if (kind === 'origin_feat') return { feat: ref };
+  if (kind === 'spell' || kind === 'spellbook') return { spell: ref };
+  if (kind === 'feature_option') return { feature: ref };
+  if (kind === 'invocation') return { invocation: ref };
+  return { valueText: ref };
+}
+
+function applyChoiceProjections(character: Character): Character {
+  const skills = [...character.skills];
+  const tools = [...character.tools];
+  const languages = [...character.languages];
+  const originFeats = [...character.originFeats];
+  for (const pick of character.featureChoices) {
+    if ('skill' in pick.payload) addSkill(skills, pick.payload.skill);
+    if ('tool' in pick.payload) addTool(tools, pick.payload.tool);
+    if ('language' in pick.payload) addLanguage(languages, pick.payload.language);
+    if ('feat' in pick.payload) addOriginFeat(originFeats, pick.payload.feat);
+  }
+  return { ...character, skills, tools, languages, originFeats };
+}
+
+function addSkill(rows: CharacterSkill[], skill: string): void {
+  if (rows.some((entry) => entry.skill === skill)) return;
+  rows.push({ skill, proficient: true, expertise: false });
+}
+
+function addTool(rows: Character['tools'], tool: string): void {
+  if (rows.some((entry) => entry.tool === tool)) return;
+  rows.push({ tool, proficient: true });
+}
+
+function addLanguage(rows: Character['languages'], language: string): void {
+  if (rows.some((entry) => entry.language === language)) return;
+  rows.push({ language });
+}
+
+function addOriginFeat(rows: Character['originFeats'], feat: string): void {
+  if (rows.some((entry) => entry.feat === feat)) return;
+  rows.push({ feat, origin: 'species' });
+}
+
+function pick<T>(items: readonly T[], random?: RandomSource): T | undefined {
+  if (items.length === 0) return undefined;
+  if (random === undefined) return items[0];
+  const value = Math.min(1, Math.max(0, random()));
+  const index = Math.min(items.length - 1, Math.floor(value * items.length));
+  return items[index];
+}
+
+function pickMany<T>(
+  items: readonly T[],
+  count: number,
+  random?: RandomSource,
+): T[] {
+  const remaining = [...items];
+  const picked: T[] = [];
+  while (picked.length < count && remaining.length > 0) {
+    const next = pick(remaining, random);
+    if (next === undefined) break;
+    picked.push(next);
+    remaining.splice(remaining.indexOf(next), 1);
+  }
+  return picked;
+}

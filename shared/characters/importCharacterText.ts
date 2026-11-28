@@ -4,7 +4,7 @@ import type { Character, CharacterSummary } from '../models/Character';
 import { CharacterValidationError } from './errors';
 import { writeResolvedCharacter, type CharacterWriteMode } from './saveCharacter';
 import { resolveCharacter } from './resolveCharacter';
-import { validateCharacterStructure } from './validateCharacter';
+import { validateCharacterStructure, type CharacterStructureResult } from './validateCharacter';
 
 /** Text is the entry point every caller shares: the list page, and any
  *  extractor that emits a character file. Choosing replace or keep-both is the
@@ -17,34 +17,46 @@ export interface CharacterImportTextOptions {
 }
 
 export type CharacterImportOutcome =
-  | { status: 'imported'; character: Character; uuid: string }
-  | { status: 'needs-mode'; contents: string; character: Character; installed: CharacterSummary };
+  | {
+      status: 'imported';
+      character: Character;
+      uuid: string;
+      warnings: string[];
+    }
+  | {
+      status: 'needs-mode';
+      contents: string;
+      character: Character;
+      installed: CharacterSummary;
+      warnings: string[];
+    };
 
 export async function importCharacterText(
   port: DatabasePort,
   contents: string,
   options: CharacterImportTextOptions = {},
 ): Promise<CharacterImportOutcome> {
-  const character = parseCharacter(contents);
+  const { character, warnings: structureWarnings } = parseCharacter(contents);
 
   // References first: a missing pack is a blocker even when the uuid also
   // collides, because installing the pack comes before choosing a mode.
-  const resolved = await resolveCharacter(port, character);
+  const { resolved, warnings: referenceWarnings } = await resolveCharacter(port, character);
+  const warnings = [...structureWarnings, ...referenceWarnings];
 
   if (options.mode === undefined) {
     const installed = await getCharacterSummary(port, character.uuid);
     if (installed !== undefined) {
-      return { status: 'needs-mode', contents, character, installed };
+      return { status: 'needs-mode', contents, character, installed, warnings };
     }
   }
 
   const uuid = await writeResolvedCharacter(port, character, resolved, {
     mode: options.mode ?? 'replace',
   });
-  return { status: 'imported', character: { ...character, uuid }, uuid };
+  return { status: 'imported', character: { ...character, uuid }, uuid, warnings };
 }
 
-function parseCharacter(contents: string): Character {
+function parseCharacter(contents: string): CharacterStructureResult {
   let input: unknown;
   try {
     input = JSON.parse(contents);

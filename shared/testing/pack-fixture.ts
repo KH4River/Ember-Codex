@@ -27,6 +27,7 @@ const fighter: PackClass = {
       name: 'Second Wind',
       description: 'You have a limited well of stamina you can draw on.',
       level: 1,
+      choices: [{ key: 'practice', kind: 'skill', choose: 1 }],
       effects: [
         {
           key: 'second-wind-heal',
@@ -138,7 +139,7 @@ const starPriest: PackClass = {
 
 export const packFixture: PackFile = {
   format: 'ember-codex.pack',
-  formatVersion: 2,
+  formatVersion: 1,
   source: {
     key: 'my-homebrew',
     name: 'My Homebrew',
@@ -339,8 +340,7 @@ export const packFixture: PackFile = {
     },
   ],
   items: [
-    { key: 'arrow', name: 'Arrow', weight: 0.05, costCp: 1, requiresAttunement: false, ammunition: true },
-    {
+    { key: 'arrow', name: 'Arrow', weight: 0.05, costCp: 1, requiresAttunement: false, ammunition: true },    {
       key: 'chain-shirt',
       name: 'Chain Shirt',
       weight: 20,
@@ -427,6 +427,16 @@ export const packFixture: PackFile = {
       },
     },
     { key: 'traveler-pack', name: "Traveler's Pack", weight: 5, costCp: 400, requiresAttunement: false },
+  ],
+  premades: [
+    {
+      key: 'roadwarden',
+      name: 'Roadwarden',
+      description: 'A fighter who learned to keep a caravan safe.',
+      class: 'fighter',
+      species: 'human',
+      background: 'wayfarer',
+    },
   ],
 };
 
@@ -706,6 +716,9 @@ INSERT INTO feature_effect (feature_id, effect_id) VALUES
   ((SELECT id FROM feature WHERE slug = 'improved-critical'),
    (SELECT id FROM effect WHERE slug = 'improved-critical-threshold'));
 
+INSERT INTO feature_choice (feature_id, choice_key, kind, choose) VALUES
+  ((SELECT id FROM feature WHERE slug = 'second-wind'), 'practice', 'skill', 1);
+
 INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable) VALUES
   ((SELECT id FROM feature WHERE slug = 'star-favor'), (SELECT id FROM spell WHERE slug = 'starfall'), 5, 0),
   ((SELECT id FROM feature WHERE slug = 'star-favor'), (SELECT id FROM spell WHERE slug = 'word-of-light'), NULL, 1);
@@ -788,6 +801,16 @@ INSERT INTO item_effect (item_id, effect_id) VALUES
 
 INSERT INTO spell_effect (spell_id, effect_id) VALUES
   ((SELECT id FROM spell WHERE slug = 'starfall'), (SELECT id FROM effect WHERE slug = 'starfall-glow'));
+
+INSERT INTO premade
+  (source_id, slug, name, description, class_id, species_id, variant_id, background_id)
+VALUES
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'roadwarden', 'Roadwarden',
+   'A fighter who learned to keep a caravan safe.',
+   (SELECT id FROM class WHERE slug = 'fighter'),
+   (SELECT id FROM species WHERE slug = 'human'),
+   NULL,
+   (SELECT id FROM background WHERE slug = 'wayfarer'));
 `;
 
 /** Only the other pack the fixture references, so an import has someone to

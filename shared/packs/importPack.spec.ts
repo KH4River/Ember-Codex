@@ -5,7 +5,7 @@ import { exportPack } from './exportPack';
 import { importPack, PackImportError } from './importPack';
 import { PackValidationError } from './validatePack';
 import { SRD_SQL, packFixture } from '../testing/pack-fixture';
-import type { PackFeat, PackFile, PackItem, PackSpell } from '../models/ContentPack';
+import type { PackClass, PackFeat, PackFile, PackItem, PackSpell } from '../models/ContentPack';
 
 /** The pack format is the round trip: import a file, export it, get the same
  *  file back. The other tests pin the cases the round trip cannot show. */
@@ -363,6 +363,49 @@ describe('importing a pack', () => {
     expect(version!.user_version).toBe(MIGRATIONS.length);
   });
 
+  it('refuses a premade variant that belongs to another species', async () => {
+    const fighter: PackClass = {
+      key: 'fighter',
+      name: 'Fighter',
+      hitDie: 10,
+      spellcastingAbility: null,
+      castingProgression: 'none',
+      weaponCategories: [],
+      features: [],
+      slotRecovery: null,
+    };
+    const bad: PackFile = {
+      ...anEnvelope(),
+      species: [
+        {
+          key: 'elf',
+          name: 'Elf',
+          size: 'medium',
+          speed: 30,
+          variants: [{ key: 'high-elf', name: 'High Elf', variantKind: 'lineage' }],
+        },
+        { key: 'human', name: 'Human', size: 'medium', speed: 30 },
+      ],
+      backgrounds: [{ key: 'wayfarer', name: 'Wayfarer', abilities: ['CON', 'DEX', 'WIS'] }],
+      classes: [fighter],
+      premades: [
+        {
+          key: 'wrong-variant',
+          name: 'Wrong Variant',
+          class: 'fighter',
+          species: 'human',
+          variant: 'high-elf',
+          background: 'wayfarer',
+        },
+      ],
+    };
+
+    await expect(importPack(port, bad)).rejects.toThrow(
+      /premade "wrong-variant" chooses variant "high-elf" which does not belong to species "human"/,
+    );
+    expect(await rowCount('premade')).toBe(0);
+  });
+
   it('looks a damage modifier up instead of inserting a duplicate on re-import', async () => {
     const itemPack: PackFile = {
       ...anEnvelope(),
@@ -515,6 +558,8 @@ describe('importing a pack', () => {
           hitDie: 8,
           spellcastingAbility: null,
           castingProgression: 'none',
+          weaponCategories: [],
+          features: [],
           slotRecovery: null,
           spells: ['srd-lite/fireball', 'borrowed'],
         },
@@ -542,6 +587,8 @@ describe('importing a pack', () => {
           hitDie: 8,
           spellcastingAbility: null,
           castingProgression: 'none',
+          weaponCategories: [],
+          features: [],
           slotRecovery: null,
           spells: ['srd-9/fireball'],
         },
@@ -549,5 +596,47 @@ describe('importing a pack', () => {
     };
 
     await expect(importPack(port, pack)).rejects.toThrow(/no pack "srd-9" is installed/);
+  });
+
+  it('round-trips a subclass that casts on its own', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      spells: [aSpell({ key: 'shield', name: 'Shield' })],
+      classes: [
+        {
+          key: 'fighter',
+          name: 'Fighter',
+          hitDie: 10,
+          spellcastingAbility: null,
+          castingProgression: 'none',
+          weaponCategories: [],
+          features: [],
+          slotRecovery: null,
+          subclasses: [
+            {
+              key: 'spellblade',
+              name: 'Spellblade',
+              unlockLevel: 3,
+              spellcastingAbility: 'INT',
+              cantripCounts: [{ level: 3, cantrips: 2 }],
+              preparedCounts: [{ level: 3, spellLevel: 1, maxPrepared: 3 }],
+              spellSlots: [{ level: 3, slotLevel: 1, slotCount: 2 }],
+              spells: ['shield'],
+            },
+          ],
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.classes[0].subclasses[0]).toMatchObject({
+      spellcastingAbility: 'INT',
+      cantripCounts: [{ level: 3, cantrips: 2 }],
+      preparedCounts: [{ level: 3, spellLevel: 1, maxPrepared: 3 }],
+      spellSlots: [{ level: 3, slotLevel: 1, slotCount: 2 }],
+      spells: ['shield'],
+    });
   });
 });

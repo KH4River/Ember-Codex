@@ -51,36 +51,35 @@ describe('CharacterCreatorBackground', () => {
     expect(emitted).toBe('my-homebrew/wayfarer');
   });
 
-  it('emits a +1 bonus for a chosen background ability', async () => {
+  it('emits the +2 for the first chosen ability', async () => {
     const fixture = await create();
     let emitted: unknown;
     fixture.componentInstance.backgroundAsiChanged.subscribe((value) => (emitted = value));
 
     fixture.componentInstance.toggleBackgroundAbility('DEX', true);
 
-    expect(emitted).toEqual([{ ability: 'DEX', bonus: 1 }]);
+    expect(emitted).toEqual([{ ability: 'DEX', bonus: 2 }]);
   });
 
-  it('refuses a fourth background bonus', async () => {
+  it('refuses a third bonus in the +2/+1 distribution', async () => {
     const fixture = await create();
     fixture.componentRef.setInput('backgroundAsi', [
-      { ability: 'DEX', bonus: 1 },
+      { ability: 'DEX', bonus: 2 },
       { ability: 'CON', bonus: 1 },
-      { ability: 'WIS', bonus: 1 },
     ]);
     await fixture.whenStable();
     let emitted = false;
     fixture.componentInstance.backgroundAsiChanged.subscribe(() => (emitted = true));
 
-    fixture.componentInstance.toggleBackgroundAbility('INT', true);
+    fixture.componentInstance.toggleBackgroundAbility('WIS', true);
 
     expect(emitted).toBe(false);
   });
 
-  it('turns one of three chosen abilities into the +2 without allowing another', async () => {
+  it('keeps the +2 and one +1 when a legacy three-row shape is repaired', async () => {
     const fixture = await create();
     fixture.componentRef.setInput('backgroundAsi', [
-      { ability: 'DEX', bonus: 1 },
+      { ability: 'DEX', bonus: 2 },
       { ability: 'CON', bonus: 1 },
       { ability: 'WIS', bonus: 1 },
     ]);
@@ -88,18 +87,47 @@ describe('CharacterCreatorBackground', () => {
     const emitted: unknown[] = [];
     fixture.componentInstance.backgroundAsiChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.setDistribution('2/1/1');
+    expect(fixture.componentInstance.hasLegacyDistribution()).toBe(true);
+    fixture.componentInstance.repairAsPlusTwoOne();
     expect(emitted[0]).toEqual([
+      { ability: 'DEX', bonus: 2 },
+      { ability: 'CON', bonus: 1 },
+    ]);
+  });
+
+  it('repairs a legacy shape to the even +1/+1/+1 distribution', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('backgroundAsi', [
       { ability: 'DEX', bonus: 2 },
       { ability: 'CON', bonus: 1 },
       { ability: 'WIS', bonus: 1 },
     ]);
+    await fixture.whenStable();
+    let emitted: unknown;
+    fixture.componentInstance.backgroundAsiChanged.subscribe((value) => (emitted = value));
+
+    fixture.componentInstance.repairAsEven();
+    expect(emitted).toEqual([
+      { ability: 'DEX', bonus: 1 },
+      { ability: 'CON', bonus: 1 },
+      { ability: 'WIS', bonus: 1 },
+    ]);
+  });
+
+  it('lets the player choose which of two abilities gets the +2', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('backgroundAsi', [
+      { ability: 'DEX', bonus: 2 },
+      { ability: 'CON', bonus: 1 },
+    ]);
+    await fixture.whenStable();
+    let emitted: unknown;
+    fixture.componentInstance.backgroundAsiChanged.subscribe((value) => (emitted = value));
 
     fixture.componentInstance.setPlusTwo('CON');
-    expect(emitted[1]).toEqual([
+    expect(emitted).toEqual([
       { ability: 'DEX', bonus: 1 },
       { ability: 'CON', bonus: 2 },
-      { ability: 'WIS', bonus: 1 },
     ]);
   });
 
@@ -134,12 +162,11 @@ describe('CharacterCreatorBackground', () => {
     const emitted: unknown[] = [];
     fixture.componentInstance.backgroundAsiChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.setDistribution('2/1/1');
+    fixture.componentInstance.setDistribution('2/1');
 
     expect(emitted[0]).toEqual([
-      { ability: 'DEX', bonus: 1 },
       { ability: 'CON', bonus: 2 },
-      { ability: 'WIS', bonus: 1 },
+      { ability: 'DEX', bonus: 1 },
     ]);
   });
 
@@ -162,7 +189,7 @@ describe('CharacterCreatorBackground', () => {
     let emitted = false;
     fixture.componentInstance.backgroundAsiChanged.subscribe(() => (emitted = true));
 
-    fixture.componentInstance.setDistribution('2/1/1');
+    fixture.componentInstance.setDistribution('2/1');
 
     expect(emitted).toBe(false);
     expect(fixture.componentInstance.warning()).toContain('20');

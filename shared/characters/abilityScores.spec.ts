@@ -3,6 +3,7 @@ import { characterFixture } from '../testing/character-fixture';
 
 import {
   assignStandardArray,
+  assignStandardArrayByPriority,
   matchesStandardArray,
   pointBuyCost,
   pointBuySpent,
@@ -38,6 +39,22 @@ describe('ability score methods', () => {
   it('assigns the standard array in ability order', () => {
     expect(assignStandardArray(characterFixture.abilities).map((entry) => entry.base)).toEqual([
       15, 14, 13, 12, 10, 8,
+    ]);
+  });
+
+  it('assigns the standard array by the named priority', () => {
+    const ordered = assignStandardArrayByPriority(characterFixture.abilities, [
+      'WIS',
+      'CON',
+      'STR',
+    ]);
+    expect(ordered.map((entry) => `${entry.ability}:${entry.base}`)).toEqual([
+      'STR:13',
+      'DEX:12',
+      'CON:14',
+      'INT:10',
+      'WIS:15',
+      'CHA:8',
     ]);
   });
 

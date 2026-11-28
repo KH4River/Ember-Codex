@@ -1,13 +1,5 @@
 import type { Ability } from '../models/Ability';
-import type {
-  Character,
-  CharacterSummary,
-  ClassChoice,
-  ClassOptions,
-  CreationContent,
-  OriginChoices,
-  SpeciesDetail,
-} from '../models/Character';
+import type { Character, CharacterSummary, ClassChoice, ClassOptions, CreationContent, OriginChoices, PremadeChoice, SpeciesDetail } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
 import type {
   CharacterImportOutcome,
@@ -42,6 +34,8 @@ export interface DatabaseApi {
   listOrigins(): Promise<OriginChoices>;
   listClasses(): Promise<ClassChoice[]>;
   listCreationContent(): Promise<CreationContent>;
+  /** Level-1 starting characters supplied by installed packs. */
+  listPremades(): Promise<PremadeChoice[]>;
   /** Feats, spells and mastery-eligible weapons for one chosen class. */
   listClassOptions(classRef: Ref): Promise<ClassOptions>;
   /** The species' traits, granted spells and languages, or null when the pack

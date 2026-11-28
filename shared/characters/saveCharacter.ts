@@ -25,7 +25,7 @@ export async function saveCharacter(
   character: Character,
   options: WriteCharacterOptions = {},
 ): Promise<string> {
-  const resolved = await resolveCharacter(port, character);
+  const { resolved } = await resolveCharacter(port, character);
   return writeResolvedCharacter(port, character, resolved, options);
 }
 

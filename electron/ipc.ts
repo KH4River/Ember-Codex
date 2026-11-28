@@ -127,6 +127,7 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:list-origins', () => api.listOrigins());
   ipcMain.handle('database:list-classes', () => api.listClasses());
   ipcMain.handle('database:list-creation-content', () => api.listCreationContent());
+  ipcMain.handle('database:list-premades', () => api.listPremades());
   ipcMain.handle('database:list-class-options', (_event, classRef: unknown) => {
     assertReference(classRef);
     return api.listClassOptions(classRef);

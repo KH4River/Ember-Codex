@@ -10,6 +10,7 @@ function background(originFeats: ContentChoice[]): BackgroundDetail {
     originFeats,
     skills: [],
     tools: [],
+    toolChoice: null,
     features: [],
     languages: [],
   };

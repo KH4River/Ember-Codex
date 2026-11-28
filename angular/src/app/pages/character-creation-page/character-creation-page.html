@@ -5,12 +5,14 @@
       <span aria-hidden="true">/</span>
       <span>{{ uuid() ? 'Edit character' : 'New character' }}</span>
     </nav>
-    <app-character-creator-summary
-      [baseData]="baseData()"
-      (dataUpdated)="updateBaseData($event)"
-    />
-    @if (identity()) {
-      <p class="muted identity">{{ identity() }}</p>
+    @if (showSteps()) {
+      <app-character-creator-summary
+        [baseData]="baseData()"
+        (dataUpdated)="updateBaseData($event)"
+      />
+      @if (identity()) {
+        <p class="muted identity">{{ identity() }}</p>
+      }
     }
   </header>
 
@@ -31,6 +33,22 @@
     <p class="notice" role="status">{{ message }}</p>
   }
 
+  @if (draft(); as unfinished) {
+    <section class="card mode-panel">
+      <div>
+        <h2 class="card-title">Resume the unfinished character?</h2>
+        <p class="muted">
+          "{{ unfinished.character.name || 'Unnamed' }}" was being created when the
+          app closed.
+        </p>
+      </div>
+      <div class="actions">
+        <button matButton="filled" type="button" (click)="resumeDraft()">Resume</button>
+        <button mat-button type="button" (click)="discardDraft()">Discard</button>
+      </div>
+    </section>
+  }
+
   @if (problems().length > 0) {
     <ul class="problems" role="alert">
       @for (problem of problems(); track problem) {
@@ -39,203 +57,270 @@
     </ul>
   }
 
-  <div class="card tabs-card">
-    <mat-tab-group animationDuration="150ms" mat-stretch-tabs="false">
-      <mat-tab label="1. Class & Levels">
-        <div class="tab-panel">
-          @if (character().classes.length === 0) {
-            <app-character-creator-class-selector
-              [classes]="classes()"
-              [selected]="null"
-              [subclass]="null"
-              [level]="1"
-              heading="First class"
-              (classChanged)="chooseFirstClass($event)"
-            />
-          }
+  @if (choosingMode()) {
+    <app-character-creator-start
+      [hasPremades]="premades().length > 0"
+      (modeChosen)="chooseMode($event)"
+    />
+  } @else {
+    @if (isNew()) {
+      <div class="build-mode">
+        <span class="pill">{{ modeLabel() }}</span>
+        <button mat-button type="button" (click)="changeMode()">
+          Change build method
+        </button>
+      </div>
+    }
 
-          @for (entry of character().classes; track entry.class; let i = $index) {
-            <section class="class-block">
-              <app-character-creator-class-selector
-                [classes]="availableClasses(i)"
-                [selected]="entry.class"
-                [subclass]="entry.subclass"
-                [level]="entry.level"
-                [heading]="'Class ' + (i + 1)"
-                [removable]="character().classes.length > 1"
-                (classChanged)="updateClassAt(i, $event)"
-                (subclassChanged)="updateSubclassAt(i, $event)"
-                (levelChanged)="updateClassLevelAt(i, $event)"
-                (removed)="removeClassAt(i)"
+    @if (mode() === 'quick-build') {
+      <app-character-creator-quick-build
+        [classes]="classes()"
+        [species]="origins().species"
+        [name]="character().name"
+        [busy]="busy()"
+        [notes]="quickBuildNotes()"
+        (nameChanged)="updateName($event)"
+        (buildRequested)="quickBuild($event)"
+        (randomizeRequested)="randomize($event)"
+      />
+    }
+
+    @if (mode() === 'premade') {
+      <app-character-creator-premade
+        [premades]="premades()"
+        [busy]="busy()"
+        [notes]="quickBuildNotes()"
+        (premadeRequested)="usePremade($event)"
+      />
+    }
+
+    @if (showSteps()) {
+      <div class="card tabs-card">
+        <mat-tab-group animationDuration="150ms" mat-stretch-tabs="false">
+          <mat-tab label="1. Class & Levels">
+            <div class="tab-panel">
+              @if (character().classes.length === 0) {
+                <app-character-creator-class-selector
+                  [classes]="classes()"
+                  [selected]="null"
+                  [subclass]="null"
+                  [level]="1"
+                  heading="First class"
+                  (classChanged)="chooseFirstClass($event)"
+                />
+              }
+
+              @for (entry of character().classes; track entry.class; let i = $index) {
+                <section class="class-block">
+                  <app-character-creator-class-selector
+                    [classes]="availableClasses(i)"
+                    [selected]="entry.class"
+                    [subclass]="entry.subclass"
+                    [level]="entry.level"
+                    [heading]="'Class ' + (i + 1)"
+                    [removable]="character().classes.length > 1"
+                    (classChanged)="updateClassAt(i, $event)"
+                    (subclassChanged)="updateSubclassAt(i, $event)"
+                    (levelChanged)="updateClassLevelAt(i, $event)"
+                    (removed)="removeClassAt(i)"
+                  />
+
+                  @if (prereqHint(entry); as hint) {
+                    <p class="hint">{{ hint }}</p>
+                  }
+
+                  @if (classChoiceFor(entry.class); as choice) {
+                    <app-character-creator-grants
+                      [classChoice]="choice"
+                      [level]="entry.level"
+                      [options]="optionsFor(entry.class)"
+                      [picks]="character().grantPicks"
+                      [asiBonuses]="character().asiBonuses"
+                      (grantsChanged)="updateGrants($event)"
+                    />
+
+                    @if (showsSpells(entry)) {
+                      <app-character-creator-spells
+                        [classChoice]="choice"
+                        [level]="entry.level"
+                        [options]="spellOptionsFor(entry)"
+                        [castingModifier]="castingModifierForEntry(entry)"
+                        [spells]="character().spells"
+                        [cantrips]="character().cantrips"
+                        [subclass]="subclassChoiceFor(entry)"
+                        (spellsChanged)="updateSpells($event)"
+                      />
+                    }
+
+                    <app-character-creator-feature-choices
+                      [features]="featuresForClass(entry)"
+                      [level]="entry.level"
+                      [choices]="character().featureChoices"
+                      [proficientSkills]="character().skills"
+                      (choicesChanged)="updateFeatureChoices($event)"
+                    />
+                  }
+                </section>
+              }
+
+              <div class="class-actions">
+                @if (character().classes.length > 0) {
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    (click)="addClass()"
+                    [disabled]="!canAddClass()"
+                  >
+                    Add another class
+                  </button>
+                  <span class="hint">Total level {{ totalLevel() }} of 20.</span>
+                } @else {
+                  <span class="hint">
+                    A second class is added explicitly, and each class keeps its own
+                    level and choices.
+                  </span>
+                }
+              </div>
+            </div>
+          </mat-tab>
+
+          <mat-tab label="2. Background">
+            <div class="tab-panel">
+              <app-character-creator-background
+                [backgrounds]="origins().backgrounds"
+                [background]="character().background"
+                [abilities]="character().abilities"
+                [backgroundAbilities]="backgroundAbilities()"
+                [originFeatChoices]="originFeatChoices()"
+                [backgroundAsi]="character().backgroundAsi"
+                [originFeats]="character().originFeats"
+                [grantedSkills]="backgroundSkills()"
+                [grantedTools]="backgroundTools()"
+                [features]="backgroundFeatures()"
+                [languages]="backgroundLanguages()"
+                (backgroundChanged)="updateBackground($event)"
+                (backgroundAsiChanged)="updateBackgroundAsi($event)"
+                (originFeatsChanged)="updateOriginFeats($event)"
               />
 
-              @if (prereqHint(entry); as hint) {
-                <p class="hint">{{ hint }}</p>
+              <app-character-creator-feature-choices
+                [features]="backgroundFeatures()"
+                [level]="totalLevel()"
+                [choices]="character().featureChoices"
+                [proficientSkills]="character().skills"
+                (choicesChanged)="updateFeatureChoices($event)"
+              />
+            </div>
+          </mat-tab>
+
+          <mat-tab label="3. Species">
+            <div class="tab-panel">
+              <app-character-creator-species
+                [choices]="origins().species"
+                [species]="character().species"
+                [variant]="character().variant"
+                [detail]="speciesDetail()"
+                (selectionChanged)="updateSpecies($event)"
+              />
+
+              <app-character-creator-feature-choices
+                [features]="speciesFeatures()"
+                [level]="totalLevel()"
+                [choices]="character().featureChoices"
+                [proficientSkills]="character().skills"
+                (choicesChanged)="updateFeatureChoices($event)"
+              />
+            </div>
+          </mat-tab>
+
+          <mat-tab label="4. Abilities">
+            <div class="tab-panel">
+              <app-character-creator-abilities
+                [abilities]="character().abilities"
+                [backgroundAsi]="character().backgroundAsi"
+                [asiBonuses]="character().asiBonuses"
+                [method]="creationRules().abilityMethod"
+                (abilitiesChanged)="updateAbilities($event)"
+                (methodChanged)="updateAbilityMethod($event)"
+              />
+
+              @if (derivedHp(); as max) {
+                <section class="card vitals">
+                  <div class="vital">
+                    <span class="vital-label">Hit points</span>
+                    <strong>{{ character().hp.current }} / {{ max }}</strong>
+                  </div>
+                  <div class="vital">
+                    <span class="vital-label">Temporary</span>
+                    <strong>{{ character().hp.temp }}</strong>
+                  </div>
+                  <p class="hint">
+                    Class hit die, CON and level. Levels after 1 use the fixed value
+                    (half the die + 1 + CON); rolled hit points are adjusted after
+                    creation.
+                  </p>
+                </section>
               }
+            </div>
+          </mat-tab>
 
-              @if (classChoiceFor(entry.class); as choice) {
-                <app-character-creator-grants
-                  [classChoice]="choice"
-                  [level]="entry.level"
-                  [options]="optionsFor(entry.class)"
-                  [picks]="character().grantPicks"
-                  [asiBonuses]="character().asiBonuses"
-                  (grantsChanged)="updateGrants($event)"
-                />
+          <mat-tab label="5. Equipment">
+            <div class="tab-panel">
+              <app-character-creator-equipment
+                [content]="content()"
+                [items]="character().items"
+                (itemsChanged)="updateItems($event)"
+              />
+            </div>
+          </mat-tab>
 
-                <app-character-creator-spells
-                  [classChoice]="choice"
-                  [level]="entry.level"
-                  [options]="optionsFor(entry.class)"
-                  [castingModifier]="castingModifierForEntry(entry)"
-                  [spells]="character().spells"
-                  [cantrips]="character().cantrips"
-                  (spellsChanged)="updateSpells($event)"
-                />
-              }
-            </section>
-          }
+          <mat-tab label="6. Details">
+            <div class="tab-panel">
+              <app-character-creator-details
+                [content]="content()"
+                [plan]="proficiencyPlan()"
+                [skills]="character().skills"
+                [tools]="character().tools"
+                [languages]="character().languages"
+                [identity]="character().identity"
+                [conditions]="character().conditions"
+                (skillsChanged)="updateSkills($event)"
+                (toolsChanged)="updateTools($event)"
+                (languagesChanged)="updateLanguages($event)"
+                (identityChanged)="updateIdentity($event)"
+                (conditionsChanged)="updateConditions($event)"
+              />
+            </div>
+          </mat-tab>
 
-          <div class="class-actions">
-            @if (character().classes.length > 0) {
-              <button
-                matButton="outlined"
-                type="button"
-                (click)="addClass()"
-                [disabled]="!canAddClass()"
-              >
-                Add another class
-              </button>
-              <span class="hint">Total level {{ totalLevel() }} of 20.</span>
-            } @else {
-              <span class="hint">
-                A second class is added explicitly, and each class keeps its own
-                level and choices.
-              </span>
-            }
-          </div>
-        </div>
-      </mat-tab>
+          <mat-tab label="Rules">
+            <div class="tab-panel">
+              <app-character-creator-rules
+                [rules]="creationRules()"
+                (ruleUpdated)="updateRules($event)"
+              />
+            </div>
+          </mat-tab>
+        </mat-tab-group>
+      </div>
 
-      <mat-tab label="2. Background">
-        <div class="tab-panel">
-          <app-character-creator-background
-            [backgrounds]="origins().backgrounds"
-            [background]="character().background"
-            [abilities]="character().abilities"
-            [backgroundAbilities]="backgroundAbilities()"
-            [originFeatChoices]="originFeatChoices()"
-            [backgroundAsi]="character().backgroundAsi"
-            [originFeats]="character().originFeats"
-            [grantedSkills]="backgroundSkills()"
-            [grantedTools]="backgroundTools()"
-            [features]="backgroundFeatures()"
-            [languages]="backgroundLanguages()"
-            (backgroundChanged)="updateBackground($event)"
-            (backgroundAsiChanged)="updateBackgroundAsi($event)"
-            (originFeatsChanged)="updateOriginFeats($event)"
-          />
-        </div>
-      </mat-tab>
-
-      <mat-tab label="3. Species">
-        <div class="tab-panel">
-          <app-character-creator-species
-            [choices]="origins().species"
-            [species]="character().species"
-            [variant]="character().variant"
-            [detail]="speciesDetail()"
-            (selectionChanged)="updateSpecies($event)"
-          />
-        </div>
-      </mat-tab>
-
-      <mat-tab label="4. Abilities">
-        <div class="tab-panel">
-          <app-character-creator-abilities
-            [abilities]="character().abilities"
-            [backgroundAsi]="character().backgroundAsi"
-            [asiBonuses]="character().asiBonuses"
-            [method]="creationRules().abilityMethod"
-            (abilitiesChanged)="updateAbilities($event)"
-            (methodChanged)="updateAbilityMethod($event)"
-          />
-
-          @if (derivedHp(); as max) {
-            <section class="card vitals">
-              <div class="vital">
-                <span class="vital-label">Hit points</span>
-                <strong>{{ character().hp.current }} / {{ max }}</strong>
-              </div>
-              <div class="vital">
-                <span class="vital-label">Temporary</span>
-                <strong>{{ character().hp.temp }}</strong>
-              </div>
-              <p class="hint">
-                Class hit die, CON and level. Levels after 1 use the fixed value
-                (half the die + 1 + CON); rolled hit points are adjusted after
-                creation.
-              </p>
-            </section>
+      <footer class="action-bar">
+        <div class="action-status">
+          @if (!hasContent()) {
+            <span class="muted">Install a content pack before saving a character.</span>
+          } @else if (canSave()) {
+            <span class="ready">Everything required is set.</span>
+          } @else {
+            <span class="muted">Still needed: {{ missing().join(', ') }}.</span>
           }
         </div>
-      </mat-tab>
 
-      <mat-tab label="5. Equipment">
-        <div class="tab-panel">
-          <app-character-creator-equipment
-            [content]="content()"
-            [items]="character().items"
-            (itemsChanged)="updateItems($event)"
-          />
-        </div>
-      </mat-tab>
-
-      <mat-tab label="6. Details">
-        <div class="tab-panel">
-          <app-character-creator-details
-            [content]="content()"
-            [plan]="proficiencyPlan()"
-            [skills]="character().skills"
-            [tools]="character().tools"
-            [languages]="character().languages"
-            [identity]="character().identity"
-            [conditions]="character().conditions"
-            (skillsChanged)="updateSkills($event)"
-            (toolsChanged)="updateTools($event)"
-            (languagesChanged)="updateLanguages($event)"
-            (identityChanged)="updateIdentity($event)"
-            (conditionsChanged)="updateConditions($event)"
-          />
-        </div>
-      </mat-tab>
-
-      <mat-tab label="Rules">
-        <div class="tab-panel">
-          <app-character-creator-rules
-            [rules]="creationRules()"
-            (ruleUpdated)="updateRules($event)"
-          />
-        </div>
-      </mat-tab>
-    </mat-tab-group>
-  </div>
-
-  <footer class="action-bar">
-    <div class="action-status">
-      @if (!hasContent()) {
-        <span class="muted">Install a content pack before saving a character.</span>
-      } @else if (canSave()) {
-        <span class="ready">Everything required is set.</span>
-      } @else {
-        <span class="muted">Still needed: {{ missing().join(', ') }}.</span>
-      }
-    </div>
-
-    @if (canSave()) {
-      <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
-        {{ busy() ? 'Saving…' : 'Save character' }}
-      </button>
+        @if (canSave()) {
+          <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
+            {{ busy() ? 'Saving…' : 'Save character' }}
+          </button>
+        }
+      </footer>
     }
-  </footer>
+  }
 </div>

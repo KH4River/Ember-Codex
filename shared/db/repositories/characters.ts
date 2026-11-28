@@ -10,6 +10,7 @@ import type {
   CharacterDamageModifier,
   CharacterEffectUses,
   CharacterEpicBoon,
+  CharacterFeatureChoice,
   CharacterGrantPick,
   CharacterGrantedSpell,
   CharacterItem,
@@ -22,6 +23,7 @@ import type {
   CharacterTool,
 } from '../../models/Character';
 import type { ResolvedCharacter } from '../../characters/resolveCharacter';
+import type { AbilityCode } from '../../models/ContentPack';
 
 /** The character tables, read and written as one row set. Reference strings
  *  translate to ids here and nowhere else; a caller above this file never sees
@@ -35,16 +37,20 @@ const CHILD_TABLES = [
   'character_ability',
   'character_background_asi',
   'character_skill',
+  'character_feature_choice',
   'character_tool',
   'character_language',
   'character_grant_pick',
   'character_asi_bonus',
   'character_origin_feat',
   'character_epic_boon',
+  'character_invocation',
   'character_granted_spell',
   'character_spell',
   'character_cantrip',
   'character_item',
+  'character_starting_option',
+  'character_purchase',
   'character_condition',
   'character_effect_uses',
   'character_damage_modifier',
@@ -173,6 +179,7 @@ export async function writeCharacterRoot(
     character.identity.ideals,
     character.identity.bonds,
     character.identity.flaws,
+    character.goldCp,
   ];
 
   if (existingId !== undefined) {
@@ -183,7 +190,7 @@ export async function writeCharacterRoot(
               experience_points = ?, hp_max = ?, hp_current = ?, hp_temp = ?,
               inspiration = ?, short_rest_count = ?, long_rest_count = ?,
               alignment = ?, appearance = ?, backstory = ?, personality_traits = ?,
-              ideals = ?, bonds = ?, flaws = ?,
+              ideals = ?, bonds = ?, flaws = ?, gold_cp = ?,
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
         WHERE id = ?`,
       [...values, existingId],
@@ -197,8 +204,8 @@ export async function writeCharacterRoot(
         species_id, variant_id, background_id,
         experience_points, hp_max, hp_current, hp_temp,
         inspiration, short_rest_count, long_rest_count,
-        alignment, appearance, backstory, personality_traits, ideals, bonds, flaws)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [character.uuid, ...values],
   );
   const created = await findCharacterId(port, character.uuid);
@@ -224,6 +231,7 @@ export async function writeCharacterRows(
   await writeAbilities(port, characterId, resolved);
   await writeBackgroundAsi(port, characterId, resolved);
   await writeSkills(port, characterId, resolved);
+  await writeFeatureChoices(port, characterId, resolved);
   await writeTools(port, characterId, resolved);
   await writeLanguages(port, characterId, resolved);
   await writeClasses(port, characterId, resolved);
@@ -231,10 +239,13 @@ export async function writeCharacterRows(
   await writeAsiBonuses(port, characterId, resolved);
   await writeOriginFeats(port, characterId, resolved);
   await writeEpicBoons(port, characterId, resolved);
+  await writeInvocations(port, characterId, resolved);
   await writeGrantedSpells(port, characterId, resolved);
   await writeSpells(port, characterId, resolved);
   await writeCantrips(port, characterId, resolved);
   await writeItems(port, characterId, resolved);
+  await writeStartingOptions(port, characterId, resolved);
+  await writePurchases(port, characterId, resolved);
   await writeConditions(port, characterId, resolved);
   await writeEffects(port, characterId, resolved);
   await writeDamageModifiers(port, characterId, resolved);
@@ -249,8 +260,9 @@ async function writeRules(
   await port.run(
     `INSERT INTO character_rule_preference
        (character_id, hp_type, hp_roll_l1, ignore_coin_weight,
-        obey_multiclass_requirements, ability_method)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+        obey_multiclass_requirements, ability_method, strict_rules,
+        allow_custom_equipment)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       characterId,
       character.rules.hpType,
@@ -258,6 +270,8 @@ async function writeRules(
       bool(character.rules.ignoreCoinWeight),
       bool(character.rules.obeyMulticlassRequirements),
       character.rules.abilityMethod,
+      bool(character.rules.strictRules),
+      bool(character.rules.allowCustomEquipment),
     ],
   );
 }
@@ -296,10 +310,54 @@ async function writeSkills(
 ): Promise<void> {
   for (const skill of resolved.skills) {
     await port.run(
-      'INSERT INTO character_skill (character_id, skill_id, is_proficient) VALUES (?, ?, ?)',
-      [characterId, skill.skillId, bool(skill.proficient)],
+      `INSERT INTO character_skill (character_id, skill_id, is_proficient, is_expertise)
+       VALUES (?, ?, ?, ?)`,
+      [characterId, skill.skillId, bool(skill.proficient), bool(skill.expertise)],
     );
   }
+}
+
+async function writeFeatureChoices(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const choice of resolved.featureChoices) {
+    const columns = choiceColumns(choice.payload);
+    await port.run(
+      `INSERT INTO character_feature_choice
+         (character_id, feature_id, choice_key, pick_no, ${columns.names.join(', ')})
+       VALUES (?, ?, ?, ?, ${columns.names.map(() => '?').join(', ')})`,
+      [
+        characterId,
+        choice.featureId,
+        choice.choiceKey,
+        choice.pickNo,
+        ...columns.values,
+      ],
+    );
+  }
+}
+
+/** One payload column and its value. A CHECK in the schema enforces the
+ *  "exactly one" rule; this function cannot produce two. */
+function choiceColumns(payload: ResolvedCharacter['featureChoices'][number]['payload']): {
+  names: string[];
+  values: (number | string | null)[];
+} {
+  if ('skillId' in payload) return { names: ['skill_id'], values: [payload.skillId] };
+  if ('toolId' in payload) return { names: ['tool_id'], values: [payload.toolId] };
+  if ('languageId' in payload) return { names: ['language_id'], values: [payload.languageId] };
+  if ('featId' in payload) return { names: ['feat_id'], values: [payload.featId] };
+  if ('spellId' in payload) return { names: ['spell_id'], values: [payload.spellId] };
+  if ('abilityId' in payload) return { names: ['ability_id'], values: [payload.abilityId] };
+  if ('featureId' in payload) {
+    return { names: ['option_feature_id'], values: [payload.featureId] };
+  }
+  if ('invocationId' in payload) {
+    return { names: ['invocation_id'], values: [payload.invocationId] };
+  }
+  return { names: ['value_text'], values: [payload.valueText] };
 }
 
 async function writeTools(
@@ -398,12 +456,24 @@ async function writeEpicBoons(
   }
 }
 
-async function writeGrantedSpells(
+async function writeInvocations(
   port: DatabasePort,
   characterId: number,
   resolved: ResolvedCharacter,
 ): Promise<void> {
-  for (const granted of resolved.grantedSpells) {
+  for (const invocation of resolved.invocations) {
+    await port.run(
+      'INSERT INTO character_invocation (character_id, invocation_id) VALUES (?, ?)',
+      [characterId, invocation.invocationId],
+    );
+  }
+}
+
+async function writeGrantedSpells(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {  for (const granted of resolved.grantedSpells) {
     await port.run(
       'INSERT INTO character_granted_spell (character_id, feature_id, spell_id) VALUES (?, ?, ?)',
       [characterId, granted.featureId, granted.spellId],
@@ -418,9 +488,15 @@ async function writeSpells(
 ): Promise<void> {
   for (const spell of resolved.spells) {
     await port.run(
-      `INSERT INTO character_spell (character_id, spell_id, class_id, is_prepared)
-       VALUES (?, ?, ?, ?)`,
-      [characterId, spell.spellId, spell.classId, bool(spell.prepared)],
+      `INSERT INTO character_spell (character_id, spell_id, class_id, is_prepared, in_spellbook)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        characterId,
+        spell.spellId,
+        spell.classId,
+        bool(spell.prepared),
+        bool(spell.inSpellbook),
+      ],
     );
   }
 }
@@ -449,6 +525,33 @@ async function writeItems(
          (character_id, item_id, quantity, is_equipped, is_attuned)
        VALUES (?, ?, ?, ?, ?)`,
       [characterId, item.itemId, item.quantity, bool(item.equipped), bool(item.attuned)],
+    );
+  }
+}
+
+async function writeStartingOptions(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const option of resolved.startingOptions) {
+    await port.run(
+      'INSERT INTO character_starting_option (character_id, option_id) VALUES (?, ?)',
+      [characterId, option.optionId],
+    );
+  }
+}
+
+async function writePurchases(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const purchase of resolved.purchases) {
+    await port.run(
+      `INSERT INTO character_purchase (character_id, item_id, quantity, cost_cp)
+       VALUES (?, ?, ?, ?)`,
+      [characterId, purchase.itemId, purchase.quantity, purchase.costCp],
     );
   }
 }
@@ -522,11 +625,11 @@ async function writeSpellSlotSpends(
   for (const spend of resolved.spellSlotSpends) {
     await port.run(
       `INSERT INTO character_spell_slot_spends
-         (character_id, class_id, slot_level, spent, short_rest_generation, long_rest_generation)
+         (character_id, pool, slot_level, spent, short_rest_generation, long_rest_generation)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         characterId,
-        spend.classId,
+        spend.pool,
         spend.slotLevel,
         spend.spent,
         spend.shortRestGeneration,
@@ -561,6 +664,7 @@ interface CharacterRootRow {
   ideals: string | null;
   bonds: string | null;
   flaws: string | null;
+  gold_cp: number;
 }
 
 export async function loadCharacter(
@@ -572,7 +676,7 @@ export async function loadCharacter(
             species_id, variant_id, background_id, experience_points,
             hp_max, hp_current, hp_temp, inspiration,
             short_rest_count, long_rest_count,
-            alignment, appearance, backstory, personality_traits, ideals, bonds, flaws
+            alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp
        FROM player_character WHERE uuid = ?`,
     [uuid],
   );
@@ -603,6 +707,7 @@ export async function loadCharacter(
     abilities: await readAbilities(port, id),
     backgroundAsi: await readBackgroundAsi(port, id),
     skills: await readSkills(port, id),
+    featureChoices: await readFeatureChoices(port, id),
     tools: await readTools(port, id),
     languages: await readLanguages(port, id),
     classes: await readClasses(port, id),
@@ -610,10 +715,14 @@ export async function loadCharacter(
     asiBonuses: await readAsiBonuses(port, id),
     originFeats: await readOriginFeats(port, id),
     epicBoons: await readEpicBoons(port, id),
+    invocations: await readInvocations(port, id),
     grantedSpells: await readGrantedSpells(port, id),
     spells: await readSpells(port, id),
     cantrips: await readCantrips(port, id),
     items: await readItems(port, id),
+    goldCp: root.gold_cp,
+    startingOptions: await readStartingOptions(port, id),
+    purchases: await readPurchases(port, id),
     conditions: await readConditions(port, id),
     effects: await readEffects(port, id),
     damageModifiers: await readDamageModifiers(port, id),
@@ -628,11 +737,14 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
     ignoreCoinWeight: number;
     obeyMulticlassRequirements: number;
     abilityMethod: Character['rules']['abilityMethod'];
+    strictRules: number;
+    allowCustomEquipment: number;
   }>(
     `SELECT hp_type AS hpType, hp_roll_l1 AS hpRollL1,
             ignore_coin_weight AS ignoreCoinWeight,
             obey_multiclass_requirements AS obeyMulticlassRequirements,
-            ability_method AS abilityMethod
+            ability_method AS abilityMethod, strict_rules AS strictRules,
+            allow_custom_equipment AS allowCustomEquipment
        FROM character_rule_preference WHERE character_id = ?`,
     [characterId],
   );
@@ -643,6 +755,8 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
       ignoreCoinWeight: true,
       obeyMulticlassRequirements: true,
       abilityMethod: 'manual',
+      strictRules: false,
+      allowCustomEquipment: false,
     };
   }
   return {
@@ -651,6 +765,8 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
     ignoreCoinWeight: row.ignoreCoinWeight === 1,
     obeyMulticlassRequirements: row.obeyMulticlassRequirements === 1,
     abilityMethod: row.abilityMethod,
+    strictRules: row.strictRules === 1,
+    allowCustomEquipment: row.allowCustomEquipment === 1,
   };
 }
 
@@ -691,8 +807,9 @@ async function readBackgroundAsi(
 }
 
 async function readSkills(port: DatabasePort, characterId: number): Promise<CharacterSkill[]> {
-  const rows = await port.all<RefRow & { proficient: number }>(
-    `SELECT s.slug, o.slug AS owner, cs.is_proficient AS proficient
+  const rows = await port.all<RefRow & { proficient: number; expertise: number }>(
+    `SELECT s.slug, o.slug AS owner, cs.is_proficient AS proficient,
+            cs.is_expertise AS expertise
        FROM character_skill cs
        JOIN skill s ON s.id = cs.skill_id
        LEFT JOIN source o ON o.id = s.source_id
@@ -703,7 +820,114 @@ async function readSkills(port: DatabasePort, characterId: number): Promise<Char
   return rows.map((row) => ({
     skill: reference(row.owner, row.slug),
     proficient: row.proficient === 1,
+    expertise: row.expertise === 1,
   }));
+}
+
+async function readFeatureChoices(
+  port: DatabasePort,
+  characterId: number,
+): Promise<CharacterFeatureChoice[]> {
+  const rows = await port.all<{
+    feature_slug: string;
+    feature_owner: string | null;
+    choice_key: string;
+    pick_no: number;
+    skill_slug: string | null;
+    skill_owner: string | null;
+    tool_slug: string | null;
+    tool_owner: string | null;
+    language_slug: string | null;
+    language_owner: string | null;
+    feat_slug: string | null;
+    feat_owner: string | null;
+    spell_slug: string | null;
+    spell_owner: string | null;
+    ability_code: AbilityCode | null;
+    option_feature_slug: string | null;
+    option_feature_owner: string | null;
+    invocation_slug: string | null;
+    invocation_owner: string | null;
+    value_text: string | null;
+  }>(
+    `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
+            c.choice_key, c.pick_no,
+            s.slug AS skill_slug, so.slug AS skill_owner,
+            t.slug AS tool_slug, too.slug AS tool_owner,
+            l.slug AS language_slug, lo.slug AS language_owner,
+            ft.slug AS feat_slug, fto.slug AS feat_owner,
+            sp.slug AS spell_slug, spo.slug AS spell_owner,
+            ab.code AS ability_code,
+            of.slug AS option_feature_slug, ofo.slug AS option_feature_owner,
+            inv.slug AS invocation_slug, invo.slug AS invocation_owner,
+            c.value_text
+       FROM character_feature_choice c
+       JOIN feature f ON f.id = c.feature_id
+       LEFT JOIN source fo ON fo.id = f.source_id
+       LEFT JOIN skill s ON s.id = c.skill_id
+       LEFT JOIN source so ON so.id = s.source_id
+       LEFT JOIN tool t ON t.id = c.tool_id
+       LEFT JOIN source too ON too.id = t.source_id
+       LEFT JOIN language l ON l.id = c.language_id
+       LEFT JOIN source lo ON lo.id = l.source_id
+       LEFT JOIN feat ft ON ft.id = c.feat_id
+       LEFT JOIN source fto ON fto.id = ft.source_id
+       LEFT JOIN spell sp ON sp.id = c.spell_id
+       LEFT JOIN source spo ON spo.id = sp.source_id
+       LEFT JOIN ability ab ON ab.id = c.ability_id
+       LEFT JOIN feature of ON of.id = c.option_feature_id
+       LEFT JOIN source ofo ON ofo.id = of.source_id
+       LEFT JOIN invocation inv ON inv.id = c.invocation_id
+       LEFT JOIN source invo ON invo.id = inv.source_id
+      WHERE c.character_id = ?
+      ORDER BY fo.slug, f.slug, c.choice_key, c.pick_no`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    feature: reference(row.feature_owner, row.feature_slug),
+    choiceKey: row.choice_key,
+    pickNo: row.pick_no,
+    payload: readChoicePayload(row),
+  }));
+}
+
+function readChoicePayload(row: {
+  skill_slug: string | null;
+  skill_owner: string | null;
+  tool_slug: string | null;
+  tool_owner: string | null;
+  language_slug: string | null;
+  language_owner: string | null;
+  feat_slug: string | null;
+  feat_owner: string | null;
+  spell_slug: string | null;
+  spell_owner: string | null;
+  ability_code: string | null;
+  option_feature_slug: string | null;
+  option_feature_owner: string | null;
+  invocation_slug: string | null;
+  invocation_owner: string | null;
+  value_text: string | null;
+}): CharacterFeatureChoice['payload'] {
+  if (row.skill_slug !== null) {
+    return { skill: reference(row.skill_owner, row.skill_slug) };
+  }
+  if (row.tool_slug !== null) return { tool: reference(row.tool_owner, row.tool_slug) };
+  if (row.language_slug !== null) {
+    return { language: reference(row.language_owner, row.language_slug) };
+  }
+  if (row.feat_slug !== null) return { feat: reference(row.feat_owner, row.feat_slug) };
+  if (row.spell_slug !== null) return { spell: reference(row.spell_owner, row.spell_slug) };
+  if (row.ability_code !== null) {
+    return { ability: row.ability_code as AbilityCode };
+  }
+  if (row.option_feature_slug !== null) {
+    return { feature: reference(row.option_feature_owner, row.option_feature_slug) };
+  }
+  if (row.invocation_slug !== null) {
+    return { invocation: reference(row.invocation_owner, row.invocation_slug) };
+  }
+  return { valueText: row.value_text ?? '' };
 }
 
 async function readTools(port: DatabasePort, characterId: number): Promise<CharacterTool[]> {
@@ -873,11 +1097,26 @@ async function readEpicBoons(
   }));
 }
 
+async function readInvocations(
+  port: DatabasePort,
+  characterId: number,
+): Promise<string[]> {
+  const rows = await port.all<RefRow>(
+    `SELECT i.slug, o.slug AS owner
+       FROM character_invocation ci
+       JOIN invocation i ON i.id = ci.invocation_id
+       LEFT JOIN source o ON o.id = i.source_id
+      WHERE ci.character_id = ?
+      ORDER BY o.slug, i.slug`,
+    [characterId],
+  );
+  return rows.map((row) => reference(row.owner, row.slug));
+}
+
 async function readGrantedSpells(
   port: DatabasePort,
   characterId: number,
-): Promise<CharacterGrantedSpell[]> {
-  const rows = await port.all<{
+): Promise<CharacterGrantedSpell[]> {  const rows = await port.all<{
     feature_slug: string;
     feature_owner: string | null;
     spell_slug: string;
@@ -907,9 +1146,11 @@ async function readSpells(port: DatabasePort, characterId: number): Promise<Char
     class_slug: string;
     class_owner: string | null;
     prepared: number;
+    in_spellbook: number;
   }>(
     `SELECT s.slug AS spell_slug, so.slug AS spell_owner,
             cl.slug AS class_slug, co.slug AS class_owner, cs.is_prepared AS prepared
+            , cs.in_spellbook
        FROM character_spell cs
        JOIN spell s ON s.id = cs.spell_id
        LEFT JOIN source so ON so.id = s.source_id
@@ -923,6 +1164,7 @@ async function readSpells(port: DatabasePort, characterId: number): Promise<Char
     spell: reference(row.spell_owner, row.spell_slug),
     class: reference(row.class_owner, row.class_slug),
     prepared: row.prepared === 1,
+    inSpellbook: row.in_spellbook === 1,
   }));
 }
 
@@ -968,6 +1210,42 @@ async function readItems(port: DatabasePort, characterId: number): Promise<Chara
     quantity: row.quantity,
     equipped: row.equipped === 1,
     attuned: row.attuned === 1,
+  }));
+}
+
+async function readStartingOptions(
+  port: DatabasePort,
+  characterId: number,
+): Promise<string[]> {
+  const rows = await port.all<RefRow>(
+    `SELECT o.slug, s.slug AS owner
+       FROM character_starting_option c
+       JOIN starting_equipment_option o ON o.id = c.option_id
+       LEFT JOIN source s ON s.id = o.source_id
+      WHERE c.character_id = ?
+      ORDER BY s.slug, o.slug`,
+    [characterId],
+  );
+  return rows.map((row) => reference(row.owner, row.slug));
+}
+
+async function readPurchases(
+  port: DatabasePort,
+  characterId: number,
+): Promise<{ item: string; quantity: number; costCp: number }[]> {
+  const rows = await port.all<RefRow & { quantity: number; cost_cp: number }>(
+    `SELECT i.slug, o.slug AS owner, p.quantity, p.cost_cp
+       FROM character_purchase p
+       JOIN item i ON i.id = p.item_id
+       LEFT JOIN source o ON o.id = i.source_id
+      WHERE p.character_id = ?
+      ORDER BY o.slug, i.slug`,
+    [characterId],
+  );
+  return rows.map((row) => ({
+    item: reference(row.owner, row.slug),
+    quantity: row.quantity,
+    costCp: row.cost_cp,
   }));
 }
 
@@ -1072,25 +1350,21 @@ async function readSpellSlotSpends(
   port: DatabasePort,
   characterId: number,
 ): Promise<CharacterSpellSlotSpend[]> {
-  const rows = await port.all<
-    RefRow & {
-      slot_level: number;
-      spent: number;
-      short_rest_generation: number;
-      long_rest_generation: number;
-    }
-  >(
-    `SELECT cl.slug, co.slug AS owner, s.slot_level, s.spent,
-            s.short_rest_generation, s.long_rest_generation
-       FROM character_spell_slot_spends s
-       JOIN class cl ON cl.id = s.class_id
-       LEFT JOIN source co ON co.id = cl.source_id
-      WHERE s.character_id = ?
-      ORDER BY co.slug, cl.slug, s.slot_level`,
+  const rows = await port.all<{
+    pool: 'spellcasting' | 'pact';
+    slot_level: number;
+    spent: number;
+    short_rest_generation: number;
+    long_rest_generation: number;
+  }>(
+    `SELECT pool, slot_level, spent, short_rest_generation, long_rest_generation
+       FROM character_spell_slot_spends
+      WHERE character_id = ?
+      ORDER BY pool, slot_level`,
     [characterId],
   );
   return rows.map((row) => ({
-    class: reference(row.owner, row.slug),
+    pool: row.pool,
     slotLevel: row.slot_level,
     spent: row.spent,
     shortRestGeneration: row.short_rest_generation,

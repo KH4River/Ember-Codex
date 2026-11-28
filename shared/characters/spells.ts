@@ -5,9 +5,11 @@ import type {
   ClassLevelCount,
   ClassOptions,
   PreparedCount,
+  SpellChoice,
   SpellSlotCount,
+  SubclassChoice,
 } from '../models/Character';
-import type { Ref } from '../models/ContentPack';
+import type { AbilityCode, Ref } from '../models/ContentPack';
 
 /** What one class level allows a caster to know and prepare, and the slots it
  *  can spend. The prepared table value is a table lookup, so the character's
@@ -31,22 +33,71 @@ export function buildSpellPlan(
   choice: ClassChoice,
   level: number,
   castingModifier: number,
+  subclass?: SubclassChoice,
 ): SpellPlan {
-  const slots = slotsAt(choice.spellSlots, level);
+  const classSlots = slotsAt(choice.spellSlots, level);
+  const subclassSlots = slotsAt(subclass?.spellSlots ?? [], level);
+  const slots = mergeSlots(classSlots, subclassSlots);
   const maxSpellLevel = slots.reduce(
     (highest, slot) => Math.max(highest, slot.slotLevel),
     0,
   );
   return {
     className: choice.name,
-    cantripCap: latestCantripCount(choice.cantripCounts, level),
+    cantripCap:
+      latestCantripCount(choice.cantripCounts, level) +
+      latestCantripCount(subclass?.cantripCounts ?? [], level),
     preparedCap: Math.max(
       0,
-      latestPreparedCount(choice.preparedCounts, level) + castingModifier,
+      latestPreparedCount(choice.preparedCounts, level) +
+        latestPreparedCount(subclass?.preparedCounts ?? [], level) +
+        castingModifier,
     ),
     maxSpellLevel,
     slots,
   };
+}
+
+/** The class's casting ability, or the subclass's when the class has none.
+ *  Eldritch Knight and Arcane Trickster are the latter case. */
+export function spellcastingAbilityFor(
+  choice: ClassChoice,
+  subclass: SubclassChoice | undefined,
+): AbilityCode | null {
+  return choice.spellcastingAbility ?? subclass?.spellcastingAbility ?? null;
+}
+
+/** The class list plus the subclass's own list, with duplicate refs folded so
+ *  a spell that appears in both is still offered once. */
+export function optionsWithSubclassSpells(
+  options: ClassOptions,
+  subclass: SubclassChoice | undefined,
+): ClassOptions {
+  const extra = subclass?.spells ?? [];
+  if (extra.length === 0) return options;
+  const spells = new Map<Ref, SpellChoice>(
+    options.spells.map((spell) => [spell.ref, spell]),
+  );
+  for (const spell of extra) spells.set(spell.ref, spell);
+  return { ...options, spells: [...spells.values()] };
+}
+
+/** A spell-casting subclass adds to its class's slots. The tables are rows per
+ *  level, so the counts at the same slot level are summed. */
+function mergeSlots(
+  classSlots: readonly SpellSlotCount[],
+  subclassSlots: readonly SpellSlotCount[],
+): SpellSlotCount[] {
+  if (subclassSlots.length === 0) return [...classSlots];
+  if (classSlots.length === 0) return [...subclassSlots];
+  const level = Math.max(classSlots[0].level, subclassSlots[0].level);
+  const counts = new Map<number, number>();
+  for (const slot of [...classSlots, ...subclassSlots]) {
+    counts.set(slot.slotLevel, (counts.get(slot.slotLevel) ?? 0) + slot.count);
+  }
+  return [...counts.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([slotLevel, count]) => ({ level, slotLevel, count }));
 }
 
 /** Rows are per class level, so the highest row reached is the allowance. */

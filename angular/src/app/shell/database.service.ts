@@ -10,6 +10,7 @@ import type {
   ClassOptions,
   CreationContent,
   OriginChoices,
+  PremadeChoice,
   SpeciesDetail,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
@@ -55,6 +56,7 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.loadCharacter(uuid));
   }
 
+
   saveCharacter(character: Character): Promise<string> {
     return this.call((api) => api.saveCharacter(character));
   }
@@ -84,6 +86,10 @@ export class DatabaseService implements DatabaseApi {
 
   listCreationContent(): Promise<CreationContent> {
     return this.call((api) => api.listCreationContent());
+  }
+
+  listPremades(): Promise<PremadeChoice[]> {
+    return this.call((api) => api.listPremades());
   }
 
   listClassOptions(classRef: Ref): Promise<ClassOptions> {

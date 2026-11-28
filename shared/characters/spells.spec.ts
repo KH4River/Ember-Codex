@@ -3,12 +3,15 @@ import type {
   CharacterSpell,
   ClassChoice,
   ClassOptions,
+  SubclassChoice,
 } from '../models/Character';
 
 import {
   buildSpellPlan,
+  optionsWithSubclassSpells,
   spellContentProblems,
   spellPlanProblems,
+  spellcastingAbilityFor,
   syncSpells,
 } from './spells';
 
@@ -42,6 +45,8 @@ const starPriest: ClassChoice = {
   multiclassPrereqs: [],
   spellcastingAbility: 'WIS',
   castingProgression: 'full',
+  weaponCategories: [],
+  features: [],
 };
 
 const options: ClassOptions = {
@@ -84,6 +89,47 @@ const options: ClassOptions = {
   ],
 };
 
+const fighter: ClassChoice = {
+  ...starPriest,
+  ref: 'pack/fighter',
+  name: 'Fighter',
+  cantripCounts: [],
+  preparedCounts: [],
+  spellSlots: [],
+  spellcastingAbility: null,
+  castingProgression: 'none',
+  weaponCategories: [],
+  features: [],
+};
+
+const spellblade: SubclassChoice = {
+  ref: 'pack/spellblade',
+  name: 'Spellblade',
+  unlockLevel: 1,
+  skills: [],
+  tools: [],
+  grantedSpells: [],
+  spellcastingAbility: 'INT',
+  cantripCounts: [{ level: 1, count: 2 }],
+  preparedCounts: [{ level: 1, spellLevel: 1, maxPrepared: 2 }],
+  spellSlots: [{ level: 1, slotLevel: 1, count: 2 }],
+  spells: [
+    {
+      ref: 'pack/shield',
+      name: 'Shield',
+      level: 1,
+      school: 'abjuration',
+      ritual: false,
+      concentration: false,
+      castingTime: '1 reaction',
+      range: 'Self',
+      duration: '1 round',
+    },
+  ],
+  features: [],
+  armourTypes: [],
+};
+
 function cantrip(ref: string, classRef = 'pack/star-priest'): CharacterCantrip {
   return { spell: ref, class: classRef };
 }
@@ -93,7 +139,7 @@ function spell(
   prepared = true,
   classRef = 'pack/star-priest',
 ): CharacterSpell {
-  return { spell: ref, class: classRef, prepared };
+  return { spell: ref, class: classRef, prepared, inSpellbook: prepared };
 }
 
 describe('spell plan', () => {
@@ -106,6 +152,35 @@ describe('spell plan', () => {
     expect(plan.slots).toEqual([
       { level: 1, slotLevel: 1, count: 4 },
       { level: 1, slotLevel: 2, count: 2 },
+    ]);
+  });
+
+  it('adds a casting subclass to a class with no progression', () => {
+    const plan = buildSpellPlan(fighter, 1, 2, spellblade);
+
+    expect(plan.cantripCap).toBe(2);
+    expect(plan.preparedCap).toBe(4);
+    expect(plan.maxSpellLevel).toBe(1);
+    expect(plan.slots).toEqual([{ level: 1, slotLevel: 1, count: 2 }]);
+  });
+
+  it('keeps the class ability when the subclass only adds spells', () => {
+    expect(spellcastingAbilityFor(starPriest, spellblade)).toBe('WIS');
+    expect(spellcastingAbilityFor(fighter, spellblade)).toBe('INT');
+    expect(spellcastingAbilityFor(fighter, undefined)).toBeNull();
+  });
+
+  it('adds the subclass list without duplicating a class spell', () => {
+    const merged = optionsWithSubclassSpells(options, {
+      ...spellblade,
+      spells: [...spellblade.spells, options.spells[1]],
+    });
+
+    expect(merged.spells.map((spell) => spell.ref)).toEqual([
+      'pack/word-of-light',
+      'pack/guiding-bolt',
+      'pack/fireball',
+      'pack/shield',
     ]);
   });
 

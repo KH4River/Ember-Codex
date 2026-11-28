@@ -9,11 +9,14 @@ import type {
   CharacterDamageModifier,
   CharacterEffectUses,
   CharacterEpicBoon,
+  CharacterFeatureChoice,
+  CharacterFeatureChoicePayload,
   CharacterGrantPick,
   CharacterGrantedSpell,
   CharacterItem,
   CharacterLanguage,
   CharacterOriginFeat,
+  CharacterPurchase,
   CharacterSkill,
   CharacterSpell,
   CharacterSpellSlotSpend,
@@ -27,7 +30,8 @@ import { CharacterValidationError } from './errors';
 
 /** Phase 1 of importing a character: the file's shape, entirely before any
  *  reference lookup or transaction. A missing collection means "none", the
- *  same rule the pack format uses; an unknown key is a typo, not a choice. */
+ *  same rule the pack format uses. An unknown key is a warning, not a reason to
+ *  lose the user's data. */
 
 const CHARACTER_KEYS = [
   'uuid',
@@ -45,6 +49,7 @@ const CHARACTER_KEYS = [
   'abilities',
   'backgroundAsi',
   'skills',
+  'featureChoices',
   'tools',
   'languages',
   'classes',
@@ -52,10 +57,14 @@ const CHARACTER_KEYS = [
   'asiBonuses',
   'originFeats',
   'epicBoons',
+  'invocations',
   'grantedSpells',
   'spells',
   'cantrips',
   'items',
+  'goldCp',
+  'startingOptions',
+  'purchases',
   'conditions',
   'effects',
   'damageModifiers',
@@ -76,11 +85,16 @@ function describe(value: unknown): string {
 
 class CharacterReader {
   readonly problems: string[] = [];
+  readonly warnings: string[] = [];
 
   private readonly data: Record<string, unknown>;
 
   constructor(input: Record<string, unknown>) {
     this.data = input;
+  }
+
+  warn(message: string): void {
+    this.warnings.push(message);
   }
 
   /** A required object; a missing or wrong value is one problem, and the
@@ -152,6 +166,24 @@ class CharacterReader {
     return value;
   }
 
+  strings(key: string, label: string): string[] {
+    const value = this.data[key];
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) {
+      this.problems.push(`"${key}" must be an array of ${label}, got ${describe(value)}`);
+      return [];
+    }
+    const result: string[] = [];
+    value.forEach((entry, index) => {
+      if (typeof entry !== 'string' || entry.trim() === '') {
+        this.problems.push(`"${key}"[${index}] must be a non-empty string`);
+        return;
+      }
+      result.push(entry);
+    });
+    return result;
+  }
+
   rows(key: string, label: string): Record<string, unknown>[] {
     const value = this.data[key];
     if (value === undefined) return [];
@@ -191,7 +223,12 @@ const RELATIONS: readonly DamageRelation[] = ['resistant', 'immune', 'vulnerable
 const ORIGINS: readonly OriginFeatOrigin[] = ['background', 'species'];
 const HP_TYPES: readonly HpType[] = ['fixed', 'rolled'];
 
-export function validateCharacterStructure(input: unknown): Character {
+export interface CharacterStructureResult {
+  character: Character;
+  warnings: string[];
+}
+
+export function validateCharacterStructure(input: unknown): CharacterStructureResult {
   if (!isObject(input)) {
     throw new CharacterValidationError([
       `a character file must be a JSON object, got ${describe(input)}`,
@@ -202,16 +239,22 @@ export function validateCharacterStructure(input: unknown): Character {
       `"format" must be "ember-codex.character", got ${JSON.stringify(input['format'])}`,
     ]);
   }
-  if (input['formatVersion'] !== 1) {
+  const warnings: string[] = [];
+  const formatVersion = input['formatVersion'];
+  if (typeof formatVersion !== 'number') {
     throw new CharacterValidationError([
-      `"formatVersion" must be 1, got ${JSON.stringify(input['formatVersion'])}`,
+      `"formatVersion" must be 1, got ${JSON.stringify(formatVersion)}`,
     ]);
   }
+  if (formatVersion !== 1) {
+    warnings.push(
+      `this file declares formatVersion ${formatVersion}; reading its known fields best-effort`,
+    );
+  }
+
   for (const key of Object.keys(input)) {
     if (key !== 'format' && key !== 'formatVersion' && key !== 'character') {
-      throw new CharacterValidationError([
-        `unknown top-level key "${key}"; a character file has format, formatVersion, character`,
-      ]);
+      warnings.push(`ignored unknown top-level key "${key}"`);
     }
   }
 
@@ -221,18 +264,16 @@ export function validateCharacterStructure(input: unknown): Character {
       `"character" must be an object, got ${describe(raw)}`,
     ]);
   }
+  const reader = new CharacterReader(raw);
   for (const key of Object.keys(raw)) {
     if (!(CHARACTER_KEYS as readonly string[]).includes(key)) {
-      throw new CharacterValidationError([
-        `unknown character key "${key}"; a character has ${CHARACTER_KEYS.join(', ')}`,
-      ]);
+      reader.warn(`ignored unknown character key "${key}"`);
     }
   }
 
-  const reader = new CharacterReader(raw);
   const character = readCharacter(reader, raw);
   if (reader.problems.length > 0) throw new CharacterValidationError(reader.problems);
-  return character;
+  return { character, warnings: [...warnings, ...reader.warnings] };
 }
 
 function readCharacter(reader: CharacterReader, raw: Record<string, unknown>): Character {
@@ -259,6 +300,9 @@ function readCharacter(reader: CharacterReader, raw: Record<string, unknown>): C
       .rows('backgroundAsi', 'background bonuses')
       .map((row) => readBackgroundAsi(reader, row)),
     skills: reader.rows('skills', 'skills').map((row) => readSkill(reader, row)),
+    featureChoices: reader
+      .rows('featureChoices', 'feature choices')
+      .map((row) => readFeatureChoice(reader, row)),
     tools: reader.rows('tools', 'tools').map((row) => readTool(reader, row)),
     languages: reader.rows('languages', 'languages').map((row) => readLanguage(reader, row)),
     classes: reader.rows('classes', 'classes').map((row) => readClass(reader, row)),
@@ -270,12 +314,16 @@ function readCharacter(reader: CharacterReader, raw: Record<string, unknown>): C
       .rows('originFeats', 'origin feats')
       .map((row) => readOriginFeat(reader, row)),
     epicBoons: reader.rows('epicBoons', 'epic boons').map((row) => readEpicBoon(reader, row)),
+    invocations: reader.strings('invocations', 'invocation references'),
     grantedSpells: reader
       .rows('grantedSpells', 'granted spells')
       .map((row) => readGrantedSpell(reader, row)),
     spells: reader.rows('spells', 'spells').map((row) => readSpell(reader, row)),
     cantrips: reader.rows('cantrips', 'cantrips').map((row) => readCantrip(reader, row)),
     items: reader.rows('items', 'items').map((row) => readItem(reader, row)),
+    goldCp: reader.integer(raw, 'goldCp', '"goldCp"', 0),
+    startingOptions: reader.strings('startingOptions', 'starting option references'),
+    purchases: reader.rows('purchases', 'purchases').map((row) => readPurchase(reader, row)),
     conditions: reader.rows('conditions', 'conditions').map((row) => readCondition(reader, row)),
     effects: reader.rows('effects', 'effects').map((row) => readEffect(reader, row)),
     damageModifiers: reader
@@ -351,6 +399,14 @@ function readRules(reader: CharacterReader, raw: Record<string, unknown>): Chara
       true,
     ),
     abilityMethod: readAbilityMethod(reader, raw),
+    strictRules: readBooleanOrDefault(reader, raw, 'strictRules', '"rules.strictRules"', false),
+    allowCustomEquipment: readBooleanOrDefault(
+      reader,
+      raw,
+      'allowCustomEquipment',
+      '"rules.allowCustomEquipment"',
+      false,
+    ),
   };
 }
 
@@ -404,7 +460,70 @@ function readSkill(reader: CharacterReader, raw: Record<string, unknown>): Chara
   return {
     skill: reader.requiredString(raw, 'skill', '"skills.skill"'),
     proficient: reader.boolean(raw, 'proficient', '"skills.proficient"'),
+    expertise: readBooleanOrDefault(reader, raw, 'expertise', '"skills.expertise"', false),
   };
+}
+
+function readFeatureChoice(
+  reader: CharacterReader,
+  raw: Record<string, unknown>,
+): CharacterFeatureChoice {
+  return {
+    feature: reader.requiredString(raw, 'feature', '"featureChoices.feature"'),
+    choiceKey: reader.requiredString(raw, 'choiceKey', '"featureChoices.choiceKey"'),
+    pickNo: reader.integer(raw, 'pickNo', '"featureChoices.pickNo"', 1),
+    payload: readFeatureChoicePayload(reader, raw['payload']),
+  };
+}
+
+function readFeatureChoicePayload(
+  reader: CharacterReader,
+  value: unknown,
+): CharacterFeatureChoicePayload {
+  if (!isObject(value)) {
+    reader.problems.push(`"featureChoices.payload" must be an object, got ${describe(value)}`);
+    return { valueText: '' };
+  }
+  const keys = Object.keys(value);
+  if (keys.length !== 1) {
+    reader.problems.push('"featureChoices.payload" must name exactly one pick');
+    return { valueText: '' };
+  }
+  const key = keys[0];
+  const payload = value[key];
+  if (key === 'ability') {
+    const ability = reader.oneOf(
+      value,
+      'ability',
+      '"featureChoices.payload.ability"',
+      ABILITY_CODES,
+      'STR',
+    );
+    return { ability };
+  }
+  if (key === 'valueText') {
+    return { valueText: reader.requiredString(value, 'valueText', '"featureChoices.payload.valueText"') };
+  }
+  if (
+    key === 'skill' ||
+    key === 'tool' ||
+    key === 'language' ||
+    key === 'feat' ||
+    key === 'spell' ||
+    key === 'feature' ||
+    key === 'invocation'
+  ) {
+    const ref = reader.requiredString(value, key, `"featureChoices.payload.${key}"`);
+    if (key === 'skill') return { skill: ref };
+    if (key === 'tool') return { tool: ref };
+    if (key === 'language') return { language: ref };
+    if (key === 'feat') return { feat: ref };
+    if (key === 'spell') return { spell: ref };
+    if (key === 'feature') return { feature: ref };
+    return { invocation: ref };
+  }
+  reader.problems.push(`"featureChoices.payload" names an unknown pick "${key}"`);
+  return { valueText: typeof payload === 'string' ? payload : '' };
 }
 
 function readTool(reader: CharacterReader, raw: Record<string, unknown>): CharacterTool {
@@ -480,10 +599,19 @@ function readGrantedSpell(
 }
 
 function readSpell(reader: CharacterReader, raw: Record<string, unknown>): CharacterSpell {
+  const prepared = reader.boolean(raw, 'prepared', '"spells.prepared"');
+  const inSpellbook = readBooleanOrDefault(
+    reader,
+    raw,
+    'inSpellbook',
+    '"spells.inSpellbook"',
+    prepared,
+  );
   return {
     spell: reader.requiredString(raw, 'spell', '"spells.spell"'),
     class: reader.requiredString(raw, 'class', '"spells.class"'),
-    prepared: reader.boolean(raw, 'prepared', '"spells.prepared"'),
+    prepared,
+    inSpellbook,
   };
 }
 
@@ -503,8 +631,18 @@ function readItem(reader: CharacterReader, raw: Record<string, unknown>): Charac
   };
 }
 
-function readCondition(reader: CharacterReader, raw: Record<string, unknown>): CharacterCondition {
+function readPurchase(
+  reader: CharacterReader,
+  raw: Record<string, unknown>,
+): CharacterPurchase {
   return {
+    item: reader.requiredString(raw, 'item', '"purchases.item"'),
+    quantity: reader.integer(raw, 'quantity', '"purchases.quantity"', 1),
+    costCp: reader.integer(raw, 'costCp', '"purchases.costCp"', 0),
+  };
+}
+
+function readCondition(reader: CharacterReader, raw: Record<string, unknown>): CharacterCondition {  return {
     condition: reader.requiredString(raw, 'condition', '"conditions.condition"'),
     remainingRounds: reader.integerOrNull(raw, 'remainingRounds', '"conditions.remainingRounds"'),
     severity: reader.integer(raw, 'severity', '"conditions.severity"', 1),
@@ -559,8 +697,10 @@ function readSpellSlotSpend(
   reader: CharacterReader,
   raw: Record<string, unknown>,
 ): CharacterSpellSlotSpend {
-  return {
-    class: reader.requiredString(raw, 'class', '"spellSlotSpends.class"'),
+  const pool = raw['pool'];
+  const legacyClass = reader.nullableString(raw, 'class', '"spellSlotSpends.class"');
+  const spend: CharacterSpellSlotSpend = {
+    pool: readPool(reader, pool),
     slotLevel: reader.integer(raw, 'slotLevel', '"spellSlotSpends.slotLevel"', 1),
     spent: reader.integer(raw, 'spent', '"spellSlotSpends.spent"', 0),
     shortRestGeneration: reader.integer(
@@ -576,4 +716,15 @@ function readSpellSlotSpend(
       0,
     ),
   };
+  if (legacyClass !== null) spend.legacyClass = legacyClass;
+  return spend;
+}
+
+function readPool(reader: CharacterReader, value: unknown): 'spellcasting' | 'pact' {
+  if (value === undefined) return 'spellcasting';
+  if (value === 'spellcasting' || value === 'pact') return value;
+  reader.problems.push(
+    `"spellSlotSpends.pool" must be spellcasting or pact, got ${JSON.stringify(value)}`,
+  );
+  return 'spellcasting';
 }

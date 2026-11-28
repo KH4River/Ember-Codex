@@ -7,7 +7,7 @@ import {
   type ImportMode,
   type ImportResult,
 } from './importPack';
-import { PackValidationError, validateStructure } from './validatePack';
+import { PackValidationError, validateStructure, type PackStructureResult } from './validatePack';
 
 /** Text is the entry point every caller shares: the pages, and any extractor
  *  that emits a pack file. Choosing replace or keep-both is the only decision
@@ -29,7 +29,7 @@ export async function importPackText(
   contents: string,
   options: ImportTextOptions = {},
 ): Promise<PackImportOutcome> {
-  const file = parsePack(contents);
+  const { file } = parsePack(contents);
 
   if (options.mode === undefined) {
     const installed = await getPack(port, file.source.key);
@@ -42,7 +42,7 @@ export async function importPackText(
   return { status: 'imported', file, result };
 }
 
-function parsePack(contents: string): PackFile {
+function parsePack(contents: string): PackStructureResult {
   let input: unknown;
   try {
     input = JSON.parse(contents);

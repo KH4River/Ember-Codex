@@ -1,0 +1,56 @@
+<section class="card premade">
+  <div class="premade-head">
+    <h2 class="card-title">Premade characters</h2>
+    <p class="hint">
+      A content pack supplies the level-1 starting character: class, species and
+      background. The app fills the rest, and every step stays editable before
+      you save.
+    </p>
+  </div>
+
+  @if (premades().length > 0) {
+    <div class="premade-picker">
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>Premade</mat-label>
+        <mat-select
+          [value]="selectedPremade()"
+          (selectionChange)="choosePremade($event.value)"
+        >
+          @for (entry of premades(); track entry.ref) {
+            <mat-option [value]="entry.ref">
+              {{ entry.name }} — {{ entry.className }} / {{ entry.speciesName }}
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <button
+        matButton="filled"
+        type="button"
+        (click)="usePremade()"
+        [disabled]="!canUsePremade() || busy()"
+      >
+        Use premade
+      </button>
+    </div>
+
+    @if (selectedPremadeDetail(); as premade) {
+      <p class="premade-detail">
+        <strong>{{ premade.backgroundName }}</strong>
+        @if (premade.description) {
+          — {{ premade.description }}
+        }
+      </p>
+    }
+  } @else {
+    <p class="hint">No installed content pack supplies a premade.</p>
+  }
+
+  @if (notes().length > 0) {
+    <ul class="notes" role="status">
+      @for (note of notes(); track note) {
+        <li>{{ note }}</li>
+      }
+    </ul>
+  }
+</section>

@@ -36,6 +36,8 @@ const fighter: ClassChoice = {
   multiclassPrereqs: [],
   spellcastingAbility: null,
   castingProgression: 'none',
+  weaponCategories: [],
+  features: [],
 };
 
 const classes = [{ class: 'pack/fighter', level: 4 }];

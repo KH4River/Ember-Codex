@@ -1,5 +1,10 @@
 import { ABILITY_CODES } from '../models/Character';
-import type { AbilityMethod, Character, CharacterAbility } from '../models/Character';
+import type {
+  AbilityMethod,
+  Character,
+  CharacterAbility,
+} from '../models/Character';
+import type { AbilityCode } from '../models/ContentPack';
 
 /** The 2024 Player's Handbook ability-score methods and their limits. The
  *  values here are the rules, so both the creation page and its validation
@@ -60,6 +65,28 @@ export function assignStandardArray(
   return abilities.map((entry, index) => ({
     ...entry,
     base: STANDARD_ARRAY[index] ?? STANDARD_ARRAY[0],
+  }));
+}
+
+/** Assign the standard array by priority: the first ability named takes the
+ *  highest score. Abilities the caller leaves out follow in the canonical
+ *  ability order, so every row still gets one array value. */
+export function assignStandardArrayByPriority(
+  abilities: readonly CharacterAbility[],
+  priority: readonly AbilityCode[],
+): CharacterAbility[] {
+  const order = [...priority, ...ABILITY_CODES].filter(
+    (ability, index, all) =>
+      all.indexOf(ability) === index &&
+      abilities.some((entry) => entry.ability === ability),
+  );
+  const scores = new Map<AbilityCode, number>();
+  order.forEach((ability, index) => {
+    scores.set(ability, STANDARD_ARRAY[index] ?? STANDARD_ARRAY[STANDARD_ARRAY.length - 1]);
+  });
+  return abilities.map((entry) => ({
+    ...entry,
+    base: scores.get(entry.ability) ?? POINT_BUY_MIN,
   }));
 }
 

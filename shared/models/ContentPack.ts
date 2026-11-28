@@ -20,7 +20,19 @@ export type KnownGrantKind =
   | 'fighting_style'
   | 'weapon_mastery';
 
-export type CastingProgression = 'none' | 'full' | 'half' | 'pact';
+export type CastingProgression = 'none' | 'full' | 'half' | 'third' | 'pact';
+
+export type FeatureChoiceKind =
+  | 'skill'
+  | 'skill_expertise'
+  | 'tool'
+  | 'language'
+  | 'origin_feat'
+  | 'ability'
+  | 'spell'
+  | 'spellbook'
+  | 'feature_option'
+  | 'invocation';
 
 export type RollScope =
   | 'initiative'
@@ -78,8 +90,9 @@ export interface PackSource {
 
 export interface PackFile {
   format: 'ember-codex.pack';
-  /** 1 is accepted for files written before grants and choices existed. */
-  formatVersion: 1 | 2;
+  /** The release baseline. New collections are part of version 1 until the
+   *  format genuinely breaks; the app has not shipped a pack to users yet. */
+  formatVersion: 1;
   source: PackSource;
 
   /** Every collection is optional; absent means "this pack adds none". */
@@ -94,6 +107,8 @@ export interface PackFile {
   spells?: PackSpell[];
   effects?: PackEffect[];
   items?: PackItem[];
+  invocations?: PackInvocation[];
+  premades?: PackPremade[];
 }
 
 // ---- Pack-extensible vocabulary ----
@@ -168,6 +183,9 @@ export interface PackBackground {
   /** Fixed skill and tool grants (Acolyte: Insight, Religion). */
   skills?: PackSkillRef[];
   tools?: PackToolRef[];
+  /** Backgrouds have a proficiency choice too (Soldier: one Gaming Set). */
+  toolChoice?: PackProficiencyChoice;
+  startingEquipment?: PackStartingEquipment[];
   features?: PackFeature[];
 }
 
@@ -207,8 +225,37 @@ export interface PackClass {
    */
   multiclassPrereqs?: PackMulticlassPrereq[];
   spells?: Ref[];
+  startingEquipment?: PackStartingEquipment[];
   features?: PackFeature[];
   subclasses?: PackSubclass[];
+}
+
+/** One class or background package. Entries are items, money or a nested
+ *  choice from a fixed pool. */
+export interface PackStartingEquipment {
+  key: string;
+  name: string;
+  entries: PackStartingEquipmentEntry[];
+}
+
+export type PackStartingEquipmentEntry =
+  | { item: Ref; quantity: number }
+  | { moneyCp: number }
+  | { choose: number; from: Ref[] };
+
+export interface PackDuration {
+  kind:
+    | 'rounds'
+    | 'minutes'
+    | 'hours'
+    | 'until_rest'
+    | 'until_save'
+    | 'until_dispelled'
+    | 'permanent'
+    | 'manual';
+  amount?: number;
+  expiresOn?: 'turn_start' | 'turn_end';
+  concentration?: boolean;
 }
 
 export interface PackMasteryRequirement {
@@ -274,6 +321,13 @@ export interface PackSubclass {
   skills?: PackSkillRef[];
   tools?: PackToolRef[];
   armourTypes?: ArmourType[];
+  /** Set when the subclass casts even if its class does not. */
+  spellcastingAbility?: AbilityCode | null;
+  cantripCounts?: PackCantripCount[];
+  preparedCounts?: PackPreparedCount[];
+  spellSlots?: PackSpellSlot[];
+  /** The subclass's own pickable spell list, added to the class list. */
+  spells?: Ref[];
   features?: PackFeature[];
 }
 
@@ -293,7 +347,36 @@ export interface PackFeature {
   grantedSpells?: PackGrantedSpell[];
   effects?: PackEffect[];
   damageModifiers?: PackDamageModifierRef[];
+  /** Feature-granted choices: a skill, an expertise, a named order, and so on. */
+  choices?: PackFeatureChoice[];
+  /** Named options offered by a feature_option choice. A child feature keeps
+   *  the same owner as its parent. */
+  options?: PackFeature[];
+  /** A child feature can grant training without changing the class-wide rows. */
+  armourTypes?: ArmourType[];
+  weaponCategories?: WeaponCategory[];
 }
+
+export interface PackFeatureChoice {
+  key: string;
+  kind: FeatureChoiceKind | string;
+  choose?: number;
+  /** Total at that level, not an increment. Level is the owner's level. */
+  counts?: { level: number; count: number }[];
+  /** Absent means "any legal choice for this kind". */
+  options?: PackFeatureChoiceOption[];
+}
+
+export type PackFeatureChoiceOption =
+  | { skill: Ref }
+  | { tool: Ref }
+  | { language: Ref }
+  | { feat: Ref }
+  | { spell: Ref }
+  | { ability: AbilityCode }
+  | { feature: Ref }
+  | { invocation: Ref }
+  | { text: string };
 
 // ---- Feats ----
 
@@ -303,12 +386,36 @@ export interface PackFeat {
   description: string;
   category: FeatCategory;
   abilityPrereqs?: PackAbilityPrereq[];
+  minLevel?: number;
+  repeatable?: boolean;
+  featurePrereqs?: PackFeaturePrereqGroup[];
+  prereqText?: string;
   effects?: PackEffect[];
+}
+
+/** One group is one prerequisite: `choose` of `from` must be present. */
+export interface PackFeaturePrereqGroup {
+  choose: number;
+  from: Ref[];
 }
 
 export interface PackAbilityPrereq {
   ability: AbilityCode;
   minScore: number;
+}
+
+// ---- Invocations ----
+
+export interface PackInvocation {
+  key: string;
+  name: string;
+  description: string;
+  minLevel?: number;
+  repeatable?: boolean;
+  featurePrereqs?: Ref[];
+  invocationPrereqs?: Ref[];
+  subclassPrereqs?: Ref[];
+  effects?: PackEffect[];
 }
 
 // ---- Effects ----
@@ -455,4 +562,21 @@ export interface PackWeapon {
   /** Another item in this pack, or a `source/key` reference. */
   ammunition?: Ref;
   properties?: WeaponProperty[];
+}
+
+// ---- Premade recipes ----
+
+/** A level-1 starting character. The recipe names only the player-facing
+ *  choices; Quick Build fills abilities, proficiencies, equipment and class
+ *  picks from installed content. A real character is ordinary data, not a
+ *  special template mode. */
+export interface PackPremade {
+  key: string;
+  name: string;
+  description?: string;
+  class: Ref;
+  species: Ref;
+  /** Optional, but must belong to `species`. */
+  variant?: Ref;
+  background: Ref;
 }

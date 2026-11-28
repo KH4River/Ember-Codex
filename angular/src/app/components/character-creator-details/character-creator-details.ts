@@ -177,7 +177,30 @@ export class CharacterCreatorDetails {
   private emitSkills(selected: Set<string>): void {
     const granted = this.plan().grantedSkills.map((entry) => entry.ref);
     const refs = [...new Set([...granted, ...selected])];
-    this.skillsChanged.emit(refs.map((skill) => ({ skill, proficient: true })));
+    const expertise = new Set(
+      this.skills().filter((entry) => entry.expertise).map((entry) => entry.skill),
+    );
+    this.skillsChanged.emit(
+      refs.map((skill) => ({ skill, proficient: true, expertise: expertise.has(skill) })),
+    );
+  }
+
+  /** Expertise is a state on a skill the character already has. */
+  isExpertise(ref: string): boolean {
+    return this.skills().some((entry) => entry.skill === ref && entry.expertise);
+  }
+
+  toggleExpertise(ref: string, checked: boolean): void {
+    this.skillsChanged.emit(
+      this.skills().map((entry) => {
+        if (entry.skill !== ref) return entry;
+        return { ...entry, expertise: checked };
+      }),
+    );
+  }
+
+  proficientSkills(): CharacterSkill[] {
+    return this.skills().filter((entry) => entry.proficient);
   }
 
   private emitTools(selected: Set<string>): void {

@@ -5,6 +5,7 @@ import type {
   CharacterSpell,
   ClassChoice,
   ClassOptions,
+  SubclassChoice,
 } from '@/models/Character';
 
 import { CharacterCreatorSpells } from './character-creator-spells';
@@ -32,6 +33,8 @@ const starPriest: ClassChoice = {
   multiclassPrereqs: [],
   spellcastingAbility: 'WIS',
   castingProgression: 'full',
+  weaponCategories: [],
+  features: [],
 };
 
 const spells = [
@@ -51,6 +54,31 @@ const spells = [
 }));
 
 const options: ClassOptions = { feats: [], spells, weapons: [] };
+
+const spellblade: SubclassChoice = {
+  ref: 'pack/spellblade',
+  name: 'Spellblade',
+  unlockLevel: 1,
+  skills: [],
+  tools: [],
+  grantedSpells: [],
+  spellcastingAbility: 'INT',
+  cantripCounts: [{ level: 1, count: 2 }],
+  preparedCounts: [{ level: 1, spellLevel: 1, maxPrepared: 2 }],
+  spellSlots: [{ level: 1, slotLevel: 1, count: 2 }],
+  spells: [],
+};
+
+const nonCaster: ClassChoice = {
+  ...starPriest,
+  cantripCounts: [],
+  preparedCounts: [],
+  spellSlots: [],
+  spellcastingAbility: null,
+  castingProgression: 'none',
+  weaponCategories: [],
+  features: [],
+};
 
 describe('CharacterCreatorSpells', () => {
   const create = async (
@@ -119,7 +147,7 @@ describe('CharacterCreatorSpells', () => {
 
   it('adds and removes a prepared spell, keeping another class untouched', async () => {
     const fixture = await create([], [
-      { spell: 'pack/guiding-bolt', class: 'pack/other', prepared: true },
+      { spell: 'pack/guiding-bolt', class: 'pack/other', prepared: true, inSpellbook: true },
     ]);
     const emissions: CharacterSpell[][] = [];
     fixture.componentInstance.spellsChanged.subscribe((value) =>
@@ -130,11 +158,11 @@ describe('CharacterCreatorSpells', () => {
     fixture.componentInstance.toggleSpell('pack/guiding-bolt', false);
 
     expect(emissions[0]).toEqual([
-      { spell: 'pack/guiding-bolt', class: 'pack/other', prepared: true },
-      { spell: 'pack/guiding-bolt', class: 'pack/star-priest', prepared: true },
+      { spell: 'pack/guiding-bolt', class: 'pack/other', prepared: true, inSpellbook: true },
+      { spell: 'pack/guiding-bolt', class: 'pack/star-priest', prepared: true, inSpellbook: true },
     ]);
     expect(emissions[1]).toEqual([
-      { spell: 'pack/guiding-bolt', class: 'pack/other', prepared: true },
+      { spell: 'pack/guiding-bolt', class: 'pack/other', prepared: true, inSpellbook: true },
     ]);
   });
 
@@ -142,7 +170,7 @@ describe('CharacterCreatorSpells', () => {
     const prepared: CharacterSpell[] = Array.from({ length: 6 }, (_, index) => ({
       spell: `pack/spell-${index}`,
       class: 'pack/star-priest',
-      prepared: true,
+      prepared: true, inSpellbook: true,
     }));
     const fixture = await create([], prepared);
     let emitted = false;
@@ -156,17 +184,39 @@ describe('CharacterCreatorSpells', () => {
 
   it('says when a class casts no spells', async () => {
     const fixture = await create();
-    fixture.componentRef.setInput('classChoice', {
-      ...starPriest,
-      cantripCounts: [],
-      preparedCounts: [],
-      spellSlots: [],
-      spellcastingAbility: null,
-      castingProgression: 'none',
-    });
+    fixture.componentRef.setInput('classChoice', nonCaster);
     await fixture.whenStable();
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('casts no spells at level 1');
+  });
+
+  it('lists a subclass-granted spell when the class has no slots', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('classChoice', nonCaster);
+    fixture.componentRef.setInput('subclass', {
+      ...spellblade,
+      grantedSpells: [
+        { spell: 'pack/shield', name: 'Shield', grantLevel: null, replaceable: false },
+      ],
+    });
+    await fixture.whenStable();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Granted spells');
+    expect(text).toContain('Shield');
+    expect(text).not.toContain('casts no spells');
+  });
+
+  it('takes its caps and slots from a casting subclass', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('classChoice', nonCaster);
+    fixture.componentRef.setInput('subclass', spellblade);
+    await fixture.whenStable();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('0 of 2');
+    expect(text).toContain('Guiding Bolt');
+    expect(text).toContain('Level 1: 2 slots');
   });
 });

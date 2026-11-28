@@ -8,13 +8,17 @@ import type {
   ContentChoice,
   CreationContent,
   FeatChoice,
+  FeatureChoiceDetail,
+  FeatureChoiceOption,
   FeatureDetail,
   GrantSlotChoice,
   GrantedSpellChoice,
+  InvocationChoice,
   ItemDetail,
   MulticlassPrereq,
   OriginChoices,
   PreparedCount,
+  PremadeChoice,
   ProficiencyChoice,
   ProficiencyPlan,
   SpeciesChoice,
@@ -29,6 +33,7 @@ import type {
 import type {
   AbilityCode,
   ArmourType,
+  CastingProgression,
   FeatCategory,
   MasteryProperty,
   Ref,
@@ -97,6 +102,62 @@ export async function listOrigins(port: DatabasePort): Promise<OriginChoices> {
   return { species, backgrounds };
 }
 
+/** A premade recipe reads its four targets in one query. The names travel with
+ *  the refs so a picker does not need every class and species row. */
+export async function listPremades(port: DatabasePort): Promise<PremadeChoice[]> {
+  const rows = await port.all<{
+    slug: string;
+    name: string;
+    description: string | null;
+    owner: string | null;
+    class_slug: string;
+    class_name: string;
+    class_owner: string | null;
+    species_slug: string;
+    species_name: string;
+    species_owner: string | null;
+    variant_slug: string | null;
+    variant_name: string | null;
+    variant_owner: string | null;
+    background_slug: string;
+    background_name: string;
+    background_owner: string | null;
+  }>(
+    `SELECT p.slug, p.name, p.description, o.slug AS owner,
+            c.slug AS class_slug, c.name AS class_name, co.slug AS class_owner,
+            s.slug AS species_slug, s.name AS species_name, so.slug AS species_owner,
+            v.slug AS variant_slug, v.name AS variant_name, vo.slug AS variant_owner,
+            b.slug AS background_slug, b.name AS background_name, bo.slug AS background_owner
+       FROM premade p
+       JOIN class c ON c.id = p.class_id
+       LEFT JOIN source co ON co.id = c.source_id
+       JOIN species s ON s.id = p.species_id
+       LEFT JOIN source so ON so.id = s.source_id
+       LEFT JOIN species_variant v ON v.id = p.variant_id
+       LEFT JOIN source vo ON vo.id = v.source_id
+       JOIN background b ON b.id = p.background_id
+       LEFT JOIN source bo ON bo.id = b.source_id
+       LEFT JOIN source o ON o.id = p.source_id
+      ORDER BY o.slug, p.slug`,
+  );
+  return rows.map((row) => ({
+    ref: reference(row.owner, row.slug),
+    name: row.name,
+    description: row.description,
+    class: reference(row.class_owner, row.class_slug),
+    className: row.class_name,
+    species: reference(row.species_owner, row.species_slug),
+    speciesName: row.species_name,
+    variant:
+      row.variant_slug === null
+        ? null
+        : reference(row.variant_owner, row.variant_slug),
+    variantName: row.variant_name,
+    background: reference(row.background_owner, row.background_slug),
+    backgroundName: row.background_name,
+  }));
+}
+
 interface GrantRow extends OwnedRow {
   owner_id: number;
 }
@@ -131,10 +192,18 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
       ORDER BY o.slug, c.slug`,
   );
   const subclassRows = await port.all<
-    OwnedRow & { class_id: number; unlock_level: number }
+    OwnedRow & {
+      class_id: number;
+      unlock_level: number;
+      spellcasting_ability: AbilityCode | null;
+      casting_progression: CastingProgression;
+    }
   >(
-    `SELECT s.id, s.slug, s.name, s.class_id, s.unlock_level, o.slug AS owner
-       FROM subclass s LEFT JOIN source o ON o.id = s.source_id
+    `SELECT s.id, s.slug, s.name, s.class_id, s.unlock_level,
+            a.code AS spellcasting_ability, s.casting_progression, o.slug AS owner
+       FROM subclass s
+       LEFT JOIN ability a ON a.id = s.spellcasting_ability_id
+       LEFT JOIN source o ON o.id = s.source_id
       ORDER BY o.slug, s.slug`,
   );
   const savingThrowRows = await port.all<
@@ -143,6 +212,9 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
     `SELECT cs.class_id, a.code
        FROM class_saving_throw cs JOIN ability a ON a.id = cs.ability_id
       ORDER BY a.id`,
+  );
+  const subclassArmourRows = await port.all<{ subclass_id: number; armour_type: ArmourType }>(
+    'SELECT subclass_id, armour_type FROM subclass_armour_type ORDER BY armour_type',
   );
   const classSkills = await port.all<GrantRow>(
     `SELECT cs.class_id AS owner_id, s.slug, s.name, o.slug AS owner
@@ -188,7 +260,22 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
        LEFT JOIN source o ON o.id = t.source_id
       ORDER BY o.slug, t.slug`,
   );
+  const subclassSpells = await port.all<
+    GrantRow & { grant_level: number | null; replaceable: number }
+  >(
+    `SELECT f.subclass_id AS owner_id, sp.slug, sp.name,
+            COALESCE(gs.grant_level, f.level) AS grant_level, gs.replaceable,
+            o.slug AS owner
+       FROM feature f
+       JOIN granted_spell gs ON gs.feature_id = f.id
+       JOIN spell sp ON sp.id = gs.spell_id
+       LEFT JOIN source o ON o.id = sp.source_id
+      WHERE f.subclass_id IS NOT NULL
+      ORDER BY o.slug, sp.slug`,
+  );
   const progression = await readClassProgression(port);
+  const subclassProgression = await readSubclassProgression(port);
+  const featureRead = await readFeatures(port);
 
   return classRows.map((row) => {
     const subclasses: SubclassChoice[] = [];
@@ -204,6 +291,24 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
         tools: subclassTools
           .filter((entry) => entry.owner_id === subclass.id)
           .map(contentChoice),
+        grantedSpells: subclassSpells
+          .filter((entry) => entry.owner_id === subclass.id)
+          .map((entry) => ({
+            spell: reference(entry.owner, entry.slug),
+            name: entry.name,
+            grantLevel: entry.grant_level,
+            replaceable: entry.replaceable === 1,
+          })),
+        spellcastingAbility: subclass.spellcasting_ability,
+        cantripCounts: subclassProgression.cantripCounts.get(subclass.id) ?? [],
+        preparedCounts: subclassProgression.preparedCounts.get(subclass.id) ?? [],
+        spellSlots: subclassProgression.spellSlots.get(subclass.id) ?? [],
+        spells: subclassProgression.spells.get(subclass.id) ?? [],
+        features: featuresFor(featureRead.features, 'subclass', subclass.id),
+        armourTypes: subclassArmourRows
+          .filter((row) => row.subclass_id === subclass.id)
+          .map((row) => row.armour_type),
+        castingProgression: subclass.casting_progression,
       });
     }
     const savingThrows: ClassChoice['savingThrows'] = [];
@@ -226,14 +331,28 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
       spellSlots: progression.spellSlots.get(row.id) ?? [],
       slotRecovery: progression.slotRecovery.get(row.id) ?? null,
       masteryCategories: progression.masteryCategories.get(row.id) ?? [],
+      weaponCategories: progression.masteryCategories.get(row.id) ?? [],
       armourTypes: progression.armourTypes.get(row.id) ?? [],
       multiclassPrereqs: [
         ...(progression.multiclassPrereqs.get(row.id)?.values() ?? []),
       ],
       spellcastingAbility: row.spellcasting_ability,
       castingProgression: row.casting_progression,
+      features: featuresFor(featureRead.features, 'class', row.id),
     };
   });
+}
+
+/** Features owned by one class or subclass, excluding named child options. */
+function featuresFor(
+  features: readonly FeatureRow[],
+  owner: 'class' | 'subclass',
+  ownerId: number,
+): FeatureDetail[] {
+  const field = owner === 'class' ? 'classId' : 'subclassId';
+  return features
+    .filter((feature) => feature[field] === ownerId && (feature.level ?? 0) <= 20)
+    .map(featureDetail);
 }
 
 /** Level progression is read per class, then keyed by class id so the mapper
@@ -247,6 +366,15 @@ interface ClassProgression {
   masteryCategories: Map<number, WeaponCategory[]>;
   armourTypes: Map<number, ArmourType[]>;
   multiclassPrereqs: Map<number, Map<number, MulticlassPrereq>>;
+}
+
+/** The same shape for a subclass that casts on its own. It has no grant slots
+ *  or proficiencies here: those already arrived with the subclass row. */
+interface SubclassProgression {
+  cantripCounts: Map<number, ClassLevelCount[]>;
+  preparedCounts: Map<number, PreparedCount[]>;
+  spellSlots: Map<number, SpellSlotCount[]>;
+  spells: Map<number, SpellChoice[]>;
 }
 
 function appendGroup<K, V>(groups: Map<K, V[]>, key: K, value: V): void {
@@ -370,6 +498,77 @@ async function readClassProgression(port: DatabasePort): Promise<ClassProgressio
   return progression;
 }
 
+async function readSubclassProgression(
+  port: DatabasePort,
+): Promise<SubclassProgression> {
+  const cantripRows = await port.all<{
+    subclass_id: number;
+    level: number;
+    count: number;
+  }>(
+    `SELECT subclass_id, class_level AS level, cantrips AS count
+       FROM subclass_cantrip_count
+      ORDER BY class_level`,
+  );
+  const preparedRows = await port.all<
+    { subclass_id: number; level: number; spellLevel: number; maxPrepared: number }
+  >(
+    `SELECT subclass_id, class_level AS level, spell_level AS spellLevel,
+            max_prepared AS maxPrepared
+       FROM subclass_prepared_count
+      ORDER BY class_level, spell_level`,
+  );
+  const slotRows = await port.all<
+    { subclass_id: number; level: number; slotLevel: number; count: number }
+  >(
+    `SELECT subclass_id, class_level AS level, slot_level AS slotLevel,
+            slot_count AS count
+       FROM subclass_spell_slot
+      ORDER BY class_level, slot_level`,
+  );
+  const spellRows = await port.all<SpellRow & { subclass_id: number }>(
+    `SELECT s.slug, s.name, s.spell_level AS level, s.school, s.ritual,
+            s.concentration, s.casting_time AS castingTime,
+            s.spell_range AS range, s.duration, o.slug AS owner,
+            ss.subclass_id
+       FROM subclass_spell ss
+       JOIN spell s ON s.id = ss.spell_id
+       LEFT JOIN source o ON o.id = s.source_id
+      ORDER BY s.spell_level, o.slug, s.slug`,
+  );
+
+  const progression: SubclassProgression = {
+    cantripCounts: new Map(),
+    preparedCounts: new Map(),
+    spellSlots: new Map(),
+    spells: new Map(),
+  };
+  for (const row of cantripRows) {
+    appendGroup(progression.cantripCounts, row.subclass_id, {
+      level: row.level,
+      count: row.count,
+    });
+  }
+  for (const row of preparedRows) {
+    appendGroup(progression.preparedCounts, row.subclass_id, {
+      level: row.level,
+      spellLevel: row.spellLevel,
+      maxPrepared: row.maxPrepared,
+    });
+  }
+  for (const row of slotRows) {
+    appendGroup(progression.spellSlots, row.subclass_id, {
+      level: row.level,
+      slotLevel: row.slotLevel,
+      count: row.count,
+    });
+  }
+  for (const row of spellRows) {
+    appendGroup(progression.spells, row.subclass_id, spellChoice(row));
+  }
+  return progression;
+}
+
 /** The query returns one row per ability, so rows that share a group are
  *  folded into the same requirement. The nested map keeps the group number
  *  rather than trusting the rows to be contiguous. */
@@ -422,7 +621,14 @@ interface FeatureRow {
   speciesId: number | null;
   variantId: number | null;
   backgroundId: number | null;
+  classId: number | null;
+  subclassId: number | null;
+  parentId: number | null;
   grantedSpells: GrantedSpellChoice[];
+  choices: FeatureChoiceDetail[];
+  armourTypes: ArmourType[];
+  weaponCategories: WeaponCategory[];
+  options: FeatureRow[];
 }
 
 interface FeatureRead {
@@ -437,6 +643,10 @@ function featureDetail(row: FeatureRow): FeatureDetail {
     description: row.description,
     level: row.level,
     grantedSpells: row.grantedSpells,
+    choices: row.choices,
+    armourTypes: row.armourTypes,
+    weaponCategories: row.weaponCategories,
+    options: row.options.map(featureDetail),
   };
 }
 
@@ -456,32 +666,274 @@ async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
       species_id: number | null;
       variant_id: number | null;
       background_id: number | null;
+      class_id: number | null;
+      subclass_id: number | null;
+      parent_feature_id: number | null;
     }
   >(
     `SELECT f.id, f.slug, f.name, f.description, f.level, f.species_id,
-            f.variant_id, f.background_id, o.slug AS owner
+            f.variant_id, f.background_id, f.class_id, f.subclass_id,
+            f.parent_feature_id, o.slug AS owner
        FROM feature f LEFT JOIN source o ON o.id = f.source_id
       ORDER BY o.slug, f.slug`,
   );
-  const [grantedSpells, languages] = await Promise.all([
-    readGrantedSpells(port),
-    readFeatureLanguages(port),
-  ]);
+  const [grantedSpells, languages, choices, armourTypes, weaponCategories] =
+    await Promise.all([
+      readGrantedSpells(port),
+      readFeatureLanguages(port),
+      readFeatureChoices(port),
+      readFeatureArmourTypes(port),
+      readFeatureWeaponCategories(port),
+    ]);
+
+  const all: FeatureRow[] = rows.map((row) => ({
+    id: row.id,
+    ref: reference(row.owner, row.slug),
+    name: row.name,
+    description: row.description,
+    level: row.level,
+    speciesId: row.species_id,
+    variantId: row.variant_id,
+    backgroundId: row.background_id,
+    classId: row.class_id,
+    subclassId: row.subclass_id,
+    parentId: row.parent_feature_id,
+    grantedSpells: grantedSpells.get(row.id) ?? [],
+    choices: choices.get(row.id) ?? [],
+    armourTypes: armourTypes.get(row.id) ?? [],
+    weaponCategories: weaponCategories.get(row.id) ?? [],
+    options: [],
+  }));
+
+  const byId = new Map<number, FeatureRow>();
+  for (const row of all) byId.set(row.id, row);
+  for (const row of all) {
+    if (row.parentId === null) continue;
+    byId.get(row.parentId)?.options.push(row);
+  }
 
   return {
-    features: rows.map((row) => ({
-      id: row.id,
-      ref: reference(row.owner, row.slug),
-      name: row.name,
-      description: row.description,
-      level: row.level,
-      speciesId: row.species_id,
-      variantId: row.variant_id,
-      backgroundId: row.background_id,
-      grantedSpells: grantedSpells.get(row.id) ?? [],
-    })),
+    features: all.filter((row) => row.parentId === null),
     languages,
   };
+}
+
+async function readFeatureChoices(
+  port: DatabasePort,
+): Promise<Map<number, FeatureChoiceDetail[]>> {
+  const choices = await port.all<{
+    id: number;
+    feature_id: number;
+    key: string;
+    kind: string;
+    choose: number;
+  }>(
+    'SELECT id, feature_id, choice_key AS key, kind, choose FROM feature_choice ORDER BY choice_key',
+  );
+  const counts = await port.all<{ choice_id: number; level: number; count: number }>(
+    'SELECT choice_id, level, count FROM feature_choice_count ORDER BY level',
+  );
+  const options = await readFeatureChoiceOptions(port);
+
+  const byFeature = new Map<number, FeatureChoiceDetail[]>();
+  for (const choice of choices) {
+    appendGroup(byFeature, choice.feature_id, {
+      key: choice.key,
+      kind: choice.kind,
+      choose: choice.choose,
+      counts: counts
+        .filter((entry) => entry.choice_id === choice.id)
+        .map((entry) => ({ level: entry.level, count: entry.count })),
+      options: options.get(choice.id) ?? [],
+    });
+  }
+  return byFeature;
+}
+
+async function readFeatureChoiceOptions(
+  port: DatabasePort,
+): Promise<Map<number, FeatureChoiceOption[]>> {
+  const rows = await port.all<{
+    choice_id: number;
+    skill_slug: string | null;
+    skill_owner: string | null;
+    tool_slug: string | null;
+    tool_owner: string | null;
+    language_slug: string | null;
+    language_owner: string | null;
+    feat_slug: string | null;
+    feat_owner: string | null;
+    spell_slug: string | null;
+    spell_owner: string | null;
+    ability_code: AbilityCode | null;
+    option_feature_slug: string | null;
+    option_feature_name: string | null;
+    option_feature_owner: string | null;
+    option_feature_description: string | null;
+    invocation_slug: string | null;
+    invocation_name: string | null;
+    invocation_owner: string | null;
+    option_text: string | null;
+  }>(
+    `SELECT o.choice_id,
+            s.slug AS skill_slug, so.slug AS skill_owner,
+            t.slug AS tool_slug, too.slug AS tool_owner,
+            l.slug AS language_slug, lo.slug AS language_owner,
+            ft.slug AS feat_slug, fto.slug AS feat_owner,
+            sp.slug AS spell_slug, spo.slug AS spell_owner,
+            ab.code AS ability_code,
+            of.slug AS option_feature_slug, of.name AS option_feature_name,
+            ofo.slug AS option_feature_owner, of.description AS option_feature_description,
+            inv.slug AS invocation_slug, inv.name AS invocation_name,
+            invo.slug AS invocation_owner,
+            o.option_text
+       FROM feature_choice_option o
+       LEFT JOIN skill s ON s.id = o.skill_id
+       LEFT JOIN source so ON so.id = s.source_id
+       LEFT JOIN tool t ON t.id = o.tool_id
+       LEFT JOIN source too ON too.id = t.source_id
+       LEFT JOIN language l ON l.id = o.language_id
+       LEFT JOIN source lo ON lo.id = l.source_id
+       LEFT JOIN feat ft ON ft.id = o.feat_id
+       LEFT JOIN source fto ON fto.id = ft.source_id
+       LEFT JOIN spell sp ON sp.id = o.spell_id
+       LEFT JOIN source spo ON spo.id = sp.source_id
+       LEFT JOIN ability ab ON ab.id = o.ability_id
+       LEFT JOIN feature of ON of.id = o.option_feature_id
+       LEFT JOIN source ofo ON ofo.id = of.source_id
+       LEFT JOIN invocation inv ON inv.id = o.invocation_id
+       LEFT JOIN source invo ON invo.id = inv.source_id
+      ORDER BY o.choice_id, o.option_no`,
+  );
+  const byChoice = new Map<number, FeatureChoiceOption[]>();
+  for (const row of rows) {
+    appendGroup(byChoice, row.choice_id, choiceOption(row));
+  }
+  return byChoice;
+}
+
+function choiceOption(row: {
+  skill_slug: string | null;
+  skill_owner: string | null;
+  tool_slug: string | null;
+  tool_owner: string | null;
+  language_slug: string | null;
+  language_owner: string | null;
+  feat_slug: string | null;
+  feat_owner: string | null;
+  spell_slug: string | null;
+  spell_owner: string | null;
+  ability_code: AbilityCode | null;
+  option_feature_slug: string | null;
+  option_feature_name: string | null;
+  option_feature_owner: string | null;
+  option_feature_description: string | null;
+  invocation_slug: string | null;
+  invocation_name: string | null;
+  invocation_owner: string | null;
+  option_text: string | null;
+}): FeatureChoiceOption {
+  if (row.skill_slug !== null) {
+    return {
+      kind: 'skill',
+      ref: reference(row.skill_owner, row.skill_slug),
+      name: row.skill_slug,
+      description: null,
+      text: null,
+    };
+  }
+  if (row.tool_slug !== null) {
+    return {
+      kind: 'tool',
+      ref: reference(row.tool_owner, row.tool_slug),
+      name: row.tool_slug,
+      description: null,
+      text: null,
+    };
+  }
+  if (row.language_slug !== null) {
+    return {
+      kind: 'language',
+      ref: reference(row.language_owner, row.language_slug),
+      name: row.language_slug,
+      description: null,
+      text: null,
+    };
+  }
+  if (row.feat_slug !== null) {
+    return {
+      kind: 'origin_feat',
+      ref: reference(row.feat_owner, row.feat_slug),
+      name: row.feat_slug,
+      description: null,
+      text: null,
+    };
+  }
+  if (row.spell_slug !== null) {
+    return {
+      kind: 'spell',
+      ref: reference(row.spell_owner, row.spell_slug),
+      name: row.spell_slug,
+      description: null,
+      text: null,
+    };
+  }
+  if (row.ability_code !== null) {
+    return {
+      kind: 'ability',
+      ref: row.ability_code,
+      name: row.ability_code,
+      description: null,
+      text: null,
+    };
+  }
+  if (row.option_feature_slug !== null && row.option_feature_name !== null) {
+    return {
+      kind: 'feature_option',
+      ref: reference(row.option_feature_owner, row.option_feature_slug),
+      name: row.option_feature_name,
+      description: row.option_feature_description,
+      text: null,
+    };
+  }
+  if (row.invocation_slug !== null && row.invocation_name !== null) {
+    return {
+      kind: 'invocation',
+      ref: reference(row.invocation_owner, row.invocation_slug),
+      name: row.invocation_name,
+      description: null,
+      text: null,
+    };
+  }
+  return {
+    kind: 'text',
+    ref: null,
+    name: row.option_text ?? '',
+    description: null,
+    text: row.option_text,
+  };
+}
+
+async function readFeatureArmourTypes(
+  port: DatabasePort,
+): Promise<Map<number, ArmourType[]>> {
+  const rows = await port.all<{ feature_id: number; armour_type: ArmourType }>(
+    'SELECT feature_id, armour_type FROM feature_armour_type ORDER BY armour_type',
+  );
+  const types = new Map<number, ArmourType[]>();
+  for (const row of rows) appendGroup(types, row.feature_id, row.armour_type);
+  return types;
+}
+
+async function readFeatureWeaponCategories(
+  port: DatabasePort,
+): Promise<Map<number, WeaponCategory[]>> {
+  const rows = await port.all<{ feature_id: number; category: WeaponCategory }>(
+    'SELECT feature_id, category FROM feature_weapon_category ORDER BY category',
+  );
+  const categories = new Map<number, WeaponCategory[]>();
+  for (const row of rows) appendGroup(categories, row.feature_id, row.category);
+  return categories;
 }
 
 async function readGrantedSpells(
@@ -572,6 +1024,14 @@ async function backgroundDetails(
        LEFT JOIN source o ON o.id = t.source_id
       ORDER BY o.slug, t.slug`,
   );
+  const toolChoiceRows = await port.all<ChoiceRow>(
+    `SELECT c.background_id AS owner_id, r.choose, t.slug, t.name, o.slug AS owner
+       FROM background_tool_choice c
+       JOIN background_tool_choice_rule r ON r.background_id = c.background_id
+       JOIN tool t ON t.id = c.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      ORDER BY o.slug, t.slug`,
+  );
 
   return backgroundRows.map((row) => {
     const abilities: BackgroundDetail['abilities'] = [];
@@ -593,6 +1053,7 @@ async function backgroundDetails(
         .filter((entry) => entry.background_id === row.id)
         .map(contentChoice),
       tools: toolRows.filter((entry) => entry.background_id === row.id).map(contentChoice),
+      toolChoice: choiceOf(toolChoiceRows, row.id),
       features: owned.map(featureDetail),
       languages: languagesOf(owned, languages),
     };
@@ -707,8 +1168,9 @@ async function readWeapons(
 // ---- Feats ----
 
 async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
-  const rows = await port.all<OwnedRow & { category: FeatCategory }>(
-    `SELECT f.id, f.slug, f.name, fc.code AS category, o.slug AS owner
+  const rows = await port.all<OwnedRow & { category: FeatCategory; min_level: number | null; repeatable: number }>(
+    `SELECT f.id, f.slug, f.name, fc.code AS category, f.min_level, f.repeatable,
+            o.slug AS owner
        FROM feat f
        JOIN feat_category fc ON fc.id = f.category_id
        LEFT JOIN source o ON o.id = f.source_id
@@ -724,6 +1186,21 @@ async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
        JOIN ability a ON a.id = fp.ability_id
       ORDER BY a.id`,
   );
+  const featurePrereqRows = await port.all<{
+    feat_id: number;
+    group_no: number;
+    choose: number;
+    slug: string;
+    name: string;
+    owner: string | null;
+  }>(
+    `SELECT g.feat_id, g.group_no, g.choose, f.slug, f.name, o.slug AS owner
+       FROM feat_prereq_feature_group g
+       JOIN feat_prereq_feature_option r ON r.feat_id = g.feat_id AND r.group_no = g.group_no
+       JOIN feature f ON f.id = r.feature_id
+       LEFT JOIN source o ON o.id = f.source_id
+      ORDER BY g.feat_id, g.group_no, o.slug, f.slug`,
+  );
 
   return rows.map((row) => ({
     ref: reference(row.owner, row.slug),
@@ -732,7 +1209,36 @@ async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
     prerequisites: prereqRows
       .filter((entry) => entry.feat_id === row.id)
       .map((entry) => ({ ability: entry.ability, minScore: entry.minScore })),
+    minLevel: row.min_level,
+    repeatable: row.repeatable === 1,
+    featurePrereqs: featurePrereqsFor(featurePrereqRows, row.id),
+    prereqText: null,
   }));
+}
+
+function featurePrereqsFor(
+  rows: readonly {
+    feat_id: number;
+    group_no: number;
+    choose: number;
+    slug: string;
+    name: string;
+    owner: string | null;
+  }[],
+  featId: number,
+): { choose: number; from: ContentChoice[] }[] {
+  const groups = new Map<number, { choose: number; from: ContentChoice[] }>();
+  for (const row of rows) {
+    if (row.feat_id !== featId) continue;
+    const group = groups.get(row.group_no);
+    const choice = { ref: reference(row.owner, row.slug), name: row.name };
+    if (group === undefined) {
+      groups.set(row.group_no, { choose: row.choose, from: [choice] });
+      continue;
+    }
+    group.from.push(choice);
+  }
+  return [...groups.values()];
 }
 
 // ---- One class's own options ----
@@ -742,9 +1248,9 @@ export async function listClassOptions(
   classRef: Ref,
 ): Promise<ClassOptions> {
   const resolution = await resolveReference(port, 'class', classRef, null);
-  if (!resolution.found) return { feats: [], spells: [], weapons: [] };
+  if (!resolution.found) return { feats: [], spells: [], weapons: [], invocations: [] };
 
-  const [feats, spells, categoryRows, requirements] = await Promise.all([
+  const [feats, spells, categoryRows, requirements, invocations] = await Promise.all([
     listFeats(port),
     readClassSpells(port, resolution.id),
     port.all<{ code: WeaponCategory }>(
@@ -756,12 +1262,76 @@ export async function listClassOptions(
       [resolution.id],
     ),
     readMasteryRequirements(port, resolution.id),
+    listInvocations(port),
   ]);
   const weapons = [...(await readWeapons(
     port,
     categoryRows.map((row) => row.code),
   )).values()].filter((weapon) => masteryEligible(weapon, requirements));
-  return { feats, spells, weapons };
+  return { feats, spells, weapons, invocations };
+}
+
+async function listInvocations(port: DatabasePort): Promise<InvocationChoice[]> {
+  const rows = await port.all<{
+    id: number;
+    slug: string;
+    name: string;
+    description: string;
+    min_level: number;
+    repeatable: number;
+    owner: string | null;
+  }>(
+    `SELECT i.id, i.slug, i.name, i.description, i.min_level, i.repeatable,
+            o.slug AS owner
+       FROM invocation i LEFT JOIN source o ON o.id = i.source_id
+      ORDER BY o.slug, i.slug`,
+  );
+  const choices: InvocationChoice[] = [];
+  for (const row of rows) {
+    choices.push({
+      ref: reference(row.owner, row.slug),
+      name: row.name,
+      description: row.description,
+      minLevel: row.min_level,
+      repeatable: row.repeatable === 1,
+      featurePrereqs: await invocationRefs(port, row.id, 'invocation_prereq_feature', 'feature', 'feature_id'),
+      invocationPrereqs: await invocationRefs(
+        port,
+        row.id,
+        'invocation_prereq_invocation',
+        'invocation',
+        'required_invocation_id',
+      ),
+      subclassPrereqs: await invocationRefs(
+        port,
+        row.id,
+        'invocation_prereq_subclass',
+        'subclass',
+        'subclass_id',
+      ),
+      effects: await invocationRefs(port, row.id, 'invocation_effect', 'effect', 'effect_id'),
+    });
+  }
+  return choices;
+}
+
+async function invocationRefs(
+  port: DatabasePort,
+  invocationId: number,
+  junction: string,
+  table: 'feature' | 'invocation' | 'subclass' | 'effect',
+  column: string,
+): Promise<ContentChoice[]> {
+  const rows = await port.all<OwnedRow>(
+    `SELECT t.slug, t.name, o.slug AS owner
+       FROM "${junction}" j
+       JOIN "${table}" t ON t.id = j."${column}"
+       LEFT JOIN source o ON o.id = t.source_id
+      WHERE j.invocation_id = ?
+      ORDER BY o.slug, t.slug`,
+    [invocationId],
+  );
+  return rows.map(contentChoice);
 }
 
 /** A property requirement is a list of alternatives: Finesse OR Light. */
@@ -799,18 +1369,32 @@ function masteryEligible(
   return weapon.properties.some((property) => required.has(property));
 }
 
+interface SpellRow extends OwnedRow {
+  level: number;
+  school: SpellSchool;
+  ritual: number;
+  concentration: number;
+  castingTime: string;
+  range: string;
+  duration: string;
+}
+
+function spellChoice(row: SpellRow): SpellChoice {
+  return {
+    ref: reference(row.owner, row.slug),
+    name: row.name,
+    level: row.level,
+    school: row.school,
+    ritual: row.ritual === 1,
+    concentration: row.concentration === 1,
+    castingTime: row.castingTime,
+    range: row.range,
+    duration: row.duration,
+  };
+}
+
 async function readClassSpells(port: DatabasePort, classId: number): Promise<SpellChoice[]> {
-  const rows = await port.all<
-    OwnedRow & {
-      level: number;
-      school: SpellSchool;
-      ritual: number;
-      concentration: number;
-      castingTime: string;
-      range: string;
-      duration: string;
-    }
-  >(
+  const rows = await port.all<SpellRow>(
     `SELECT s.slug, s.name, s.spell_level AS level, s.school, s.ritual,
             s.concentration, s.casting_time AS castingTime,
             s.spell_range AS range, s.duration, o.slug AS owner
@@ -821,17 +1405,7 @@ async function readClassSpells(port: DatabasePort, classId: number): Promise<Spe
       ORDER BY s.spell_level, o.slug, s.slug`,
     [classId],
   );
-  return rows.map((row) => ({
-    ref: reference(row.owner, row.slug),
-    name: row.name,
-    level: row.level,
-    school: row.school,
-    ritual: row.ritual === 1,
-    concentration: row.concentration === 1,
-    castingTime: row.castingTime,
-    range: row.range,
-    duration: row.duration,
-  }));
+  return rows.map(spellChoice);
 }
 
 // ---- One species' traits ----
@@ -916,6 +1490,7 @@ export async function proficiencyPlanFor(
   port: DatabasePort,
   backgroundId: number,
   classes: readonly { classId: number; subclassId: number | null }[],
+  optionFeatureIds: readonly number[] = [],
 ): Promise<ProficiencyPlan> {
   const backgroundSkills = await port.all<OwnedRow>(
     `SELECT s.slug, s.name, o.slug AS owner
@@ -932,6 +1507,21 @@ export async function proficiencyPlanFor(
        JOIN tool t ON t.id = bt.tool_id
        LEFT JOIN source o ON o.id = t.source_id
       WHERE bt.background_id = ?
+      ORDER BY o.slug, t.slug`,
+    [backgroundId],
+  );
+  const backgroundToolChoice = await port.all<{
+    choose: number;
+    slug: string;
+    name: string;
+    owner: string | null;
+  }>(
+    `SELECT r.choose, t.slug, t.name, o.slug AS owner
+       FROM background_tool_choice c
+       JOIN background_tool_choice_rule r ON r.background_id = c.background_id
+       JOIN tool t ON t.id = c.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      WHERE c.background_id = ?
       ORDER BY o.slug, t.slug`,
     [backgroundId],
   );
@@ -961,6 +1551,13 @@ export async function proficiencyPlanFor(
   );
   const classSkillChoices = await choicesByIds(port, classIds, 'skill');
   const classToolChoices = await choicesByIds(port, classIds, 'tool');
+  const backgroundToolRows: ClassChoiceRows[] = backgroundToolChoice.map((row) => ({
+    classId: -1,
+    choose: row.choose,
+    ref: reference(row.owner, row.slug),
+    name: row.name,
+  }));
+  const training = await trainingFor(port, classIds, subclassIds, optionFeatureIds);
 
   return {
     grantedSkills: dedupeChoices([
@@ -974,8 +1571,89 @@ export async function proficiencyPlanFor(
       ...classTools.map(contentChoice),
       ...subclassTools.map(contentChoice),
     ]),
-    toolChoice: combineChoice(classToolChoices),
+    toolChoice: combineChoice([...classToolChoices, ...backgroundToolRows]),
+    armourTypes: training.armourTypes,
+    weaponCategories: training.weaponCategories,
   };
+}
+
+interface Training {
+  armourTypes: ArmourType[];
+  weaponCategories: WeaponCategory[];
+}
+
+/** Class, subclass and selected option features all contribute training. */
+async function trainingFor(
+  port: DatabasePort,
+  classIds: readonly number[],
+  subclassIds: readonly number[],
+  optionFeatureIds: readonly number[],
+): Promise<Training> {
+  const armour = new Set<ArmourType>();
+  const weapons = new Set<WeaponCategory>();
+
+  for (const id of classIds) {
+    const rows = await port.all<{ armour_type: ArmourType }>(
+      'SELECT armour_type FROM class_armour_type WHERE class_id = ?',
+      [id],
+    );
+    for (const row of rows) armour.add(row.armour_type);
+    const weaponRows = await port.all<{ code: WeaponCategory }>(
+      `SELECT wc.code FROM class_weapon_category cwc
+         JOIN weapon_category wc ON wc.id = cwc.category_id
+        WHERE cwc.class_id = ?`,
+      [id],
+    );
+    for (const row of weaponRows) weapons.add(row.code);
+  }
+
+  for (const id of subclassIds) {
+    const rows = await port.all<{ armour_type: ArmourType }>(
+      'SELECT armour_type FROM subclass_armour_type WHERE subclass_id = ?',
+      [id],
+    );
+    for (const row of rows) armour.add(row.armour_type);
+  }
+
+  const featureIds = await featureIdsFor(port, classIds, subclassIds, optionFeatureIds);
+  for (const id of featureIds) {
+    const rows = await port.all<{ armour_type: ArmourType }>(
+      'SELECT armour_type FROM feature_armour_type WHERE feature_id = ?',
+      [id],
+    );
+    for (const row of rows) armour.add(row.armour_type);
+    const weaponRows = await port.all<{ category: WeaponCategory }>(
+      'SELECT category FROM feature_weapon_category WHERE feature_id = ?',
+      [id],
+    );
+    for (const row of weaponRows) weapons.add(row.category);
+  }
+
+  return { armourTypes: [...armour], weaponCategories: [...weapons] };
+}
+
+async function featureIdsFor(
+  port: DatabasePort,
+  classIds: readonly number[],
+  subclassIds: readonly number[],
+  optionFeatureIds: readonly number[],
+): Promise<number[]> {
+  const ids = new Set<number>(optionFeatureIds);
+  if (classIds.length > 0) {
+    const rows = await port.all<{ id: number }>(
+      `SELECT id FROM feature WHERE class_id IN (${placeholders(classIds.length)})`,
+      classIds,
+    );
+    for (const row of rows) ids.add(row.id);
+  }
+  if (subclassIds.length > 0) {
+    const rows = await port.all<{ id: number }>(
+      `SELECT id FROM feature WHERE subclass_id IN (${placeholders(subclassIds.length)})`,
+      subclassIds,
+    );
+    for (const row of rows) ids.add(row.id);
+  }
+  return [...ids];
 }
 
 function dedupeChoices(choices: readonly ContentChoice[]): ContentChoice[] {

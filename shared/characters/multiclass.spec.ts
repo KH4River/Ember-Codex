@@ -23,6 +23,8 @@ const fighter: ClassChoice = {
   multiclassPrereqs: [{ choose: 1, minScore: 13, from: ['STR', 'DEX'] }],
   spellcastingAbility: null,
   castingProgression: 'none',
+  weaponCategories: [],
+  features: [],
 };
 
 const paladin: ClassChoice = {
