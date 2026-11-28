@@ -277,6 +277,18 @@ export interface CharacterPurchase {
   costCp: number;
 }
 
+/** character_roll_log: session state, not part of the exported character. */
+export interface CharacterRollLogEntry {
+  id: number;
+  createdAt: string;
+  label: string;
+  kind: 'attack' | 'damage' | 'save' | 'check' | 'initiative' | 'other';
+  formula: string | null;
+  total: number | null;
+  detail: string | null;
+  seed: string | null;
+  sourceName: string | null;
+}
 
 /** One row of every character table, in the portable reference form. */
 export interface Character {
