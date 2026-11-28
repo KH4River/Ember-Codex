@@ -282,6 +282,17 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
       via: 'character_starting_option',
     },
   ],
+  resource: [
+    {
+      sql: `SELECT c.name AS character
+              FROM character_resource x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.resource_id = ?`,
+      via: 'character_resource',
+    },
+  ],
+  duration: [],
+  ability_action: [],
   premade: [],
 };
 
