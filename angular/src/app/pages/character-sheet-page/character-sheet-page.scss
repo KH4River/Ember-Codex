@@ -1,0 +1,16 @@
+.resource {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.action {
+  margin-bottom: 1rem;
+}
+
+.log {
+  max-height: 20rem;
+  overflow-y: auto;
+}

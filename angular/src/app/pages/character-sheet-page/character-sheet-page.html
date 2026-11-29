@@ -1,0 +1,193 @@
+<div class="page sheet">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">{{ character()?.name ?? 'Character sheet' }}</h1>
+      <p class="page-subtitle">
+        Round {{ sheet()?.combat?.round ?? 0 }}, turn {{ sheet()?.combat?.turn ?? 0 }}.
+      </p>
+    </div>
+    <div class="actions">
+      <a matButton="outlined" [routerLink]="['/character', uuid()]">Edit</a>
+      <a matButton="text" routerLink="/characters">Characters</a>
+    </div>
+  </header>
+
+  @if (problems().length > 0) {
+    <ul class="problems" role="alert">
+      @for (problem of problems(); track problem) {
+        <li>{{ problem }}</li>
+      }
+    </ul>
+  }
+  @if (notice(); as message) {
+    <p class="notice" role="status">{{ message }}</p>
+  }
+
+  @if (sheet(); as data) {
+    <section class="card">
+      <h2 class="card-title">Hit points</h2>
+      <p>
+        {{ data.character.hp.current }} / {{ data.character.hp.max }}
+        @if (data.character.hp.temp > 0) {
+          (+{{ data.character.hp.temp }} temporary)
+        }
+      </p>
+      <div class="actions">
+        <input
+          type="number"
+          min="0"
+          aria-label="Damage amount"
+          [value]="damageAmount()"
+          (input)="setDamage($any($event.target).value)"
+        />
+        <button matButton="filled" type="button" (click)="takeDamage()">Take damage</button>
+        <button matButton="outlined" type="button" (click)="heal()">Heal</button>
+      </div>
+      <p class="hint">Death saves: {{ data.combat.deathSaveSuccesses }} success,
+        {{ data.combat.deathSaveFailures }} failure.</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Resources</h2>
+      @if (data.resources.length === 0) {
+        <p class="empty">No resource pool is installed for this character.</p>
+      } @else {
+        @for (resource of data.resources; track resource.ref) {
+          <div class="resource">
+            <strong>{{ resource.name }}</strong>
+            <span>{{ resourceRemaining(resource) }}</span>
+            @if (resource.maxOverride === null && resource.terms.some((term) => term.kind === 'manual')) {
+              <span class="muted">manual maximum</span>
+            }
+            <button mat-button type="button" (click)="spend(resource, 1)">Spend</button>
+            <button mat-button type="button" (click)="regain(resource, 1)">Regain</button>
+            <span class="muted">
+              @for (recovery of resource.recovery; track recovery.event) {
+                {{ recovery.event }}{{ recovery.amount === undefined ? ' (all)' : ' (+' + recovery.amount + ')' }};
+              }
+            </span>
+          </div>
+        }
+      }
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Concentration</h2>
+      @if (data.concentration === null) {
+        <p class="empty">Not concentrating.</p>
+      } @else {
+        <p>
+          <strong>{{ data.concentration.name }}</strong>
+          @if (data.concentration.remaining !== null) {
+            ({{ data.concentration.remaining }} rounds)
+          }
+        </p>
+        <button matButton="outlined" type="button" (click)="endConcentration()">
+          End concentration
+        </button>
+      }
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Active effects</h2>
+      @if (data.activeEffects.length === 0) {
+        <p class="empty">No active effect.</p>
+      } @else {
+        <ul>
+          @for (effect of data.activeEffects; track effect.id) {
+            <li>
+              <strong>{{ effect.name }}</strong>
+              @if (effect.remaining !== null) {
+                — {{ effect.remaining }} rounds ({{ effect.expiresOn }})
+              } @else {
+                — {{ effect.durationKind }}
+              }
+              @if (effect.concentration) {
+                — concentration
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Turn</h2>
+      <div class="actions">
+        <button matButton="outlined" type="button" (click)="startTurn()">Start turn</button>
+        <button matButton="filled" type="button" (click)="endTurn()">End turn</button>
+        <button matButton="outlined" type="button" (click)="newRound()">New round</button>
+        <button matButton="outlined" type="button" (click)="shortRest()">Short rest</button>
+        <button matButton="outlined" type="button" (click)="longRest()">Long rest</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Conditions</h2>
+      @if (data.conditions.length === 0) {
+        <p class="empty">No condition.</p>
+      } @else {
+        <ul>
+          @for (condition of data.conditions; track condition.condition) {
+            <li>
+              {{ condition.condition }}
+              @if (condition.remainingRounds !== null) {
+                — {{ condition.remainingRounds }} rounds
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Actions</h2>
+      @if (data.actions.length === 0) {
+        <p class="empty">This content declares no action.</p>
+      } @else {
+        @for (action of data.actions; track action.ref) {
+          <article class="action">
+            <h3>{{ action.name }} <span class="muted">{{ action.activation }}</span></h3>
+            @if (action.costs.length > 0) {
+              <p class="muted">
+                Cost:
+                @for (cost of action.costs; track $index) {
+                  {{ cost.label }};
+                }
+              </p>
+            }
+            @for (step of action.steps; track $index) {
+              <button mat-button type="button" (click)="rollStep(action, step)">
+                {{ step.kind }}: {{ step.label || step.kind }}
+              </button>
+            }
+            @if (action.note !== null) {
+              <p class="hint">{{ action.note }}</p>
+            }
+          </article>
+        }
+      }
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Roll log</h2>
+      @if (data.rollLog.length === 0) {
+        <p class="empty">No roll yet.</p>
+      } @else {
+        <ol class="log">
+          @for (entry of data.rollLog; track entry.id) {
+            <li>
+              {{ entry.label }}
+              @if (entry.total !== null) {
+                = {{ entry.total }}
+              }
+              @if (entry.detail !== null) {
+                <span class="muted">{{ entry.detail }}</span>
+              }
+            </li>
+          }
+        </ol>
+      }
+    </section>
+  }
+</div>
