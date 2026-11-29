@@ -16,5 +16,8 @@
   "015_feat_prerequisites.sql": "bfa09dd947ca73f62647834268d4b9d8cc0afacc89ce408cea96955f38106a9e",
   "016_sheet_resources.sql": "7d67bd841833f4a2df7d3d0062204b2baea40c390cc1487155c100746332b18a",
   "017_active_effects_and_combat_state.sql": "213fdeb581641bb659e93d388ee5574bef2d6f94fb37ff03169b62e4339b2dc0",
-  "018_ability_actions.sql": "d9a24b0f88f88320c9b4b5a92ee47e1cb234a16b77f6bb22a0df8c9993cf8647"
+  "018_ability_actions.sql": "d9a24b0f88f88320c9b4b5a92ee47e1cb234a16b77f6bb22a0df8c9993cf8647",
+  "019_sheet_overrides.sql": "89ca818b395973de72120d20660e8332f34a9ba5357e8f724e33b4d2b5120b4c",
+  "020_prepared_total.sql": "bd9a90742e1d8718045dc93302d036257f47364dfd44669c84c7e2ed8f0398e8",
+  "021_resource_max_by_level.sql": "37a55358c2c78699aedf95f2e68ce2192a9a54ee2f65dbeff0cfd7f428dbb6aa"
 }

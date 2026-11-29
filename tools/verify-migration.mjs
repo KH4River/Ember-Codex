@@ -383,6 +383,26 @@ expect('the image URL and alt text round-trip',
   q('SELECT image_src, image_alt_text FROM player_character WHERE id = ?', pc),
   { image_src: 'https://placehold.co/100x100', image_alt_text: 'Thia' });
 
+// ---- Manual AC and speed overrides ----
+// 019 adds the two columns. Without them a homebrew formula the derivation
+// cannot express has nowhere to live, and the sheet would lie.
+expect('a character can store manual AC and speed overrides',
+  columnsOf('character_rule_preference').filter(
+    (name) => name === 'armour_class_override' || name === 'speed_override',
+  ),
+  ['armour_class_override', 'speed_override']);
+
+ins(`INSERT INTO character_rule_preference
+       (character_id, hp_type, hp_roll_l1, ignore_coin_weight,
+        obey_multiclass_requirements, ability_method, strict_rules,
+        allow_custom_equipment, armour_class_override, speed_override)
+     VALUES (?, 'fixed', NULL, 0, 0, 'manual', 0, 0, 21, 25)`, pc);
+expect('the manual overrides round-trip',
+  q('SELECT armour_class_override, speed_override FROM character_rule_preference WHERE character_id = ?', pc),
+  { armour_class_override: 21, speed_override: 25 });
+expectFail('a negative AC override is rejected', () =>
+  ins('UPDATE character_rule_preference SET armour_class_override = -1 WHERE character_id = ?', pc));
+
 // ---- Generalised grant model ----
 ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'fighter', 'Fighter', 10, 'none')`, src);
 const fighter = idOf('class', 'fighter');
@@ -404,6 +424,44 @@ ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VAL
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 6, 'asi_or_feat', 1)`, fighter);
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 1, 'fighting_style', 1)`, fighter);
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 1, 'weapon_mastery', 3)`, fighter);
+
+// ---- Prepared spells: one total per class level ----
+// The 2024 tables publish a single prepared count for each class level. 020
+// dropped the 2014 per-spell-level column, so one row per level is the whole
+// shape and a second row for the same level cannot exist.
+expect('class_prepared_count stores one total per level',
+  columnsOf('class_prepared_count'), ['class_id', 'class_level', 'max_prepared']);
+expect('subclass_prepared_count stores one total per level',
+  columnsOf('subclass_prepared_count'), ['subclass_id', 'class_level', 'max_prepared']);
+ins(`INSERT INTO class_prepared_count (class_id, class_level, max_prepared) VALUES (?, 1, 4)`, fighter);
+expect('the prepared total reads back as written',
+  q('SELECT max_prepared FROM class_prepared_count WHERE class_id = ? AND class_level = 1', fighter).max_prepared, 4);
+expectFail('a second prepared row for the same class level is rejected', () =>
+  ins(`INSERT INTO class_prepared_count (class_id, class_level, max_prepared) VALUES (?, 1, 5)`, fighter));
+expectFail('a negative prepared total is rejected', () =>
+  ins(`INSERT INTO class_prepared_count (class_id, class_level, max_prepared) VALUES (?, 2, -1)`, fighter));
+
+// ---- Resources: the printed uses table, and a floor ----
+// 021. Uses that change at breakpoints are data, not a term sum, and a
+// resource can carry a floor ("Charisma modifier, minimum of once").
+expect('resource_max_by_level stores one total per class level',
+  columnsOf('resource_max_by_level'), ['resource_id', 'class_level', 'max_uses']);
+ins(`INSERT INTO resource (source_id, slug, name, class_id, display_order)
+     VALUES (?, 'ki', 'Ki', ?, 0)`, src, fighter);
+const ki = idOf('resource', 'ki');
+ins('INSERT INTO resource_max_by_level (resource_id, class_level, max_uses) VALUES (?, 1, 2), (?, 5, 3)', ki, ki);
+expect('the uses table reads back in level order',
+  db.prepare('SELECT class_level, max_uses FROM resource_max_by_level WHERE resource_id = ? ORDER BY class_level').all(ki),
+  [{ class_level: 1, max_uses: 2 }, { class_level: 5, max_uses: 3 }]);
+expectFail('a second uses row for one level is rejected', () =>
+  ins('INSERT INTO resource_max_by_level (resource_id, class_level, max_uses) VALUES (?, 1, 9)', ki));
+expectFail('a negative uses total is rejected', () =>
+  ins('INSERT INTO resource_max_by_level (resource_id, class_level, max_uses) VALUES (?, 6, -1)', ki));
+ins('UPDATE resource SET max_minimum = 1 WHERE id = ?', ki);
+expect('a resource floor reads back as written',
+  q('SELECT max_minimum FROM resource WHERE id = ?', ki).max_minimum, 1);
+expectFail('a negative resource floor is rejected', () =>
+  ins('UPDATE resource SET max_minimum = -1 WHERE id = ?', ki));
 
 // ---- Creation proficiencies: fixed grants vs counted choices ----
 // A background grants fixed skills/tools; a class offers a pool plus the
