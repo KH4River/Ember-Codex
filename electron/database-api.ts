@@ -5,6 +5,7 @@ import type { DatabasePort } from '../shared/db/DatabasePort';
 import type { Ability } from '../shared/models/Ability';
 import type { Character, CharacterSummary, ClassChoice, ClassOptions, CreationContent, OriginChoices, PremadeChoice, SpeciesDetail } from '../shared/models/Character';
 import type { Ref } from '../shared/models/ContentPack';
+import type { SheetCombatSave, SheetData } from '../shared/models/Sheet';
 import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
 import type { PackSummary } from '../shared/models/PackSummary';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
@@ -47,6 +48,13 @@ export class MainDatabaseApi implements DatabaseApi {
     return this.api.loadCharacter(uuid);
   }
 
+  loadSheet(uuid: string): Promise<SheetData | null> {
+    return this.api.loadSheet(uuid);
+  }
+
+  saveCombatState(uuid: string, state: SheetCombatSave): Promise<void> {
+    return this.api.saveCombatState(uuid, state);
+  }
 
   saveCharacter(character: Character): Promise<string> {
     return this.api.saveCharacter(character);

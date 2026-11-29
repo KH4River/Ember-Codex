@@ -12,6 +12,7 @@ import type {
   SpeciesDetail,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
+import type { SheetCombatSave, SheetData } from '@/models/Sheet';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { PackSummary } from '@/models/PackSummary';
 import type { ImportTextOptions } from '@/packs/importPackText';
@@ -91,6 +92,13 @@ export class WorkerDatabaseClient implements DatabaseApi {
     return this.call('loadCharacter', [uuid]);
   }
 
+  loadSheet(uuid: string): Promise<SheetData | null> {
+    return this.call('loadSheet', [uuid]);
+  }
+
+  saveCombatState(uuid: string, state: SheetCombatSave): Promise<void> {
+    return this.call('saveCombatState', [uuid, state]);
+  }
 
   saveCharacter(character: Character): Promise<string> {
     return this.call('saveCharacter', [character]);

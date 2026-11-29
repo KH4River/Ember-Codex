@@ -13,6 +13,7 @@ import type {
 import type { Ref } from '@/models/ContentPack';
 import type { CharacterImportResult } from '@/api/DatabaseApi';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
+import type { SheetCombatSave, SheetData } from '@/models/Sheet';
 
 import { DatabaseService } from '@/shell/database.service';
 import { JsonFilesService } from '@/shell/json-files.service';
@@ -32,6 +33,13 @@ export class CharactersService {
     return this.database.loadCharacter(uuid);
   }
 
+  loadSheet(uuid: string): Promise<SheetData | null> {
+    return this.database.loadSheet(uuid);
+  }
+
+  saveCombatState(uuid: string, state: SheetCombatSave): Promise<void> {
+    return this.database.saveCombatState(uuid, state);
+  }
 
   /** Returns the uuid that was written. */
   save(character: Character): Promise<string> {

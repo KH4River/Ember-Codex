@@ -5,6 +5,7 @@ import type { DatabasePort } from '@/db/DatabasePort';
 import { openDatabase } from '@/db/openDatabase';
 import { ensureSrdContent } from '@/srd/ensureSrdContent';
 import type { Character } from '@/models/Character';
+import type { SheetCombatSave } from '@/models/Sheet';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { ImportTextOptions } from '@/packs/importPackText';
 
@@ -78,6 +79,13 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.listCharacters();
     case 'loadCharacter':
       return api.loadCharacter(request.args[0] as string);
+    case 'loadSheet':
+      return api.loadSheet(request.args[0] as string);
+    case 'saveCombatState':
+      return api.saveCombatState(
+        request.args[0] as string,
+        request.args[1] as SheetCombatSave,
+      );
     case 'saveCharacter':
       return api.saveCharacter(request.args[0] as Character);
     case 'deleteCharacter':

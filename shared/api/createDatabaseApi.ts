@@ -16,6 +16,7 @@ import {
 import { exportCharacter } from '../characters/exportCharacter';
 import { importCharacterResult } from '../characters/importCharacterResult';
 import { listPacks } from '../db/repositories/sources';
+import { loadSheet, saveCombatState } from '../db/repositories/sheet';
 import { sqliteVersion } from '../db/sqliteVersion';
 import { saveCharacter } from '../characters/saveCharacter';
 import { exportPack } from '../packs/exportPack';
@@ -57,6 +58,13 @@ export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseAp
       return (await loadCharacter(await port(), uuid)) ?? null;
     },
 
+    async loadSheet(uuid) {
+      return (await loadSheet(await port(), uuid)) ?? null;
+    },
+
+    async saveCombatState(uuid, state) {
+      await saveCombatState(await port(), uuid, state);
+    },
 
     async saveCharacter(character) {
       return saveCharacter(await port(), character);

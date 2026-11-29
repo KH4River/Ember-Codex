@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 
 import type { DatabaseApi, PackImportResult } from '@/api/DatabaseApi';
 import type { CharacterImportResult } from '@/api/DatabaseApi';
+import type { SheetCombatSave, SheetData } from '@/models/Sheet';
 import type { Ability } from '@/models/Ability';
 import type {
   Character,
@@ -56,6 +57,13 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.loadCharacter(uuid));
   }
 
+  loadSheet(uuid: string): Promise<SheetData | null> {
+    return this.call((api) => api.loadSheet(uuid));
+  }
+
+  saveCombatState(uuid: string, state: SheetCombatSave): Promise<void> {
+    return this.call((api) => api.saveCombatState(uuid, state));
+  }
 
   saveCharacter(character: Character): Promise<string> {
     return this.call((api) => api.saveCharacter(character));

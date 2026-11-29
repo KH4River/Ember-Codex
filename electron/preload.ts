@@ -15,6 +15,9 @@ const api: ElectronApi = {
     removePack: (slug) => ipcRenderer.invoke('database:remove-pack', slug),
     listCharacters: () => ipcRenderer.invoke('database:list-characters'),
     loadCharacter: (uuid) => ipcRenderer.invoke('database:load-character', uuid),
+    loadSheet: (uuid) => ipcRenderer.invoke('database:load-sheet', uuid),
+    saveCombatState: (uuid, state) =>
+      ipcRenderer.invoke('database:save-combat-state', uuid, state),
     saveCharacter: (character) => ipcRenderer.invoke('database:save-character', character),
     deleteCharacter: (uuid) => ipcRenderer.invoke('database:delete-character', uuid),
     exportCharacter: (uuid) => ipcRenderer.invoke('database:export-character', uuid),

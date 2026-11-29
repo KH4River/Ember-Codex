@@ -1,5 +1,6 @@
 import type { Ability } from '../models/Ability';
 import type { Character, CharacterSummary, ClassChoice, ClassOptions, CreationContent, OriginChoices, PremadeChoice, SpeciesDetail } from '../models/Character';
+import type { SheetCombatSave, SheetData } from '../models/Sheet';
 import type { Ref } from '../models/ContentPack';
 import type {
   CharacterImportOutcome,
@@ -22,6 +23,10 @@ export interface DatabaseApi {
   listCharacters(): Promise<CharacterSummary[]>;
   /** Null when no character has that uuid. */
   loadCharacter(uuid: string): Promise<Character | null>;
+  /** Content plus mutable state for the sheet. */
+  loadSheet(uuid: string): Promise<SheetData | null>;
+  /** Writes the mutable sheet state in one transaction. */
+  saveCombatState(uuid: string, state: SheetCombatSave): Promise<void>;
   /** Writes the character and returns its uuid. */
   saveCharacter(character: Character): Promise<string>;
   deleteCharacter(uuid: string): Promise<boolean>;

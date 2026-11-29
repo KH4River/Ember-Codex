@@ -107,6 +107,17 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
     assertUuid(uuid);
     return api.loadCharacter(uuid);
   });
+  ipcMain.handle('database:load-sheet', (_event, uuid: unknown) => {
+    assertUuid(uuid);
+    return api.loadSheet(uuid);
+  });
+  ipcMain.handle('database:save-combat-state', (_event, uuid: unknown, state: unknown) => {
+    assertUuid(uuid);
+    if (typeof state !== 'object' || state === null) {
+      throw new TypeError('combat state must be an object');
+    }
+    return api.saveCombatState(uuid, state as never);
+  });
   ipcMain.handle('database:save-character', (_event, character: unknown) => {
     assertCharacter(character);
     return api.saveCharacter(character);
