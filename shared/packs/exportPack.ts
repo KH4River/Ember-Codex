@@ -40,6 +40,7 @@ import type {
   PackSpellDamageType,
   PackStartingEquipment,
   PackSubclass,
+  SubclassCasting,
   PackTool,
   PackToolRef,
   PackWeapon,
@@ -799,11 +800,11 @@ async function preparedCounts(
   pack: Pack,
   classId: number,
 ): Promise<NonNullable<PackClass['preparedCounts']>> {
-  return pack.port.all<{ level: number; spellLevel: number; maxPrepared: number }>(
-    `SELECT class_level AS level, spell_level AS spellLevel, max_prepared AS maxPrepared
+  return pack.port.all<{ level: number; maxPrepared: number }>(
+    `SELECT class_level AS level, max_prepared AS maxPrepared
        FROM class_prepared_count
       WHERE class_id = ?
-      ORDER BY class_level, spell_level`,
+      ORDER BY class_level`,
     [classId],
   );
 }
@@ -1001,9 +1002,11 @@ async function subclasses(pack: Pack, classId: number): Promise<PackSubclass[]> 
     slug: string;
     name: string;
     unlock_level: number;
+    casting_progression: SubclassCasting;
     spellcasting_ability: AbilityCode | null;
   }>(
-    `SELECT s.id, s.slug, s.name, s.unlock_level, a.code AS spellcasting_ability
+    `SELECT s.id, s.slug, s.name, s.unlock_level, s.casting_progression,
+            a.code AS spellcasting_ability
        FROM subclass s
        LEFT JOIN ability a ON a.id = s.spellcasting_ability_id
       WHERE s.source_id = ? AND s.class_id = ?
@@ -1023,6 +1026,9 @@ async function subclasses(pack: Pack, classId: number): Promise<PackSubclass[]> 
       ...(row.spellcasting_ability === null
         ? {}
         : { spellcastingAbility: row.spellcasting_ability }),
+      ...(row.casting_progression === 'none'
+        ? {}
+        : { castingProgression: row.casting_progression }),
       cantripCounts: orAbsent(await subclassCantripCounts(pack, row.id)),
       preparedCounts: orAbsent(await subclassPreparedCounts(pack, row.id)),
       spellSlots: orAbsent(await subclassSpellSlots(pack, row.id)),
@@ -1084,12 +1090,11 @@ async function subclassPreparedCounts(
   pack: Pack,
   subclassId: number,
 ): Promise<NonNullable<PackSubclass['preparedCounts']>> {
-  return pack.port.all<{ level: number; spellLevel: number; maxPrepared: number }>(
-    `SELECT class_level AS level, spell_level AS spellLevel,
-            max_prepared AS maxPrepared
+  return pack.port.all<{ level: number; maxPrepared: number }>(
+    `SELECT class_level AS level, max_prepared AS maxPrepared
        FROM subclass_prepared_count
       WHERE subclass_id = ?
-      ORDER BY class_level, spell_level`,
+      ORDER BY class_level`,
     [subclassId],
   );
 }
@@ -1516,20 +1521,42 @@ async function resources(
   owner: 'class_id' | 'feature_id',
   ownerId: number,
 ): Promise<PackResource[]> {
-  const rows = await pack.port.all<{ id: number; slug: string; name: string }>(
-    `SELECT id, slug, name FROM resource WHERE ${owner} = ? ORDER BY display_order, slug`,
+  const rows = await pack.port.all<{
+    id: number;
+    slug: string;
+    name: string;
+    max_minimum: number | null;
+  }>(
+    `SELECT id, slug, name, max_minimum FROM resource WHERE ${owner} = ?
+      ORDER BY display_order, slug`,
     [ownerId],
   );
   const result: PackResource[] = [];
   for (const row of rows) {
+    const uses = await resourceUses(pack, row.id);
     result.push({
       key: row.slug,
       name: row.name,
       max: await resourceTerms(pack, row.id),
+      ...(uses.length === 0 ? {} : { maxByLevel: uses }),
+      ...(row.max_minimum === null ? {} : { minimum: row.max_minimum }),
       recovery: await resourceRecovery(pack, row.id),
     });
   }
   return result;
+}
+
+async function resourceUses(
+  pack: Pack,
+  resourceId: number,
+): Promise<{ level: number; max: number }[]> {
+  return pack.port.all<{ level: number; max: number }>(
+    `SELECT class_level AS level, max_uses AS max
+       FROM resource_max_by_level
+      WHERE resource_id = ?
+      ORDER BY class_level`,
+    [resourceId],
+  );
 }
 
 async function resourceTerms(pack: Pack, resourceId: number): Promise<PackResource['max']> {

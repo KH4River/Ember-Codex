@@ -23,6 +23,7 @@ import type {
   PackItem,
   PackInvocation,
   PackPremade,
+  PackPreparedCount,
   PackSpell,
   PackStartingEquipment,
   PackSubclass,
@@ -511,8 +512,14 @@ async function writeClasses(
           'subclass',
           sourceId,
           subclass.key,
-          ['class_id', 'name', 'unlock_level', 'spellcasting_ability_id'],
-          [classId, subclass.name, subclass.unlockLevel, abilityId],
+          ['class_id', 'name', 'unlock_level', 'spellcasting_ability_id', 'casting_progression'],
+          [
+            classId,
+            subclass.name,
+            subclass.unlockLevel,
+            abilityId,
+            subclass.castingProgression ?? 'none',
+          ],
         ),
       );
     }
@@ -649,10 +656,19 @@ async function writeResource(
     'resource',
     sourceId,
     resource.key,
-    ['name', 'class_id', 'feature_id', 'display_order'],
-    [resource.name, classId, featureId, order],
+    ['name', 'class_id', 'feature_id', 'display_order', 'max_minimum'],
+    [resource.name, classId, featureId, order, resource.minimum ?? null],
   );
   ids.resources.set(resource.key, resourceId);
+
+  await port.run('DELETE FROM resource_max_by_level WHERE resource_id = ?', [resourceId]);
+  for (const row of usesByLevel(resource.maxByLevel ?? [])) {
+    await port.run(
+      `INSERT INTO resource_max_by_level (resource_id, class_level, max_uses)
+       VALUES (?, ?, ?)`,
+      [resourceId, row.level, row.max],
+    );
+  }
 
   await port.run('DELETE FROM resource_max_term WHERE resource_id = ?', [resourceId]);
   for (const [index, term] of resource.max.entries()) {
@@ -684,6 +700,19 @@ async function writeResource(
       [resourceId, recovery.event, recovery.amount ?? null],
     );
   }
+}
+
+/** One row per owner level. A hand-written pack can repeat a level; the
+ *  highest total wins, the same rule the prepared tables use. */
+function usesByLevel(
+  rows: readonly { level: number; max: number }[],
+): readonly { level: number; max: number }[] {
+  const best = new Map<number, number>();
+  for (const row of rows) {
+    const current = best.get(row.level);
+    if (current === undefined || row.max > current) best.set(row.level, row.max);
+  }
+  return [...best.entries()].map(([level, max]) => ({ level, max }));
 }
 
 interface ActionOwnerIds {
@@ -1568,12 +1597,12 @@ async function writeSubclassProgress(
   await port.run('DELETE FROM subclass_prepared_count WHERE subclass_id = ?', [
     subclassId,
   ]);
-  for (const count of subclass.preparedCounts ?? []) {
+  for (const count of preparedTotals(subclass.preparedCounts ?? [])) {
     await port.run(
       `INSERT INTO subclass_prepared_count
-         (subclass_id, class_level, spell_level, max_prepared)
-       VALUES (?, ?, ?, ?)`,
-      [subclassId, count.level, count.spellLevel, count.maxPrepared],
+         (subclass_id, class_level, max_prepared)
+       VALUES (?, ?, ?)`,
+      [subclassId, count.level, count.maxPrepared],
     );
   }
 
@@ -1621,6 +1650,22 @@ async function writeClassSatellites(
   }
 }
 
+/** A pack written for the old per-spell-level shape can carry several rows for
+ *  one class level. The format stores one total now, so the highest wins, as
+ *  the reader took the top row before. */
+function preparedTotals(
+  counts: readonly PackPreparedCount[],
+): readonly { level: number; maxPrepared: number }[] {
+  const best = new Map<number, number>();
+  for (const count of counts) {
+    const current = best.get(count.level);
+    if (current === undefined || count.maxPrepared > current) {
+      best.set(count.level, count.maxPrepared);
+    }
+  }
+  return [...best.entries()].map(([level, maxPrepared]) => ({ level, maxPrepared }));
+}
+
 async function writeClassProgress(
   port: DatabasePort,
   classEntry: PackClass,
@@ -1635,12 +1680,12 @@ async function writeClassProgress(
   }
 
   await port.run('DELETE FROM class_prepared_count WHERE class_id = ?', [classId]);
-  for (const count of classEntry.preparedCounts ?? []) {
+  for (const count of preparedTotals(classEntry.preparedCounts ?? [])) {
     await port.run(
       `INSERT INTO class_prepared_count
-         (class_id, class_level, spell_level, max_prepared)
-       VALUES (?, ?, ?, ?)`,
-      [classId, count.level, count.spellLevel, count.maxPrepared],
+         (class_id, class_level, max_prepared)
+       VALUES (?, ?, ?)`,
+      [classId, count.level, count.maxPrepared],
     );
   }
 

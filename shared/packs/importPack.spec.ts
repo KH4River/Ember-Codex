@@ -619,7 +619,7 @@ describe('importing a pack', () => {
               unlockLevel: 3,
               spellcastingAbility: 'INT',
               cantripCounts: [{ level: 3, cantrips: 2 }],
-              preparedCounts: [{ level: 3, spellLevel: 1, maxPrepared: 3 }],
+              preparedCounts: [{ level: 3, maxPrepared: 3 }],
               spellSlots: [{ level: 3, slotLevel: 1, slotCount: 2 }],
               spells: ['shield'],
             },
@@ -634,9 +634,36 @@ describe('importing a pack', () => {
     expect(exported.classes[0].subclasses[0]).toMatchObject({
       spellcastingAbility: 'INT',
       cantripCounts: [{ level: 3, cantrips: 2 }],
-      preparedCounts: [{ level: 3, spellLevel: 1, maxPrepared: 3 }],
+      preparedCounts: [{ level: 3, maxPrepared: 3 }],
       spellSlots: [{ level: 3, slotLevel: 1, slotCount: 2 }],
       spells: ['shield'],
     });
+  });
+
+  it('keeps the highest prepared total when an older file repeats a level', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      classes: [
+        {
+          key: 'star-priest',
+          name: 'Star Priest',
+          hitDie: 8,
+          spellcastingAbility: 'WIS',
+          castingProgression: 'full',
+          weaponCategories: [],
+          features: [],
+          slotRecovery: 'long_rest',
+          preparedCounts: [
+            { level: 1, maxPrepared: 4 },
+            { level: 1, maxPrepared: 6 },
+          ],
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.classes[0].preparedCounts).toEqual([{ level: 1, maxPrepared: 6 }]);
   });
 });

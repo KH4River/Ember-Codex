@@ -24,17 +24,24 @@ export type KnownGrantKind =
 
 export type CastingProgression = 'none' | 'full' | 'half' | 'third' | 'pact';
 
-export type FeatureChoiceKind =
-  | 'skill'
-  | 'skill_expertise'
-  | 'tool'
-  | 'language'
-  | 'origin_feat'
-  | 'ability'
-  | 'spell'
-  | 'spellbook'
-  | 'feature_option'
-  | 'invocation';
+/** A subclass that casts on its own. The schema has no pact subclass, so the
+ *  union stops at `third` — Eldritch Knight and Arcane Trickster. */
+export type SubclassCasting = 'none' | 'full' | 'half' | 'third';
+
+export const FEATURE_CHOICE_KINDS = [
+  'skill',
+  'skill_expertise',
+  'tool',
+  'language',
+  'origin_feat',
+  'ability',
+  'spell',
+  'spellbook',
+  'feature_option',
+  'invocation',
+] as const;
+
+export type FeatureChoiceKind = (typeof FEATURE_CHOICE_KINDS)[number];
 
 export type RollScope =
   | 'initiative'
@@ -297,7 +304,6 @@ export interface PackCantripDamageDice {
 
 export interface PackPreparedCount {
   level: number;
-  spellLevel: number;
   maxPrepared: number;
 }
 
@@ -326,6 +332,9 @@ export interface PackSubclass {
   armourTypes?: ArmourType[];
   /** Set when the subclass casts even if its class does not. */
   spellcastingAbility?: AbilityCode | null;
+  /** A third caster adds its class level divided by three to the shared caster
+   *  level. Absent means `none`. */
+  castingProgression?: SubclassCasting;
   cantripCounts?: PackCantripCount[];
   preparedCounts?: PackPreparedCount[];
   spellSlots?: PackSpellSlot[];

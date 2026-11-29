@@ -76,6 +76,21 @@ const fighter: PackClass = {
       ],
     },
   ],
+  startingEquipment: [
+    {
+      key: 'fighter-kit',
+      name: 'Fighter Kit',
+      entries: [
+        { item: 'longsword', quantity: 1 },
+        { item: 'chain-shirt', quantity: 1 },
+      ],
+    },
+    {
+      key: 'fighter-gold',
+      name: 'Fighter Gold',
+      entries: [{ moneyCp: 15000 }],
+    },
+  ],
 };
 
 const rogue: PackClass = {
@@ -110,8 +125,8 @@ const starPriest: PackClass = {
     { spell: 'word-of-light', fromLevel: 5, dice: '2d8' },
   ],
   preparedCounts: [
-    { level: 1, spellLevel: 1, maxPrepared: 4 },
-    { level: 3, spellLevel: 2, maxPrepared: 6 },
+    { level: 1, maxPrepared: 4 },
+    { level: 3, maxPrepared: 6 },
   ],
   spellSlots: [
     { level: 1, slotLevel: 1, slotCount: 4 },
@@ -210,6 +225,17 @@ export const packFixture: PackFile = {
           name: 'Roadwise',
           description: 'You gain a knack for reading roads and maps.',
           level: null,
+        },
+      ],
+      startingEquipment: [
+        {
+          key: 'wayfarer-kit',
+          name: 'Wayfarer Kit',
+          entries: [
+            { item: 'traveler-pack', quantity: 1 },
+            { moneyCp: 200 },
+            { choose: 1, from: ['ember-dagger', 'shortbow'] },
+          ],
         },
       ],
     },
@@ -670,9 +696,9 @@ INSERT INTO cantrip_damage_dice (class_id, spell_id, from_level, dice) VALUES
   ((SELECT id FROM class WHERE slug = 'star-priest'),
    (SELECT id FROM spell WHERE slug = 'word-of-light'), 5, '2d8');
 
-INSERT INTO class_prepared_count (class_id, class_level, spell_level, max_prepared) VALUES
-  ((SELECT id FROM class WHERE slug = 'star-priest'), 1, 1, 4),
-  ((SELECT id FROM class WHERE slug = 'star-priest'), 3, 2, 6);
+INSERT INTO class_prepared_count (class_id, class_level, max_prepared) VALUES
+  ((SELECT id FROM class WHERE slug = 'star-priest'), 1, 4),
+  ((SELECT id FROM class WHERE slug = 'star-priest'), 3, 6);
 
 INSERT INTO class_spell_slot (class_id, class_level, slot_level, slot_count) VALUES
   ((SELECT id FROM class WHERE slug = 'star-priest'), 1, 1, 4),
@@ -811,6 +837,37 @@ VALUES
    (SELECT id FROM species WHERE slug = 'human'),
    NULL,
    (SELECT id FROM background WHERE slug = 'wayfarer'));
+
+INSERT INTO starting_equipment_option
+  (source_id, slug, name, class_id, background_id, option_no)
+VALUES
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'fighter-kit', 'Fighter Kit',
+   (SELECT id FROM class WHERE slug = 'fighter'), NULL, 1),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'fighter-gold', 'Fighter Gold',
+   (SELECT id FROM class WHERE slug = 'fighter'), NULL, 2),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'wayfarer-kit', 'Wayfarer Kit',
+   NULL, (SELECT id FROM background WHERE slug = 'wayfarer'), 1);
+
+INSERT INTO starting_equipment_entry (option_id, entry_no, item_id, quantity) VALUES
+  ((SELECT id FROM starting_equipment_option WHERE slug = 'fighter-kit'), 1,
+   (SELECT id FROM item WHERE slug = 'longsword'), 1),
+  ((SELECT id FROM starting_equipment_option WHERE slug = 'fighter-kit'), 2,
+   (SELECT id FROM item WHERE slug = 'chain-shirt'), 1),
+  ((SELECT id FROM starting_equipment_option WHERE slug = 'wayfarer-kit'), 1,
+   (SELECT id FROM item WHERE slug = 'traveler-pack'), 1);
+
+INSERT INTO starting_equipment_entry (option_id, entry_no, money_cp) VALUES
+  ((SELECT id FROM starting_equipment_option WHERE slug = 'fighter-gold'), 1, 15000),
+  ((SELECT id FROM starting_equipment_option WHERE slug = 'wayfarer-kit'), 2, 200);
+
+INSERT INTO starting_equipment_entry (option_id, entry_no, choose) VALUES
+  ((SELECT id FROM starting_equipment_option WHERE slug = 'wayfarer-kit'), 3, 1);
+
+INSERT INTO starting_equipment_choice_option (option_id, entry_no, item_id) VALUES
+  ((SELECT id FROM starting_equipment_option WHERE slug = 'wayfarer-kit'), 3,
+   (SELECT id FROM item WHERE slug = 'ember-dagger')),
+  ((SELECT id FROM starting_equipment_option WHERE slug = 'wayfarer-kit'), 3,
+   (SELECT id FROM item WHERE slug = 'shortbow'));
 `;
 
 /** Only the other pack the fixture references, so an import has someone to
