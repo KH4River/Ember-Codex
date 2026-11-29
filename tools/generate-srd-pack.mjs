@@ -168,11 +168,16 @@ async function buildEquipment() {
   const tools = [];
   const items = [];
   const categoryByItem = new Map();
+  const itemsByCategory = new Map();
 
   for (const row of rows) {
     const categories = new Set((row.equipment_categories ?? []).map((entry) => entry.index));
     const category = [...WEAPON_CATEGORIES.entries()].find(([key]) => categories.has(key));
     categoryByItem.set(row.index, category?.[1] ?? null);
+    for (const name of categories) {
+      if (!itemsByCategory.has(name)) itemsByCategory.set(name, []);
+      itemsByCategory.get(name).push(row.index);
+    }
 
     if ([...TOOL_CATEGORIES].some((key) => categories.has(key))) {
       tools.push({
@@ -242,10 +247,10 @@ async function buildEquipment() {
     items.push(item);
   }
 
-  return { tools, items, categoryByItem };
+  return { tools, items, categoryByItem, itemsByCategory };
 }
 
-async function buildFeats() {
+async function buildFeats(featureKeysByName) {
   return mapLimit(await list('/feats'), 8, async (feat) => {
     const row = await detail(feat);
     const category = FEAT_CATEGORIES.get(row.type);
@@ -261,17 +266,45 @@ async function buildFeats() {
       result.minLevel = prerequisite.minimum_level;
     }
     if (prerequisite.feature_named) {
-      result.featurePrereqs = [{ choose: 1, from: [prerequisite.feature_named] }];
+      const from = featureKeysByName.get(prerequisite.feature_named) ?? [];
+      if (from.length > 0) {
+        result.featurePrereqs = [{ choose: 1, from }];
+      } else {
+        result.prereqText = prerequisite.feature_named;
+        console.warn(
+          `feat ${row.index} names the feature "${prerequisite.feature_named}", ` +
+            'which no class carries; kept as text',
+        );
+      }
     } else if (Array.isArray(prerequisite.features)) {
       result.featurePrereqs = [
         { choose: 1, from: prerequisite.features.map((entry) => entry.index ?? entry) },
       ];
     }
-    if (row.repeatable === true || prerequisite.repeatable === true) {
-      result.repeatable = true;
-    }
+    const repeatable =
+      row.repeatable === true ||
+      prerequisite.repeatable === true ||
+      (typeof row.repeatable === 'string' && row.repeatable.trim() !== '');
+    if (repeatable) result.repeatable = true;
     return result;
   });
+}
+
+/** The feats name a feature, but the pack stores keys. The same name can belong
+ *  to several classes ("Spellcasting"), and the requirement is "any one". */
+function featureKeysByName(classes) {
+  const names = new Map();
+  for (const classEntry of classes) {
+    const features = [
+      ...(classEntry.features ?? []),
+      ...(classEntry.subclasses ?? []).flatMap((entry) => entry.features ?? []),
+    ];
+    for (const feature of features) {
+      if (!names.has(feature.name)) names.set(feature.name, []);
+      names.get(feature.name).push(feature.key);
+    }
+  }
+  return names;
 }
 
 async function buildSpells() {
@@ -311,7 +344,7 @@ async function buildSpells() {
   });
 }
 
-function traitFeature(key, trait, level) {
+function traitFeature(key, trait, level, pools) {
   const feature = {
     key,
     name: trait.name,
@@ -325,19 +358,33 @@ function traitFeature(key, trait, level) {
       replaceable: false,
     }));
   }
-  applyTraitChoices(feature, trait.index);
+  applyTraitChoices(feature, trait.index, pools);
   return feature;
 }
 
 /** The 2024 traits whose choice is data, not prose. Matching on the trait's
  *  own index keeps the mapping visible and stops a rewrite of the description
  *  from silently changing the mechanics. */
-function applyTraitChoices(feature, index) {
+function applyTraitChoices(feature, index, pools) {
   if (index === 'skillful') {
-    feature.choices = [{ key: 'skill', kind: 'skill', choose: 1 }];
+    feature.choices = [
+      {
+        key: 'skill',
+        kind: 'skill',
+        choose: 1,
+        options: pools.skills.map((skill) => ({ skill })),
+      },
+    ];
   }
   if (index === 'versatile') {
-    feature.choices = [{ key: 'origin-feat', kind: 'origin_feat', choose: 1 }];
+    feature.choices = [
+      {
+        key: 'origin-feat',
+        kind: 'origin_feat',
+        choose: 1,
+        options: pools.originFeats.map((feat) => ({ feat })),
+      },
+    ];
   }
   if (index === 'keen-senses') {
     feature.choices = [
@@ -365,14 +412,14 @@ function applyTraitChoices(feature, index) {
   }
 }
 
-async function buildSpecies() {
+async function buildSpecies(pools) {
   const rows = await mapLimit(await list('/species'), 6, async (species) => {
     const row = await detail(species);
     const subspecies = await mapLimit(row.subspecies ?? [], 6, (variant) => detail(variant));
 
     const speciesTraits = await mapLimit(row.traits ?? [], 6, (trait) => detail(trait));
     const features = speciesTraits.map((trait) =>
-      traitFeature(`${row.index}-${trait.index}`, trait, null),
+      traitFeature(`${row.index}-${trait.index}`, trait, null, pools),
     );
 
     const variants = await mapLimit(subspecies, 4, async (variant) => {
@@ -385,7 +432,7 @@ async function buildSpecies() {
         name: variant.name,
         variantKind: variantKind(variant.name),
         features: variantTraits.map(({ level, trait }) =>
-          traitFeature(`${variant.index}-${trait.index}`, trait, level),
+          traitFeature(`${variant.index}-${trait.index}`, trait, level, pools),
         ),
       };
     });
@@ -461,35 +508,82 @@ async function buildBackgrounds(proficiencies, equipment) {
     const packages = startingEquipmentFrom(
       `${row.index}-package`,
       row.equipment_options ?? row.starting_equipment_options,
+      equipment,
     );
     if (packages.length > 0) result.startingEquipment = packages;
     return result;
   });
 }
 
-/** The API's package shape differs by collection, so this accepts the item
- *  reference wherever it appears and keeps only what the format can store. */
-function startingEquipmentFrom(prefix, options) {
+/** The API nests a package inside a package: one `equipment_options` entry
+ *  offers alternatives a, b, c under `from.options`, and an alternative is a
+ *  list of counted references, money, or a nested choice. Each alternative
+ *  becomes one pack package. */
+function startingEquipmentFrom(prefix, options, equipment) {
   const packages = [];
   for (const [index, option] of (options ?? []).entries()) {
-    const entries = [];
-    for (const item of option.from?.options ?? option.items ?? []) {
-      const reference = item.item ?? item;
-      if (!reference?.index) continue;
-      entries.push({ item: reference.index, quantity: item.count ?? 1 });
+    for (const [alternativeIndex, alternative] of (option.from?.options ?? []).entries()) {
+      const entries = [];
+      addAlternative(entries, alternative, equipment);
+      if (entries.length === 0) continue;
+      const letter = String.fromCharCode(97 + alternativeIndex);
+      packages.push({
+        key: `${prefix}-${packages.length + 1}`,
+        name: `Package ${index + 1}${letter}`,
+        entries,
+      });
     }
-    if (Array.isArray(option.money)) {
-      for (const money of option.money) entries.push({ moneyCp: gpToCp(money) });
-    } else if (option.money) {
-      entries.push({ moneyCp: gpToCp(option.money) });
-    }
-    packages.push({
-      key: `${prefix}-${index + 1}`,
-      name: option.desc ?? option.name ?? `Package ${index + 1}`,
-      entries,
-    });
   }
   return packages;
+}
+
+function addAlternative(entries, alternative, equipment) {
+  if (alternative.option_type === 'money') {
+    entries.push({
+      moneyCp: gpToCp({ quantity: alternative.count, unit: alternative.unit }),
+    });
+    return;
+  }
+  if (alternative.option_type === 'multiple') {
+    for (const item of alternative.items ?? []) addEntry(entries, item, equipment);
+    return;
+  }
+  addEntry(entries, alternative, equipment);
+}
+
+function addEntry(entries, item, equipment) {
+  if (item.option_type === 'money') {
+    entries.push({ moneyCp: gpToCp({ quantity: item.count, unit: item.unit }) });
+    return;
+  }
+  if (item.option_type === 'choice') {
+    const from = choicePool(item.choice, equipment);
+    if (from.length > 0) entries.push({ choose: item.choice.choose ?? 1, from });
+    return;
+  }
+  if (item.option_type !== 'counted_reference') {
+    throw new Error(`unknown equipment entry ${item.option_type}`);
+  }
+  const url = item.of?.url ?? '';
+  if (url.includes('/equipment-categories/')) {
+    const from = equipment.itemsByCategory.get(item.of.index) ?? [];
+    if (from.length > 0) entries.push({ choose: item.count ?? 1, from });
+    return;
+  }
+  entries.push({ item: item.of.index, quantity: item.count ?? 1 });
+}
+
+function choicePool(choice, equipment) {
+  const source = choice.from ?? {};
+  if (source.option_set_type === 'equipment_category') {
+    return equipment.itemsByCategory.get(source.equipment_category.index) ?? [];
+  }
+  const pool = [];
+  for (const option of source.options ?? []) {
+    if (option.option_type !== 'counted_reference') continue;
+    pool.push(option.of.index);
+  }
+  return pool;
 }
 
 const TOOL_PROFICIENCY_TYPES = new Set([
@@ -546,12 +640,16 @@ function slotRecovery(index, ability) {
 
 function classProgress(levels) {
   const cantripCounts = [];
+  const preparedCounts = [];
   const spellSlots = [];
   for (const level of levels) {
     const casting = level.spellcasting;
     if (casting === undefined) continue;
     if (casting.cantrips_known > 0) {
       cantripCounts.push({ level: level.level, cantrips: casting.cantrips_known });
+    }
+    if (casting.prepared_spells > 0) {
+      preparedCounts.push({ level: level.level, maxPrepared: casting.prepared_spells });
     }
     for (let slotLevel = 1; slotLevel <= 9; slotLevel++) {
       const count = casting[`spell_slots_level_${slotLevel}`] ?? 0;
@@ -560,7 +658,7 @@ function classProgress(levels) {
       }
     }
   }
-  return { cantripCounts, spellSlots };
+  return { cantripCounts, preparedCounts, spellSlots };
 }
 
 /** 2024 multiclassing needs 13 in the class's primary ability. The API lists
@@ -588,7 +686,11 @@ function multiclassPrereqs(row) {
 }
 
 function applyClassFeatureChoices(feature, className) {
-  if (className === 'rogue' && feature.key === 'expertise') {
+  const prefix = `${className}-`;
+  const key = feature.key.startsWith(prefix)
+    ? feature.key.slice(prefix.length)
+    : feature.key;
+  if (className === 'rogue' && key === 'expertise') {
     feature.choices = [
       {
         key: 'expertise',
@@ -601,10 +703,17 @@ function applyClassFeatureChoices(feature, className) {
       },
     ];
   }
-  if (className === 'rogue' && feature.key === 'thieves-cant') {
-    feature.choices = [{ key: 'language', kind: 'language', choose: 1 }];
+  if (className === 'rogue' && key === 'thieves-cant') {
+    feature.choices = [
+      {
+        key: 'language',
+        kind: 'language',
+        choose: 1,
+        options: [{ language: 'thieves-cant' }],
+      },
+    ];
   }
-  if (className === 'wizard' && feature.key === 'spellcasting') {
+  if (className === 'wizard' && key === 'spellcasting') {
     const counts = [];
     for (let level = 1; level <= 20; level++) {
       counts.push({ level, count: 6 + 2 * (level - 1) });
@@ -613,7 +722,7 @@ function applyClassFeatureChoices(feature, className) {
       { key: 'spellbook', kind: 'spellbook', choose: 6, counts },
     ];
   }
-  if (className === 'cleric' && feature.key === 'divine-order') {
+  if (className === 'cleric' && key === 'divine-order') {
     addOrderOptions(feature, [
       {
         key: 'cleric-divine-order-protector',
@@ -630,7 +739,20 @@ function applyClassFeatureChoices(feature, className) {
       },
     ]);
   }
-  if (className === 'druid' && feature.key === 'primal-order') {
+  if (className === 'warlock' && key === 'eldritch-invocations') {
+    feature.choices = [
+      {
+        key: 'invocation',
+        kind: 'invocation',
+        choose: 1,
+        counts: WARLOCK_INVOCATION_COUNTS,
+        options: WARLOCK_INVOCATIONS.map((invocation) => ({
+          invocation: invocation.key,
+        })),
+      },
+    ];
+  }
+  if (className === 'druid' && key === 'primal-order') {
     addOrderOptions(feature, [
       {
         key: 'druid-primal-order-magician',
@@ -647,6 +769,336 @@ function applyClassFeatureChoices(feature, className) {
       },
     ]);
   }
+}
+
+/** The resources the SRD's classes spend, keyed by class and feature. Each
+ *  entry quotes the text it encodes. A total that is not a straight line
+ *  (Rage, Second Wind, Channel Divinity, Wild Shape, Action Surge) stays
+ *  manual: the sheet lets the player write the maximum rather than growing an
+ *  expression language that cannot express a table. */
+const CLASS_RESOURCES = {
+  'barbarian:rage': {
+    // "You can enter your Rage the number of times shown for your Barbarian
+    // level in the Rages column": 2, 3, 4, 5, 6 at levels 1, 3, 6, 12, 17.
+    key: 'rage',
+    name: 'Rage',
+    max: [],
+    maxByLevel: [
+      { level: 1, max: 2 },
+      { level: 3, max: 3 },
+      { level: 6, max: 4 },
+      { level: 12, max: 5 },
+      { level: 17, max: 6 },
+    ],
+    recovery: [{ event: 'short_rest', amount: 1 }, { event: 'long_rest' }],
+  },
+  'monk:monks-focus': {
+    // "Your Monk level determines the number of points you have... you regain
+    // all your expended points" at the end of a Short or Long Rest.
+    key: 'focus-points',
+    name: 'Focus Points',
+    max: [{ kind: 'class_level', class: 'monk' }],
+    recovery: [{ event: 'short_rest' }, { event: 'long_rest' }],
+  },
+  'cleric:channel-divinity': {
+    // "You can use this class's Channel Divinity twice... You gain additional
+    // uses ... as shown in the Channel Divinity column": 2, 3, 4 at levels
+    // 2, 6, 18.
+    key: 'channel-divinity',
+    name: 'Channel Divinity',
+    max: [],
+    maxByLevel: [
+      { level: 2, max: 2 },
+      { level: 6, max: 3 },
+      { level: 18, max: 4 },
+    ],
+    recovery: [{ event: 'short_rest', amount: 1 }, { event: 'long_rest' }],
+  },
+  'fighter:second-wind': {
+    // "You can use this feature twice... When you reach certain Fighter levels,
+    // you gain more uses ... as shown in the Second Wind column": 2, 3, 4 at
+    // levels 1, 4, 10.
+    key: 'second-wind',
+    name: 'Second Wind',
+    max: [],
+    maxByLevel: [
+      { level: 1, max: 2 },
+      { level: 4, max: 3 },
+      { level: 10, max: 4 },
+    ],
+    recovery: [{ event: 'short_rest', amount: 1 }, { event: 'long_rest' }],
+  },
+  'fighter:action-surge': {
+    // "Once you use this feature, you can't do so again until you finish a
+    // Short or Long Rest. Starting at level 17, you can use it twice."
+    key: 'action-surge',
+    name: 'Action Surge',
+    max: [],
+    maxByLevel: [
+      { level: 2, max: 1 },
+      { level: 17, max: 2 },
+    ],
+    recovery: [{ event: 'short_rest' }, { event: 'long_rest' }],
+  },
+  'bard:bardic-inspiration': {
+    // "...a number of times equal to your Charisma modifier (minimum of once),
+    // and you regain all expended uses when you finish a Long Rest."
+    key: 'bardic-inspiration',
+    name: 'Bardic Inspiration',
+    max: [{ kind: 'ability_modifier', ability: 'CHA' }],
+    minimum: 1,
+    recovery: [{ event: 'long_rest' }],
+  },
+  'druid:wild-shape': {
+    // "You can use Wild Shape twice... You gain additional uses ... as shown
+    // in the Wild Shape column": 2, 3, 4 at levels 2, 6, 17.
+    key: 'wild-shape',
+    name: 'Wild Shape',
+    max: [],
+    maxByLevel: [
+      { level: 2, max: 2 },
+      { level: 6, max: 3 },
+      { level: 17, max: 4 },
+    ],
+    recovery: [{ event: 'short_rest', amount: 1 }, { event: 'long_rest' }],
+  },
+  'paladin:lay-on-hands': {
+    // "...a total number of Hit Points equal to five times your Paladin
+    // level... replenishes when you finish a Long Rest."
+    key: 'lay-on-hands',
+    name: 'Lay On Hands',
+    max: [{ kind: 'class_level', class: 'paladin', multiplier: 5 }],
+    recovery: [{ event: 'long_rest' }],
+  },
+  'sorcerer:font-of-magic': {
+    // "You have 2 Sorcery Points, and you gain more as you reach higher
+    // levels... You regain all expended Sorcery Points when you finish a Long
+    // Rest."
+    key: 'sorcery-points',
+    name: 'Sorcery Points',
+    max: [{ kind: 'class_level', class: 'sorcerer' }],
+    recovery: [{ event: 'long_rest' }],
+  },
+};
+
+/** The SRD's Eldritch Invocation Options (SRD 5.2.1 p. 70). The API publishes
+ *  the Warlock feature but not this section, so the level, the repeatable flag
+ *  and the chained pact prerequisites are curated here. Text is the SRD's. */
+const WARLOCK_INVOCATIONS = [
+  {
+    key: 'agonizing-blast',
+    name: 'Agonizing Blast',
+    minLevel: 2,
+    repeatable: true,
+    description:
+      'Choose one of your known Warlock cantrips that deals damage. You can add your Charisma modifier to that spell’s damage rolls.',
+  },
+  {
+    key: 'armor-of-shadows',
+    name: 'Armor of Shadows',
+    description: 'You can cast Mage Armor on yourself without expending a spell slot.',
+  },
+  {
+    key: 'ascendant-step',
+    name: 'Ascendant Step',
+    minLevel: 5,
+    description: 'You can cast Levitate on yourself without expending a spell slot.',
+  },
+  {
+    key: 'devils-sight',
+    name: 'Devil’s Sight',
+    minLevel: 2,
+    description:
+      'You can see normally in Dim Light and Darkness—both magical and nonmagical—within 120 feet of yourself.',
+  },
+  {
+    key: 'devouring-blade',
+    name: 'Devouring Blade',
+    minLevel: 12,
+    description:
+      'The Extra Attack of your Thirsting Blade invocation confers two extra attacks rather than one.',
+    invocationPrereqs: ['thirsting-blade'],
+  },
+  {
+    key: 'eldritch-mind',
+    name: 'Eldritch Mind',
+    description:
+      'You have Advantage on Constitution saving throws that you make to maintain Concentration.',
+  },
+  {
+    key: 'eldritch-smite',
+    name: 'Eldritch Smite',
+    minLevel: 5,
+    description:
+      'Once per turn when you hit a creature with your pact weapon, you can expend a Pact Magic spell slot to deal an extra 1d8 Force damage to the target, plus another 1d8 per level of the spell slot, and you can give the target the Prone condition if it is Huge or smaller.',
+    invocationPrereqs: ['pact-of-the-blade'],
+  },
+  {
+    key: 'eldritch-spear',
+    name: 'Eldritch Spear',
+    minLevel: 2,
+    repeatable: true,
+    description:
+      'Choose one of your known Warlock cantrips that deals damage and has a range of 10+ feet. When you cast that spell, its range increases by a number of feet equal to 30 times your Warlock level.',
+  },
+  {
+    key: 'fiendish-vigor',
+    name: 'Fiendish Vigor',
+    minLevel: 2,
+    description:
+      'You can cast False Life on yourself without expending a spell slot. When you cast the spell with this feature, you don’t roll the die for the Temporary Hit Points; you automatically get the highest number on the die.',
+  },
+  {
+    key: 'gaze-of-two-minds',
+    name: 'Gaze of Two Minds',
+    minLevel: 5,
+    description:
+      'You can use a Bonus Action to touch a willing creature and perceive through its senses until the end of your next turn. While perceiving through the other creature’s senses, you can cast spells as if you were in your space or the other creature’s space if the two of you are within 60 feet of each other.',
+  },
+  {
+    key: 'gift-of-the-depths',
+    name: 'Gift of the Depths',
+    minLevel: 5,
+    description:
+      'You can breathe underwater, and you gain a Swim Speed equal to your Speed. You can also cast Water Breathing once without expending a spell slot, regaining that use on a Long Rest.',
+  },
+  {
+    key: 'gift-of-the-protectors',
+    name: 'Gift of the Protectors',
+    minLevel: 9,
+    description:
+      'A new page appears in your Book of Shadows. When any creature whose name is on the page is reduced to 0 Hit Points but not killed outright, the creature magically drops to 1 Hit Point instead. Once this magic is triggered, no creature can benefit from it until you finish a Long Rest.',
+    invocationPrereqs: ['pact-of-the-tome'],
+  },
+  {
+    key: 'investment-of-the-chain-master',
+    name: 'Investment of the Chain Master',
+    minLevel: 5,
+    description:
+      'When you cast Find Familiar, you infuse the summoned familiar with a measure of your eldritch power: it gains a Fly or Swim Speed of 40 feet, you can command it to attack as a Bonus Action, its damage can be Necrotic or Radiant, it uses your spell save DC, and you can grant it Resistance as a Reaction.',
+    invocationPrereqs: ['pact-of-the-chain'],
+  },
+  {
+    key: 'lessons-of-the-first-ones',
+    name: 'Lessons of the First Ones',
+    minLevel: 2,
+    repeatable: true,
+    description:
+      'You gain one Origin feat of your choice. Each time you gain this invocation, choose a different Origin feat.',
+  },
+  {
+    key: 'lifedrinker',
+    name: 'Lifedrinker',
+    minLevel: 9,
+    description:
+      'Once per turn when you hit a creature with your pact weapon, you can deal an extra 1d6 Necrotic, Psychic, or Radiant damage to the creature, and you can expend one of your Hit Point Dice to regain Hit Points equal to the roll plus your Constitution modifier.',
+    invocationPrereqs: ['pact-of-the-blade'],
+  },
+  {
+    key: 'mask-of-many-faces',
+    name: 'Mask of Many Faces',
+    minLevel: 2,
+    description: 'You can cast Disguise Self without expending a spell slot.',
+  },
+  {
+    key: 'master-of-myriad-forms',
+    name: 'Master of Myriad Forms',
+    minLevel: 5,
+    description: 'You can cast Alter Self without expending a spell slot.',
+  },
+  {
+    key: 'misty-visions',
+    name: 'Misty Visions',
+    minLevel: 2,
+    description: 'You can cast Silent Image without expending a spell slot.',
+  },
+  {
+    key: 'one-with-shadows',
+    name: 'One with Shadows',
+    minLevel: 5,
+    description:
+      'While you’re in an area of Dim Light or Darkness, you can cast Invisibility on yourself without expending a spell slot.',
+  },
+  {
+    key: 'otherworldly-leap',
+    name: 'Otherworldly Leap',
+    minLevel: 2,
+    description: 'You can cast Jump on yourself without expending a spell slot.',
+  },
+  {
+    key: 'pact-of-the-blade',
+    name: 'Pact of the Blade',
+    description:
+      'As a Bonus Action, you can conjure a pact weapon or bond with a magic weapon you touch. You can use your Charisma modifier for its attack and damage rolls, and it can deal Necrotic, Psychic, or Radiant damage.',
+  },
+  {
+    key: 'pact-of-the-chain',
+    name: 'Pact of the Chain',
+    description:
+      'You learn Find Familiar and can cast it as a Magic action without expending a spell slot, choosing a normal form or one of the special forms.',
+  },
+  {
+    key: 'pact-of-the-tome',
+    name: 'Pact of the Tome',
+    description:
+      'You conjure a Book of Shadows that grants three cantrips and two level 1 ritual spells as prepared Warlock spells, and that serves as a Spellcasting Focus.',
+  },
+  {
+    key: 'repelling-blast',
+    name: 'Repelling Blast',
+    minLevel: 2,
+    repeatable: true,
+    description:
+      'Choose one of your known Warlock cantrips that requires an attack roll. When you hit a Large or smaller creature with that cantrip, you can push the creature up to 10 feet straight away from you.',
+  },
+  {
+    key: 'thirsting-blade',
+    name: 'Thirsting Blade',
+    minLevel: 5,
+    description:
+      'You gain the Extra Attack feature for your pact weapon only, attacking twice with the weapon instead of once.',
+    invocationPrereqs: ['pact-of-the-blade'],
+  },
+  {
+    key: 'visions-of-distant-realms',
+    name: 'Visions of Distant Realms',
+    minLevel: 9,
+    description: 'You can cast Arcane Eye without expending a spell slot.',
+  },
+  {
+    key: 'whispers-of-the-grave',
+    name: 'Whispers of the Grave',
+    minLevel: 7,
+    description: 'You can cast Speak with Dead without expending a spell slot.',
+  },
+  {
+    key: 'witch-sight',
+    name: 'Witch Sight',
+    minLevel: 15,
+    description: 'You have Truesight with a range of 30 feet.',
+  },
+];
+
+/** The Invocations column of the Warlock Features table. Rows are totals, so
+ *  only the levels where the total changes are recorded. */
+const WARLOCK_INVOCATION_COUNTS = [
+  { level: 1, count: 1 },
+  { level: 2, count: 3 },
+  { level: 5, count: 5 },
+  { level: 7, count: 6 },
+  { level: 9, count: 7 },
+  { level: 12, count: 8 },
+  { level: 15, count: 9 },
+  { level: 18, count: 10 },
+];
+
+function applyFeatureResources(feature, className) {
+  const prefix = `${className}-`;
+  const key = feature.key.startsWith(prefix)
+    ? feature.key.slice(prefix.length)
+    : feature.key;
+  const resource = CLASS_RESOURCES[`${className}:${key}`];
+  if (resource !== undefined) feature.resources = [resource];
 }
 
 function addOrderOptions(feature, options) {
@@ -684,6 +1136,7 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
         level,
       };
       applyClassFeatureChoices(entry, row.index);
+      applyFeatureResources(entry, row.index);
       features.push(entry);
     }
 
@@ -806,6 +1259,7 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
       slotRecovery: slotRecovery(row.index, ability),
       grants: classFeatureGrants(levels),
       cantripCounts: progress.cantripCounts,
+      preparedCounts: progress.preparedCounts,
       spellSlots: progress.spellSlots,
       savingThrows: row.saving_throws.map((saving) => abilityCode(saving.name)),
       skills: [...fixedSkills].map((skill) => ({ skill })),
@@ -820,6 +1274,7 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
       startingEquipment: startingEquipmentFrom(
         `${row.index}-package`,
         row.starting_equipment_options ?? row.equipment_options,
+        equipment,
       ),
       subclasses,
     };
@@ -835,11 +1290,14 @@ async function main() {
     proficiencyDetail(entry),
   );
   const proficiencies = new Map(proficiencyRows.map((entry) => [entry.index, entry]));
-  const feats = await buildFeats();
   const spells = await buildSpells();
-  const species = await buildSpecies();
   const backgrounds = await buildBackgrounds(proficiencies, equipment);
   const classes = await buildClasses(equipment, proficiencies);
+  const feats = await buildFeats(featureKeysByName(classes));
+  const species = await buildSpecies({
+    skills: vocabulary.skills.map((skill) => skill.key),
+    originFeats: feats.filter((feat) => feat.category === 'origin').map((feat) => feat.key),
+  });
 
   const pack = {
     format: 'ember-codex.pack',
@@ -853,6 +1311,7 @@ async function main() {
     classes,
     feats,
     spells,
+    invocations: WARLOCK_INVOCATIONS,
     items: equipment.items,
   };
 
