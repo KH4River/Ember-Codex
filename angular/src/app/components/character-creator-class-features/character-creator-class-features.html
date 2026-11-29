@@ -1,0 +1,15 @@
+<section class="features">
+  @if (features().length === 0) {
+    <p class="empty">This class declares no feature text.</p>
+  } @else if (plainFeatures().length > 0) {
+    <h4>Features</h4>
+    @for (feature of plainFeatures(); track feature.ref) {
+      <article class="feature">
+        <h5>{{ feature.name }}</h5>
+        @if (feature.description !== '') {
+          <p>{{ feature.description }}</p>
+        }
+      </article>
+    }
+  }
+</section>
