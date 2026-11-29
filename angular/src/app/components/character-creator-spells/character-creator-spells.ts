@@ -27,22 +27,19 @@ export class CharacterCreatorSpells {
   classChoice = input.required<ClassChoice>();
   level = input.required<number>();
   options = input<ClassOptions>({ feats: [], spells: [], weapons: [] });
-  castingModifier = input(0);
   spells = input.required<CharacterSpell[]>();
   cantrips = input.required<CharacterCantrip[]>();
   /** The chosen subclass, when it adds spells or casting of its own. */
   subclass = input<SubclassChoice>();
+  /** The spells the class's spellbook picks name. Empty for a class without a
+   *  book. */
+  bookSpells = input<readonly string[]>([]);
   spellsChanged = output<SpellSelection>();
 
   readonly warning = signal<string | null>(null);
 
   readonly plan = computed(() =>
-    buildSpellPlan(
-      this.classChoice(),
-      this.level(),
-      this.castingModifier(),
-      this.subclass(),
-    ),
+    buildSpellPlan(this.classChoice(), this.level(), this.subclass()),
   );
 
   /** Spells the chosen subclass grants outright: always available, never part
@@ -65,6 +62,12 @@ export class CharacterCreatorSpells {
     ),
   );
 
+  /** The book is chosen on the class step, so this is a read-only view of it. */
+  readonly bookChoices = computed(() => {
+    const book = new Set(this.bookSpells());
+    return this.preparedChoices().filter((spell) => book.has(spell.ref));
+  });
+
   readonly classCantrips = computed(() =>
     this.cantrips().filter((entry) => entry.class === this.classChoice().ref),
   );
@@ -83,6 +86,10 @@ export class CharacterCreatorSpells {
 
   isPrepared(ref: string): boolean {
     return this.classSpells().some((entry) => entry.spell === ref && entry.prepared);
+  }
+
+  inBook(ref: string): boolean {
+    return this.bookSpells().includes(ref);
   }
 
   toggleCantrip(ref: string, checked: boolean): void {
@@ -127,6 +134,12 @@ export class CharacterCreatorSpells {
       return;
     }
     if (this.isPrepared(ref)) return;
+    if (this.plan().spellbook && !this.inBook(ref)) {
+      this.warning.set(
+        `${this.spellName(ref)} is not in the ${this.classChoice().name} spellbook. Add it on the class step first.`,
+      );
+      return;
+    }
     if (this.preparedCount() >= this.plan().preparedCap) {
       this.warning.set(
         `A ${this.classChoice().name} can prepare at most ${this.plan().preparedCap} spells. Unprepare one first.`,
@@ -143,9 +156,21 @@ export class CharacterCreatorSpells {
       return;
     }
     this.emitSpells(
-      [...current, { spell: ref, class: classRef, prepared: true, inSpellbook: true }],
+      [
+        ...current,
+        {
+          spell: ref,
+          class: classRef,
+          prepared: true,
+          inSpellbook: this.plan().spellbook,
+        },
+      ],
       this.cantrips(),
     );
+  }
+
+  private spellName(ref: string): string {
+    return this.options().spells.find((spell) => spell.ref === ref)?.name ?? ref;
   }
 
   private emitSpells(

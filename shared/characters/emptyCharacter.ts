@@ -33,6 +33,8 @@ export function emptyCharacter(uuid: string, name = ''): Character {
       abilityMethod: 'manual',
       strictRules: false,
       allowCustomEquipment: false,
+      armourClassOverride: null,
+      speedOverride: null,
     },
     abilities: ABILITY_CODES.map((ability) => ({ ability, base: 10, proficient: false })),
     backgroundAsi: [],

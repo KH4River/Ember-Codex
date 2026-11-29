@@ -1,9 +1,11 @@
 import type {
   CharacterCantrip,
+  CharacterFeatureChoice,
   CharacterSpell,
   ClassChoice,
   ClassLevelCount,
   ClassOptions,
+  FeatureDetail,
   PreparedCount,
   SpellChoice,
   SpellSlotCount,
@@ -12,14 +14,16 @@ import type {
 import type { AbilityCode, Ref } from '../models/ContentPack';
 
 /** What one class level allows a caster to know and prepare, and the slots it
- *  can spend. The prepared table value is a table lookup, so the character's
- *  casting-ability modifier is added here rather than stored. */
+ *  can spend. The 2024 tables publish a prepared total that already includes
+ *  the casting-ability modifier, so the value is read as-is. */
 
 export interface SpellPlan {
   className: string;
   cantripCap: number;
   preparedCap: number;
   maxSpellLevel: number;
+  /** The class keeps a spellbook, so preparing a spell needs a book pick. */
+  spellbook: boolean;
   /** The slots a character of this class level has, by slot level. */
   slots: SpellSlotCount[];
 }
@@ -32,7 +36,6 @@ export interface SpellSelection {
 export function buildSpellPlan(
   choice: ClassChoice,
   level: number,
-  castingModifier: number,
   subclass?: SubclassChoice,
 ): SpellPlan {
   const classSlots = slotsAt(choice.spellSlots, level);
@@ -50,12 +53,45 @@ export function buildSpellPlan(
     preparedCap: Math.max(
       0,
       latestPreparedCount(choice.preparedCounts, level) +
-        latestPreparedCount(subclass?.preparedCounts ?? [], level) +
-        castingModifier,
+        latestPreparedCount(subclass?.preparedCounts ?? [], level),
     ),
     maxSpellLevel,
+    spellbook: declaresSpellbook([
+      ...(choice.features ?? []),
+      ...(subclass?.features ?? []),
+    ]),
     slots,
   };
+}
+
+/** A Wizard keeps a book apart from the spells prepared today. The pack says
+ *  so with a `spellbook` choice on the feature that opens it. */
+export function declaresSpellbook(features: readonly FeatureDetail[]): boolean {
+  return features.some((feature) =>
+    (feature.choices ?? []).some((choice) => choice.kind === 'spellbook'),
+  );
+}
+
+/** The spells a character's `spellbook` picks name. A `spell` choice is a
+ *  different grant and does not enter the book. */
+export function spellbookPicks(
+  choices: readonly CharacterFeatureChoice[],
+  features: readonly FeatureDetail[],
+): Ref[] {
+  const refs: Ref[] = [];
+  for (const feature of features) {
+    const keys = new Set(
+      (feature.choices ?? [])
+        .filter((choice) => choice.kind === 'spellbook')
+        .map((choice) => choice.key),
+    );
+    if (keys.size === 0) continue;
+    for (const pick of choices) {
+      if (pick.feature !== feature.ref || !keys.has(pick.choiceKey)) continue;
+      if ('spell' in pick.payload) refs.push(pick.payload.spell);
+    }
+  }
+  return refs;
 }
 
 /** The class's casting ability, or the subclass's when the class has none.
@@ -110,19 +146,13 @@ function latestCantripCount(rows: readonly ClassLevelCount[], level: number): nu
   return best?.count ?? 0;
 }
 
-/** The table has one row per spell level; the highest spell level reached is
- *  the prepared total this class uses. */
+/** One row per class level; the highest level reached is this class's prepared
+ *  total. The sheet stores totals, so nothing is summed. */
 function latestPreparedCount(rows: readonly PreparedCount[], level: number): number {
   let best: PreparedCount | null = null;
   for (const row of rows) {
     if (row.level > level) continue;
-    if (
-      best === null ||
-      row.level > best.level ||
-      (row.level === best.level && row.spellLevel > best.spellLevel)
-    ) {
-      best = row;
-    }
+    if (best === null || row.level > best.level) best = row;
   }
   return best?.maxPrepared ?? 0;
 }
@@ -164,6 +194,15 @@ export function spellPlanProblems(
     problems.push(
       `keep at most ${plan.preparedCap} prepared ${plan.className} spells (currently ${prepared})`,
     );
+  }
+  if (plan.spellbook) {
+    for (const row of spells.filter(
+      (entry) => entry.class === classRef && entry.prepared && !entry.inSpellbook,
+    )) {
+      problems.push(
+        `add "${row.spell}" to the ${plan.className} spellbook before preparing it`,
+      );
+    }
   }
   return problems;
 }
@@ -222,15 +261,19 @@ export function spellContentProblems(
 
 /** Drops the rows the new level no longer allows and keeps the legal ones.
  *  Other classes' rows are untouched, so multiclass data cannot be lost by a
- *  single class's level change. */
+ *  single class's level change. A book class drops a prepared spell its picks
+ *  do not name, unless the book is still empty: an imported file that predates
+ *  the split keeps its rows until the player builds a book. */
 export function syncSpells(
   plan: SpellPlan,
   options: ClassOptions,
   spells: readonly CharacterSpell[],
   cantrips: readonly CharacterCantrip[],
   classRef: Ref,
+  book: readonly Ref[] = [],
 ): SpellSelection {
   const listed = new Map(options.spells.map((spell) => [spell.ref, spell]));
+  const inBook = new Set(book);
   const cantrip = (ref: Ref): boolean => listed.get(ref)?.level === 0;
   const leveled = (ref: Ref): boolean => {
     const spell = listed.get(ref);
@@ -249,6 +292,7 @@ export function syncSpells(
       keptSpells.push(row);
       continue;
     }
+    if (plan.spellbook && inBook.size > 0 && !inBook.has(row.spell)) continue;
     if (prepared >= plan.preparedCap) continue;
     prepared += 1;
     keptSpells.push(row);

@@ -139,15 +139,19 @@
                       (grantsChanged)="updateGrants($event)"
                     />
 
+                    <app-character-creator-class-features
+                      [features]="classTextFor(entry)"
+                    />
+
                     @if (showsSpells(entry)) {
                       <app-character-creator-spells
                         [classChoice]="choice"
                         [level]="entry.level"
                         [options]="spellOptionsFor(entry)"
-                        [castingModifier]="castingModifierForEntry(entry)"
                         [spells]="character().spells"
                         [cantrips]="character().cantrips"
                         [subclass]="subclassChoiceFor(entry)"
+                        [bookSpells]="bookSpellsFor(entry)"
                         (spellsChanged)="updateSpells($event)"
                       />
                     }
@@ -157,6 +161,12 @@
                       [level]="entry.level"
                       [choices]="character().featureChoices"
                       [proficientSkills]="character().skills"
+                      [spells]="featureSpellOptionsFor(entry)"
+                      [skills]="content().skills"
+                      [tools]="content().tools"
+                      [languages]="content().languages"
+                      [originFeats]="content().originFeats"
+                      [invocations]="optionsFor(entry.class).invocations ?? []"
                       (choicesChanged)="updateFeatureChoices($event)"
                     />
                   }
@@ -208,6 +218,10 @@
                 [level]="totalLevel()"
                 [choices]="character().featureChoices"
                 [proficientSkills]="character().skills"
+                [skills]="content().skills"
+                [tools]="content().tools"
+                [languages]="content().languages"
+                [originFeats]="content().originFeats"
                 (choicesChanged)="updateFeatureChoices($event)"
               />
             </div>
@@ -228,6 +242,10 @@
                 [level]="totalLevel()"
                 [choices]="character().featureChoices"
                 [proficientSkills]="character().skills"
+                [skills]="content().skills"
+                [tools]="content().tools"
+                [languages]="content().languages"
+                [originFeats]="content().originFeats"
                 (choicesChanged)="updateFeatureChoices($event)"
               />
             </div>
@@ -268,8 +286,15 @@
             <div class="tab-panel">
               <app-character-creator-equipment
                 [content]="content()"
+                [classPackages]="classPackageChoices()"
+                [backgroundPackages]="backgroundPackageChoices()"
                 [items]="character().items"
-                (itemsChanged)="updateItems($event)"
+                [goldCp]="character().goldCp"
+                [startingOptions]="character().startingOptions"
+                [purchases]="character().purchases"
+                [allowCustomEquipment]="creationRules().allowCustomEquipment"
+                (equipmentChanged)="updateEquipment($event)"
+                (allowCustomEquipmentChanged)="updateCustomEquipment($event)"
               />
             </div>
           </mat-tab>
@@ -284,6 +309,8 @@
                 [languages]="character().languages"
                 [identity]="character().identity"
                 [conditions]="character().conditions"
+                [ownedSkills]="ownedProficiencies().skills"
+                [ownedTools]="ownedProficiencies().tools"
                 (skillsChanged)="updateSkills($event)"
                 (toolsChanged)="updateTools($event)"
                 (languagesChanged)="updateLanguages($event)"
@@ -308,16 +335,18 @@
         <div class="action-status">
           @if (!hasContent()) {
             <span class="muted">Install a content pack before saving a character.</span>
-          } @else if (canSave()) {
-            <span class="ready">Everything required is set.</span>
-          } @else {
+          } @else if (!canSave()) {
             <span class="muted">Still needed: {{ missing().join(', ') }}.</span>
+          } @else if (softFindings().length > 0) {
+            <span class="muted">Unresolved: {{ softFindings().join(', ') }}.</span>
+          } @else {
+            <span class="ready">Everything required is set.</span>
           }
         </div>
 
         @if (canSave()) {
           <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
-            {{ busy() ? 'Saving…' : 'Save character' }}
+            {{ busy() ? 'Saving…' : saveLabel() }}
           </button>
         }
       </footer>

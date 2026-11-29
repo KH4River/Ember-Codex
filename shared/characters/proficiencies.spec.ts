@@ -72,7 +72,7 @@ describe('proficiency plan', () => {
       }),
     ).toEqual([
       'the skill "pack/insight" is granted but missing',
-      'the class requires 2 skill choices, but the character has 1',
+      'the creation options require 2 skill choices, but the character has 1',
       'the tool "pack/calligraphers" is granted but missing',
     ]);
 
@@ -85,7 +85,63 @@ describe('proficiency plan', () => {
         ],
         tools: [{ tool: 'pack/calligraphers', proficient: true }],
       }),
-    ).toContain('"pack/stealth" is not one of the class\'s skill choices');
+    ).toContain('"pack/stealth" is not one of the creation\'s skill choices');
+  });
+
+  it('lets a feature choice own a skill the class pool does not offer', () => {
+    expect(
+      proficiencyProblems(
+        plan(),
+        {
+          skills: [
+            { skill: 'pack/insight', proficient: true, expertise: false },
+            { skill: 'pack/athletics', proficient: true, expertise: false },
+            { skill: 'pack/acrobatics', proficient: true, expertise: false },
+            { skill: 'pack/sleight-of-hand', proficient: true, expertise: false },
+          ],
+          tools: [{ tool: 'pack/calligraphers', proficient: true }],
+        },
+        { skills: ['pack/sleight-of-hand'], tools: [] },
+      ),
+    ).toEqual([]);
+  });
+
+  it('does not let an owned skill pay for the class pick', () => {
+    expect(
+      proficiencyProblems(
+        plan(),
+        {
+          skills: [
+            { skill: 'pack/insight', proficient: true, expertise: false },
+            { skill: 'pack/athletics', proficient: true, expertise: false },
+            { skill: 'pack/sleight-of-hand', proficient: true, expertise: false },
+          ],
+          tools: [{ tool: 'pack/calligraphers', proficient: true }],
+        },
+        { skills: ['pack/sleight-of-hand'], tools: [] },
+      ),
+    ).toEqual(['the creation options require 2 skill choices, but the character has 1']);
+  });
+
+  it('keeps an owned skill through a class change', () => {
+    expect(
+      syncProficiencies(
+        plan(),
+        [
+          { skill: 'pack/acrobatics', proficient: true, expertise: false },
+          { skill: 'pack/sleight-of-hand', proficient: true, expertise: false },
+        ],
+        [],
+        { skills: ['pack/sleight-of-hand'], tools: [] },
+      ),
+    ).toEqual({
+      skills: [
+        { skill: 'pack/insight', proficient: true, expertise: false },
+        { skill: 'pack/acrobatics', proficient: true, expertise: false },
+        { skill: 'pack/sleight-of-hand', proficient: true, expertise: false },
+      ],
+      tools: [{ tool: 'pack/calligraphers', proficient: true }],
+    });
   });
 
   it('adds fixed grants and drops choices the plan no longer allows', () => {

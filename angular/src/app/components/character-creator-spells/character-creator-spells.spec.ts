@@ -22,7 +22,7 @@ const starPriest: ClassChoice = {
   subclasses: [],
   grantSlots: [],
   cantripCounts: [{ level: 1, count: 3 }],
-  preparedCounts: [{ level: 1, spellLevel: 1, maxPrepared: 4 }],
+  preparedCounts: [{ level: 1, maxPrepared: 4 }],
   spellSlots: [
     { level: 1, slotLevel: 1, count: 4 },
     { level: 1, slotLevel: 2, count: 2 },
@@ -64,7 +64,7 @@ const spellblade: SubclassChoice = {
   grantedSpells: [],
   spellcastingAbility: 'INT',
   cantripCounts: [{ level: 1, count: 2 }],
-  preparedCounts: [{ level: 1, spellLevel: 1, maxPrepared: 2 }],
+  preparedCounts: [{ level: 1, maxPrepared: 2 }],
   spellSlots: [{ level: 1, slotLevel: 1, count: 2 }],
   spells: [],
 };
@@ -80,6 +80,30 @@ const nonCaster: ClassChoice = {
   features: [],
 };
 
+const wizard: ClassChoice = {
+  ...starPriest,
+  ref: 'pack/wizard',
+  name: 'Wizard',
+  features: [
+    {
+      ref: 'pack/wizard-spellcasting',
+      name: 'Spellcasting',
+      description: '',
+      level: 1,
+      grantedSpells: [],
+      choices: [
+        {
+          key: 'spellbook',
+          kind: 'spellbook',
+          choose: 6,
+          counts: [{ level: 1, count: 6 }],
+          options: [],
+        },
+      ],
+    },
+  ],
+};
+
 describe('CharacterCreatorSpells', () => {
   const create = async (
     cantrips: CharacterCantrip[] = [],
@@ -93,7 +117,6 @@ describe('CharacterCreatorSpells', () => {
     fixture.componentRef.setInput('classChoice', starPriest);
     fixture.componentRef.setInput('level', 1);
     fixture.componentRef.setInput('options', options);
-    fixture.componentRef.setInput('castingModifier', 2);
     fixture.componentRef.setInput('spells', prepared);
     fixture.componentRef.setInput('cantrips', cantrips);
     await fixture.whenStable();
@@ -106,7 +129,7 @@ describe('CharacterCreatorSpells', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('0 of 3');
-    expect(text).toContain('0 of 6');
+    expect(text).toContain('0 of 4');
     expect(text).toContain('Guiding Bolt');
     expect(text).not.toContain('Fireball');
     expect(text).toContain('Level 1: 4 slots');
@@ -159,15 +182,15 @@ describe('CharacterCreatorSpells', () => {
 
     expect(emissions[0]).toEqual([
       { spell: 'pack/guiding-bolt', class: 'pack/other', prepared: true, inSpellbook: true },
-      { spell: 'pack/guiding-bolt', class: 'pack/star-priest', prepared: true, inSpellbook: true },
+      { spell: 'pack/guiding-bolt', class: 'pack/star-priest', prepared: true, inSpellbook: false },
     ]);
     expect(emissions[1]).toEqual([
       { spell: 'pack/guiding-bolt', class: 'pack/other', prepared: true, inSpellbook: true },
     ]);
   });
 
-  it('refuses a prepared spell past the casting-modifier total', async () => {
-    const prepared: CharacterSpell[] = Array.from({ length: 6 }, (_, index) => ({
+  it('refuses a prepared spell past the class total', async () => {
+    const prepared: CharacterSpell[] = Array.from({ length: 4 }, (_, index) => ({
       spell: `pack/spell-${index}`,
       class: 'pack/star-priest',
       prepared: true, inSpellbook: true,
@@ -179,7 +202,7 @@ describe('CharacterCreatorSpells', () => {
     fixture.componentInstance.toggleSpell('pack/guiding-bolt', true);
 
     expect(emitted).toBe(false);
-    expect(fixture.componentInstance.warning()).toContain('at most 6 spells');
+    expect(fixture.componentInstance.warning()).toContain('at most 4 spells');
   });
 
   it('says when a class casts no spells', async () => {
@@ -219,4 +242,81 @@ describe('CharacterCreatorSpells', () => {
     expect(text).toContain('Guiding Bolt');
     expect(text).toContain('Level 1: 2 slots');
   });
+
+  it('shows one group for a class without a spellbook', async () => {
+    const fixture = await create();
+    await fixture.whenStable();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Prepared spells');
+    expect(text).not.toContain('Spellbook');
+  });
+
+  it('separates the book from the prepared list for a book class', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('classChoice', wizard);
+    fixture.componentRef.setInput('bookSpells', ['pack/guiding-bolt']);
+    await fixture.whenStable();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Spellbook');
+    expect(text).toContain('chosen on the class step');
+    expect(text).toContain('Prepared spells');
+  });
+
+  it('refuses a prepared spell the book does not hold', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('classChoice', wizard);
+    fixture.componentRef.setInput('bookSpells', ['pack/guiding-bolt']);
+    await fixture.whenStable();
+    let emitted = false;
+    fixture.componentInstance.spellsChanged.subscribe(() => (emitted = true));
+
+    fixture.componentInstance.toggleSpell('pack/prayer-of-healing', true);
+
+    expect(emitted).toBe(false);
+    expect(fixture.componentInstance.warning()).toContain('not in the Wizard spellbook');
+  });
+
+  it('prepares a book spell and writes the flag only there', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('classChoice', wizard);
+    fixture.componentRef.setInput('bookSpells', [
+      'pack/guiding-bolt',
+      'pack/prayer-of-healing',
+    ]);
+    await fixture.whenStable();
+    const emissions: CharacterSpell[][] = [];
+    fixture.componentInstance.spellsChanged.subscribe((value) =>
+      emissions.push(value.spells),
+    );
+
+    fixture.componentInstance.toggleSpell('pack/guiding-bolt', true);
+    fixture.componentInstance.toggleSpell('pack/prayer-of-healing', true);
+
+    expect(emissions[0]).toEqual([
+      {
+        spell: 'pack/guiding-bolt',
+        class: 'pack/wizard',
+        prepared: true,
+        inSpellbook: true,
+      },
+    ]);
+  });
+
+  it('lists a book spell that is not prepared', async () => {
+    const fixture = await create([], []);
+    fixture.componentRef.setInput('classChoice', wizard);
+    fixture.componentRef.setInput('bookSpells', [
+      'pack/guiding-bolt',
+      'pack/prayer-of-healing',
+    ]);
+    await fixture.whenStable();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('2 chosen on the class step');
+    expect(text).toContain('0 of 4');
+  });
 });
+
+

@@ -18,6 +18,9 @@ import type {
   FeatChoice,
   FeatureDetail,
   ProficiencyChoice,
+  SpeciesDetail,
+  SpellChoice,
+  StartingEquipmentDetail,
   SubclassChoice,
 } from '../models/Character';
 import { ABILITY_CODES } from '../models/Character';
@@ -26,13 +29,16 @@ import {
   type RandomSource,
 } from './abilityScores';
 import {
-  abilityModifier,
   applyClassSavingThrows,
   derivedHpMaxForClasses,
   effectiveAbilityScoreFor,
 } from './derive';
 import { emptyCharacter } from './emptyCharacter';
-import { expectedCount } from './featureChoices';
+import {
+  packageSelection,
+  packagesForOwner,
+} from './equipment';
+import { expectedCount, featureChoiceProjections } from './featureChoices';
 import {
   buildGrantPlan,
   featCategoryFor,
@@ -41,7 +47,7 @@ import {
 } from './grants';
 import { originFeatPool } from './originFeats';
 import { buildProficiencyPlanFor } from './proficiencies';
-import { buildSpellPlan, optionsWithSubclassSpells, spellcastingAbilityFor } from './spells';
+import { buildSpellPlan, optionsWithSubclassSpells, spellbookPicks } from './spells';
 
 /** Quick Build fills an ordinary character from installed content. The same
  *  generator backs Randomize; the only difference is whether a random source
@@ -62,6 +68,8 @@ export interface QuickBuildSources {
   classes: readonly ClassChoice[];
   content: CreationContent;
   options: ClassOptions;
+  /** The chosen species and its variant, so trait choices are not left open. */
+  species?: SpeciesDetail | null;
 }
 
 export interface QuickBuildResult {
@@ -109,7 +117,6 @@ export function quickBuildCharacter(
   );
 
   const scores = scoresFor(abilities, backgroundAsi, grants.bonuses);
-  const spells = chooseSpells(classChoice, subclass, sources.options, scores, random);
   const proficiencies = chooseProficiencies(
     background,
     classChoice,
@@ -118,19 +125,43 @@ export function quickBuildCharacter(
   );
   const equipment = chooseEquipment(
     classChoice,
+    background,
     sources.options,
     sources.content,
     random,
   );
   const originFeats = chooseOriginFeat(background, sources.content, random);
+  const choiceFeatures = [
+    ...(classChoice.features ?? []),
+    ...(subclass?.features ?? []),
+    ...(background?.features ?? []),
+    ...featuresForSpecies(sources.species, request.variantRef),
+  ];
+  const classFeatureRefs = new Set(
+    [...(classChoice.features ?? []), ...(subclass?.features ?? [])].map(
+      (feature) => feature.ref,
+    ),
+  );
+  const spellPlan = buildSpellPlan(classChoice, 1, subclass);
+  const bookPool = sources.options.spells.filter(
+    (spell) => spell.level > 0 && spell.level <= spellPlan.maxSpellLevel,
+  );
   const choices = chooseFeatureChoices(
-    classChoice,
-    subclass,
+    choiceFeatures,
     sources,
     proficiencies.skills,
     priority,
+    spellPoolForOwner(classFeatureRefs, bookPool),
     random,
     notes,
+  );
+  const book = spellbookPicks(choices, choiceFeatures);
+  const spells = chooseSpells(
+    classChoice,
+    subclass,
+    sources.options,
+    book,
+    random,
   );
 
   const character: Character = {
@@ -150,12 +181,17 @@ export function quickBuildCharacter(
     spells: spells.spells,
     cantrips: spells.cantrips,
     items: equipment.items,
+    goldCp: equipment.goldCp,
+    startingOptions: equipment.startingOptions,
     featureChoices: choices,
   };
 
   notes.push(...grants.notes, ...spells.notes, ...equipment.notes);
   return {
-    character: withDerivedHp(applyChoiceProjections(character), classChoice),
+    character: withDerivedHp(
+    applyChoiceProjections(character, choiceFeatures),
+    classChoice,
+  ),
     notes,
   };
 }
@@ -398,22 +434,22 @@ function chooseSpells(
   classChoice: ClassChoice,
   subclass: SubclassChoice | undefined,
   options: ClassOptions,
-  scores: Readonly<Record<AbilityCode, number>>,
+  book: readonly Ref[],
   random?: RandomSource,
 ): SpellChoices {
-  const ability = spellcastingAbilityFor(classChoice, subclass);
-  let castingModifier = 0;
-  if (ability !== null) {
-    castingModifier = abilityModifier(scores[ability] ?? 10);
-  }
-  const plan = buildSpellPlan(classChoice, 1, castingModifier, subclass);
+  const plan = buildSpellPlan(classChoice, 1, subclass);
   const choices = optionsWithSubclassSpells(options, subclass);
   const cantripOptions = choices.spells.filter((spell) => spell.level === 0);
   const spellOptions = choices.spells.filter(
     (spell) => spell.level > 0 && spell.level <= plan.maxSpellLevel,
   );
   const cantrips = pickMany(cantripOptions, plan.cantripCap, random);
-  const spells = pickMany(spellOptions, plan.preparedCap, random);
+  // A book class prepares only what its book picks hold, so the two lists
+  // cannot drift apart.
+  const preparedOptions = plan.spellbook
+    ? bookOptions(spellOptions, book)
+    : spellOptions;
+  const spells = pickMany(preparedOptions, plan.preparedCap, random);
 
   const notes: string[] = [];
   if (cantrips.length < plan.cantripCap) {
@@ -432,7 +468,7 @@ function chooseSpells(
       spell: spell.ref,
       class: classChoice.ref,
       prepared: true,
-      inSpellbook: true,
+      inSpellbook: plan.spellbook,
     })),
     cantrips: cantrips.map((spell) => ({
       spell: spell.ref,
@@ -440,6 +476,21 @@ function chooseSpells(
     })),
     notes,
   };
+}
+
+/** The book's refs resolved against the class list, in the order the picks
+ *  were made. */
+function bookOptions(
+  spells: readonly SpellChoice[],
+  book: readonly Ref[],
+): SpellChoice[] {
+  const listed = new Map(spells.map((spell) => [spell.ref, spell]));
+  const options: SpellChoice[] = [];
+  for (const ref of book) {
+    const spell = listed.get(ref);
+    if (spell !== undefined) options.push(spell);
+  }
+  return options;
 }
 
 interface ProficiencySelection {
@@ -484,13 +535,51 @@ function fillPool(
 
 interface EquipmentSelection {
   items: CharacterItem[];
+  goldCp: number;
+  startingOptions: Ref[];
   notes: string[];
 }
 
-/** The pack format has no starting kit, so Quick Build equips the first
- *  armour the class trains with and the first weapon it can master. Both stay
- *  on the Equipment step for the player to change. */
+/** Choose the first class package and the first background package. A pack
+ *  that declares none still builds: the old armour-and-weapon fallback keeps
+ *  the character usable and the Equipment step owns the rest. */
 function chooseEquipment(
+  classChoice: ClassChoice,
+  background: BackgroundDetail | undefined,
+  options: ClassOptions,
+  content: CreationContent,
+  random?: RandomSource,
+): EquipmentSelection {
+  const classPool = packagesForOwner(content, 'class', classChoice.ref);
+  const backgroundPool =
+    background === undefined
+      ? []
+      : packagesForOwner(content, 'background', background.ref);
+  if (classPool.length === 0 && backgroundPool.length === 0) {
+    return fallbackEquipment(classChoice, options, content, random);
+  }
+
+  const chosen: StartingEquipmentDetail[] = [];
+  const classPackage = pick(classPool, random);
+  if (classPackage !== undefined) chosen.push(classPackage);
+  const backgroundPackage = pick(backgroundPool, random);
+  if (backgroundPackage !== undefined) chosen.push(backgroundPackage);
+
+  const selection = packageSelection(chosen, content, {});
+  const names: string[] = [];
+  for (const pkg of chosen) names.push(pkg.name);
+  return {
+    items: selection.items,
+    goldCp: selection.goldCp,
+    startingOptions: selection.startingOptions,
+    notes: [`Chose ${names.join(' and ')}.`],
+  };
+}
+
+/** The pre-package behaviour, kept for content that declares no starting
+ *  equipment. The Equipment step can replace it; this only keeps a character
+ *  usable. */
+function fallbackEquipment(
   classChoice: ClassChoice,
   options: ClassOptions,
   content: CreationContent,
@@ -520,6 +609,8 @@ function chooseEquipment(
   if (names.length === 0) {
     return {
       items,
+      goldCp: 0,
+      startingOptions: [],
       notes: [
         'No usable starting armour or weapon is installed; add equipment on the Equipment step.',
       ],
@@ -527,6 +618,8 @@ function chooseEquipment(
   }
   return {
     items,
+    goldCp: 0,
+    startingOptions: [],
     notes: [`Equipped ${names.join(' and ')}; the pack describes no starting kit.`],
   };
 }
@@ -549,21 +642,49 @@ function withDerivedHp(character: Character, classChoice: ClassChoice): Characte
   return { ...character, hp: { max, current: max, temp: character.hp.temp } };
 }
 
+/** Species and lineage traits carry choices too (Human Skillful, Elf Keen
+ *  Senses, the lineage ability). They use the character's total level. */
+function featuresForSpecies(
+  species: SpeciesDetail | null | undefined,
+  variantRef: Ref | null | undefined,
+): FeatureDetail[] {
+  if (species === null || species === undefined) return [];
+  const variant = species.variants.find((entry) => entry.ref === variantRef);
+  return [...species.features, ...(variant?.features ?? [])];
+}
+
+/** A spell choice belongs to the feature that declares it. A species or
+ *  background feature must not borrow the class list it never belonged to, so
+ *  its pool stays empty and the choice is left open. */
+function spellPoolForOwner(
+  classFeatureRefs: ReadonlySet<string>,
+  pool: readonly SpellChoice[],
+): (feature: FeatureDetail) => readonly SpellChoice[] {
+  return (feature) => (classFeatureRefs.has(feature.ref) ? pool : []);
+}
+
 function chooseFeatureChoices(
-  classChoice: ClassChoice,
-  subclass: SubclassChoice | undefined,
+  features: readonly FeatureDetail[],
   sources: QuickBuildSources,
   proficientSkills: readonly CharacterSkill[],
   priority: readonly AbilityCode[],
+  spellPool: (feature: FeatureDetail) => readonly SpellChoice[],
   random: RandomSource | undefined,
   notes: string[],
 ): CharacterFeatureChoice[] {
-  const features = [...(classChoice.features ?? []), ...(subclass?.features ?? [])];
   const choices: CharacterFeatureChoice[] = [];
   for (const feature of features) {
     for (const choice of feature.choices ?? []) {
       const count = expectedCount(choice, 1);
-      const payloads = choicePayloads(choice.kind, choice, sources, proficientSkills, priority, random);
+      const payloads = choicePayloads(
+        choice.kind,
+        choice,
+        sources,
+        proficientSkills,
+        priority,
+        spellPool(feature),
+        random,
+      );
       let pickNo = 0;
       for (const payload of payloads.slice(0, count)) {
         pickNo += 1;
@@ -590,6 +711,7 @@ function choicePayloads(
   sources: QuickBuildSources,
   proficientSkills: readonly CharacterSkill[],
   priority: readonly AbilityCode[],
+  spellPool: readonly SpellChoice[],
   random: RandomSource | undefined,
 ): CharacterFeatureChoice['payload'][] {
   const payloads: CharacterFeatureChoice['payload'][] = [];
@@ -599,7 +721,7 @@ function choicePayloads(
   }
   if (payloads.length > 0) return payloads;
 
-  const openPool = openPoolFor(kind, sources, proficientSkills, priority);
+  const openPool = openPoolFor(kind, sources, proficientSkills, priority, spellPool);
   const picked = pickMany(openPool, expectedCount(choice, 1), random);
   return picked.map((ref) => payloadForOption(kind, ref));
 }
@@ -610,6 +732,7 @@ function openPoolFor(
   sources: QuickBuildSources,
   proficientSkills: readonly CharacterSkill[],
   priority: readonly AbilityCode[],
+  spellPool: readonly SpellChoice[],
 ): string[] {
   if (kind === 'ability') return [...priority, ...ABILITY_CODES].filter(uniqueRef);
   if (kind === 'skill') return sources.content.skills.map((entry) => entry.ref);
@@ -619,8 +742,11 @@ function openPoolFor(
   if (kind === 'tool') return sources.content.tools.map((entry) => entry.ref);
   if (kind === 'language') return sources.content.languages.map((entry) => entry.ref);
   if (kind === 'origin_feat') return sources.content.originFeats.map((entry) => entry.ref);
+  if (kind === 'invocation') {
+    return (sources.options.invocations ?? []).map((entry) => entry.ref);
+  }
   if (kind === 'spell' || kind === 'spellbook') {
-    return sources.options.spells.map((entry) => entry.ref);
+    return spellPool.map((entry) => entry.ref);
   }
   return [];
 }
@@ -641,23 +767,40 @@ function payloadForOption(kind: string, ref: string): CharacterFeatureChoice['pa
   return { valueText: ref };
 }
 
-function applyChoiceProjections(character: Character): Character {
-  const skills = [...character.skills];
+function applyChoiceProjections(
+  character: Character,
+  features: readonly FeatureDetail[],
+): Character {
+  const projected = featureChoiceProjections(character.featureChoices, features);
+  const raised = new Set(projected.expertise);
+  const skills = character.skills.map((entry) =>
+    raised.has(entry.skill) ? { ...entry, expertise: true } : entry,
+  );
   const tools = [...character.tools];
   const languages = [...character.languages];
   const originFeats = [...character.originFeats];
+  const invocations = [...character.invocations];
   for (const pick of character.featureChoices) {
-    if ('skill' in pick.payload) addSkill(skills, pick.payload.skill);
-    if ('tool' in pick.payload) addTool(tools, pick.payload.tool);
-    if ('language' in pick.payload) addLanguage(languages, pick.payload.language);
-    if ('feat' in pick.payload) addOriginFeat(originFeats, pick.payload.feat);
+    if ('invocation' in pick.payload) addRef(invocations, pick.payload.invocation);
   }
-  return { ...character, skills, tools, languages, originFeats };
+  for (const skill of projected.skills) addSkill(skills, skill, raised);
+  for (const tool of projected.tools) addTool(tools, tool);
+  for (const language of projected.languages) addLanguage(languages, language);
+  for (const feat of projected.originFeats) addOriginFeat(originFeats, feat);
+  return { ...character, skills, tools, languages, originFeats, invocations };
 }
 
-function addSkill(rows: CharacterSkill[], skill: string): void {
+function addSkill(
+  rows: CharacterSkill[],
+  skill: string,
+  expertise: ReadonlySet<string>,
+): void {
   if (rows.some((entry) => entry.skill === skill)) return;
-  rows.push({ skill, proficient: true, expertise: false });
+  rows.push({ skill, proficient: true, expertise: expertise.has(skill) });
+}
+
+function addRef(rows: Ref[], ref: Ref): void {
+  if (!rows.includes(ref)) rows.push(ref);
 }
 
 function addTool(rows: Character['tools'], tool: string): void {

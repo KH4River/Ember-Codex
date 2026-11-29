@@ -66,6 +66,16 @@ describe('CharacterCreatorClassSelector', () => {
     expect(emitted).toEqual(classes[0]);
   });
 
+  it('emits nothing for a class the content does not have', async () => {
+    const fixture = await create();
+    let emitted: ClassChoice | null | undefined;
+    fixture.componentInstance.classChanged.subscribe((value) => (emitted = value));
+
+    fixture.componentInstance.choose('my-homebrew/bard');
+
+    expect(emitted).toBeNull();
+  });
+
   it('offers only the subclasses of the chosen class at that level', async () => {
     const fixture = await create();
     fixture.componentRef.setInput('selected', 'my-homebrew/fighter');

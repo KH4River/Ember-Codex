@@ -51,6 +51,7 @@ describe('CharacterCreatorDetails', () => {
       },
     ],
     originFeats: [],
+    startingEquipment: [],
   };
 
   const plan: ProficiencyPlan = {

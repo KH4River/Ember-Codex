@@ -29,6 +29,37 @@ const fighter: ClassChoice = {
   features: [],
 };
 
+const skillful: ClassChoice = {
+  ...fighter,
+  features: [
+    {
+      ref: 'test/skillful',
+      name: 'Skillful',
+      description: '',
+      level: 1,
+      grantedSpells: [],
+      choices: [
+        {
+          key: 'skill',
+          kind: 'skill',
+          choose: 1,
+          counts: [],
+          options: [
+            { kind: 'skill', ref: 'test/arcana', name: 'Arcana', description: null, text: null },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const arcanaPick = {
+  feature: 'test/skillful',
+  choiceKey: 'skill',
+  pickNo: 1,
+  payload: { skill: 'test/arcana' },
+};
+
 describe('CharacterCreationPage', () => {
   let component: CharacterCreationPage;
   let fixture: ComponentFixture<CharacterCreationPage>;
@@ -86,7 +117,7 @@ describe('CharacterCreationPage', () => {
       ref: 'test/wizard',
       name: 'Wizard',
       cantripCounts: [{ level: 1, count: 3 }],
-      preparedCounts: [{ level: 1, spellLevel: 1, maxPrepared: 4 }],
+      preparedCounts: [{ level: 1, maxPrepared: 4 }],
       spellSlots: [{ level: 1, slotLevel: 1, count: 2 }],
       spellcastingAbility: 'INT',
       castingProgression: 'full',
@@ -141,7 +172,7 @@ describe('CharacterCreationPage', () => {
           grantedSpells: [],
           spellcastingAbility: 'INT',
           cantripCounts: [{ level: 3, count: 2 }],
-          preparedCounts: [{ level: 3, spellLevel: 1, maxPrepared: 3 }],
+          preparedCounts: [{ level: 3, maxPrepared: 3 }],
           spellSlots: [{ level: 3, slotLevel: 1, count: 2 }],
           spells: [],
         },
@@ -155,6 +186,217 @@ describe('CharacterCreationPage', () => {
 
     const entry = { class: eldritchKnight.ref, level: 3, subclass: 'test/eldritch-knight' };
     expect(component.showsSpells(entry)).toBe(true);
+  });
+
+  it('names the unresolved choices on the save button', async () => {
+    component.character.update((character) => ({
+      ...character,
+      startingOptions: ['test/missing-kit'],
+    }));
+    await fixture.whenStable();
+
+    expect(component.softFindings()).toContain(
+      'the starting package "test/missing-kit" is not installed',
+    );
+    expect(component.saveLabel()).toBe('Save with unresolved choices');
+  });
+
+  it('keeps a soft finding out of the blockers until strict rules are on', async () => {
+    component.character.update((character) => ({
+      ...character,
+      startingOptions: ['test/missing-kit'],
+    }));
+    await fixture.whenStable();
+
+    expect(component.missing()).not.toContain(
+      'the starting package "test/missing-kit" is not installed',
+    );
+
+    component.creationRules.update((rules) => ({ ...rules, strictRules: true }));
+    await fixture.whenStable();
+
+    expect(component.missing()).toContain(
+      'the starting package "test/missing-kit" is not installed',
+    );
+  });
+
+  it('labels a clean save plainly', () => {
+    expect(component.saveLabel()).toBe('Save character');
+  });
+
+  it('writes a feature choice into the skill rows', async () => {
+    setClass(component, skillful);
+
+    component.updateFeatureChoices([arcanaPick]);
+    await fixture.whenStable();
+
+    expect(component.character().skills).toContainEqual({
+      skill: 'test/arcana',
+      proficient: true,
+      expertise: false,
+    });
+  });
+
+  it('drops a feature choice and its projected skill when the class goes', async () => {
+    setClass(component, skillful);
+    component.updateFeatureChoices([arcanaPick]);
+    await fixture.whenStable();
+    const rogue: ClassChoice = { ...fighter, ref: 'test/rogue', name: 'Rogue', features: [] };
+    component.classes.set([skillful, rogue]);
+
+    component.updateClassAt(0, rogue);
+    await fixture.whenStable();
+
+    expect(component.character().featureChoices).toEqual([]);
+    expect(component.character().skills.map((entry) => entry.skill)).not.toContain(
+      'test/arcana',
+    );
+    expect(component.featureWarnings()).toEqual([]);
+  });
+
+  it('keeps a legal feature choice through a level change', async () => {
+    setClass(component, skillful);
+    component.updateFeatureChoices([arcanaPick]);
+    await fixture.whenStable();
+
+    component.updateClassLevelAt(0, 2);
+    await fixture.whenStable();
+
+    expect(component.character().featureChoices).toEqual([arcanaPick]);
+    expect(component.character().skills.map((entry) => entry.skill)).toContain(
+      'test/arcana',
+    );
+  });
+
+  it('raises expertise from a skill_expertise pick and lowers it again', async () => {
+    const expertiseClass: ClassChoice = {
+      ...fighter,
+      features: [
+        {
+          ref: 'test/expertise',
+          name: 'Expertise',
+          description: '',
+          level: 1,
+          grantedSpells: [],
+          choices: [
+            { key: 'expertise', kind: 'skill_expertise', choose: 1, counts: [], options: [] },
+          ],
+        },
+      ],
+    };
+    setClass(component, expertiseClass);
+    component.character.update((character) => ({
+      ...character,
+      skills: [{ skill: 'test/stealth', proficient: true, expertise: false }],
+    }));
+    const pick = {
+      feature: 'test/expertise',
+      choiceKey: 'expertise',
+      pickNo: 1,
+      payload: { skill: 'test/stealth' },
+    };
+
+    component.updateFeatureChoices([pick]);
+    await fixture.whenStable();
+    expect(component.character().skills).toContainEqual({
+      skill: 'test/stealth',
+      proficient: true,
+      expertise: true,
+    });
+
+    component.updateFeatureChoices([]);
+    await fixture.whenStable();
+    expect(component.character().skills).toContainEqual({
+      skill: 'test/stealth',
+      proficient: true,
+      expertise: false,
+    });
+  });
+
+  it('opens the choices of the child feature an option names', async () => {
+    const child = {
+      ref: 'test/thaumaturge',
+      name: 'Thaumaturge',
+      description: '',
+      level: 1,
+      grantedSpells: [],
+      choices: [
+        { key: 'cantrip', kind: 'spell', choose: 1, counts: [], options: [] },
+      ],
+    };
+    const orderClass: ClassChoice = {
+      ...fighter,
+      features: [
+        {
+          ref: 'test/divine-order',
+          name: 'Divine Order',
+          description: '',
+          level: 1,
+          grantedSpells: [],
+          choices: [
+            {
+              key: 'order',
+              kind: 'feature_option',
+              choose: 1,
+              counts: [],
+              options: [
+                {
+                  kind: 'feature_option',
+                  ref: 'test/thaumaturge',
+                  name: 'Thaumaturge',
+                  description: null,
+                  text: null,
+                },
+              ],
+            },
+          ],
+          options: [child],
+        },
+      ],
+    };
+    setClass(component, orderClass);
+    const orderPick = {
+      feature: 'test/divine-order',
+      choiceKey: 'order',
+      pickNo: 1,
+      payload: { feature: 'test/thaumaturge' },
+    };
+
+    component.updateFeatureChoices([orderPick]);
+    await fixture.whenStable();
+    expect(component.featureWarnings()).toContainEqual(
+      expect.stringContaining('the choice "cantrip" on Thaumaturge needs 1 pick(s)'),
+    );
+
+    component.updateFeatureChoices([
+      orderPick,
+      {
+        feature: 'test/thaumaturge',
+        choiceKey: 'cantrip',
+        pickNo: 1,
+        payload: { spell: 'test/sacred-flame' },
+      },
+    ]);
+    await fixture.whenStable();
+    expect(component.featureWarnings()).toEqual([]);
+  });
+
+  it('does not offer a class feature above the class level', async () => {
+    const late: ClassChoice = {
+      ...fighter,
+      features: [
+        {
+          ref: 'test/capstone',
+          name: 'Capstone',
+          description: '',
+          level: 18,
+          grantedSpells: [],
+        },
+      ],
+    };
+    setClass(component, late);
+
+    expect(component.classTextFor(entryFor(late)).map((feature) => feature.ref)).toEqual([]);
   });
 });
 
@@ -172,3 +414,4 @@ function setClass(
     classes: [entryFor(choice)],
   }));
 }
+

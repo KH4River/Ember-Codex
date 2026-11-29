@@ -14,7 +14,7 @@ import {
   type ClosedTable,
   type KeyedTable,
 } from '../packs/references';
-import { abilityModifier, effectiveAbilityScore } from './derive';
+import { effectiveAbilityScore } from './derive';
 import { CharacterImportError } from './errors';
 import {
   buildGrantPlan,
@@ -22,13 +22,13 @@ import {
   grantPlanProblems,
 } from './grants';
 import { multiclassRequirementProblems } from './multiclass';
+import { featureChoiceProjections } from './featureChoices';
 import { proficiencyProblems } from './proficiencies';
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
   spellContentProblems,
   spellPlanProblems,
-  spellcastingAbilityFor,
 } from './spells';
 
 /** Every content reference a character names, resolved to this database's ids.
@@ -341,7 +341,7 @@ async function validateBackgroundAsi(
 
 /** Null when the rows are one of the two legal shapes, otherwise a sentence
  *  the resolver prefixes with the character's name. */
-function backgroundAsiProblem(
+export function backgroundAsiProblem(
   rows: Readonly<Character['backgroundAsi']>,
 ): string | null {
   const abilities = new Set(rows.map((row) => row.ability));
@@ -379,7 +379,19 @@ async function validateProficiencies(
     })),
     await selectedOptionFeatures(resolver, character),
   );
-  for (const problem of proficiencyProblems(plan, character)) {
+  // A file written before feature choices existed carries the skills those
+  // choices granted but not the choice rows. Holding it to the class pool
+  // would refuse the character it describes, so with no pick rows the file's
+  // own proficiencies are treated as owned; the edit page shows what is open.
+  const projected = featureChoiceProjections(character.featureChoices);
+  const owned =
+    character.featureChoices.length === 0
+      ? {
+          skills: character.skills.map((entry) => entry.skill),
+          tools: character.tools.map((entry) => entry.tool),
+        }
+      : projected;
+  for (const problem of proficiencyProblems(plan, character, owned)) {
     resolver.blockers.push(`character "${character.name}" ${problem}`);
   }
 }
@@ -425,7 +437,7 @@ async function validateClassChoices(
     ),
     ...grantPlanProblems(plan, character.grantPicks, character.asiBonuses, false),
     ...grantContentProblems(character.grantPicks, options, scores),
-    ...spellProblems(character, choices, options, scores),
+    ...spellProblems(character, choices, options),
   ];
   for (const problem of problems) {
     resolver.blockers.push(`character "${character.name}" must ${problem}`);
@@ -436,7 +448,6 @@ function spellProblems(
   character: Character,
   choices: readonly ClassChoice[],
   options: ReadonlyMap<Ref, ClassOptions>,
-  scores: Readonly<Record<AbilityCode, number>>,
 ): string[] {
   const problems: string[] = [];
   for (const entry of character.classes) {
@@ -445,13 +456,7 @@ function spellProblems(
     const subclass = choice.subclasses.find(
       (candidate) => candidate.ref === entry.subclass,
     );
-    const ability = spellcastingAbilityFor(choice, subclass);
-    const plan = buildSpellPlan(
-      choice,
-      entry.level,
-      castingModifier(ability, scores),
-      subclass,
-    );
+    const plan = buildSpellPlan(choice, entry.level, subclass);
     const classOptions = optionsWithSubclassSpells(
       options.get(entry.class) ?? emptyClassOptions(),
       subclass,
@@ -488,18 +493,9 @@ function straySpellClasses(character: Character): string[] {
   return problems;
 }
 
-function castingModifier(
-  ability: AbilityCode | null,
-  scores: Readonly<Record<AbilityCode, number>>,
-): number {
-  if (ability === null) return 0;
-  return abilityModifier(scores[ability] ?? 10);
-}
-
 function emptyClassOptions(): ClassOptions {
   return { feats: [], spells: [], weapons: [], invocations: [] };
 }
-
 
 async function classOptionsFor(
   port: DatabasePort,

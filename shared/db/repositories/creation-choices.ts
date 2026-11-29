@@ -27,6 +27,8 @@ import type {
   SpeciesVariantDetail,
   SpellChoice,
   SpellSlotCount,
+  StartingEquipmentDetail,
+  StartingEquipmentEntry,
   SubclassChoice,
   WeaponChoice,
 } from '../../models/Character';
@@ -403,12 +405,11 @@ async function readClassProgression(port: DatabasePort): Promise<ClassProgressio
       ORDER BY class_level`,
   );
   const preparedRows = await port.all<
-    { class_id: number; level: number; spellLevel: number; maxPrepared: number }
+    { class_id: number; level: number; maxPrepared: number }
   >(
-    `SELECT class_id, class_level AS level, spell_level AS spellLevel,
-            max_prepared AS maxPrepared
+    `SELECT class_id, class_level AS level, max_prepared AS maxPrepared
        FROM class_prepared_count
-      ORDER BY class_level, spell_level`,
+      ORDER BY class_level`,
   );
   const slotRows = await port.all<
     { class_id: number; level: number; slotLevel: number; count: number }
@@ -472,7 +473,6 @@ async function readClassProgression(port: DatabasePort): Promise<ClassProgressio
   for (const row of preparedRows) {
     appendGroup(progression.preparedCounts, row.class_id, {
       level: row.level,
-      spellLevel: row.spellLevel,
       maxPrepared: row.maxPrepared,
     });
   }
@@ -511,12 +511,11 @@ async function readSubclassProgression(
       ORDER BY class_level`,
   );
   const preparedRows = await port.all<
-    { subclass_id: number; level: number; spellLevel: number; maxPrepared: number }
+    { subclass_id: number; level: number; maxPrepared: number }
   >(
-    `SELECT subclass_id, class_level AS level, spell_level AS spellLevel,
-            max_prepared AS maxPrepared
+    `SELECT subclass_id, class_level AS level, max_prepared AS maxPrepared
        FROM subclass_prepared_count
-      ORDER BY class_level, spell_level`,
+      ORDER BY class_level`,
   );
   const slotRows = await port.all<
     { subclass_id: number; level: number; slotLevel: number; count: number }
@@ -552,7 +551,6 @@ async function readSubclassProgression(
   for (const row of preparedRows) {
     appendGroup(progression.preparedCounts, row.subclass_id, {
       level: row.level,
-      spellLevel: row.spellLevel,
       maxPrepared: row.maxPrepared,
     });
   }
@@ -1459,18 +1457,144 @@ export async function getSpeciesDetail(
   };
 }
 
+// ---- Starting equipment ----
+
+interface StartingOptionRow {
+  id: number;
+  slug: string;
+  name: string;
+  owner: string;
+  class_slug: string | null;
+  class_owner: string | null;
+  background_slug: string | null;
+  background_owner: string | null;
+}
+
+interface StartingEntryRow {
+  option_id: number;
+  entry_no: number;
+  quantity: number | null;
+  money_cp: number | null;
+  choose: number | null;
+  item_slug: string | null;
+  item_owner: string | null;
+  item_name: string | null;
+}
+
+interface StartingPoolRow {
+  option_id: number;
+  entry_no: number;
+  slug: string;
+  name: string;
+  owner: string | null;
+}
+
+/** Packages are content, so a homebrew class gets one through the pack file
+ *  alone. The character keeps the option refs and the resolved items. */
+async function listStartingEquipment(
+  port: DatabasePort,
+): Promise<StartingEquipmentDetail[]> {
+  const options = await port.all<StartingOptionRow>(
+    `SELECT o.id, o.slug, o.name, os.slug AS owner,
+            c.slug AS class_slug, co.slug AS class_owner,
+            b.slug AS background_slug, bo.slug AS background_owner
+       FROM starting_equipment_option o
+       JOIN source os ON os.id = o.source_id
+       LEFT JOIN class c ON c.id = o.class_id
+       LEFT JOIN source co ON co.id = c.source_id
+       LEFT JOIN background b ON b.id = o.background_id
+       LEFT JOIN source bo ON bo.id = b.source_id
+      ORDER BY os.slug, o.option_no, o.slug`,
+  );
+  const entries = await port.all<StartingEntryRow>(
+    `SELECT e.option_id, e.entry_no, e.quantity, e.money_cp, e.choose,
+            i.slug AS item_slug, io.slug AS item_owner, i.name AS item_name
+       FROM starting_equipment_entry e
+       LEFT JOIN item i ON i.id = e.item_id
+       LEFT JOIN source io ON io.id = i.source_id
+      ORDER BY e.option_id, e.entry_no`,
+  );
+  const pool = await port.all<StartingPoolRow>(
+    `SELECT c.option_id, c.entry_no, i.slug, i.name, io.slug AS owner
+       FROM starting_equipment_choice_option c
+       JOIN item i ON i.id = c.item_id
+       LEFT JOIN source io ON io.id = i.source_id
+      ORDER BY c.option_id, c.entry_no, io.slug, i.slug`,
+  );
+
+  return options.map((row) => ({
+    ref: reference(row.owner, row.slug),
+    name: row.name,
+    ownerKind: row.class_slug === null ? 'background' : 'class',
+    owner: ownerRef(row),
+    entries: entries
+      .filter((entry) => entry.option_id === row.id)
+      .map((entry) => startingEntry(entry, pool))
+      .filter((entry): entry is StartingEquipmentEntry => entry !== null),
+  }));
+}
+
+function ownerRef(row: StartingOptionRow): Ref {
+  if (row.class_slug === null) {
+    return reference(row.background_owner, row.background_slug ?? '');
+  }
+  return reference(row.class_owner, row.class_slug);
+}
+
+function startingEntry(
+  row: StartingEntryRow,
+  pool: readonly StartingPoolRow[],
+): StartingEquipmentEntry | null {
+  if (row.choose !== null) {
+    return {
+      entryNo: row.entry_no,
+      kind: 'choice',
+      item: null,
+      name: null,
+      quantity: row.choose,
+      moneyCp: null,
+      from: pool
+        .filter((entry) => entry.option_id === row.option_id && entry.entry_no === row.entry_no)
+        .map((entry) => ({ ref: reference(entry.owner, entry.slug), name: entry.name })),
+    };
+  }
+  if (row.money_cp !== null) {
+    return {
+      entryNo: row.entry_no,
+      kind: 'money',
+      item: null,
+      name: null,
+      quantity: null,
+      moneyCp: row.money_cp,
+      from: [],
+    };
+  }
+  if (row.item_slug === null || row.item_name === null) return null;
+  return {
+    entryNo: row.entry_no,
+    kind: 'item',
+    item: reference(row.item_owner, row.item_slug),
+    name: row.item_name,
+    quantity: row.quantity ?? 1,
+    moneyCp: null,
+    from: [],
+  };
+}
+
 // ---- Everything else one page load needs ----
 
 export async function listCreationContent(port: DatabasePort): Promise<CreationContent> {
-  const [skills, tools, items, conditions, languages, read, feats] = await Promise.all([
-    choices(port, 'skill'),
-    choices(port, 'tool'),
-    listItems(port),
-    choices(port, 'condition'),
-    choices(port, 'language'),
-    readFeatures(port),
-    listFeats(port),
-  ]);
+  const [skills, tools, items, conditions, languages, read, feats, startingEquipment] =
+    await Promise.all([
+      choices(port, 'skill'),
+      choices(port, 'tool'),
+      listItems(port),
+      choices(port, 'condition'),
+      choices(port, 'language'),
+      readFeatures(port),
+      listFeats(port),
+      listStartingEquipment(port),
+    ]);
   return {
     skills,
     tools,
@@ -1481,6 +1605,7 @@ export async function listCreationContent(port: DatabasePort): Promise<CreationC
     originFeats: feats
       .filter((feat) => feat.category === 'origin')
       .map((feat) => ({ ref: feat.ref, name: feat.name })),
+    startingEquipment,
   };
 }
 

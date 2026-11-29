@@ -1,11 +1,12 @@
 import { Component, computed, input, output } from '@angular/core';
 
-import { ABILITY_CODES, type CharacterFeatureChoice, type CharacterSkill, type FeatureChoiceDetail, type FeatureDetail } from '@/models/Character';
+import { ABILITY_CODES, type CharacterFeatureChoice, type CharacterSkill, type ContentChoice, type FeatureChoiceDetail, type FeatureDetail, type SpellChoice } from '@/models/Character';
 import { expectedCount } from '@/characters/featureChoices';
 import type { AbilityCode } from '@/models/ContentPack';
 
-/** One control per feature-declared choice. A pool the pack left open is shown
- *  as its text: the app never invents a legal list from a description. */
+/** One control per feature-declared choice. An open pool uses the installed
+ *  content for its kind, so a pack that says "any skill" still gets a list the
+ *  player can answer; a kind this version does not know is shown as its text. */
 @Component({
   selector: 'app-character-creator-feature-choices',
   templateUrl: './character-creator-feature-choices.html',
@@ -16,10 +17,25 @@ export class CharacterCreatorFeatureChoices {
   level = input.required<number>();
   choices = input.required<CharacterFeatureChoice[]>();
   proficientSkills = input<CharacterSkill[]>([]);
+  /** The spells a `spell` or `spellbook` choice may name. The page filters
+   *  them to this class level, because the pool is content, not prose. */
+  spells = input<SpellChoice[]>([]);
+  /** The installed pools an open choice falls back to. */
+  skills = input<ContentChoice[]>([]);
+  tools = input<ContentChoice[]>([]);
+  languages = input<ContentChoice[]>([]);
+  originFeats = input<ContentChoice[]>([]);
+  invocations = input<ContentChoice[]>([]);
 
   choicesChanged = output<CharacterFeatureChoice[]>();
 
   readonly abilityCodes = ABILITY_CODES;
+
+  /** Only a proficient skill can gain Expertise. An imported character can
+   *  carry a non-proficient row, and the picker must not offer it. */
+  readonly expertiseSkills = computed(() =>
+    this.proficientSkills().filter((entry) => entry.proficient),
+  );
 
   picksFor(feature: string, key: string): CharacterFeatureChoice[] {
     return this.choices().filter(
@@ -33,7 +49,7 @@ export class CharacterCreatorFeatureChoices {
 
   isPicked(feature: string, key: string, ref: string, kind: string): boolean {
     return this.picksFor(feature, key).some((pick) => {
-      return payloadRef(pick) === `${kind}:${ref}`;
+      return payloadRef(pick) === `${payloadKind(kind)}:${ref}`;
     });
   }
 
@@ -74,6 +90,15 @@ export class CharacterCreatorFeatureChoices {
 
   readonly abilityOptions = computed(() => this.abilityCodes);
 
+  /** A book holds leveled spells only; a plain `spell` choice may take a
+   *  cantrip too, which is how Thaumaturge and Magician grant one. */
+  spellPool(kind: string): SpellChoice[] {
+    if (kind === 'spellbook') {
+      return this.spells().filter((spell) => spell.level > 0);
+    }
+    return this.spells();
+  }
+
   hasOpenPool(choice: { options: readonly unknown[] }): boolean {
     return choice.options.length === 0;
   }
@@ -107,4 +132,9 @@ function payloadRef(pick: CharacterFeatureChoice): string {
   if ('feature' in pick.payload) return `feature_option:${pick.payload.feature}`;
   if ('invocation' in pick.payload) return `invocation:${pick.payload.invocation}`;
   return `text:${pick.payload.valueText}`;
+}
+
+function payloadKind(kind: string): string {
+  if (kind === 'spellbook') return 'spell';
+  return kind;
 }

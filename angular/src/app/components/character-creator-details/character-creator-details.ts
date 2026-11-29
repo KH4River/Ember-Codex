@@ -29,6 +29,9 @@ export class CharacterCreatorDetails {
   languages = input.required<CharacterLanguage[]>();
   identity = input.required<CharacterIdentity>();
   conditions = input.required<CharacterCondition[]>();
+  /** Proficiencies a feature choice owns; they are not "unoffered". */
+  ownedSkills = input<string[]>([]);
+  ownedTools = input<string[]>([]);
 
   skillsChanged = output<CharacterSkill[]>();
   toolsChanged = output<CharacterTool[]>();
@@ -106,11 +109,12 @@ export class CharacterCreatorDetails {
 
   /** Selected skills that the current background and class do not allow.
    *  They are shown so an older character can be corrected instead of
-   *  silently rewritten. */
+   *  silently rewritten. A skill a feature choice owns is allowed. */
   otherSkills(): { ref: string; name: string }[] {
     const allowed = new Set([
       ...this.plan().grantedSkills.map((entry) => entry.ref),
       ...(this.plan().skillChoice?.from ?? []).map((entry) => entry.ref),
+      ...this.ownedSkills(),
     ]);
     return this.skills()
       .filter((entry) => !allowed.has(entry.skill))
@@ -121,6 +125,7 @@ export class CharacterCreatorDetails {
     const allowed = new Set([
       ...this.plan().grantedTools.map((entry) => entry.ref),
       ...(this.plan().toolChoice?.from ?? []).map((entry) => entry.ref),
+      ...this.ownedTools(),
     ]);
     return this.tools()
       .filter((entry) => !allowed.has(entry.tool))

@@ -137,8 +137,8 @@ describe('creation choices', () => {
       INSERT INTO subclass_cantrip_count (subclass_id, class_level, cantrips)
         VALUES ((SELECT id FROM subclass WHERE slug = 'champion'), 3, 2);
       INSERT INTO subclass_prepared_count
-        (subclass_id, class_level, spell_level, max_prepared)
-        VALUES ((SELECT id FROM subclass WHERE slug = 'champion'), 3, 1, 3);
+        (subclass_id, class_level, max_prepared)
+        VALUES ((SELECT id FROM subclass WHERE slug = 'champion'), 3, 3);
       INSERT INTO subclass_spell_slot
         (subclass_id, class_level, slot_level, slot_count)
         VALUES ((SELECT id FROM subclass WHERE slug = 'champion'), 3, 1, 2);
@@ -151,9 +151,7 @@ describe('creation choices', () => {
 
     expect(champion.spellcastingAbility).toBe('INT');
     expect(champion.cantripCounts).toEqual([{ level: 3, count: 2 }]);
-    expect(champion.preparedCounts).toEqual([
-      { level: 3, spellLevel: 1, maxPrepared: 3 },
-    ]);
+    expect(champion.preparedCounts).toEqual([{ level: 3, maxPrepared: 3 }]);
     expect(champion.spellSlots).toEqual([{ level: 3, slotLevel: 1, count: 2 }]);
     expect(champion.spells.map((spell) => spell.ref)).toEqual([
       'my-homebrew/word-of-light',
@@ -248,8 +246,8 @@ describe('creation choices', () => {
       { level: 10, count: 4 },
     ]);
     expect(starPriest.preparedCounts).toEqual([
-      { level: 1, spellLevel: 1, maxPrepared: 4 },
-      { level: 3, spellLevel: 2, maxPrepared: 6 },
+      { level: 1, maxPrepared: 4 },
+      { level: 3, maxPrepared: 6 },
     ]);
     expect(starPriest.spellSlots).toEqual([
       { level: 1, slotLevel: 1, count: 4 },
@@ -492,5 +490,93 @@ describe('creation choices', () => {
       weapon: null,
       armour: null,
     });
+  });
+
+  it('reads a class and background package with its items, money and nested pool', async () => {
+    const content = await listCreationContent(port);
+
+    expect(content.startingEquipment).toEqual([
+      {
+        ref: 'my-homebrew/fighter-kit',
+        name: 'Fighter Kit',
+        ownerKind: 'class',
+        owner: 'my-homebrew/fighter',
+        entries: [
+          {
+            entryNo: 1,
+            kind: 'item',
+            item: 'my-homebrew/longsword',
+            name: 'Longsword',
+            quantity: 1,
+            moneyCp: null,
+            from: [],
+          },
+          {
+            entryNo: 2,
+            kind: 'item',
+            item: 'my-homebrew/chain-shirt',
+            name: 'Chain Shirt',
+            quantity: 1,
+            moneyCp: null,
+            from: [],
+          },
+        ],
+      },
+      {
+        ref: 'my-homebrew/wayfarer-kit',
+        name: 'Wayfarer Kit',
+        ownerKind: 'background',
+        owner: 'my-homebrew/wayfarer',
+        entries: [
+          {
+            entryNo: 1,
+            kind: 'item',
+            item: 'my-homebrew/traveler-pack',
+            name: "Traveler's Pack",
+            quantity: 1,
+            moneyCp: null,
+            from: [],
+          },
+          {
+            entryNo: 2,
+            kind: 'money',
+            item: null,
+            name: null,
+            quantity: null,
+            moneyCp: 200,
+            from: [],
+          },
+          {
+            entryNo: 3,
+            kind: 'choice',
+            item: null,
+            name: null,
+            quantity: 1,
+            moneyCp: null,
+            from: [
+              { ref: 'my-homebrew/ember-dagger', name: 'Ember Dagger' },
+              { ref: 'my-homebrew/shortbow', name: 'Shortbow' },
+            ],
+          },
+        ],
+      },
+      {
+        ref: 'my-homebrew/fighter-gold',
+        name: 'Fighter Gold',
+        ownerKind: 'class',
+        owner: 'my-homebrew/fighter',
+        entries: [
+          {
+            entryNo: 1,
+            kind: 'money',
+            item: null,
+            name: null,
+            quantity: null,
+            moneyCp: 15000,
+            from: [],
+          },
+        ],
+      },
+    ]);
   });
 });

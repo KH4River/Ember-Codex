@@ -407,6 +407,12 @@ function readRules(reader: CharacterReader, raw: Record<string, unknown>): Chara
       '"rules.allowCustomEquipment"',
       false,
     ),
+    armourClassOverride: reader.integerOrNull(
+      raw,
+      'armourClassOverride',
+      '"rules.armourClassOverride"',
+    ),
+    speedOverride: reader.integerOrNull(raw, 'speedOverride', '"rules.speedOverride"'),
   };
 }
 
@@ -605,7 +611,7 @@ function readSpell(reader: CharacterReader, raw: Record<string, unknown>): Chara
     raw,
     'inSpellbook',
     '"spells.inSpellbook"',
-    prepared,
+    false,
   );
   return {
     spell: reader.requiredString(raw, 'spell', '"spells.spell"'),

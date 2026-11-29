@@ -52,6 +52,28 @@
     }
 
     @if (plan().maxSpellLevel > 0) {
+      @if (plan().spellbook) {
+        <h4>
+          Spellbook
+          <span class="count">{{ bookChoices().length }} chosen on the class step</span>
+        </h4>
+        @if (bookChoices().length === 0) {
+          <p class="empty">
+            Pick the {{ classChoice().name }} spellbook spells on the class step;
+            they appear here.
+          </p>
+        } @else {
+          <ul class="granted">
+            @for (spell of bookChoices(); track spell.ref) {
+              <li>
+                {{ spell.name }}
+                <span class="level">Level {{ spell.level }}</span>
+              </li>
+            }
+          </ul>
+        }
+      }
+
       <h4>
         Prepared spells
         <span class="count">
@@ -67,10 +89,19 @@
               <input
                 type="checkbox"
                 [checked]="isPrepared(spell.ref)"
+                [disabled]="
+                  plan().spellbook && !inBook(spell.ref) && !isPrepared(spell.ref)
+                "
                 (change)="toggleSpell(spell.ref, $any($event.target).checked)"
               />
               {{ spell.name }}
               <span class="level">Level {{ spell.level }}</span>
+              @if (spell.ritual) {
+                <span class="badge">Ritual</span>
+              }
+              @if (plan().spellbook && !inBook(spell.ref)) {
+                <span class="muted">not in the book</span>
+              }
             </label>
           }
         </div>

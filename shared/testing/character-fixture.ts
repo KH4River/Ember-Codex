@@ -34,6 +34,8 @@ export const characterFixture: Character = {
     abilityMethod: 'standard',
     strictRules: false,
     allowCustomEquipment: false,
+    armourClassOverride: null,
+    speedOverride: null,
   },
   abilities: [
     { ability: 'STR', base: 15, proficient: true },

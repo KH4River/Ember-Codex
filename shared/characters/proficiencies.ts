@@ -13,6 +13,16 @@ import type {
  *  the plan to draw locked rows and limited pools; the importer uses the same
  *  plan to refuse a file that picks outside them. */
 
+/** Skills and tools a feature choice already owns. They are projections of
+ *  `character_feature_choice`, so the class pool neither grants nor validates
+ *  them: the owning choice is their only editor, and it checks its own pool. */
+export interface OwnedProficiencies {
+  skills: readonly string[];
+  tools: readonly string[];
+}
+
+const NO_OWNED: OwnedProficiencies = { skills: [], tools: [] };
+
 function dedupe(choices: readonly ContentChoice[]): ContentChoice[] {
   const seen = new Set<string>();
   const result: ContentChoice[] = [];
@@ -125,10 +135,12 @@ function problemsFor(
   granted: readonly ContentChoice[],
   choice: ProficiencyPlan['skillChoice'],
   selected: readonly string[],
+  owned: readonly string[],
 ): string[] {
   const problems: string[] = [];
   const selectedSet = new Set(selected);
   const grantedRefs = new Set(granted.map((entry) => entry.ref));
+  const ownedRefs = new Set(owned);
 
   for (const entry of granted) {
     if (!selectedSet.has(entry.ref)) {
@@ -139,6 +151,7 @@ function problemsFor(
   const chosen = selected.filter((ref) => !grantedRefs.has(ref));
   if (choice === null) {
     for (const ref of chosen) {
+      if (ownedRefs.has(ref)) continue;
       problems.push(`"${ref}" is not granted by the chosen creation options`);
     }
     return problems;
@@ -146,17 +159,24 @@ function problemsFor(
 
   const pool = new Set(choice.from.map((entry) => entry.ref));
   for (const ref of chosen) {
-    if (!pool.has(ref)) {
-      problems.push(`"${ref}" is not one of the class's ${kind} choices`);
+    if (!pool.has(ref) && !ownedRefs.has(ref)) {
+      problems.push(`"${ref}" is not one of the creation's ${kind} choices`);
     }
   }
   const inPool = chosen.filter((ref) => pool.has(ref));
   if (inPool.length !== choice.choose) {
     problems.push(
-      `the class requires ${choice.choose} ${kind} choices, but the character has ${inPool.length}`,
+      `the creation options require ${choice.choose} ${kind} ${choicesWord(
+        choice.choose,
+      )}, but the character has ${inPool.length}`,
     );
   }
   return problems;
+}
+
+function choicesWord(count: number): string {
+  if (count === 1) return 'choice';
+  return 'choices';
 }
 
 /** Everything an import must refuse before BEGIN, in words a player can act
@@ -164,6 +184,7 @@ function problemsFor(
 export function proficiencyProblems(
   plan: ProficiencyPlan,
   selected: Selected,
+  owned: OwnedProficiencies = NO_OWNED,
 ): string[] {
   return [
     ...problemsFor(
@@ -171,12 +192,14 @@ export function proficiencyProblems(
       plan.grantedSkills,
       plan.skillChoice,
       selected.skills.map((entry) => entry.skill),
+      owned.skills,
     ),
     ...problemsFor(
       'tool',
       plan.grantedTools,
       plan.toolChoice,
       selected.tools.map((entry) => entry.tool),
+      owned.tools,
     ),
   ];
 }
@@ -187,6 +210,7 @@ export function syncProficiencies(
   plan: ProficiencyPlan,
   skills: readonly CharacterSkill[],
   tools: readonly CharacterTool[],
+  owned: OwnedProficiencies = NO_OWNED,
 ): { skills: CharacterSkill[]; tools: CharacterTool[] } {
   const expertise = new Set(
     skills.filter((entry) => entry.expertise).map((entry) => entry.skill),
@@ -196,6 +220,7 @@ export function syncProficiencies(
       plan.grantedSkills,
       plan.skillChoice,
       skills.map((entry) => entry.skill),
+      owned.skills,
     ).map((skill) => ({
       skill,
       proficient: true,
@@ -205,6 +230,7 @@ export function syncProficiencies(
       plan.grantedTools,
       plan.toolChoice,
       tools.map((entry) => entry.tool),
+      owned.tools,
     ).map((tool) => ({ tool, proficient: true })),
   };
 }
@@ -213,13 +239,15 @@ function syncOne(
   granted: readonly ContentChoice[],
   choice: ProficiencyPlan['skillChoice'],
   selected: readonly string[],
+  owned: readonly string[],
 ): string[] {
   const grantedRefs = new Set(granted.map((entry) => entry.ref));
+  const ownedRefs = new Set(owned);
   const pool = new Set((choice?.from ?? []).map((entry) => entry.ref));
   const result = [...granted.map((entry) => entry.ref)];
   for (const ref of selected) {
     if (grantedRefs.has(ref)) continue;
-    if (!pool.has(ref)) continue;
+    if (!pool.has(ref) && !ownedRefs.has(ref)) continue;
     if (result.includes(ref)) continue;
     result.push(ref);
   }

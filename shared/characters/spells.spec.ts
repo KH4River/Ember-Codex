@@ -3,6 +3,8 @@ import type {
   CharacterSpell,
   ClassChoice,
   ClassOptions,
+  FeatureChoiceDetail,
+  FeatureDetail,
   SubclassChoice,
 } from '../models/Character';
 
@@ -11,9 +13,11 @@ import {
   optionsWithSubclassSpells,
   spellContentProblems,
   spellPlanProblems,
+  spellbookPicks,
   spellcastingAbilityFor,
   syncSpells,
 } from './spells';
+import { expectedCount } from './featureChoices';
 
 const starPriest: ClassChoice = {
   ref: 'pack/star-priest',
@@ -31,8 +35,8 @@ const starPriest: ClassChoice = {
     { level: 10, count: 4 },
   ],
   preparedCounts: [
-    { level: 1, spellLevel: 1, maxPrepared: 4 },
-    { level: 3, spellLevel: 2, maxPrepared: 6 },
+    { level: 1, maxPrepared: 4 },
+    { level: 3, maxPrepared: 6 },
   ],
   spellSlots: [
     { level: 1, slotLevel: 1, count: 4 },
@@ -102,6 +106,35 @@ const fighter: ClassChoice = {
   features: [],
 };
 
+const wizardChoice: FeatureChoiceDetail = {
+  key: 'spellbook',
+  kind: 'spellbook',
+  choose: 6,
+  counts: [
+    { level: 1, count: 6 },
+    { level: 2, count: 8 },
+  ],
+  options: [],
+};
+
+const wizardFeatures: FeatureDetail[] = [
+  {
+    ref: 'pack/wizard-spellcasting',
+    name: 'Spellcasting',
+    description: '',
+    level: 1,
+    grantedSpells: [],
+    choices: [wizardChoice],
+  },
+];
+
+const wizard: ClassChoice = {
+  ...starPriest,
+  ref: 'pack/wizard',
+  name: 'Wizard',
+  features: wizardFeatures,
+};
+
 const spellblade: SubclassChoice = {
   ref: 'pack/spellblade',
   name: 'Spellblade',
@@ -111,7 +144,7 @@ const spellblade: SubclassChoice = {
   grantedSpells: [],
   spellcastingAbility: 'INT',
   cantripCounts: [{ level: 1, count: 2 }],
-  preparedCounts: [{ level: 1, spellLevel: 1, maxPrepared: 2 }],
+  preparedCounts: [{ level: 1, maxPrepared: 2 }],
   spellSlots: [{ level: 1, slotLevel: 1, count: 2 }],
   spells: [
     {
@@ -143,11 +176,11 @@ function spell(
 }
 
 describe('spell plan', () => {
-  it('reads the caps at the class level reached and adds the casting modifier', () => {
-    const plan = buildSpellPlan(starPriest, 1, 2);
+  it('reads the prepared total the class level reached', () => {
+    const plan = buildSpellPlan(starPriest, 1);
 
     expect(plan.cantripCap).toBe(3);
-    expect(plan.preparedCap).toBe(6);
+    expect(plan.preparedCap).toBe(4);
     expect(plan.maxSpellLevel).toBe(2);
     expect(plan.slots).toEqual([
       { level: 1, slotLevel: 1, count: 4 },
@@ -156,10 +189,10 @@ describe('spell plan', () => {
   });
 
   it('adds a casting subclass to a class with no progression', () => {
-    const plan = buildSpellPlan(fighter, 1, 2, spellblade);
+    const plan = buildSpellPlan(fighter, 1, spellblade);
 
     expect(plan.cantripCap).toBe(2);
-    expect(plan.preparedCap).toBe(4);
+    expect(plan.preparedCap).toBe(2);
     expect(plan.maxSpellLevel).toBe(1);
     expect(plan.slots).toEqual([{ level: 1, slotLevel: 1, count: 2 }]);
   });
@@ -185,14 +218,14 @@ describe('spell plan', () => {
   });
 
   it('moves to the next row when the class level reaches it', () => {
-    const plan = buildSpellPlan(starPriest, 3, 2);
+    const plan = buildSpellPlan(starPriest, 3);
 
-    expect(plan.preparedCap).toBe(8);
+    expect(plan.preparedCap).toBe(6);
     expect(plan.slots).toEqual([{ level: 3, slotLevel: 2, count: 3 }]);
   });
 
   it('rejects more cantrips or prepared spells than the level allows', () => {
-    const plan = buildSpellPlan(starPriest, 1, 0);
+    const plan = buildSpellPlan(starPriest, 1);
 
     expect(
       spellPlanProblems(
@@ -212,7 +245,7 @@ describe('spell plan', () => {
   });
 
   it('rejects a cantrip that is not a cantrip and a spell above the slot level', () => {
-    const plan = buildSpellPlan(starPriest, 1, 0);
+    const plan = buildSpellPlan(starPriest, 1);
     const problems = spellContentProblems(
       plan,
       [spell('pack/word-of-light'), spell('pack/fireball')],
@@ -230,7 +263,7 @@ describe('spell plan', () => {
   });
 
   it('ignores rows for another class', () => {
-    const plan = buildSpellPlan(starPriest, 1, 0);
+    const plan = buildSpellPlan(starPriest, 1);
 
     expect(
       spellPlanProblems(
@@ -243,7 +276,7 @@ describe('spell plan', () => {
   });
 
   it('keeps legal rows and drops the ones the level or cap closes', () => {
-    const plan = buildSpellPlan(starPriest, 1, 0);
+    const plan = buildSpellPlan(starPriest, 1);
     const synced = syncSpells(
       plan,
       options,
@@ -270,3 +303,110 @@ describe('spell plan', () => {
     ]);
   });
 });
+
+describe('spellbook', () => {
+  const bookRow = (prepared: boolean, inSpellbook: boolean): CharacterSpell => ({
+    spell: 'pack/guiding-bolt',
+    class: 'pack/wizard',
+    prepared,
+    inSpellbook,
+  });
+
+  it('tells a book class from one that prepares freely', () => {
+    expect(buildSpellPlan(wizard, 1).spellbook).toBe(true);
+    expect(buildSpellPlan(starPriest, 1).spellbook).toBe(false);
+  });
+
+  it('reads the book count the class level reached', () => {
+    expect(expectedCount(wizardChoice, 1)).toBe(6);
+    expect(expectedCount(wizardChoice, 2)).toBe(8);
+  });
+
+  it('warns when a prepared spell is not in the book', () => {
+    expect(
+      spellPlanProblems(
+        buildSpellPlan(wizard, 1),
+        [bookRow(true, false)],
+        [],
+        'pack/wizard',
+      ),
+    ).toEqual([
+      'add "pack/guiding-bolt" to the Wizard spellbook before preparing it',
+    ]);
+  });
+
+  it('keeps a book spell that is not prepared', () => {
+    const synced = syncSpells(
+      buildSpellPlan(wizard, 1),
+      options,
+      [bookRow(false, true)],
+      [],
+      'pack/wizard',
+      ['pack/guiding-bolt'],
+    );
+
+    expect(synced.spells).toEqual([bookRow(false, true)]);
+  });
+
+  it('drops a prepared spell the book does not hold', () => {
+    const local: ClassOptions = {
+      ...options,
+      spells: [
+        ...options.spells,
+        { ...options.spells[1], ref: 'pack/shield', name: 'Shield' },
+      ],
+    };
+    const synced = syncSpells(
+      buildSpellPlan(wizard, 1),
+      local,
+      [
+        {
+          spell: 'pack/shield',
+          class: 'pack/wizard',
+          prepared: true,
+          inSpellbook: false,
+        },
+      ],
+      [],
+      'pack/wizard',
+      ['pack/guiding-bolt'],
+    );
+
+    expect(synced.spells).toEqual([]);
+  });
+
+  it('keeps an imported prepared spell while the book is empty', () => {
+    const synced = syncSpells(
+      buildSpellPlan(wizard, 1),
+      options,
+      [bookRow(true, false)],
+      [],
+      'pack/wizard',
+    );
+
+    expect(synced.spells).toEqual([bookRow(true, false)]);
+  });
+
+  it('reads only the book picks, not another choice', () => {
+    expect(
+      spellbookPicks(
+        [
+          {
+            feature: 'pack/wizard-spellcasting',
+            choiceKey: 'spellbook',
+            pickNo: 1,
+            payload: { spell: 'pack/guiding-bolt' },
+          },
+          {
+            feature: 'pack/wizard-spellcasting',
+            choiceKey: 'book',
+            pickNo: 1,
+            payload: { spell: 'pack/fireball' },
+          },
+        ],
+        wizardFeatures,
+      ),
+    ).toEqual(['pack/guiding-bolt']);
+  });
+});
+

@@ -86,6 +86,9 @@ export interface CharacterRules {
   abilityMethod: AbilityMethod;
   strictRules: boolean;
   allowCustomEquipment: boolean;
+  /** NULL means the sheet derives the value; a number overrides it. */
+  armourClassOverride: number | null;
+  speedOverride: number | null;
 }
 
 export interface CharacterHp {
@@ -360,8 +363,8 @@ export interface ClassLevelCount {
 
 export interface PreparedCount {
   level: number;
-  spellLevel: number;
-  /** The table value. The casting-ability modifier is added at read time. */
+  /** The 2024 table total for this class level. Read as-is: the table already
+   *  includes the casting-ability modifier, so nothing is added at read time. */
   maxPrepared: number;
 }
 
@@ -414,6 +417,30 @@ export interface ArmourChoice {
   baseAc: number;
   maxDexBonus: number | null;
   stealthDisadvantage: boolean;
+}
+
+/** One package a class or background offers at creation. The entries are
+ *  already resolved, so the step never joins content to display a package. */
+export interface StartingEquipmentDetail extends ContentChoice {
+  ownerKind: 'class' | 'background';
+  owner: Ref;
+  entries: StartingEquipmentEntry[];
+}
+
+/** A package entry: an item with a quantity, a sum of money, or a nested
+ *  choice the player answers from `from`. `entryNo` is the package's stable
+ *  key, used to remember a nested pick while the step is open. */
+export interface StartingEquipmentEntry {
+  entryNo: number;
+  kind: 'item' | 'money' | 'choice';
+  /** The item's ref and name for `item`; null otherwise. */
+  item: Ref | null;
+  name: string | null;
+  /** The carried quantity for `item`; the number to choose for `choice`. */
+  quantity: number | null;
+  moneyCp: number | null;
+  /** The pool for `choice`; empty otherwise. */
+  from: ContentChoice[];
 }
 
 /** An item and the weapon and armour rows that hang off it, if any. */
@@ -617,6 +644,8 @@ export interface CreationContent {
   /** Origin-category feats, for a background whose pool is "a feat of your
    *  choice". */
   originFeats: ContentChoice[];
+  /** Every class and background package the installed packs declare. */
+  startingEquipment: StartingEquipmentDetail[];
 }
 
 /** The pools a creation step reads. The character file carries refs, not these. */

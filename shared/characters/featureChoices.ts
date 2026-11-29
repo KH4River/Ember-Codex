@@ -4,6 +4,7 @@ import type {
   FeatureChoiceDetail,
   FeatureDetail,
 } from '../models/Character';
+import { FEATURE_CHOICE_KINDS } from '../models/ContentPack';
 
 /** One feature the character owns, with the level that gates its choices: the
  *  class level for a class feature, the character level otherwise. */
@@ -16,18 +17,7 @@ export interface FeatureChoiceValidation {
   warnings: string[];
 }
 
-const KNOWN_KINDS = new Set([
-  'skill',
-  'skill_expertise',
-  'tool',
-  'language',
-  'origin_feat',
-  'ability',
-  'spell',
-  'spellbook',
-  'feature_option',
-  'invocation',
-]);
+const KNOWN_KINDS = new Set<string>(FEATURE_CHOICE_KINDS);
 
 /** Warnings only. An incomplete or out-of-pool pick is kept; the page offers a
  *  repair, and strict rules can promote these to blockers. */
@@ -112,6 +102,39 @@ function choiceWarnings(
   return warnings;
 }
 
+/** Keep only the picks a live scope still opens, so a class or species change
+ *  does not leave a pick (and the skill it projected) behind. */
+export function syncFeatureChoices(
+  choices: readonly CharacterFeatureChoice[],
+  scopes: readonly FeatureScope[],
+): { choices: CharacterFeatureChoice[]; removed: CharacterFeatureChoice[] } {
+  const kept: CharacterFeatureChoice[] = [];
+  const removed: CharacterFeatureChoice[] = [];
+  for (const pick of choices) {
+    if (pickIsOpen(pick, scopes)) {
+      kept.push(pick);
+    } else {
+      removed.push(pick);
+    }
+  }
+  return { choices: kept, removed };
+}
+
+function pickIsOpen(
+  pick: CharacterFeatureChoice,
+  scopes: readonly FeatureScope[],
+): boolean {
+  for (const scope of scopes) {
+    if (scope.feature.ref !== pick.feature) continue;
+    const choice = (scope.feature.choices ?? []).find(
+      (entry) => entry.key === pick.choiceKey,
+    );
+    if (choice === undefined) return false;
+    return pick.pickNo >= 1 && pick.pickNo <= expectedCount(choice, scope.level);
+  }
+  return false;
+}
+
 /** The total at this level, not an increment: the row with the highest level at
  *  or below the owner's level wins. */
 export function expectedCount(choice: FeatureChoiceDetail, level: number): number {
@@ -127,10 +150,10 @@ function payloadKey(payload: CharacterFeatureChoice['payload']): string {
   if ('skill' in payload) return `skill:${payload.skill}`;
   if ('tool' in payload) return `tool:${payload.tool}`;
   if ('language' in payload) return `language:${payload.language}`;
-  if ('feat' in payload) return `feat:${payload.feat}`;
+  if ('feat' in payload) return `origin_feat:${payload.feat}`;
   if ('spell' in payload) return `spell:${payload.spell}`;
   if ('ability' in payload) return `ability:${payload.ability}`;
-  if ('feature' in payload) return `feature:${payload.feature}`;
+  if ('feature' in payload) return `feature_option:${payload.feature}`;
   if ('invocation' in payload) return `invocation:${payload.invocation}`;
   return `text:${payload.valueText}`;
 }
@@ -138,7 +161,15 @@ function payloadKey(payload: CharacterFeatureChoice['payload']): string {
 function optionKey(option: FeatureChoiceDetail['options'][number]): string {
   if (option.ref === null) return `text:${option.text ?? ''}`;
   if (option.kind === 'ability') return `ability:${option.ref}`;
-  return `${option.kind}:${option.ref}`;
+  return `${payloadKind(option.kind)}:${option.ref}`;
+}
+
+/** The payload field a kind writes. A book pick is stored as a spell, and the
+ *  Expertise choice as a skill, so the pool and the pick agree. */
+export function payloadKind(kind: string): string {
+  if (kind === 'spellbook') return 'spell';
+  if (kind === 'skill_expertise') return 'skill';
+  return kind;
 }
 
 function skillOf(pick: CharacterFeatureChoice): string {
@@ -147,24 +178,53 @@ function skillOf(pick: CharacterFeatureChoice): string {
 }
 
 /** The payload a pick contributes to the character's projection tables. The
- *  page calls this while building state, so the sheet reads one shape. */
+ *  page calls this while building state, so the sheet reads one shape. An
+ *  Expertise pick is a skill pick that also raises the skill's flag, so the
+ *  feature definitions are needed to tell the two kinds apart. */
 export function featureChoiceProjections(
   choices: readonly CharacterFeatureChoice[],
+  features: readonly FeatureDetail[] = [],
 ): {
   skills: string[];
+  expertise: string[];
   tools: string[];
   languages: string[];
   originFeats: string[];
+  invocations: string[];
 } {
+  const kinds = choiceKinds(features);
   const skills: string[] = [];
+  const expertise: string[] = [];
   const tools: string[] = [];
   const languages: string[] = [];
   const originFeats: string[] = [];
+  const invocations: string[] = [];
   for (const pick of choices) {
-    if ('skill' in pick.payload) skills.push(pick.payload.skill);
+    if ('skill' in pick.payload) {
+      skills.push(pick.payload.skill);
+      if (kinds.get(`${pick.feature}:${pick.choiceKey}`) === 'skill_expertise') {
+        expertise.push(pick.payload.skill);
+      }
+    }
     if ('tool' in pick.payload) tools.push(pick.payload.tool);
     if ('language' in pick.payload) languages.push(pick.payload.language);
     if ('feat' in pick.payload) originFeats.push(pick.payload.feat);
+    if ('invocation' in pick.payload) invocations.push(pick.payload.invocation);
   }
-  return { skills, tools, languages, originFeats };
+  return { skills, expertise, tools, languages, originFeats, invocations };
+}
+
+function choiceKinds(
+  features: readonly FeatureDetail[],
+): Map<string, string> {
+  const kinds = new Map<string, string>();
+  for (const feature of features) {
+    for (const choice of feature.choices ?? []) {
+      kinds.set(`${feature.ref}:${choice.key}`, choice.kind);
+    }
+    for (const [key, kind] of choiceKinds(feature.options ?? [])) {
+      kinds.set(key, kind);
+    }
+  }
+  return kinds;
 }

@@ -1,6 +1,13 @@
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
 import { loadCharacter } from '../db/repositories/characters';
+import {
+  getSpeciesDetail,
+  listClassOptions,
+  listClasses,
+  listCreationContent,
+} from '../db/repositories/creation-choices';
+import { ensureSrdContent } from '../srd/ensureSrdContent';
 import { characterFixture } from '../testing/character-fixture';
 import { FIXTURE_SQL } from '../testing/pack-fixture';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
@@ -8,6 +15,7 @@ import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { CharacterImportError, CharacterValidationError } from './errors';
 import { exportCharacter } from './exportCharacter';
 import { importCharacterText } from './importCharacterText';
+import { quickBuildCharacter } from './quickBuild';
 import { saveCharacter } from './saveCharacter';
 
 /** A file's journey: export, import into a database that has never seen the
@@ -255,8 +263,55 @@ describe('importing character text', () => {
         character['skills'] = [...skills, { skill: 'my-homebrew/stealth', proficient: true, expertise: false }];
       });
       await expect(importCharacterText(target, overCount)).rejects.toThrow(
-        /class requires 1 skill choices/,
+        /creation options require 1 skill choice/,
       );
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('imports a file written before feature choices existed', async () => {
+    const source = await openPort(true);
+    let text = '';
+    try {
+      await ensureSrdContent(source);
+      const [classes, content] = await Promise.all([
+        listClasses(source),
+        listCreationContent(source),
+      ]);
+      const [options, species] = await Promise.all([
+        listClassOptions(source, 'srd-5.2.1/fighter'),
+        getSpeciesDetail(source, 'srd-5.2.1/human'),
+      ]);
+      const built = quickBuildCharacter(
+        {
+          uuid: '8b1f0000-0000-4000-8000-0000000000fe',
+          name: 'Old Hand',
+          classRef: 'srd-5.2.1/fighter',
+          speciesRef: 'srd-5.2.1/human',
+          variantRef: null,
+          backgroundRef: 'srd-5.2.1/soldier',
+        },
+        { classes, content, options, species },
+      );
+      if (built === null) throw new Error('the SRD character did not build');
+      await saveCharacter(source, built.character);
+      text = await exportCharacter(source, built.character.uuid);
+    } finally {
+      await source.close();
+    }
+
+    // An old file carries the skill a species choice granted but not the
+    // choice row, so the class pool does not know who owns it.
+    const older = editText(text, (character) => {
+      delete character['featureChoices'];
+    });
+    const target = await openPort(true);
+    try {
+      await ensureSrdContent(target);
+      const outcome = await importCharacterText(target, older);
+      expect(outcome.status).toBe('imported');
+      if (outcome.status === 'imported') expect(outcome.warnings).toEqual([]);
     } finally {
       await target.close();
     }
