@@ -1,13 +1,14 @@
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
-import { PackValidationError, validatePack, validateStructure } from './validatePack';
+import { PackValidationError, packWarnings, validatePack, validateStructure } from './validatePack';
 import type {
   PackBackground,
   PackClass,
   PackFile,
   PackSkill,
   PackSpell,
+  SubclassCasting,
 } from '../models/ContentPack';
 
 /**
@@ -118,6 +119,125 @@ describe('pack validation', () => {
   describe('phase 1, the shape of the file', () => {
     it('accepts a file that carries nothing but an envelope', () => {
       expect(() => validateStructure(aPackFile())).not.toThrow();
+    });
+
+    it('names a choice kind this build does not know, and keeps the file', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            features: [
+              {
+                key: 'oathbinder-oath',
+                name: 'Sacred Oath',
+                description: '',
+                level: 1,
+                choices: [{ key: 'oath', kind: 'oracle', choose: 1 }],
+              },
+            ],
+          }),
+        ],
+      };
+
+      expect(packWarnings(file)).toContainEqual(
+        expect.stringContaining('kind "oracle" is unknown'),
+      );
+    });
+
+    it('says when a level repeats its prepared total', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            preparedCounts: [
+              { level: 1, maxPrepared: 4 },
+              { level: 1, maxPrepared: 6 },
+            ],
+          }),
+        ],
+      };
+
+      expect(packWarnings(file)).toContainEqual(
+        expect.stringContaining('repeats level 1'),
+      );
+    });
+
+    it('names an out-of-range resource table row and a negative floor', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            features: [
+              {
+                key: 'focus',
+                name: 'Focus',
+                description: '',
+                level: 1,
+                resources: [
+                  {
+                    key: 'focus-points',
+                    name: 'Focus Points',
+                    max: [],
+                    maxByLevel: [
+                      { level: 0, max: 2 },
+                      { level: 1, max: -1 },
+                      { level: 1, max: 3 },
+                    ],
+                    minimum: -1,
+                    recovery: [{ event: 'short_rest' }],
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      };
+
+      const warnings = packWarnings(file);
+      expect(warnings).toContainEqual(
+        expect.stringContaining('maxByLevel[0].level must be between 1 and 20'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('maxByLevel[1].max cannot be negative'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('maxByLevel[2] repeats level 1'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('.minimum cannot be negative'),
+      );
+    });
+
+    it('names an unknown subclass casting progression', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            subclasses: [
+              {
+                key: 'oath',
+                name: 'Oath',
+                unlockLevel: 3,
+                castingProgression: 'half',
+              },
+              {
+                key: 'someone-else',
+                name: 'Someone Else',
+                unlockLevel: 3,
+                castingProgression: 'quarter' as SubclassCasting,
+              },
+            ],
+          }),
+        ],
+      };
+
+      const warnings = packWarnings(file);
+      expect(warnings).toContainEqual(
+        expect.stringContaining('subclasses[1].castingProgression "quarter" is unknown'),
+      );
+      expect(warnings).not.toContainEqual(
+        expect.stringContaining('subclasses[0].castingProgression'),
+      );
     });
 
     it('warns about a misspelled collection rather than dropping its contents', () => {

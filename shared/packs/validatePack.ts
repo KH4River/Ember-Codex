@@ -8,6 +8,7 @@ import type {
   PackInvocation,
   PackItem,
   PackPremade,
+  PackPreparedCount,
   PackSkill,
   PackSkillRef,
   PackSpecies,
@@ -16,6 +17,7 @@ import type {
   PackSubclass,
   PackToolRef,
 } from '../models/ContentPack';
+import { FEATURE_CHOICE_KINDS } from '../models/ContentPack';
 import type { PackAbilityAction, PackResource } from '../models/Sheet';
 import type { DatabasePort } from '../db/DatabasePort';
 import {
@@ -1117,7 +1119,148 @@ export function packWarnings(file: PackFile): string[] {
   const warnings: string[] = [];
   warnings.push(...featureChoiceWarnings(file));
   warnings.push(...backgroundToolChoiceWarnings(file));
+  warnings.push(...preparedCountWarnings(file));
+  warnings.push(...resourceWarnings(file));
+  warnings.push(...castingProgressionWarnings(file));
   return warnings;
+}
+
+/** A resource's uses table is content, and the importer keeps the highest total
+ *  for a repeated level. An out-of-range value would reach the SQL CHECK, so
+ *  name the path here first. */
+function resourceWarnings(file: PackFile): string[] {
+  const warnings: string[] = [];
+  for (const [index, classEntry] of (file.classes ?? []).entries()) {
+    collectResourceWarnings(
+      classEntry.resources ?? [],
+      warnings,
+      `classes[${index}].resources`,
+    );
+    collectFeatureResourceWarnings(
+      classEntry.features ?? [],
+      warnings,
+      `classes[${index}].features`,
+    );
+    for (const [subIndex, subclass] of (classEntry.subclasses ?? []).entries()) {
+      collectFeatureResourceWarnings(
+        subclass.features ?? [],
+        warnings,
+        `classes[${index}].subclasses[${subIndex}].features`,
+      );
+    }
+  }
+  for (const [index, species] of (file.species ?? []).entries()) {
+    collectFeatureResourceWarnings(
+      species.features ?? [],
+      warnings,
+      `species[${index}].features`,
+    );
+  }
+  for (const [index, background] of (file.backgrounds ?? []).entries()) {
+    collectFeatureResourceWarnings(
+      background.features ?? [],
+      warnings,
+      `backgrounds[${index}].features`,
+    );
+  }
+  return warnings;
+}
+
+function collectFeatureResourceWarnings(
+  features: readonly PackFeature[],
+  warnings: string[],
+  path: string,
+): void {
+  for (const [index, feature] of features.entries()) {
+    const at = `${path}[${index}]`;
+    collectResourceWarnings(feature.resources ?? [], warnings, `${at}.resources`);
+    collectFeatureResourceWarnings(feature.options ?? [], warnings, `${at}.options`);
+  }
+}
+
+function collectResourceWarnings(
+  resources: readonly PackResource[],
+  warnings: string[],
+  path: string,
+): void {
+  for (const [index, resource] of resources.entries()) {
+    const at = `${path}[${index}]`;
+    if (
+      resource.minimum !== undefined &&
+      (!Number.isInteger(resource.minimum) || resource.minimum < 0)
+    ) {
+      warnings.push(`${at}.minimum cannot be negative`);
+    }
+    const seen = new Set<number>();
+    for (const [rowIndex, row] of (resource.maxByLevel ?? []).entries()) {
+      const rowAt = `${at}.maxByLevel[${rowIndex}]`;
+      if (!Number.isInteger(row.level) || row.level < 1 || row.level > 20) {
+        warnings.push(`${rowAt}.level must be between 1 and 20`);
+      }
+      if (!Number.isInteger(row.max) || row.max < 0) {
+        warnings.push(`${rowAt}.max cannot be negative`);
+      }
+      if (seen.has(row.level)) {
+        warnings.push(`${rowAt} repeats level ${row.level}; the highest total is kept`);
+      }
+      seen.add(row.level);
+    }
+  }
+}
+
+const SUBCLASS_CASTING = new Set(['none', 'full', 'half', 'third']);
+
+/** A subclass's own progression is what the shared caster table reads. An
+ *  unknown value would reach the column's CHECK, so say which row it is. */
+function castingProgressionWarnings(file: PackFile): string[] {
+  const warnings: string[] = [];
+  for (const [index, classEntry] of (file.classes ?? []).entries()) {
+    for (const [subIndex, subclass] of (classEntry.subclasses ?? []).entries()) {
+      const progression = subclass.castingProgression;
+      if (progression === undefined) continue;
+      if (SUBCLASS_CASTING.has(progression)) continue;
+      warnings.push(
+        `classes[${index}].subclasses[${subIndex}].castingProgression "${progression}" is unknown; the subclass casts on its class's progression`,
+      );
+    }
+  }
+  return warnings;
+}
+
+/** The 2014 shape stored one row per spell level, so a pack written then can
+ *  repeat a class level. The importer keeps the highest total; say so instead
+ *  of dropping the extra row silently. */
+function preparedCountWarnings(file: PackFile): string[] {
+  const warnings: string[] = [];
+  for (const [index, classEntry] of (file.classes ?? []).entries()) {
+    collectPreparedWarnings(
+      classEntry.preparedCounts ?? [],
+      warnings,
+      `classes[${index}].preparedCounts`,
+    );
+    for (const [subIndex, subclass] of (classEntry.subclasses ?? []).entries()) {
+      collectPreparedWarnings(
+        subclass.preparedCounts ?? [],
+        warnings,
+        `classes[${index}].subclasses[${subIndex}].preparedCounts`,
+      );
+    }
+  }
+  return warnings;
+}
+
+function collectPreparedWarnings(
+  counts: readonly PackPreparedCount[],
+  warnings: string[],
+  path: string,
+): void {
+  const seen = new Set<number>();
+  for (const [index, count] of counts.entries()) {
+    if (seen.has(count.level)) {
+      warnings.push(`${path}[${index}] repeats level ${count.level}; the highest total is kept`);
+    }
+    seen.add(count.level);
+  }
 }
 
 function featureChoiceWarnings(file: PackFile): string[] {
@@ -1167,6 +1310,11 @@ function collectFeatureChoiceWarnings(
       if (!Number.isInteger(choice.choose) || (choice.choose ?? 0) < 1) {
         warnings.push(`${choiceAt}.choose must be at least 1; using 1`);
       }
+      if (!KNOWN_CHOICE_KINDS.has(choice.kind)) {
+        warnings.push(
+          `${choiceAt}.kind "${choice.kind}" is unknown; the pick is kept as text`,
+        );
+      }
       for (const [countIndex, count] of (choice.counts ?? []).entries()) {
         if (!Number.isInteger(count.level) || count.level < 1 || count.level > 20) {
           warnings.push(`${choiceAt}.counts[${countIndex}].level must be between 1 and 20`);
@@ -1200,6 +1348,8 @@ function optionMatchesKind(kind: string, option: unknown): boolean {
   if (expected === undefined) return false;
   return expected in option;
 }
+
+const KNOWN_CHOICE_KINDS = new Set<string>(FEATURE_CHOICE_KINDS);
 
 const OPTION_KEY_FOR_KIND: Readonly<Record<string, string>> = {
   skill: 'skill',

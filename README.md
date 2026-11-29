@@ -74,7 +74,7 @@ As of writing this, all Electron logic lives within the folder `electron/`.
 | `shared/` | Platform-agnostic code imported by both shells: the schema, migrations, repositories, models, pack logic and their specs |
 | `electron/` | Main process only: window, paths, the typed database API and IPC, plus its specs |
 | `android/` | The generated Android shell |
-| `docs/` | Android setup, and notes on an alternative tool |
+| `docs/` | Android setup, the pack format and its sample, and the generated schema diagram |
 | `tools/` | Verification harnesses, which are not application code |
 
 Because `angular.json` sits inside `angular/`, the npm scripts `cd angular` before calling `ng`, and running `ng` from the repository root fails with a confusing "not available when running the Angular CLI outside a workspace".
@@ -103,7 +103,9 @@ Character-creation content comes from two places. The SRD 5.2.1 core is generate
 
 The generated SRD pack declares `CC-BY-4.0` and the attribution the licence requires. Its source is the D&D 5e SRD API at `https://www.dnd5eapi.co/api/2024`, which serves SRD 5.2.1 by Wizards of the Coast LLC. Regenerate it with `node tools/generate-srd-pack.mjs`; the output is `shared/srd/srdPack.ts`.
 
-Pack format version 2 adds fixed background skill and tool grants, a class proficiency choice as a pool plus a count, and a class multiclass ability gate. Version 1 files still import; they simply carry no grants, choices or multiclass gate.
+Pack files are `ember-codex.pack` version 1, documented in [`docs/pack-format.md`](docs/pack-format.md). New collections join version 1 until the format genuinely breaks; the validator warns about any other version instead of refusing the file.
+
+Eldritch Invocations are transcribed from the SRD's own options section by the generator, because the API publishes the Warlock feature but not the list. Third-caster subclasses (Eldritch Knight, Arcane Trickster) are Player's Handbook content and none ships: the pack format carries a subclass `castingProgression` of `third`, and a fixture pack proves the combined caster level, so a homebrew pack can supply one without a code change.
 
 `source.license` and `source.attribution` record what a pack declares and the credit that comes with it, and a `CHECK` constraint prevents a pack from claiming a licence without also carrying an attribution. This only records what the source says, though. Nothing verifies the claim, and the database is local to the device with no server and no upload path.
 
