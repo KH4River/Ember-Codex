@@ -5,6 +5,8 @@ import type {
   CharacterAsiBonus,
   CharacterBackgroundAsi,
 } from '../models/Character';
+import { ABILITY_CODES } from '../models/Character';
+import type { SheetData, SheetDerived, SheetItemContent } from '../models/Sheet';
 
 /** Rules-derived values that must not be typed in by the player: saving-throw
  *  proficiency and hit points come from the chosen class and ability scores. */
@@ -90,4 +92,108 @@ export function applyClassSavingThrows(
     ...ability,
     proficient: proficient.has(ability.ability),
   }));
+}
+
+/** 2024 proficiency: +2, then +1 at levels 5, 9, 13 and 17. */
+export function proficiencyBonusFor(level: number): number {
+  return 2 + Math.floor((Math.max(1, level) - 1) / 4);
+}
+
+/** What the sheet displays. Everything here is computed from the character and
+ *  the content definitions `loadSheet` supplies; the component does no rules. */
+export function deriveSheet(sheet: SheetData): SheetDerived {
+  const character = sheet.character;
+  const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
+  const proficiencyBonus = proficiencyBonusFor(level);
+  const dexterity = abilityModifier(effectiveAbilityScore(character, 'DEX'));
+
+  const skills = sheet.skills.map((skill) => {
+    const pick = character.skills.find((entry) => entry.skill === skill.ref);
+    const modifier = abilityModifier(effectiveAbilityScore(character, skill.ability));
+    let total = modifier;
+    if (pick?.proficient === true) total += proficiencyBonus;
+    if (pick?.expertise === true) total += proficiencyBonus;
+    return {
+      ref: skill.ref,
+      name: skill.name,
+      ability: skill.ability,
+      proficient: pick?.proficient === true,
+      expertise: pick?.expertise === true,
+      modifier: total,
+    };
+  });
+
+  return {
+    proficiencyBonus,
+    armourClass: character.rules.armourClassOverride ?? armourClass(character, sheet.items, dexterity),
+    initiative: dexterity,
+    speed: character.rules.speedOverride ?? sheet.speed,
+    saves: savingThrows(character, proficiencyBonus),
+    skills,
+    passives: skills.map((skill) => ({
+      ref: skill.ref,
+      name: skill.name,
+      value: 10 + skill.modifier,
+    })),
+    spellcasting: spellcasting(sheet, proficiencyBonus),
+  };
+}
+
+function savingThrows(character: Character, proficiencyBonus: number) {
+  const rows = [];
+  for (const ability of ABILITY_CODES) {
+    const entry = character.abilities.find((row) => row.ability === ability);
+    const modifier = abilityModifier(effectiveAbilityScore(character, ability));
+    const proficient = entry?.proficient === true;
+    rows.push({
+      ability,
+      proficient,
+      modifier: proficient ? modifier + proficiencyBonus : modifier,
+    });
+  }
+  return rows;
+}
+
+function spellcasting(sheet: SheetData, proficiencyBonus: number) {
+  const rows = [];
+  for (const entry of sheet.classes) {
+    if (entry.spellcastingAbility === null) continue;
+    const modifier = abilityModifier(
+      effectiveAbilityScore(sheet.character, entry.spellcastingAbility),
+    );
+    rows.push({
+      class: entry.ref,
+      className: entry.name,
+      ability: entry.spellcastingAbility,
+      saveDc: 8 + proficiencyBonus + modifier,
+      attackBonus: proficiencyBonus + modifier,
+    });
+  }
+  return rows;
+}
+
+/** Light and medium armour cap the Dex bonus; heavy armour ignores it. A
+ *  shield adds its own base value on top of the body armour. */
+function armourClass(
+  character: Character,
+  items: readonly SheetItemContent[],
+  dexterity: number,
+): number {
+  let body: number | null = null;
+  let shield = 0;
+  for (const carried of character.items) {
+    if (!carried.equipped) continue;
+    const item = items.find((entry) => entry.ref === carried.item);
+    const armour = item?.armour;
+    if (armour === null || armour === undefined) continue;
+    if (armour.type === 'shield') {
+      shield = Math.max(shield, armour.baseAc);
+      continue;
+    }
+    let dexBonus = dexterity;
+    if (armour.maxDexBonus !== null) dexBonus = Math.min(dexterity, armour.maxDexBonus);
+    body = Math.max(body ?? 0, armour.baseAc + dexBonus);
+  }
+  if (body === null) body = 10 + dexterity;
+  return body + shield;
 }

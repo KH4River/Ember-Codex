@@ -58,8 +58,11 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "4kB",
-                  "maximumError": "8kB"
+                  // A page with a dozen panels (the sheet) needs more than
+                  // the scaffold's 4 kB hint; the warning is there to catch
+                  // a runaway component, not a dense page.
+                  "maximumWarning": "10kB",
+                  "maximumError": "14kB"
                 }
               ],
               "outputHashing": "all"

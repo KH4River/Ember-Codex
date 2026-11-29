@@ -261,8 +261,8 @@ async function writeRules(
     `INSERT INTO character_rule_preference
        (character_id, hp_type, hp_roll_l1, ignore_coin_weight,
         obey_multiclass_requirements, ability_method, strict_rules,
-        allow_custom_equipment)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        allow_custom_equipment, armour_class_override, speed_override)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       characterId,
       character.rules.hpType,
@@ -272,6 +272,8 @@ async function writeRules(
       character.rules.abilityMethod,
       bool(character.rules.strictRules),
       bool(character.rules.allowCustomEquipment),
+      character.rules.armourClassOverride,
+      character.rules.speedOverride,
     ],
   );
 }
@@ -739,12 +741,16 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
     abilityMethod: Character['rules']['abilityMethod'];
     strictRules: number;
     allowCustomEquipment: number;
+    armourClassOverride: number | null;
+    speedOverride: number | null;
   }>(
     `SELECT hp_type AS hpType, hp_roll_l1 AS hpRollL1,
             ignore_coin_weight AS ignoreCoinWeight,
             obey_multiclass_requirements AS obeyMulticlassRequirements,
             ability_method AS abilityMethod, strict_rules AS strictRules,
-            allow_custom_equipment AS allowCustomEquipment
+            allow_custom_equipment AS allowCustomEquipment,
+            armour_class_override AS armourClassOverride,
+            speed_override AS speedOverride
        FROM character_rule_preference WHERE character_id = ?`,
     [characterId],
   );
@@ -757,6 +763,8 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
       abilityMethod: 'manual',
       strictRules: false,
       allowCustomEquipment: false,
+      armourClassOverride: null,
+      speedOverride: null,
     };
   }
   return {
@@ -767,6 +775,8 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
     abilityMethod: row.abilityMethod,
     strictRules: row.strictRules === 1,
     allowCustomEquipment: row.allowCustomEquipment === 1,
+    armourClassOverride: row.armourClassOverride,
+    speedOverride: row.speedOverride,
   };
 }
 

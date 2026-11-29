@@ -6,6 +6,7 @@ import {
   nextRound,
   nextTurn,
   resourceMax,
+  resourceTotal,
   rollD20,
   rollDice,
   seededRandom,
@@ -81,6 +82,50 @@ describe('combat engine', () => {
       ),
     ).toBe(11);
     expect(resourceMax([{ kind: 'manual' }], context)).toBeNull();
+  });
+
+  it('reads a uses table at the owner level and applies the floor', () => {
+    const context = {
+      classLevel: () => 7,
+      characterLevel: 7,
+      abilityModifier: () => 3,
+      proficiencyBonus: 3,
+    };
+    const table = [
+      { level: 1, max: 2 },
+      { level: 4, max: 3 },
+      { level: 10, max: 4 },
+    ];
+
+    expect(
+      resourceTotal(
+        { terms: [], maxByLevel: table, minimum: 0, level: 7 },
+        context,
+      ),
+    ).toBe(3);
+    expect(
+      resourceTotal(
+        { terms: [], maxByLevel: table, minimum: 0, level: 12 },
+        context,
+      ),
+    ).toBe(4);
+    expect(
+      resourceTotal(
+        {
+          terms: [{ kind: 'ability_modifier', ability: 'CHA' }],
+          maxByLevel: [],
+          minimum: 1,
+          level: 1,
+        },
+        { ...context, abilityModifier: () => -1 },
+      ),
+    ).toBe(1);
+    expect(
+      resourceTotal(
+        { terms: [{ kind: 'manual' }], maxByLevel: [], minimum: 0, level: 1 },
+        context,
+      ),
+    ).toBeNull();
   });
 
   it('rolls dice from an injected source', () => {

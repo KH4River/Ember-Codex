@@ -5,6 +5,7 @@ import type {
   Ref,
 } from './ContentPack';
 import type {
+  ArmourChoice,
   Character,
   CharacterCondition,
   CharacterEffectUses,
@@ -50,6 +51,13 @@ export interface PackResource {
   class?: Ref;
   feature?: Ref;
   max: PackResourceTerm[];
+  /** The uses a class or feature level prints, highest reached wins. When
+   *  present this table replaces `max`; it exists because the term sum cannot
+   *  express the SRD's breakpoints. */
+  maxByLevel?: { level: number; max: number }[];
+  /** A floor after the table or the term sum: Bardic Inspiration is the
+   *  Charisma modifier "minimum of once". */
+  minimum?: number;
   recovery: PackResourceRecovery[];
 }
 
@@ -153,11 +161,18 @@ export interface ResourceDetail extends ContentChoice {
   classRef: Ref | null;
   featureRef: Ref | null;
   terms: PackResourceTerm[];
+  /** The content's uses table, empty when the max comes from the terms. */
+  maxByLevel: { level: number; max: number }[];
+  /** The floor after the table or the term sum. */
+  minimum: number;
   recovery: PackResourceRecovery[];
   manual: boolean;
 }
 
 export interface SheetResource extends ResourceDetail {
+  /** The owner level the table is read at: class level for a class feature,
+   *  character level for a species or background feature. */
+  level: number;
   spent: number;
   maxOverride: number | null;
   shortRestGeneration: number;
@@ -212,6 +227,87 @@ export interface SheetData {
   uses: CharacterEffectUses[];
   spellSlots: CharacterSpellSlotSpend[];
   rollLog: CharacterRollLogEntry[];
+  /** Content the derived panel needs: the ability behind each skill, the
+   *  casting ability of each class, the carried items' armour and the
+   *  species speed. The character stores refs; these are the definitions. */
+  skills: SheetSkillContent[];
+  classes: SheetClassContent[];
+  items: SheetItemContent[];
+  speed: number | null;
+  useDetails: SheetUseDetail[];
+  spellSlotMax: SheetSlotMax[];
+}
+
+export interface SheetUseDetail {
+  ref: Ref;
+  name: string;
+  max: number;
+}
+
+export interface SheetSlotMax {
+  pool: 'spellcasting' | 'pact';
+  level: number;
+  max: number;
+}
+
+export interface SheetItemContent {
+  ref: Ref;
+  name: string;
+  armour: ArmourChoice | null;
+}
+
+export interface SheetSkillContent {
+  ref: Ref;
+  name: string;
+  ability: AbilityCode;
+}
+
+export interface SheetClassContent {
+  ref: Ref;
+  name: string;
+  level: number;
+  spellcastingAbility: AbilityCode | null;
+}
+
+/** What the sheet computes from the character and the content. */
+export interface SheetDerived {
+  proficiencyBonus: number;
+  armourClass: number;
+  initiative: number;
+  speed: number | null;
+  saves: SavingThrowSummary[];
+  skills: SkillSummary[];
+  passives: PassiveSummary[];
+  spellcasting: SpellcastingSummary[];
+}
+
+export interface SavingThrowSummary {
+  ability: AbilityCode;
+  proficient: boolean;
+  modifier: number;
+}
+
+export interface SkillSummary {
+  ref: Ref;
+  name: string;
+  ability: AbilityCode;
+  proficient: boolean;
+  expertise: boolean;
+  modifier: number;
+}
+
+export interface PassiveSummary {
+  ref: Ref;
+  name: string;
+  value: number;
+}
+
+export interface SpellcastingSummary {
+  class: Ref;
+  className: string;
+  ability: AbilityCode;
+  saveDc: number;
+  attackBonus: number;
 }
 
 export interface SheetCombatSave {
@@ -226,6 +322,8 @@ export interface SheetCombatSave {
   uses: CharacterEffectUses[];
   spellSlots: CharacterSpellSlotSpend[];
   rollLog: CharacterRollLogEntry[];
+  armourClassOverride: number | null;
+  speedOverride: number | null;
 }
 
 /** The tracker's own vocabulary, kept separate from the content model. */

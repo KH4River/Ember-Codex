@@ -182,6 +182,38 @@ export function resourceMax(
   return Math.max(0, total);
 }
 
+/** The uses a resource has at the level its owner reached. A table wins over
+ *  the terms, and `minimum` floors either result. */
+export function resourceTotal(
+  resource: {
+    terms: readonly PackResourceTerm[];
+    maxByLevel: readonly { level: number; max: number }[];
+    minimum: number;
+    level: number;
+  },
+  context: ResourceContext,
+): number | null {
+  const table = usesAtLevel(resource.maxByLevel, resource.level);
+  if (table !== null) return Math.max(table, resource.minimum);
+  const terms = resourceMax(resource.terms, context);
+  if (terms === null) return null;
+  return Math.max(terms, resource.minimum);
+}
+
+/** The highest row at or below the reached level, as the progression tables
+ *  are read. */
+function usesAtLevel(
+  rows: readonly { level: number; max: number }[],
+  level: number,
+): number | null {
+  let best: { level: number; max: number } | null = null;
+  for (const row of rows) {
+    if (row.level > level) continue;
+    if (best === null || row.level > best.level) best = row;
+  }
+  return best?.max ?? null;
+}
+
 /** A recovery is either all or a fixed amount. */
 export function recoveredUses(
   spent: number,

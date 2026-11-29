@@ -8,12 +8,17 @@ import type {
   CombatState,
   ConcentrationState,
   ResourceDetail,
+  SheetClassContent,
   SheetCombatSave,
   SheetData,
+  SheetItemContent,
   SheetResource,
+  SheetSkillContent,
+  SheetSlotMax,
+  SheetUseDetail,
 } from '../../models/Sheet';
 import type { PackAbilityAction, PackResourceRecovery, PackResourceTerm } from '../../models/Sheet';
-import type { CharacterRollLogEntry, CharacterCondition, CharacterEffectUses, CharacterSpellSlotSpend } from '../../models/Character';
+import type { ArmourChoice, CharacterRollLogEntry, CharacterCondition, CharacterEffectUses, CharacterSpellSlotSpend } from '../../models/Character';
 import type { AbilityCode, PackDuration, Ref } from '../../models/ContentPack';
 import { loadCharacter, findCharacterId } from './characters';
 
@@ -32,11 +37,14 @@ export async function loadSheet(
   if (character === undefined) return undefined;
   const id = await findCharacterId(port, uuid);
   if (id === undefined) return undefined;
+  // Content tables list every pack's rows. The character owns only the
+  // features its classes, subclass, species and background reach.
+  const ownedFeatures = await ownedFeatureRefs(port, character);
 
   return {
     character,
-    resources: await readResources(port, id),
-    actions: await readActions(port),
+    resources: await readResources(port, id, character, ownedFeatures),
+    actions: await readActions(port, character, ownedFeatures),
     activeEffects: await readActiveEffects(port, id),
     concentration: await readConcentration(port, id),
     combat: await readCombat(port, id),
@@ -44,10 +52,225 @@ export async function loadSheet(
     uses: character.effects,
     spellSlots: character.spellSlotSpends,
     rollLog: await readRollLog(port, id),
+    skills: await readSheetSkills(port),
+    classes: await readSheetClasses(port, character),
+    items: await readSheetItems(port, character),
+    speed: await readSpeciesSpeed(port, character.species),
+    useDetails: await readUseDetails(port, character),
+    spellSlotMax: await readSpellSlotMax(port, character),
   };
 }
 
-async function readResources(port: DatabasePort, characterId: number): Promise<SheetResource[]> {
+interface FeatureOwnerRow {
+  slug: string;
+  owner: string | null;
+  level: number | null;
+  class_slug: string | null;
+  class_owner: string | null;
+  subclass_slug: string | null;
+  subclass_owner: string | null;
+  species_slug: string | null;
+  species_owner: string | null;
+  variant_slug: string | null;
+  variant_owner: string | null;
+  background_slug: string | null;
+  background_owner: string | null;
+  option_child: number;
+}
+
+/** The feature refs a character actually reaches. A class feature needs that
+ *  class at its level; a subclass feature needs the chosen subclass; a species
+ *  or background feature needs that origin. A feature offered as one option of
+ *  another choice needs the pick that names it. */
+async function ownedFeatureRefs(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<Map<Ref, number>> {
+  const rows = await port.all<FeatureOwnerRow>(
+    `SELECT f.slug, fo.slug AS owner, f.level,
+            c.slug AS class_slug, co.slug AS class_owner,
+            sc.slug AS subclass_slug, sco.slug AS subclass_owner,
+            sp.slug AS species_slug, spo.slug AS species_owner,
+            v.slug AS variant_slug, vo.slug AS variant_owner,
+            b.slug AS background_slug, bo.slug AS background_owner,
+            EXISTS (
+              SELECT 1 FROM feature_choice_option o
+               WHERE o.option_feature_id = f.id
+            ) AS option_child
+       FROM feature f
+       LEFT JOIN source fo ON fo.id = f.source_id
+       LEFT JOIN class c ON c.id = f.class_id
+       LEFT JOIN source co ON co.id = c.source_id
+       LEFT JOIN subclass sc ON sc.id = f.subclass_id
+       LEFT JOIN source sco ON sco.id = sc.source_id
+       LEFT JOIN species sp ON sp.id = f.species_id
+       LEFT JOIN source spo ON spo.id = sp.source_id
+       LEFT JOIN species_variant v ON v.id = f.variant_id
+       LEFT JOIN source vo ON vo.id = v.source_id
+       LEFT JOIN background b ON b.id = f.background_id
+       LEFT JOIN source bo ON bo.id = b.source_id`,
+  );
+
+  const classLevels = new Map<Ref, number>();
+  const subclassLevels = new Map<Ref, number>();
+  for (const entry of character.classes) {
+    classLevels.set(entry.class, entry.level);
+    if (entry.subclass !== null) subclassLevels.set(entry.subclass, entry.level);
+  }
+  const totalLevel = character.classes.reduce((sum, entry) => sum + entry.level, 0);
+  const picked = new Set<Ref>();
+  for (const pick of character.featureChoices) {
+    if ('feature' in pick.payload) picked.add(pick.payload.feature);
+  }
+
+  const refs = new Map<Ref, number>();
+  for (const row of rows) {
+    const ref = reference(row.owner, row.slug);
+    if (row.option_child === 1 && !picked.has(ref)) continue;
+    let reached: number | null = null;
+    if (row.class_slug !== null) {
+      reached = classLevels.get(reference(row.class_owner, row.class_slug)) ?? null;
+    } else if (row.subclass_slug !== null) {
+      reached = subclassLevels.get(reference(row.subclass_owner, row.subclass_slug)) ?? null;
+    } else if (
+      row.species_slug !== null &&
+      character.species === reference(row.species_owner, row.species_slug)
+    ) {
+      reached = totalLevel;
+    } else if (
+      row.variant_slug !== null &&
+      character.variant === reference(row.variant_owner, row.variant_slug)
+    ) {
+      reached = totalLevel;
+    } else if (
+      row.background_slug !== null &&
+      character.background === reference(row.background_owner, row.background_slug)
+    ) {
+      reached = totalLevel;
+    }
+    if (reached === null) continue;
+    if (row.level !== null && row.level > reached) continue;
+    refs.set(ref, reached);
+  }
+  return refs;
+}
+
+async function readUseDetails(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<SheetUseDetail[]> {
+  const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
+  const rows = await port.all<{
+    slug: string;
+    name: string;
+    owner: string | null;
+    uses_max: number;
+    bonus: number;
+  }>(
+    `SELECT e.slug, e.name, o.slug AS owner, r.uses_max,
+            COALESCE((
+              SELECT SUM(b.uses_bonus) FROM effect_recharge_level_bonus b
+               WHERE b.effect_id = e.id AND b.class_level <= ?
+            ), 0) AS bonus
+       FROM effect e
+       JOIN effect_recharge r ON r.effect_id = e.id
+       LEFT JOIN source o ON o.id = e.source_id
+      ORDER BY o.slug, e.slug`,
+    [level],
+  );
+  return rows.map((row) => ({
+    ref: reference(row.owner, row.slug),
+    name: row.name,
+    max: row.uses_max + row.bonus,
+  }));
+}
+
+/** A class's or subclass's contribution to the shared caster level. Pact Magic
+ *  has its own pool and adds nothing here. */
+function progressionLevel(progression: string, level: number): number {
+  if (progression === 'full') return level;
+  if (progression === 'half') return Math.floor(level / 2);
+  if (progression === 'third') return Math.floor(level / 3);
+  return 0;
+}
+
+/** A character with two casting classes shares one slot table; Pact Magic is
+ *  its own pool and comes from the Warlock's own rows. */
+async function readSpellSlotMax(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<SheetSlotMax[]> {
+  const classRows = await port.all<{
+    id: number;
+    slug: string;
+    owner: string | null;
+    casting_progression: string;
+  }>(
+    `SELECT c.id, c.slug, o.slug AS owner, c.casting_progression
+       FROM class c LEFT JOIN source o ON o.id = c.source_id`,
+  );
+  const subclassRows = await port.all<{
+    slug: string;
+    owner: string | null;
+    casting_progression: string;
+  }>(
+    `SELECT s.slug, o.slug AS owner, s.casting_progression
+       FROM subclass s LEFT JOIN source o ON o.id = s.source_id`,
+  );
+  let casterLevel = 0;
+  let pactClassId: number | null = null;
+  let pactLevel = 0;
+  for (const entry of character.classes) {
+    const row = classRows.find(
+      (candidate) => reference(candidate.owner, candidate.slug) === entry.class,
+    );
+    if (row === undefined) continue;
+    casterLevel += progressionLevel(row.casting_progression, entry.level);
+    if (row.casting_progression === 'pact') {
+      pactClassId = row.id;
+      pactLevel = entry.level;
+    }
+    if (entry.subclass === null) continue;
+    // Eldritch Knight and Arcane Trickster cast from a `third` subclass, so
+    // the progression can live one table down.
+    const subclass = subclassRows.find(
+      (candidate) => reference(candidate.owner, candidate.slug) === entry.subclass,
+    );
+    if (subclass !== undefined) {
+      casterLevel += progressionLevel(subclass.casting_progression, entry.level);
+    }
+  }
+
+  const combined = await port.all<{
+    caster_level: number;
+    slot_level: number;
+    slot_count: number;
+  }>('SELECT caster_level, slot_level, slot_count FROM multiclass_spell_slot');
+  const rows: SheetSlotMax[] = combined
+    .filter((row) => row.caster_level === casterLevel && row.slot_count > 0)
+    .map((row) => ({ pool: 'spellcasting', level: row.slot_level, max: row.slot_count }));
+
+  if (pactClassId !== null) {
+    const pact = await port.all<{ slot_level: number; slot_count: number }>(
+      `SELECT slot_level, slot_count FROM class_spell_slot
+        WHERE class_id = ? AND class_level = ?`,
+      [pactClassId, pactLevel],
+    );
+    for (const row of pact) {
+      if (row.slot_count > 0) {
+        rows.push({ pool: 'pact', level: row.slot_level, max: row.slot_count });
+      }
+    }
+  }
+  return rows;
+}
+
+async function readResources(
+  port: DatabasePort,
+  characterId: number,
+  character: SheetData['character'],
+  ownedFeatures: ReadonlyMap<Ref, number>,
+): Promise<SheetResource[]> {
   const details = await readResourceDetails(port);
   const rows = await port.all<{
     resource_id: number;
@@ -61,16 +284,39 @@ async function readResources(port: DatabasePort, characterId: number): Promise<S
     [characterId],
   );
   const byId = new Map(rows.map((row) => [row.resource_id, row]));
-  return details.map((detail) => {
-    const row = byId.get(detail.id);
-    return {
-      ...detail.resource,
-      spent: row?.spent ?? 0,
-      maxOverride: row?.max_override ?? null,
-      shortRestGeneration: row?.short_rest_generation ?? 0,
-      longRestGeneration: row?.long_rest_generation ?? 0,
-    };
-  });
+  const classLevels = new Map<Ref, number>();
+  for (const entry of character.classes) classLevels.set(entry.class, entry.level);
+  return details
+    .filter((detail) => ownsResource(character, detail.resource, ownedFeatures))
+    .map((detail) => {
+      const row = byId.get(detail.id);
+      const level =
+        detail.resource.classRef !== null
+          ? classLevels.get(detail.resource.classRef) ?? 0
+          : ownedFeatures.get(detail.resource.featureRef ?? '') ?? 0;
+      return {
+        ...detail.resource,
+        level,
+        spent: row?.spent ?? 0,
+        maxOverride: row?.max_override ?? null,
+        shortRestGeneration: row?.short_rest_generation ?? 0,
+        longRestGeneration: row?.long_rest_generation ?? 0,
+      };
+    });
+}
+
+/** A resource belongs to a character through its class or through the feature
+ *  that grants it. A pack-level row with neither is nobody's. */
+function ownsResource(
+  character: SheetData['character'],
+  resource: ResourceDetail,
+  ownedFeatures: ReadonlyMap<Ref, number>,
+): boolean {
+  if (resource.classRef !== null) {
+    return character.classes.some((entry) => entry.class === resource.classRef);
+  }
+  if (resource.featureRef !== null) return ownedFeatures.has(resource.featureRef);
+  return false;
 }
 
 interface ResourceDetailRow {
@@ -82,13 +328,14 @@ interface ResourceDetailRow {
   class_owner: string | null;
   feature_slug: string | null;
   feature_owner: string | null;
+  max_minimum: number | null;
 }
 
 async function readResourceDetails(
   port: DatabasePort,
 ): Promise<{ id: number; resource: ResourceDetail }[]> {
   const rows = await port.all<ResourceDetailRow>(
-    `SELECT r.id, r.slug, r.name, o.slug AS owner,
+    `SELECT r.id, r.slug, r.name, o.slug AS owner, r.max_minimum,
             c.slug AS class_slug, co.slug AS class_owner,
             f.slug AS feature_slug, fo.slug AS feature_owner
        FROM resource r
@@ -122,6 +369,15 @@ async function readResourceDetails(
     event: PackResourceRecovery['event'];
     amount: number | null;
   }>('SELECT resource_id, event, amount FROM resource_recovery ORDER BY resource_id, event');
+  const maxByLevel = await port.all<{
+    resource_id: number;
+    level: number;
+    max: number;
+  }>(
+    `SELECT resource_id, class_level AS level, max_uses AS max
+       FROM resource_max_by_level
+      ORDER BY resource_id, class_level`,
+  );
 
   return rows.map((row) => {
     const resourceTerms: PackResourceTerm[] = terms
@@ -149,6 +405,10 @@ async function readResourceDetails(
             ? null
             : reference(row.feature_owner, row.feature_slug),
         terms: resourceTerms,
+        maxByLevel: maxByLevel
+          .filter((entry) => entry.resource_id === row.id)
+          .map((entry) => ({ level: entry.level, max: entry.max })),
+        minimum: row.max_minimum ?? 0,
         recovery: recovery
           .filter((entry) => entry.resource_id === row.id)
           .map((entry) => ({
@@ -161,7 +421,129 @@ async function readResourceDetails(
   });
 }
 
-async function readActions(port: DatabasePort): Promise<ActionDetail[]> {
+async function readSheetSkills(port: DatabasePort): Promise<SheetSkillContent[]> {
+  const rows = await port.all<{
+    slug: string;
+    name: string;
+    owner: string | null;
+    ability: AbilityCode;
+  }>(
+    `SELECT s.slug, s.name, o.slug AS owner, a.code AS ability
+       FROM skill s
+       JOIN ability a ON a.id = s.ability_id
+       LEFT JOIN source o ON o.id = s.source_id
+      ORDER BY o.slug, s.slug`,
+  );
+  return rows.map((row) => ({
+    ref: reference(row.owner, row.slug),
+    name: row.name,
+    ability: row.ability,
+  }));
+}
+
+/** Only the character's own classes are needed; the level and casting ability
+ *  are what spell save DC and attack bonus read. */
+async function readSheetClasses(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<SheetClassContent[]> {
+  const rows = await port.all<{
+    slug: string;
+    name: string;
+    owner: string | null;
+    ability: AbilityCode | null;
+  }>(
+    `SELECT c.slug, c.name, o.slug AS owner, a.code AS ability
+       FROM class c
+       LEFT JOIN source o ON o.id = c.source_id
+       LEFT JOIN ability a ON a.id = c.spellcasting_ability_id
+      ORDER BY o.slug, c.slug`,
+  );
+  const result: SheetClassContent[] = [];
+  for (const entry of character.classes) {
+    const row = rows.find((candidate) => reference(candidate.owner, candidate.slug) === entry.class);
+    if (row === undefined) continue;
+    result.push({
+      ref: entry.class,
+      name: row.name,
+      level: entry.level,
+      spellcastingAbility: row.ability,
+    });
+  }
+  return result;
+}
+
+/** Only armour matters to the sheet's AC; a weapon row is already an action
+ *  the pack declares. */
+async function readSheetItems(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<SheetItemContent[]> {
+  const rows = await port.all<{
+    slug: string;
+    name: string;
+    owner: string | null;
+    armour_type: ArmourChoice['type'] | null;
+    base_ac: number | null;
+    max_dex_bonus: number | null;
+    stealth_disadvantage: number | null;
+  }>(
+    `SELECT i.slug, i.name, o.slug AS owner,
+            a.armour_type, a.base_ac, a.max_dex_bonus, a.stealth_disadvantage
+       FROM item i
+       LEFT JOIN source o ON o.id = i.source_id
+       LEFT JOIN armour a ON a.item_id = i.id
+      ORDER BY o.slug, i.slug`,
+  );
+  const carried = new Set(character.items.map((entry) => entry.item));
+  const items: SheetItemContent[] = [];
+  for (const row of rows) {
+    const ref = reference(row.owner, row.slug);
+    if (!carried.has(ref)) continue;
+    items.push({
+      ref,
+      name: row.name,
+      armour: armourOf(row),
+    });
+  }
+  return items;
+}
+
+function armourOf(row: {
+  armour_type: ArmourChoice['type'] | null;
+  base_ac: number | null;
+  max_dex_bonus: number | null;
+  stealth_disadvantage: number | null;
+}): ArmourChoice | null {
+  if (row.armour_type === null || row.base_ac === null) return null;
+  return {
+    type: row.armour_type,
+    baseAc: row.base_ac,
+    maxDexBonus: row.max_dex_bonus,
+    stealthDisadvantage: row.stealth_disadvantage === 1,
+  };
+}
+
+async function readSpeciesSpeed(
+  port: DatabasePort,
+  speciesRef: string,
+): Promise<number | null> {
+  const rows = await port.all<{ slug: string; owner: string | null; speed: number }>(
+    `SELECT s.slug, o.slug AS owner, s.speed
+       FROM species s
+       LEFT JOIN source o ON o.id = s.source_id
+      ORDER BY o.slug, s.slug`,
+  );
+  const row = rows.find((candidate) => reference(candidate.owner, candidate.slug) === speciesRef);
+  if (row === undefined) return null;
+  return row.speed;
+}
+
+async function readActions(
+  port: DatabasePort,
+  character: SheetData['character'],
+  ownedFeatures: ReadonlyMap<Ref, number>,
+): Promise<ActionDetail[]> {
   const rows = await port.all<{
     id: number;
     slug: string;
@@ -257,64 +639,77 @@ async function readActions(port: DatabasePort): Promise<ActionDetail[]> {
       ORDER BY dd.step_id, dd.damage_no`,
   );
 
-  return rows.map((row) => {
-    const ownerKind = actionOwner(row);
-    return {
-      ref: reference(row.owner, row.slug),
-      key: row.slug,
-      name: row.name,
-      activation: row.activation,
-      note: row.note,
-      ownerKind: ownerKind.kind,
-      owner: ownerKind.owner,
-      costs: costs
-        .filter((cost) => cost.action_id === row.id)
-        .map((cost) => ({
-          kind: cost.kind,
-          label: costLabel(cost.kind, cost.resource_name, cost.slot_level, cost.amount),
-          resource:
-            cost.resource_slug === null
-              ? null
-              : reference(cost.resource_owner, cost.resource_slug),
-          level: cost.slot_level,
-          amount: cost.amount,
-        })),
-      steps: steps
-        .filter((step) => step.action_id === row.id)
-        .map((step) => ({
-          kind: step.kind,
-          label: step.label ?? step.text ?? '',
-          ability: step.ability,
-          proficient: step.proficient === 1,
-          bonus: step.bonus,
-          dc: step.dc,
-          damage: damage
-            .filter((entry) => entry.step_id === step.id)
-            .map((entry) => ({ dice: entry.dice, type: entry.damage_type })),
-          dice: step.kind === 'damage' || step.kind === 'heal' ? step.text : null,
-          note: step.note,
-          duration:
-            step.duration_kind === null
-              ? null
-              : {
-                  kind: step.duration_kind,
-                  amount: step.duration_amount ?? undefined,
-                  expiresOn: step.duration_expires_on ?? 'turn_end',
-                  concentration: step.duration_concentration === 1,
-                },
-          condition:
-            step.condition_slug === null
-              ? null
-              : reference(step.condition_owner, step.condition_slug),
-          concentration: step.concentration === 1,
-          resource:
-            step.resource_slug === null
-              ? null
-              : reference(step.resource_owner, step.resource_slug),
-          amount: step.amount,
-        })),
-    };
-  });
+  return rows
+    .filter((row) => {
+      const ownerKind = actionOwner(row);
+      if (ownerKind.kind === 'feature') return ownedFeatures.has(ownerKind.owner);
+      if (ownerKind.kind === 'spell') {
+        return (
+          character.spells.some((entry) => entry.spell === ownerKind.owner) ||
+          character.cantrips.some((entry) => entry.spell === ownerKind.owner) ||
+          character.grantedSpells.some((entry) => entry.spell === ownerKind.owner)
+        );
+      }
+      return character.items.some((entry) => entry.item === ownerKind.owner);
+    })
+    .map((row) => {
+      const ownerKind = actionOwner(row);
+      return {
+        ref: reference(row.owner, row.slug),
+        key: row.slug,
+        name: row.name,
+        activation: row.activation,
+        note: row.note,
+        ownerKind: ownerKind.kind,
+        owner: ownerKind.owner,
+        costs: costs
+          .filter((cost) => cost.action_id === row.id)
+          .map((cost) => ({
+            kind: cost.kind,
+            label: costLabel(cost.kind, cost.resource_name, cost.slot_level, cost.amount),
+            resource:
+              cost.resource_slug === null
+                ? null
+                : reference(cost.resource_owner, cost.resource_slug),
+            level: cost.slot_level,
+            amount: cost.amount,
+          })),
+        steps: steps
+          .filter((step) => step.action_id === row.id)
+          .map((step) => ({
+            kind: step.kind,
+            label: step.label ?? step.text ?? '',
+            ability: step.ability,
+            proficient: step.proficient === 1,
+            bonus: step.bonus,
+            dc: step.dc,
+            damage: damage
+              .filter((entry) => entry.step_id === step.id)
+              .map((entry) => ({ dice: entry.dice, type: entry.damage_type })),
+            dice: step.kind === 'damage' || step.kind === 'heal' ? step.text : null,
+            note: step.note,
+            duration:
+              step.duration_kind === null
+                ? null
+                : {
+                    kind: step.duration_kind,
+                    amount: step.duration_amount ?? undefined,
+                    expiresOn: step.duration_expires_on ?? 'turn_end',
+                    concentration: step.duration_concentration === 1,
+                  },
+            condition:
+              step.condition_slug === null
+                ? null
+                : reference(step.condition_owner, step.condition_slug),
+            concentration: step.concentration === 1,
+            resource:
+              step.resource_slug === null
+                ? null
+                : reference(step.resource_owner, step.resource_slug),
+            amount: step.amount,
+          })),
+      };
+    });
 }
 
 function actionOwner(row: {
@@ -614,6 +1009,13 @@ export async function saveCombatState(
     await writeUses(port, characterId, state.uses);
     await writeSpellSlots(port, characterId, state.spellSlots);
     await writeRollLog(port, characterId, state.rollLog);
+
+    await port.run(
+      `UPDATE character_rule_preference
+          SET armour_class_override = ?, speed_override = ?
+        WHERE character_id = ?`,
+      [state.armourClassOverride, state.speedOverride, characterId],
+    );
 
     await port.exec('COMMIT');
   } catch (error) {
