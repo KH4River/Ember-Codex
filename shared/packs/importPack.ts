@@ -28,6 +28,12 @@ import type {
   PackSubclass,
   PackWeapon,
 } from '../models/ContentPack';
+import type {
+  PackAbilityAction,
+  PackAbilityStep,
+  PackResource,
+} from '../models/Sheet';
+import type { PackDuration } from '../models/ContentPack';
 import {
   CLOSED_TABLES,
   KEYED_TABLES,
@@ -122,6 +128,9 @@ interface PackIds {
   effects: Map<string, number>;
   items: Map<string, number>;
   invocations: Map<string, number>;
+  resources: Map<string, number>;
+  durations: Map<string, number>;
+  actions: Map<string, number>;
   premades: Map<string, number>;
 }
 
@@ -142,6 +151,9 @@ function newPackIds(): PackIds {
     effects: new Map(),
     items: new Map(),
     invocations: new Map(),
+    resources: new Map(),
+    durations: new Map(),
+    actions: new Map(),
     premades: new Map(),
   };
 }
@@ -357,11 +369,13 @@ async function writeContent(
   await writeFeats(port, file, sourceId, ids);
   await writeInvocations(port, file, sourceId, ids);
   await writeFeatures(port, sourceId, ids, features);
+  await writeResources(port, file, sourceId, ids, features);
   await writeFeatureChoices(port, sourceId, ids, features);
   await writeBackgroundToolChoices(port, file, sourceId, ids);
   await writeSpells(port, file, sourceId, ids);
   await writeEffects(port, sourceId, ids, effects);
   await writeItems(port, file, sourceId, ids);
+  await writeActions(port, file, sourceId, ids, features);
   await writeStartingEquipment(port, file, sourceId, ids);
   await writePremades(port, file, sourceId, ids);
 
@@ -595,6 +609,300 @@ async function writeChildFeature(
   for (const option of feature.options ?? []) {
     await writeChildFeature(port, sourceId, ids, option, owner, ownerId, featureId);
   }
+}
+
+async function writeResources(
+  port: DatabasePort,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+  features: readonly FeatureEntry[],
+): Promise<void> {
+  let order = 0;
+  for (const classEntry of file.classes ?? []) {
+    const classId = ids.classes.get(classEntry.key)!;
+    for (const resource of classEntry.resources ?? []) {
+      order += 1;
+      await writeResource(port, sourceId, ids, resource, order, classId, null);
+    }
+  }
+  for (const entry of features) {
+    const featureId = ids.features.get(entry.feature.key)!;
+    for (const resource of entry.feature.resources ?? []) {
+      order += 1;
+      await writeResource(port, sourceId, ids, resource, order, null, featureId);
+    }
+  }
+}
+
+async function writeResource(
+  port: DatabasePort,
+  sourceId: number,
+  ids: PackIds,
+  resource: PackResource,
+  order: number,
+  classId: number | null,
+  featureId: number | null,
+): Promise<void> {
+  const resourceId = await upsert(
+    port,
+    'resource',
+    sourceId,
+    resource.key,
+    ['name', 'class_id', 'feature_id', 'display_order'],
+    [resource.name, classId, featureId, order],
+  );
+  ids.resources.set(resource.key, resourceId);
+
+  await port.run('DELETE FROM resource_max_term WHERE resource_id = ?', [resourceId]);
+  for (const [index, term] of resource.max.entries()) {
+    const classTermId =
+      term.class === undefined ? null : await requiredReference(port, 'class', term.class, sourceId);
+    const abilityId =
+      term.ability === undefined ? null : await requiredCode(port, 'ability', term.ability);
+    await port.run(
+      `INSERT INTO resource_max_term
+         (resource_id, term_no, kind, amount, multiplier, ability_id, class_id, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        resourceId,
+        index + 1,
+        term.kind,
+        term.amount ?? null,
+        term.multiplier ?? 1,
+        abilityId,
+        classTermId,
+        term.note ?? null,
+      ],
+    );
+  }
+
+  await port.run('DELETE FROM resource_recovery WHERE resource_id = ?', [resourceId]);
+  for (const recovery of resource.recovery) {
+    await port.run(
+      'INSERT INTO resource_recovery (resource_id, event, amount) VALUES (?, ?, ?)',
+      [resourceId, recovery.event, recovery.amount ?? null],
+    );
+  }
+}
+
+interface ActionOwnerIds {
+  featureId: number | null;
+  spellId: number | null;
+  itemId: number | null;
+}
+
+async function writeActions(
+  port: DatabasePort,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+  features: readonly FeatureEntry[],
+): Promise<void> {
+  for (const entry of features) {
+    const featureId = ids.features.get(entry.feature.key)!;
+    for (const action of entry.feature.actions ?? []) {
+      await writeAction(port, sourceId, ids, action, {
+        featureId,
+        spellId: null,
+        itemId: null,
+      });
+    }
+  }
+  for (const spell of file.spells ?? []) {
+    const spellId = ids.spells.get(spell.key)!;
+    for (const action of spell.actions ?? []) {
+      await writeAction(port, sourceId, ids, action, {
+        featureId: null,
+        spellId,
+        itemId: null,
+      });
+    }
+  }
+  for (const item of file.items ?? []) {
+    const itemId = ids.items.get(item.key)!;
+    for (const action of item.actions ?? []) {
+      await writeAction(port, sourceId, ids, action, {
+        featureId: null,
+        spellId: null,
+        itemId,
+      });
+    }
+  }
+}
+
+async function writeAction(
+  port: DatabasePort,
+  sourceId: number,
+  ids: PackIds,
+  action: PackAbilityAction,
+  owner: ActionOwnerIds,
+): Promise<void> {
+  const actionId = await upsert(
+    port,
+    'ability_action',
+    sourceId,
+    action.key,
+    ['name', 'feature_id', 'spell_id', 'item_id', 'activation', 'note'],
+    [
+      action.name,
+      owner.featureId,
+      owner.spellId,
+      owner.itemId,
+      action.activation,
+      action.note ?? null,
+    ],
+  );
+  ids.actions.set(action.key, actionId);
+
+  await port.run('DELETE FROM ability_action_cost WHERE action_id = ?', [actionId]);
+  for (const [index, cost] of (action.costs ?? []).entries()) {
+    await port.run(
+      `INSERT INTO ability_action_cost
+         (action_id, cost_no, kind, resource_id, slot_level, amount)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        actionId,
+        index + 1,
+        cost.kind,
+        cost.kind === 'resource'
+          ? await requiredResource(port, ids, cost.resource, sourceId)
+          : null,
+        cost.kind === 'spell_slot' ? cost.level : null,
+        cost.kind === 'resource' ? cost.amount : cost.amount ?? 1,
+      ],
+    );
+  }
+
+  await port.run('DELETE FROM ability_action_step WHERE action_id = ?', [actionId]);
+  for (const [index, step] of (action.steps ?? []).entries()) {
+    await writeStep(port, sourceId, ids, actionId, index + 1, step, action.key);
+  }
+}
+
+async function requiredResource(
+  port: DatabasePort,
+  ids: PackIds,
+  ref: string,
+  sourceId: number,
+): Promise<number | null> {
+  const own = ids.resources.get(ref);
+  if (own !== undefined) return own;
+  return requiredReference(port, 'resource', ref, sourceId);
+}
+
+async function writeStep(
+  port: DatabasePort,
+  sourceId: number,
+  ids: PackIds,
+  actionId: number,
+  stepNo: number,
+  step: PackAbilityStep,
+  actionKey: string,
+): Promise<void> {
+  let durationId: number | null = null;
+  if (step.kind === 'apply_effect' && step.duration !== undefined) {
+    durationId = await writeDuration(port, sourceId, ids, step.duration, `${actionKey}-${stepNo}`);
+  }
+  const ability = 'ability' in step ? await requiredCode(port, 'ability', step.ability) : null;
+  const dcAbility =
+    step.kind === 'save' && step.dcAbility !== undefined
+      ? await requiredCode(port, 'ability', step.dcAbility)
+      : null;
+  const skill =
+    step.kind === 'check' && step.skill !== undefined
+      ? await requiredReference(port, 'skill', step.skill, sourceId)
+      : null;
+  const condition =
+    step.kind === 'apply_effect' && step.condition !== undefined
+      ? await requiredReference(port, 'condition', step.condition, sourceId)
+      : null;
+  const resource =
+    step.kind === 'spend' || step.kind === 'regain'
+      ? ids.resources.get(step.resource) ?? null
+      : null;
+
+  await port.run(
+    `INSERT INTO ability_action_step
+       (action_id, step_no, kind, ability_id, proficient, bonus, label, dc,
+        dc_ability_id, skill_id, duration_id, condition_id, concentration,
+        resource_id, amount, note, text)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      actionId,
+      stepNo,
+      step.kind,
+      ability,
+      step.kind === 'attack' && step.proficient === true ? 1 : 0,
+      step.kind === 'attack' ? step.bonus ?? 0 : 0,
+      'label' in step ? step.label ?? null : null,
+      step.kind === 'save' || step.kind === 'check' ? step.dc ?? null : null,
+      dcAbility,
+      skill,
+      durationId,
+      condition,
+      step.kind === 'apply_effect' && step.concentration === true ? 1 : 0,
+      resource,
+      step.kind === 'spend' || step.kind === 'regain' ? step.amount : null,
+      step.kind === 'apply_effect' ? step.note ?? null : null,
+      step.kind === 'note'
+        ? step.text
+        : step.kind === 'damage' || step.kind === 'heal'
+          ? step.dice
+          : null,
+    ],
+  );
+  const stepRow = await port.get<{ id: number }>(
+    'SELECT id FROM ability_action_step WHERE action_id = ? AND step_no = ?',
+    [actionId, stepNo],
+  );
+  if (stepRow === undefined) return;
+  if (step.kind === 'attack') {
+    for (const [index, damage] of step.damage.entries()) {
+      await port.run(
+        `INSERT INTO ability_action_step_damage (step_id, damage_no, dice, damage_type_id)
+         VALUES (?, ?, ?, ?)`,
+        [
+          stepRow.id,
+          index + 1,
+          damage.dice,
+          await requiredCode(port, 'damage_type', damage.type),
+        ],
+      );
+    }
+  }
+  if (step.kind === 'damage') {
+    await port.run(
+      `INSERT INTO ability_action_step_damage (step_id, damage_no, dice, damage_type_id)
+       VALUES (?, 1, ?, ?)`,
+      [stepRow.id, step.dice, await requiredCode(port, 'damage_type', step.type)],
+    );
+  }
+}
+
+async function writeDuration(
+  port: DatabasePort,
+  sourceId: number,
+  ids: PackIds,
+  duration: PackDuration,
+  key: string,
+): Promise<number> {
+  const durationId = await upsert(
+    port,
+    'duration',
+    sourceId,
+    key,
+    ['name', 'kind', 'amount', 'expires_on', 'concentration'],
+    [
+      key,
+      duration.kind,
+      duration.amount ?? null,
+      duration.expiresOn ?? 'turn_end',
+      duration.concentration === true ? 1 : 0,
+    ],
+  );
+  ids.durations.set(key, durationId);
+  return durationId;
 }
 
 async function writeFeatureChoices(

@@ -27,6 +27,9 @@ export const KEYED_TABLES = [
   'premade',
   'invocation',
   'starting_equipment_option',
+  'resource',
+  'duration',
+  'ability_action',
 ] as const;
 
 export type KeyedTable = (typeof KEYED_TABLES)[number];

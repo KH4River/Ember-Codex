@@ -5,6 +5,8 @@
  * referrer). shared/packs/mapping.ts maps names to columns.
  */
 
+import type { PackAbilityAction, PackResource } from './Sheet';
+
 // ---- Vocabulary, referenced by code rather than by key ----
 
 /** `ability.code`. Closed vocabulary, six values, seeded by the migration. */
@@ -226,6 +228,7 @@ export interface PackClass {
   multiclassPrereqs?: PackMulticlassPrereq[];
   spells?: Ref[];
   startingEquipment?: PackStartingEquipment[];
+  resources?: PackResource[];
   features?: PackFeature[];
   subclasses?: PackSubclass[];
 }
@@ -347,6 +350,8 @@ export interface PackFeature {
   grantedSpells?: PackGrantedSpell[];
   effects?: PackEffect[];
   damageModifiers?: PackDamageModifierRef[];
+  resources?: PackResource[];
+  actions?: PackAbilityAction[];
   /** Feature-granted choices: a skill, an expertise, a named order, and so on. */
   choices?: PackFeatureChoice[];
   /** Named options offered by a feature_option choice. A child feature keeps
@@ -516,6 +521,7 @@ export interface PackSpell {
   damageTypes?: PackSpellDamageType[];
   effects?: PackEffect[];
   damageModifiers?: PackDamageModifierRef[];
+  actions?: PackAbilityAction[];
 }
 
 export interface PackSpellDamageType {
@@ -540,6 +546,7 @@ export interface PackItem {
   armour?: PackArmour;
   effects?: PackEffect[];
   damageModifiers?: PackDamageModifierRef[];
+  actions?: PackAbilityAction[];
 }
 
 export interface PackArmour {

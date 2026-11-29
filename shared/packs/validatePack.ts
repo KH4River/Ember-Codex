@@ -16,6 +16,7 @@ import type {
   PackSubclass,
   PackToolRef,
 } from '../models/ContentPack';
+import type { PackAbilityAction, PackResource } from '../models/Sheet';
 import type { DatabasePort } from '../db/DatabasePort';
 import {
   CLOSED_TABLES,
@@ -324,6 +325,97 @@ function collectStartingEquipment(
   }
 }
 
+function collectResources(
+  references: ReferenceCollector,
+  resources: readonly PackResource[] | undefined,
+  heldBy: string,
+  atPath: string,
+): void {
+  for (const [index, resource] of (resources ?? []).entries()) {
+    const path = `${atPath}.resources[${index}]`;
+    for (const [termIndex, term] of resource.max.entries()) {
+      if (term.ability !== undefined) {
+        references.addVocabularyReference(
+          'ability',
+          term.ability,
+          heldBy,
+          `${path}.max[${termIndex}].ability`,
+        );
+      }
+      if (term.class !== undefined) {
+        references.addPackReference('class', term.class, heldBy, `${path}.max[${termIndex}].class`);
+      }
+    }
+  }
+}
+
+function collectActions(
+  references: ReferenceCollector,
+  actions: readonly PackAbilityAction[] | undefined,
+  heldBy: string,
+  atPath: string,
+): void {
+  for (const [actionIndex, action] of (actions ?? []).entries()) {
+    const path = `${atPath}.actions[${actionIndex}]`;
+    for (const [costIndex, cost] of (action.costs ?? []).entries()) {
+      if (cost.kind === 'resource') {
+        references.addPackReference(
+          'resource',
+          cost.resource,
+          heldBy,
+          `${path}.costs[${costIndex}].resource`,
+        );
+      }
+    }
+    for (const [stepIndex, step] of (action.steps ?? []).entries()) {
+      const stepPath = `${path}.steps[${stepIndex}]`;
+      if ('ability' in step) {
+        references.addVocabularyReference('ability', step.ability, heldBy, `${stepPath}.ability`);
+      }
+      if (step.kind === 'save' && step.dcAbility !== undefined) {
+        references.addVocabularyReference(
+          'ability',
+          step.dcAbility,
+          heldBy,
+          `${stepPath}.dcAbility`,
+        );
+      }
+      if (step.kind === 'check' && step.skill !== undefined) {
+        references.addPackReference('skill', step.skill, heldBy, `${stepPath}.skill`);
+      }
+      if (step.kind === 'attack') {
+        for (const [damageIndex, damage] of step.damage.entries()) {
+          references.addVocabularyReference(
+            'damage_type',
+            damage.type,
+            heldBy,
+            `${stepPath}.damage[${damageIndex}].type`,
+          );
+        }
+      }
+      if (step.kind === 'damage') {
+        references.addVocabularyReference('damage_type', step.type, heldBy, `${stepPath}.type`);
+      }
+      if (step.kind === 'apply_effect' && step.condition !== undefined) {
+        references.addPackReference(
+          'condition',
+          step.condition,
+          heldBy,
+          `${stepPath}.condition`,
+        );
+      }
+      if (step.kind === 'spend' || step.kind === 'regain') {
+        references.addPackReference(
+          'resource',
+          step.resource,
+          heldBy,
+          `${stepPath}.resource`,
+        );
+      }
+    }
+  }
+}
+
 function collectInvocation(
   references: ReferenceCollector,
   invocation: PackInvocation,
@@ -424,6 +516,7 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
     );
   }
   collectStartingEquipment(references, classEntry.startingEquipment, heldBy, atPath);
+  collectResources(references, classEntry.resources, heldBy, atPath);
   collectFeatures(references, classEntry.features, `${atPath}.features`);
 
   for (const [subclassIndex, subclass] of (classEntry.subclasses ?? []).entries()) {
@@ -510,6 +603,7 @@ function collectFeat(references: ReferenceCollector, feat: PackFeat, index: numb
 
 function collectSpell(references: ReferenceCollector, spell: PackSpell, index: number): void {
   const heldBy = `spell "${spell.key}"`;
+  collectActions(references, spell.actions, heldBy, `spells[${index}]`);
   for (const [damageIndex, damage] of (spell.damageTypes ?? []).entries()) {
     references.addVocabularyReference(
       'damage_type',
@@ -549,6 +643,7 @@ function collectItem(references: ReferenceCollector, item: PackItem, index: numb
   for (const [effectIndex, effect] of (item.effects ?? []).entries()) {
     collectEffect(references, effect, heldBy, `${atPath}.effects[${effectIndex}]`);
   }
+  collectActions(references, item.actions, heldBy, atPath);
   collectDamageModifiers(references, heldBy, `${atPath}.damageModifiers`, item.damageModifiers);
 }
 
@@ -597,6 +692,8 @@ function collectFeatures(
       feature.damageModifiers,
     );
     collectFeatureChoices(references, feature, heldBy, featurePath);
+    collectResources(references, feature.resources, heldBy, featurePath);
+    collectActions(references, feature.actions, heldBy, featurePath);
     collectFeatures(references, feature.options, `${featurePath}.options`);
   }
 }
@@ -728,10 +825,25 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
     if (set) set.add(key);
     else keys.set(table, new Set([key]));
   };
+  const addActions = (actions: readonly PackAbilityAction[] | undefined): void => {
+    for (const action of actions ?? []) {
+      add('ability_action', action.key);
+      for (const [index, step] of (action.steps ?? []).entries()) {
+        if (step.kind === 'apply_effect' && step.duration !== undefined) {
+          add('duration', `${action.key}-${index + 1}`);
+        }
+      }
+    }
+  };
+  const addResources = (list: readonly PackResource[] | undefined): void => {
+    for (const resource of list ?? []) add('resource', resource.key);
+  };
   const addFeatures = (features: readonly PackFeature[] | undefined): void => {
     for (const feature of features ?? []) {
       add('feature', feature.key);
       for (const effect of feature.effects ?? []) add('effect', effect.key);
+      addResources(feature.resources);
+      addActions(feature.actions);
       addFeatures(feature.options);
     }
   };
@@ -758,6 +870,7 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
   }
   for (const entry of file.classes ?? []) {
     add('class', entry.key);
+    addResources(entry.resources);
     addFeatures(entry.features);
     for (const starting of entry.startingEquipment ?? []) {
       add('starting_equipment_option', starting.key);
@@ -773,11 +886,13 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
   }
   for (const entry of file.spells ?? []) {
     add('spell', entry.key);
+    addActions(entry.actions);
     for (const effect of entry.effects ?? []) add('effect', effect.key);
   }
   for (const entry of file.effects ?? []) add('effect', entry.key);
   for (const entry of file.items ?? []) {
     add('item', entry.key);
+    addActions(entry.actions);
     for (const effect of entry.effects ?? []) add('effect', effect.key);
   }
   for (const entry of file.invocations ?? []) {
