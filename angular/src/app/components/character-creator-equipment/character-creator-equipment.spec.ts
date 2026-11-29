@@ -1,8 +1,17 @@
 import { TestBed } from '@angular/core/testing';
 
-import type { CharacterItem, CreationContent, ItemDetail } from '@/models/Character';
+import type {
+  CharacterItem,
+  CreationContent,
+  ItemDetail,
+  StartingEquipmentDetail,
+} from '@/models/Character';
+import type { Ref } from '@/models/ContentPack';
 
-import { CharacterCreatorEquipment } from './character-creator-equipment';
+import {
+  CharacterCreatorEquipment,
+  type EquipmentState,
+} from './character-creator-equipment';
 
 function detail(ref: string, name: string, requiresAttunement: boolean): ItemDetail {
   return {
@@ -30,29 +39,89 @@ const content: CreationContent = {
   languages: [],
   backgrounds: [],
   originFeats: [],
+  startingEquipment: [],
 };
 
 function carried(ref: string, attuned = false): CharacterItem {
   return { item: ref, quantity: 1, equipped: false, attuned };
 }
 
+const fighterKit: StartingEquipmentDetail = {
+  ref: 'my-homebrew/fighter-kit',
+  name: 'Fighter Kit',
+  ownerKind: 'class',
+  owner: 'my-homebrew/fighter',
+  entries: [
+    {
+      entryNo: 1,
+      kind: 'item',
+      item: 'my-homebrew/longsword',
+      name: 'Longsword',
+      quantity: 1,
+      moneyCp: null,
+      from: [],
+    },
+    {
+      entryNo: 2,
+      kind: 'money',
+      item: null,
+      name: null,
+      quantity: null,
+      moneyCp: 1500,
+      from: [],
+    },
+  ],
+};
+
+const wayfarerKit: StartingEquipmentDetail = {
+  ref: 'my-homebrew/wayfarer-kit',
+  name: 'Wayfarer Kit',
+  ownerKind: 'background',
+  owner: 'my-homebrew/wayfarer',
+  entries: [
+    {
+      entryNo: 1,
+      kind: 'money',
+      item: null,
+      name: null,
+      quantity: null,
+      moneyCp: 200,
+      from: [],
+    },
+  ],
+};
+
+interface CreateOptions {
+  classPackages?: StartingEquipmentDetail[];
+  backgroundPackages?: StartingEquipmentDetail[];
+  goldCp?: number;
+  startingOptions?: Ref[];
+  allowCustomEquipment?: boolean;
+}
+
 describe('CharacterCreatorEquipment', () => {
-  const create = async (items: CharacterItem[] = []) => {
+  const create = async (items: CharacterItem[] = [], options: CreateOptions = {}) => {
     await TestBed.configureTestingModule({
       imports: [CharacterCreatorEquipment],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(CharacterCreatorEquipment);
     fixture.componentRef.setInput('content', content);
+    fixture.componentRef.setInput('classPackages', options.classPackages ?? []);
+    fixture.componentRef.setInput('backgroundPackages', options.backgroundPackages ?? []);
     fixture.componentRef.setInput('items', items);
+    fixture.componentRef.setInput('goldCp', options.goldCp ?? 0);
+    fixture.componentRef.setInput('startingOptions', options.startingOptions ?? []);
+    fixture.componentRef.setInput('purchases', []);
+    fixture.componentRef.setInput('allowCustomEquipment', options.allowCustomEquipment ?? false);
     await fixture.whenStable();
     return fixture;
   };
 
-  it('adds an item with quantity one and removes it at zero', async () => {
+  it('adds an item with quantity one and removes it at zero when no package exists', async () => {
     const fixture = await create();
-    const emitted: unknown[] = [];
-    fixture.componentInstance.itemsChanged.subscribe((value) => emitted.push(value));
+    const emitted: CharacterItem[][] = [];
+    fixture.componentInstance.equipmentChanged.subscribe((value) => emitted.push(value.items));
 
     fixture.componentInstance.setItemQuantity('my-homebrew/longsword', '1');
     fixture.componentInstance.setItemQuantity('my-homebrew/longsword', '0');
@@ -63,10 +132,27 @@ describe('CharacterCreatorEquipment', () => {
     ]);
   });
 
+  it('enables the manual list when a class or background has no package', async () => {
+    const fixture = await create();
+
+    expect(fixture.componentInstance.manualFallback()).toBe(true);
+    expect(fixture.componentInstance.customAllowed()).toBe(true);
+  });
+
+  it('leaves the manual list off when both packages exist', async () => {
+    const fixture = await create([], {
+      classPackages: [fighterKit],
+      backgroundPackages: [wayfarerKit],
+    });
+
+    expect(fixture.componentInstance.manualFallback()).toBe(false);
+    expect(fixture.componentInstance.customAllowed()).toBe(false);
+  });
+
   it('emits equipped and attuned changes for a carried item', async () => {
     const fixture = await create([carried('my-homebrew/ring-one')]);
     const emitted: CharacterItem[][] = [];
-    fixture.componentInstance.itemsChanged.subscribe((value) => emitted.push(value));
+    fixture.componentInstance.equipmentChanged.subscribe((value) => emitted.push(value.items));
 
     fixture.componentInstance.setEquipped('my-homebrew/ring-one', true);
     fixture.componentInstance.setAttuned('my-homebrew/ring-one', true);
@@ -99,7 +185,7 @@ describe('CharacterCreatorEquipment', () => {
       carried('my-homebrew/ring-four'),
     ]);
     let emitted = false;
-    fixture.componentInstance.itemsChanged.subscribe(() => (emitted = true));
+    fixture.componentInstance.equipmentChanged.subscribe(() => (emitted = true));
 
     fixture.componentInstance.setAttuned('my-homebrew/ring-four', true);
     await fixture.whenStable();
@@ -118,7 +204,7 @@ describe('CharacterCreatorEquipment', () => {
       carried('my-homebrew/ring-four'),
     ]);
     const emitted: CharacterItem[][] = [];
-    fixture.componentInstance.itemsChanged.subscribe((value) => emitted.push(value));
+    fixture.componentInstance.equipmentChanged.subscribe((value) => emitted.push(value.items));
 
     fixture.componentInstance.setAttuned('my-homebrew/ring-one', false);
     fixture.componentRef.setInput('items', emitted[0]);
@@ -148,5 +234,48 @@ describe('CharacterCreatorEquipment', () => {
         detail: content.items[1],
       },
     ]);
+  });
+
+  it('writes the chosen class and background package with their gold', async () => {
+    const fixture = await create([], {
+      classPackages: [fighterKit],
+      backgroundPackages: [wayfarerKit],
+    });
+    const emitted: EquipmentState[] = [];
+    fixture.componentInstance.equipmentChanged.subscribe((value) => emitted.push(value));
+
+    fixture.componentInstance.selectPackage('class', fighterKit.ref);
+    fixture.componentRef.setInput('startingOptions', emitted[0].startingOptions);
+    fixture.componentInstance.selectPackage('background', wayfarerKit.ref);
+
+    expect(emitted.at(-1)).toEqual({
+      items: [
+        { item: 'my-homebrew/longsword', quantity: 1, equipped: false, attuned: false },
+      ],
+      goldCp: 1700,
+      startingOptions: [fighterKit.ref, wayfarerKit.ref],
+      purchases: [],
+    });
+  });
+
+  it('refuses a custom purchase the package gold cannot cover', async () => {
+    const fixture = await create([], {
+      classPackages: [fighterKit],
+      backgroundPackages: [wayfarerKit],
+      startingOptions: [fighterKit.ref, wayfarerKit.ref],
+      goldCp: 1700,
+      allowCustomEquipment: true,
+    });
+    const emitted: EquipmentState[] = [];
+    fixture.componentInstance.equipmentChanged.subscribe((value) => emitted.push(value));
+
+    fixture.componentInstance.setItemQuantity('my-homebrew/ring-one', '2');
+    fixture.componentInstance.setItemQuantity('my-homebrew/ring-one', '200');
+
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0].purchases).toEqual([
+      { item: 'my-homebrew/ring-one', quantity: 2, costCp: 200 },
+    ]);
+    expect(fixture.componentInstance.warning()).toContain('only');
   });
 });

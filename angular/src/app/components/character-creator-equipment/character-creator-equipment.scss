@@ -57,6 +57,44 @@
   color: var(--mat-sys-error);
 }
 
+.package-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.package-group h4 {
+  font: var(--mat-sys-title-small);
+  margin: 0.35rem 0 0;
+}
+
+.package-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.35rem;
+}
+
+.package {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.package-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
 .carried-list {
   display: flex;
   flex-direction: column;

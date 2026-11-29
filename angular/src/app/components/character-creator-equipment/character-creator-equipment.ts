@@ -1,13 +1,39 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 
-import type { CharacterItem, CreationContent } from '@/models/Character';
+import type {
+  CharacterItem,
+  CharacterPurchase,
+  CreationContent,
+  ItemDetail,
+  StartingEquipmentDetail,
+  StartingEquipmentEntry,
+} from '@/models/Character';
+import type { Ref } from '@/models/ContentPack';
+import {
+  choiceEntries,
+  choiceKey,
+  goldAfterPurchases,
+  mergeItems,
+  packageMoney,
+  packageSelection,
+  purchaseTotal,
+} from '@/characters/equipment';
 
 /** 2024: a creature can be attuned to at most three items at a time. */
 export const ATTUNEMENT_CAP = 3;
 
-/** Starting equipment: the items the character carries, with quantities and
- *  the equipped and attuned state the sheet reads. Which items a class or
- *  background grants is content the page supplies. */
+/** What the equipment step writes: the carried items, the gold the packages
+ *  leave, the chosen package refs and the custom-purchase ledger. */
+export interface EquipmentState {
+  items: CharacterItem[];
+  goldCp: number;
+  startingOptions: Ref[];
+  purchases: CharacterPurchase[];
+}
+
+/** Starting equipment: one class package and one background package. A pack
+ *  that declares none falls back to a manual list, so a homebrew class is not
+ *  blocked. Custom purchases are a preference; the package is the default. */
 @Component({
   selector: 'app-character-creator-equipment',
   templateUrl: './character-creator-equipment.html',
@@ -15,12 +41,72 @@ export const ATTUNEMENT_CAP = 3;
 })
 export class CharacterCreatorEquipment {
   content = input.required<CreationContent>();
+  classPackages = input.required<StartingEquipmentDetail[]>();
+  backgroundPackages = input.required<StartingEquipmentDetail[]>();
   items = input.required<CharacterItem[]>();
-  itemsChanged = output<CharacterItem[]>();
+  goldCp = input.required<number>();
+  startingOptions = input.required<Ref[]>();
+  purchases = input.required<CharacterPurchase[]>();
+  allowCustomEquipment = input.required<boolean>();
+
+  equipmentChanged = output<EquipmentState>();
+  allowCustomEquipmentChanged = output<boolean>();
 
   readonly itemFilter = signal('');
   readonly warning = signal<string | null>(null);
   readonly attunementCap = ATTUNEMENT_CAP;
+  /** A nested pick lives here while the step is open; the character stores
+   *  only the resulting items. */
+  private readonly picks = signal<Record<string, readonly Ref[]>>({});
+
+  readonly manualFallback = computed(
+    () =>
+      this.classPackages().length === 0 || this.backgroundPackages().length === 0,
+  );
+
+  readonly customAllowed = computed(
+    () => this.allowCustomEquipment() || this.manualFallback(),
+  );
+
+  readonly selectedPackages = computed(() => {
+    const pools = [...this.classPackages(), ...this.backgroundPackages()];
+    return this.startingOptions()
+      .map((ref) => pools.find((pkg) => pkg.ref === ref))
+      .filter((pkg): pkg is StartingEquipmentDetail => pkg !== undefined);
+  });
+
+  readonly packageGold = computed(() =>
+    this.selectedPackages().reduce((sum, pkg) => sum + packageMoney(pkg), 0),
+  );
+
+  readonly selectedChoices = computed(() =>
+    this.selectedPackages().flatMap((pkg) => choiceEntries(pkg)),
+  );
+
+  /** A declared package is not a blocker by default, but the step says which
+   *  choice is still open. */
+  readonly missingPackages = computed(() => {
+    const missing: string[] = [];
+    if (
+      this.classPackages().length > 0 &&
+      !this.selectedPackages().some((pkg) => pkg.ownerKind === 'class')
+    ) {
+      missing.push('a class package');
+    }
+    if (
+      this.backgroundPackages().length > 0 &&
+      !this.selectedPackages().some((pkg) => pkg.ownerKind === 'background')
+    ) {
+      missing.push('a background package');
+    }
+    return missing;
+  });
+
+  /** The package portion of the carried list, computed once per change rather
+   *  than once per item in the filter. */
+  readonly packageRows = computed(() =>
+    packageSelection(this.selectedPackages(), this.content(), this.picks()).items,
+  );
 
   readonly filteredItems = computed(() => {
     const query = this.itemFilter().trim().toLowerCase();
@@ -33,7 +119,7 @@ export class CharacterCreatorEquipment {
   readonly carriedItems = computed(() =>
     this.items().map((item) => ({
       item,
-      detail: this.content().items.find((entry) => entry.ref === item.item) ?? null,
+      detail: this.detailFor(item.item),
     })),
   );
 
@@ -41,36 +127,135 @@ export class CharacterCreatorEquipment {
     () => this.items().filter((entry) => entry.attuned).length,
   );
 
-  itemQuantity(ref: string): number {
-    return this.items().find((entry) => entry.item === ref)?.quantity ?? 0;
+  readonly goldLabel = computed(() => formatCp(this.goldCp()));
+
+  isSelected(ref: Ref): boolean {
+    return this.startingOptions().includes(ref);
   }
 
-  setItemQuantity(ref: string, value: string): void {
-    const quantity = Number(value);
-    if (!Number.isInteger(quantity)) return;
-    const current = this.items();
-    if (quantity < 1) {
-      this.itemsChanged.emit(current.filter((entry) => entry.item !== ref));
-      return;
+  moneyLabel(pkg: StartingEquipmentDetail): string {
+    const money = packageMoney(pkg);
+    if (money === 0) return 'no gold';
+    return formatCp(money);
+  }
+
+  moneyLabelFor(item: ItemDetail): string {
+    if (item.costCp === 0) return 'free';
+    return `${formatCp(item.costCp)} each`;
+  }
+
+  contentsLabel(pkg: StartingEquipmentDetail): string {
+    const parts: string[] = [];
+    for (const entry of pkg.entries) {
+      if (entry.kind === 'item' && entry.name !== null) {
+        parts.push(`${entry.name} x${entry.quantity ?? 1}`);
+      }
+      if (entry.kind === 'choice') {
+        parts.push(`choose ${entry.quantity ?? 0}`);
+      }
     }
-    const existing = current.find((entry) => entry.item === ref);
-    if (existing === undefined) {
-      this.itemsChanged.emit([...current, { item: ref, quantity, equipped: false, attuned: false }]);
-      return;
-    }
-    this.itemsChanged.emit(
-      current.map((entry) => (entry.item === ref ? { ...entry, quantity } : entry)),
+    if (parts.length === 0) return 'no item';
+    return parts.join(', ');
+  }
+
+  selectPackage(kind: StartingEquipmentDetail['ownerKind'], ref: Ref): void {
+    const pool = this.poolFor(kind);
+    const options = this.startingOptions().filter(
+      (option) => !pool.some((pkg) => pkg.ref === option),
     );
+    options.push(ref);
+    this.warning.set(null);
+    this.publish(options, this.purchases());
   }
 
-  setEquipped(ref: string, equipped: boolean): void {
+  isChosen(pkg: StartingEquipmentDetail, entry: StartingEquipmentEntry, ref: Ref): boolean {
+    return this.currentPicks(pkg, entry).includes(ref);
+  }
+
+  toggleChoice(
+    pkg: StartingEquipmentDetail,
+    entry: StartingEquipmentEntry,
+    ref: Ref,
+    checked: boolean,
+  ): void {
+    const key = choiceKey(pkg, entry);
+    const current = this.currentPicks(pkg, entry);
+    const next = checked
+      ? uniqueRefs([...current, ref])
+      : current.filter((entryRef) => entryRef !== ref);
+    if (next.length > (entry.quantity ?? 0)) {
+      this.warning.set(`${pkg.name} asks for only ${entry.quantity} of those.`);
+      return;
+    }
+    this.picks.set({ ...this.picks(), [key]: next });
+    this.warning.set(null);
+    this.publish(this.startingOptions(), this.purchases());
+  }
+
+  setCustomEquipment(checked: boolean): void {
+    this.allowCustomEquipmentChanged.emit(checked);
+  }
+
+  packageQuantity(ref: Ref): number {
+    return this.packageRows()
+      .filter((entry) => entry.item === ref)
+      .reduce((sum, entry) => sum + entry.quantity, 0);
+  }
+
+  purchaseQuantity(ref: Ref): number {
+    return this.purchases()
+      .filter((entry) => entry.item === ref)
+      .reduce((sum, entry) => sum + entry.quantity, 0);
+  }
+
+  totalQuantity(ref: Ref): number {
+    return this.packageQuantity(ref) + this.purchaseQuantity(ref);
+  }
+
+  /** Package items are free, so a quantity below the package amount is not a
+   *  sale; dropping gear belongs to the sheet. Above it, the difference is a
+   *  purchase recorded in the ledger. */
+  setItemQuantity(ref: Ref, value: string): void {
+    const quantity = Number(value);
+    if (!Number.isInteger(quantity) || quantity < 0) return;
+    if (this.manualFallback()) {
+      this.warning.set(null);
+      this.emitManualQuantity(ref, quantity);
+      return;
+    }
+    const floor = this.packageQuantity(ref);
+    if (quantity < floor) {
+      this.warning.set('Package items stay on the character; drop them from the sheet.');
+      return;
+    }
+    if (!this.customAllowed()) {
+      this.warning.set('Turn on custom purchases to buy items beyond the packages.');
+      return;
+    }
+    const detail = this.detailFor(ref);
+    const added = quantity - floor;
+    const unit = detail?.costCp ?? 0;
+    const purchases = this.purchases().filter((entry) => entry.item !== ref);
+    const remaining = Math.max(0, this.packageGold() - purchaseTotal(purchases));
+    if (added * unit > remaining) {
+      this.warning.set(
+        `That purchase costs ${formatCp(added * unit)}; only ${formatCp(remaining)} is left.`,
+      );
+      return;
+    }
+    if (added > 0) purchases.push({ item: ref, quantity: added, costCp: added * unit });
+    this.warning.set(null);
+    this.publish(this.startingOptions(), purchases);
+  }
+
+  setEquipped(ref: Ref, equipped: boolean): void {
     this.warning.set(null);
     this.emitItem(ref, { equipped });
   }
 
   /** A fourth attunement is refused here as well as by the disabled control,
    *  so a future caller cannot bypass the cap. */
-  setAttuned(ref: string, attuned: boolean): void {
+  setAttuned(ref: Ref, attuned: boolean): void {
     const existing = this.items().find((entry) => entry.item === ref);
     if (existing === undefined) return;
     if (attuned && !existing.attuned && this.attunedCount() >= ATTUNEMENT_CAP) {
@@ -83,11 +268,146 @@ export class CharacterCreatorEquipment {
     this.emitItem(ref, { attuned });
   }
 
-  private emitItem(ref: string, change: Partial<CharacterItem>): void {
-    this.itemsChanged.emit(
-      this.items().map((entry) =>
+  private poolFor(
+    kind: StartingEquipmentDetail['ownerKind'],
+  ): StartingEquipmentDetail[] {
+    if (kind === 'class') return this.classPackages();
+    return this.backgroundPackages();
+  }
+
+  /** A character whose content declares no package has no package gold to
+   *  spend, so the manual list adds items free rather than refusing them. */
+  private emitManualQuantity(ref: Ref, quantity: number): void {
+    const rows = this.items().filter((entry) => entry.item !== ref);
+    if (quantity > 0) {
+      const detail = this.detailFor(ref);
+      const existing = this.items().find((entry) => entry.item === ref);
+      const equipped =
+        existing?.equipped === true ||
+        (detail !== undefined && (detail.armour !== null || detail.weapon !== null));
+      rows.push({
+        item: ref,
+        quantity,
+        equipped,
+        attuned: existing?.attuned === true,
+      });
+    }
+    this.equipmentChanged.emit({
+      items: rows,
+      goldCp: this.goldCp(),
+      startingOptions: this.startingOptions(),
+      purchases: this.purchases(),
+    });
+  }
+
+  private currentPicks(
+    pkg: StartingEquipmentDetail,
+    entry: StartingEquipmentEntry,
+  ): Ref[] {
+    const recorded = this.picks()[choiceKey(pkg, entry)];
+    if (recorded !== undefined) return [...recorded];
+    return entry.from
+      .filter((option) => this.items().some((item) => item.item === option.ref))
+      .slice(0, entry.quantity ?? 0)
+      .map((option) => option.ref);
+  }
+
+  private publish(
+    startingOptions: readonly Ref[],
+    purchases: readonly CharacterPurchase[],
+  ): void {
+    const selection = packageSelection(
+      this.resolvePackages(startingOptions),
+      this.content(),
+      this.picks(),
+    );
+    this.equipmentChanged.emit({
+      items: this.combine(selection.items, purchases),
+      goldCp: goldAfterPurchases(selection.goldCp, purchases),
+      startingOptions: [...startingOptions],
+      purchases: [...purchases],
+    });
+  }
+
+  private resolvePackages(
+    refs: readonly Ref[],
+  ): StartingEquipmentDetail[] {
+    const pools = [...this.classPackages(), ...this.backgroundPackages()];
+    const packages: StartingEquipmentDetail[] = [];
+    for (const ref of refs) {
+      const pkg = pools.find((entry) => entry.ref === ref);
+      if (pkg !== undefined) packages.push(pkg);
+    }
+    return packages;
+  }
+
+  /** Package rows, purchased rows and anything the character already carried
+   *  outside both. An imported or legacy item is kept, never dropped. */
+  private combine(
+    packageRows: readonly CharacterItem[],
+    purchases: readonly CharacterPurchase[],
+  ): CharacterItem[] {
+    const managed = this.packageRefs();
+    for (const purchase of this.purchases()) managed.add(purchase.item);
+    const legacy = this.items().filter((item) => !managed.has(item.item));
+    const purchased: CharacterItem[] = [];
+    for (const purchase of purchases) {
+      const detail = this.detailFor(purchase.item);
+      const equipped =
+        detail !== undefined && (detail.armour !== null || detail.weapon !== null);
+      purchased.push({
+        item: purchase.item,
+        quantity: purchase.quantity,
+        equipped,
+        attuned: false,
+      });
+    }
+    const merged = mergeItems([...packageRows, ...purchased, ...legacy]);
+    return merged.map((item) => this.withCarriedState(item));
+  }
+
+  /** Every package the pools know about, not only the chosen ones, so a switch
+   *  removes the old package's items. */
+  private packageRefs(): Set<Ref> {
+    const refs = new Set<Ref>();
+    for (const pkg of [...this.classPackages(), ...this.backgroundPackages()]) {
+      for (const entry of pkg.entries) {
+        if (entry.kind === 'item' && entry.item !== null) refs.add(entry.item);
+        if (entry.kind !== 'choice') continue;
+        for (const option of entry.from) refs.add(option.ref);
+      }
+    }
+    return refs;
+  }
+
+  private withCarriedState(item: CharacterItem): CharacterItem {
+    const existing = this.items().find((entry) => entry.item === item.item);
+    if (existing === undefined) return item;
+    return { ...item, equipped: existing.equipped, attuned: existing.attuned };
+  }
+
+  private emitItem(ref: Ref, change: Partial<CharacterItem>): void {
+    this.equipmentChanged.emit({
+      items: this.items().map((entry) =>
         entry.item === ref ? { ...entry, ...change } : entry,
       ),
-    );
+      goldCp: this.goldCp(),
+      startingOptions: this.startingOptions(),
+      purchases: this.purchases(),
+    });
   }
+
+  private detailFor(ref: Ref): ItemDetail | undefined {
+    return this.content().items.find((entry) => entry.ref === ref);
+  }
+}
+
+/** Coins are stored in copper; the step shows gold when it divides evenly. */
+function formatCp(copper: number): string {
+  if (copper % 100 === 0) return `${copper / 100} gp`;
+  return `${copper} cp`;
+}
+
+function uniqueRefs(refs: readonly Ref[]): Ref[] {
+  return refs.filter((ref, index) => refs.indexOf(ref) === index);
 }

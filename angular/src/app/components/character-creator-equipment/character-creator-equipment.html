@@ -1,9 +1,114 @@
+@if (warning(); as message) {
+  <p class="warning" role="alert">{{ message }}</p>
+}
+
 <section class="step">
-  <h3>Starting equipment</h3>
-  <p class="hint">Set the quantity of each item the character carries.</p>
-  @if (content().items.length === 0) {
-    <p class="empty">No items are installed.</p>
+  <h3>Starting packages</h3>
+  @if (manualFallback()) {
+    <p class="empty">
+      This pack declares no starting package. Add the items the character
+      carries below; custom purchases are open for this character.
+    </p>
   } @else {
+    <p class="hint">
+      Choose one class package and one background package. Package items are
+      free, and the gold shown is the package's own.
+    </p>
+    @if (classPackages().length > 0) {
+      <div class="package-group">
+        <h4>Class</h4>
+        <div class="package-list">
+          @for (pkg of classPackages(); track pkg.ref) {
+            <label class="package">
+              <input
+                type="radio"
+                name="class-package"
+                [checked]="isSelected(pkg.ref)"
+                (change)="selectPackage('class', pkg.ref)"
+              />
+              <span class="package-body">
+                <strong>{{ pkg.name }}</strong>
+                <span class="muted">{{ contentsLabel(pkg) }}</span>
+                <span class="muted">Money: {{ moneyLabel(pkg) }}</span>
+              </span>
+            </label>
+          }
+        </div>
+      </div>
+    }
+    @if (backgroundPackages().length > 0) {
+      <div class="package-group">
+        <h4>Background</h4>
+        <div class="package-list">
+          @for (pkg of backgroundPackages(); track pkg.ref) {
+            <label class="package">
+              <input
+                type="radio"
+                name="background-package"
+                [checked]="isSelected(pkg.ref)"
+                (change)="selectPackage('background', pkg.ref)"
+              />
+              <span class="package-body">
+                <strong>{{ pkg.name }}</strong>
+                <span class="muted">{{ contentsLabel(pkg) }}</span>
+                <span class="muted">Money: {{ moneyLabel(pkg) }}</span>
+              </span>
+            </label>
+          }
+        </div>
+      </div>
+    }
+  }
+</section>
+
+@if (missingPackages().length > 0) {
+  <p class="warning" role="status">
+    Still to choose: {{ missingPackages().join(' and ') }}.
+  </p>
+}
+
+@if (selectedChoices().length > 0) {
+  <section class="step">
+    <h3>Package choices</h3>
+    @for (pkg of selectedPackages(); track pkg.ref) {
+      @for (entry of pkg.entries; track entry.entryNo) {
+        @if (entry.kind === 'choice') {
+          <div class="choice">
+            <p class="hint">
+              {{ pkg.name }}: choose {{ entry.quantity }} from this list.
+            </p>
+            <div class="checklist">
+              @for (option of entry.from; track option.ref) {
+                <label class="toggle">
+                  <input
+                    type="checkbox"
+                    [checked]="isChosen(pkg, entry, option.ref)"
+                    (change)="toggleChoice(pkg, entry, option.ref, $any($event.target).checked)"
+                  />
+                  {{ option.name }}
+                </label>
+              }
+            </div>
+          </div>
+        }
+      }
+    }
+  </section>
+}
+
+<section class="step">
+  <h3>Custom purchases</h3>
+  <label class="toggle">
+    <input
+      type="checkbox"
+      [checked]="customAllowed()"
+      [disabled]="manualFallback()"
+      (change)="setCustomEquipment($any($event.target).checked)"
+    />
+    Allow items beyond the packages
+  </label>
+  @if (customAllowed()) {
+    <p class="hint">Gold left after purchases: {{ goldLabel() }}.</p>
     <input
       class="filter"
       type="search"
@@ -17,17 +122,25 @@
       <div class="checklist item-list">
         @for (item of filteredItems(); track item.ref) {
           <label class="item">
-            {{ item.name }}
+            <span>
+              {{ item.name }}
+              <span class="muted">{{ moneyLabelFor(item) }}</span>
+            </span>
             <input
               type="number"
-              min="0"
-              [value]="itemQuantity(item.ref)"
+              [min]="packageQuantity(item.ref)"
+              [value]="totalQuantity(item.ref)"
               (change)="setItemQuantity(item.ref, $any($event.target).value)"
             />
           </label>
         }
       </div>
     }
+  } @else {
+    <p class="hint">
+      The list holds the packages' content. Turn custom purchases on to buy
+      extra gear.
+    </p>
   }
 </section>
 
@@ -37,9 +150,6 @@
     Equipped items count on the sheet. Only items that require attunement can
     be attuned, and at most {{ attunementCap }} can be attuned at once.
   </p>
-  @if (warning(); as message) {
-    <p class="warning" role="alert">{{ message }}</p>
-  }
   @if (items().length === 0) {
     <p class="empty">No items carried yet.</p>
   } @else {
