@@ -463,6 +463,101 @@ expect('a resource floor reads back as written',
 expectFail('a negative resource floor is rejected', () =>
   ins('UPDATE resource SET max_minimum = -1 WHERE id = ?', ki));
 
+// ---- Attacks: the class table, not an app constant ----
+// 022. Extra Attack is printed per class level, so a homebrew class can grant
+// it without a code change. The CHECK stops a row that grants zero attacks,
+// which would read as "Attacking does nothing".
+expect('class_attack_count stores one attacks row per class level',
+  columnsOf('class_attack_count'), ['class_id', 'class_level', 'attacks']);
+ins(`INSERT INTO class_attack_count (class_id, class_level, attacks) VALUES (?, 1, 1), (?, 5, 2)`,
+  fighter, fighter);
+expect('the attack table reads back in level order',
+  db.prepare('SELECT class_level, attacks FROM class_attack_count WHERE class_id = ? ORDER BY class_level').all(fighter),
+  [{ class_level: 1, attacks: 1 }, { class_level: 5, attacks: 2 }]);
+expectFail('a second attacks row for one level is rejected', () =>
+  ins('INSERT INTO class_attack_count (class_id, class_level, attacks) VALUES (?, 5, 3)', fighter));
+expectFail('a zero-attack row is rejected', () =>
+  ins('INSERT INTO class_attack_count (class_id, class_level, attacks) VALUES (?, 6, 0)', fighter));
+expectFail('an attacks row above level 20 is rejected', () =>
+  ins('INSERT INTO class_attack_count (class_id, class_level, attacks) VALUES (?, 21, 2)', fighter));
+
+// ---- Spell rolls and the proficiency mode ----
+// 023. A spell's attack, save, damage and upcasting are its own rows, so a
+// pack can author a rollable spell with no `actions` entry. The proficiency
+// column is what stops a spell attack from borrowing the save proficiency.
+expect('ability_action_step stores the proficiency mode',
+  columnsOf('ability_action_step').includes('proficiency'), true);
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'proficiency-feature', 'Proficiency Feature', 'text', 1, ?)`, src, fighter);
+ins(`INSERT INTO ability_action (source_id, slug, name, feature_id, activation)
+     VALUES (?, 'proficient-bolt', 'Proficient Bolt', ?, 'action')`,
+  src, idOf('feature', 'proficiency-feature'));
+const boltAction = q(`SELECT id FROM ability_action WHERE slug = 'proficient-bolt'`).id;
+ins(`INSERT INTO ability_action_step (action_id, step_no, kind, proficient)
+     VALUES (?, 1, 'attack', 1)`, boltAction);
+ins(`INSERT INTO ability_action_step (action_id, step_no, kind, proficient)
+     VALUES (?, 2, 'attack', 0)`, boltAction);
+// The backfill only sees rows that existed before 023, so replay it on a
+// database migrated to 022 and read the result after 023.
+const before = new DatabaseSync(':memory:');
+for (const source of sources.slice(0, 22)) before.exec(source.sql);
+before.exec(`INSERT INTO source (slug, name, version) VALUES ('backfill', 'Backfill', '1.0')`);
+before.exec(`INSERT INTO spell (source_id, slug, name, spell_level, school, casting_time, spell_range, duration)
+             VALUES ((SELECT id FROM source), 'backfill-spell', 'Backfill', 1, 'evocation', '1 action', 'Self', 'Instant')`);
+before.exec(`INSERT INTO ability_action (source_id, slug, name, spell_id, activation)
+             VALUES ((SELECT id FROM source), 'backfill-action', 'Backfill', (SELECT id FROM spell), 'action')`);
+before.exec(`INSERT INTO ability_action_step (action_id, step_no, kind, proficient)
+             VALUES ((SELECT id FROM ability_action), 1, 'attack', 1),
+                    ((SELECT id FROM ability_action), 2, 'attack', 0)`);
+before.exec(sources[22].sql);
+expect('an old proficient flag backfills to weapon, a plain step to none',
+  before.prepare('SELECT step_no, proficiency FROM ability_action_step ORDER BY step_no').all(),
+  [{ step_no: 1, proficiency: 'weapon' }, { step_no: 2, proficiency: 'none' }]);
+before.close();
+accepts('a spell attack step may say spell', () =>
+  ins(`UPDATE ability_action_step SET proficiency = 'spell' WHERE action_id = ? AND step_no = 1`, boltAction));
+expectFail('an unknown proficiency mode is rejected', () =>
+  ins(`UPDATE ability_action_step SET proficiency = 'sneak' WHERE action_id = ? AND step_no = 1`, boltAction));
+
+expect('spell_attack, spell_save, spell_damage, spell_heal and spell_scaling exist',
+  ['spell_attack', 'spell_save', 'spell_damage', 'spell_heal', 'spell_scaling']
+    .filter((name) => !tables.some((table) => table.name === name)),
+  []);
+const spell = (() => {
+  ins(`INSERT INTO spell (source_id, slug, name, spell_level, school, casting_time, spell_range, duration)
+       VALUES (?, 'proficiency-spell', 'Proficiency Spell', 1, 'evocation', '1 action', 'Self', 'Instant')`, src);
+  return q(`SELECT id FROM spell WHERE slug = 'proficiency-spell'`).id;
+})();
+const fireType = q(`SELECT id FROM damage_type WHERE slug = 'fire'`).id;
+const wisdomAbility = q(`SELECT id FROM ability WHERE code = 'WIS'`).id;
+ins('INSERT INTO spell_attack (spell_id, ability_id, bonus) VALUES (?, ?, 3)', spell, wisdomAbility);
+expectFail('a spell cannot have two attack rows', () =>
+  ins('INSERT INTO spell_attack (spell_id, ability_id, bonus) VALUES (?, NULL, 0)', spell));
+ins('INSERT INTO spell_save (spell_id, ability_id) VALUES (?, ?)', spell, wisdomAbility);
+ins('INSERT INTO spell_damage (spell_id, damage_no, dice, damage_type_id) VALUES (?, 1, ?, ?)', spell, '2d6', fireType);
+expectFail('a spell damage row needs a positive number', () =>
+  ins('INSERT INTO spell_damage (spell_id, damage_no, dice, damage_type_id) VALUES (?, 0, ?, ?)', spell, '1d6', fireType));
+ins('INSERT INTO spell_heal (spell_id, dice) VALUES (?, ?)', spell, '1d8');
+expectFail('a second heal row for one spell is rejected', () =>
+  ins('INSERT INTO spell_heal (spell_id, dice) VALUES (?, ?)', spell, '2d8'));
+ins(`INSERT INTO spell_scaling (spell_id, level, damage_no, dice, damage_type_id)
+     VALUES (?, 5, 1, ?, ?)`, spell, '4d6', fireType);
+expectFail('a scaling level above 20 is rejected', () =>
+  ins('INSERT INTO spell_scaling (spell_id, level, damage_no) VALUES (?, 21, 0)', spell));
+expectFail('a scaling row without a damage type is rejected', () =>
+  ins('INSERT INTO spell_scaling (spell_id, level, damage_no, dice) VALUES (?, 6, 1, ?)', spell, '5d6'));
+expect('a scaling row reads back at its level',
+  q('SELECT dice FROM spell_scaling WHERE spell_id = ? AND level = 5', spell), { dice: '4d6' });
+
+// ---- An empty quiver ----
+// 024. Firing the last arrow must store zero, not refill the row.
+ins(`INSERT INTO item (source_id, slug, name) VALUES (?, 'arrow', 'Arrow')`, src);
+ins(`INSERT INTO character_item (character_id, item_id, quantity) VALUES (?, ?, 0)`, pc, idOf('item', 'arrow'));
+expect('a carried row can reach zero', q('SELECT quantity FROM character_item WHERE character_id = ?', pc).quantity, 0);
+expectFail('a negative carried quantity is rejected', () =>
+  ins('UPDATE character_item SET quantity = -1 WHERE character_id = ?', pc));
+
+
 // ---- Creation proficiencies: fixed grants vs counted choices ----
 // A background grants fixed skills/tools; a class offers a pool plus the
 // number the player picks. Keeping them apart is what stops the creation page
@@ -886,10 +981,39 @@ expectFail('deleting an in-use pack is refused', () =>
 expect(`deleting an in-use pack is refused; character and all ${rowsBefore} of its rows survive`,
   `${count('player_character')} character, ${subtree(pc)} rows`, `1 character, ${rowsBefore} rows`);
 
+// ---- 025: one undo step per level-up ----
+expect('character_level_step has the level-up columns',
+  [...cols.get('character_level_step')].sort(),
+  ['character_id', 'class_ref', 'created_at', 'from_level', 'id', 'snapshot', 'to_level'].sort());
+const levelSnapshot = JSON.stringify({ name: 'Thia', classes: [{ class: 'fighter', level: 1 }] });
+accepts('a level step round-trips', () =>
+  ins(`INSERT INTO character_level_step
+         (character_id, class_ref, from_level, to_level, snapshot, created_at)
+       VALUES (?, 'my-homebrew/fighter', 1, 2, ?, '2026-01-01T00:00:00Z')`,
+    pc, levelSnapshot));
+expect('the level step stores its class and snapshot',
+  q('SELECT class_ref, from_level, to_level, snapshot FROM character_level_step WHERE character_id = ?', pc),
+  { class_ref: 'my-homebrew/fighter', from_level: 1, to_level: 2, snapshot: levelSnapshot });
+
+// ---- 026: a magic item is declared, not guessed ----
+// The inventory puts magic items first. The flag is content, so a pack that
+// omits it stays mundane and an attunement requirement is not the definition.
+expect('item carries an explicit magic flag', columnsOf('item').includes('is_magical_item'), true);
+ins(`INSERT INTO item (source_id, slug, name) VALUES (?, 'mundane-rope', 'Rope')`, src);
+expect('an item without the flag is mundane',
+  q(`SELECT is_magical_item FROM item WHERE slug = 'mundane-rope'`).is_magical_item, 0);
+ins(`INSERT INTO item (source_id, slug, name, is_magical_item) VALUES (?, 'magic-rope', 'Rope of Climbing', 1)`, src);
+expect('a declared magic item reads back as magic',
+  q(`SELECT is_magical_item FROM item WHERE slug = 'magic-rope'`).is_magical_item, 1);
+expectFail('the magic flag is a boolean, not a number', () =>
+  ins(`INSERT INTO item (source_id, slug, name, is_magical_item) VALUES (?, 'cursed-rope', 'Cursed Rope', 2)`, src));
+
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 8, 'asi_or_feat', 1)`, fighter);
 ins(`DELETE FROM player_character WHERE id = ?`, pc);
 expect('deleting a character cascades to its rows (no orphans)',
   count('character_grant_pick'), 0);
+expect('deleting a character cascades its level steps away',
+  count('character_level_step'), 0);
 
 accepts('unused pack deletes cleanly', () => {
   ins(`DELETE FROM source WHERE id = ?`, src);

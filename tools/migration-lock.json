@@ -19,5 +19,10 @@
   "018_ability_actions.sql": "d9a24b0f88f88320c9b4b5a92ee47e1cb234a16b77f6bb22a0df8c9993cf8647",
   "019_sheet_overrides.sql": "89ca818b395973de72120d20660e8332f34a9ba5357e8f724e33b4d2b5120b4c",
   "020_prepared_total.sql": "bd9a90742e1d8718045dc93302d036257f47364dfd44669c84c7e2ed8f0398e8",
-  "021_resource_max_by_level.sql": "37a55358c2c78699aedf95f2e68ce2192a9a54ee2f65dbeff0cfd7f428dbb6aa"
+  "021_resource_max_by_level.sql": "37a55358c2c78699aedf95f2e68ce2192a9a54ee2f65dbeff0cfd7f428dbb6aa",
+  "022_attack_count.sql": "c79dacc0784e4ce6ec996b871aad72e6b5678ac6b2077c3527f44c6b872c5935",
+  "023_spell_rolls.sql": "0b35e42f54bf3436e658aa650fd0587d9503a5f7ff8011ed1dc0a4f9c6d2ecec",
+  "024_item_quantity.sql": "8c2f3fa99ecbed25093b6b9c2981e39c05ea9e09de22f6346f9a50f8a5f015c6",
+  "025_level_history.sql": "2a49c61321b2f3a0fe11329beebb909a2a7eb87bef68505cdd1f10b4ed33f845",
+  "026_magical_items.sql": "a014ac7e2dc41328af077aa7327bc657fa50d513dbc0354d3e4fcaa457e6c331"
 }
