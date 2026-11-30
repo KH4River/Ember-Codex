@@ -11,6 +11,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const BASE = 'https://www.dnd5eapi.co/api/2024';
+const LEGACY_BASE = 'https://www.dnd5eapi.co/api';
 const SOURCE = {
   key: 'srd-5.2.1',
   name: 'System Reference Document 5.2.1',
@@ -307,9 +308,54 @@ function featureKeysByName(classes) {
   return names;
 }
 
+/** The 2024 API omits the target's save and the cantrip upgrade table; the
+ *  2014 endpoint for the same index publishes both. A renamed or removed
+ *  spell simply has no legacy row. */
+async function legacySpell(index) {
+  const response = await fetch(`${LEGACY_BASE}/spells/${index}`);
+  if (!response.ok) return null;
+  return response.json();
+}
+
+function spellRolls(row, legacy) {
+  const rolls = { attack: undefined, save: undefined, damage: [], heal: undefined, scaling: [] };
+  if (row.attack_type !== undefined) rolls.attack = { bonus: 0 };
+  const saveIndex = legacy?.dc?.dc_type?.index;
+  if (saveIndex !== undefined) rolls.save = { ability: saveIndex.toUpperCase() };
+
+  const type =
+    row.damage?.damage_type?.index ?? legacy?.damage?.[0]?.damage_type?.index;
+  if (type === undefined) return rolls;
+
+  const slotRows = row.damage?.damage_at_slot_level ?? {};
+  const legacyRows = legacy?.damage?.[0] ?? {};
+  let rows;
+  if (row.level === 0) {
+    rows = legacyRows.damage_at_character_level ?? slotRows;
+  } else {
+    rows =
+      Object.keys(slotRows).length > 0
+        ? slotRows
+        : (legacyRows.damage_at_slot_level ?? {});
+  }
+
+  for (const [key, dice] of Object.entries(rows)) {
+    const level = Number(key);
+    if (row.level === 0) {
+      if (level <= 1) rolls.damage.push({ dice, type });
+      else rolls.scaling.push({ level, damage: [{ dice, type }] });
+      continue;
+    }
+    if (level === row.level) rolls.damage.push({ dice, type });
+    else if (level > row.level) rolls.scaling.push({ level, damage: [{ dice, type }] });
+  }
+  return rolls;
+}
+
 async function buildSpells() {
   return mapLimit(await list('/spells'), 8, async (spell) => {
     const row = await detail(spell);
+    const legacy = await legacySpell(row.index);
     const components = new Set(row.components ?? []);
     const description = [row.description];
     if (row.higher_level) description.push(`Using a Higher-Level Spell Slot. ${row.higher_level}`);
@@ -340,17 +386,39 @@ async function buildSpells() {
         },
       ];
     }
+    const rolls = spellRolls(row, legacy);
+    if (rolls.attack !== undefined) result.attack = rolls.attack;
+    if (rolls.save !== undefined) result.save = rolls.save;
+    if (rolls.damage.length > 0) result.damage = rolls.damage;
+    if (rolls.scaling.length > 0) result.scaling = rolls.scaling;
     return result;
   });
 }
 
-function traitFeature(key, trait, level, pools) {
+function traitFeature(key, trait, level, pools, baseSpeed) {
   const feature = {
     key,
     name: trait.name,
     description: trait.description,
     level,
   };
+  // The API publishes a trait's speed when it changes the species' own, so the
+  // delta is data. Darkvision has no such field: its range lives in the
+  // trait's name and description only, and this generator does not parse prose.
+  if (
+    typeof trait.speed === 'number' &&
+    typeof baseSpeed === 'number' &&
+    trait.speed !== baseSpeed
+  ) {
+    feature.effects = [
+      {
+        key: `${key}-speed`,
+        name: `${trait.name} (Speed)`,
+        baseValue: 0,
+        speed: { speedDelta: trait.speed - baseSpeed },
+      },
+    ];
+  }
   if (trait.spells?.length) {
     feature.grantedSpells = trait.spells.map((entry) => ({
       spell: entry.spell.index,
@@ -419,7 +487,7 @@ async function buildSpecies(pools) {
 
     const speciesTraits = await mapLimit(row.traits ?? [], 6, (trait) => detail(trait));
     const features = speciesTraits.map((trait) =>
-      traitFeature(`${row.index}-${trait.index}`, trait, null, pools),
+      traitFeature(`${row.index}-${trait.index}`, trait, null, pools, row.speed),
     );
 
     const variants = await mapLimit(subspecies, 4, async (variant) => {
@@ -432,7 +500,7 @@ async function buildSpecies(pools) {
         name: variant.name,
         variantKind: variantKind(variant.name),
         features: variantTraits.map(({ level, trait }) =>
-          traitFeature(`${variant.index}-${trait.index}`, trait, level, pools),
+          traitFeature(`${variant.index}-${trait.index}`, trait, level, pools, row.speed),
         ),
       };
     });
@@ -636,6 +704,27 @@ function slotRecovery(index, ability) {
   if (ability === null) return null;
   if (index === 'warlock') return 'short_rest';
   return 'long_rest';
+}
+
+/** The 2024 SRD prints "Extra Attack" at 5, "Two Extra Attacks" at 11 and
+ *  "Three Extra Attacks" at 20. The name states how many attacks the level
+ *  grants, so a class table is read instead of a list of class names. */
+const EXTRA_ATTACK = /^(?:(One|Two|Three) )?Extra Attacks?$/;
+const EXTRA_COUNT = { One: 1, Two: 2, Three: 3 };
+
+function attackCounts(levels) {
+  const counts = [];
+  for (const level of levels) {
+    let extra = 0;
+    for (const feature of level.features ?? []) {
+      const match = EXTRA_ATTACK.exec(feature.name);
+      if (match === null) continue;
+      extra = Math.max(extra, EXTRA_COUNT[match[1]] ?? 1);
+    }
+    if (extra === 0) continue;
+    counts.push({ level: level.level, attacks: 1 + extra });
+  }
+  return counts;
 }
 
 function classProgress(levels) {
@@ -1260,6 +1349,7 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
       grants: classFeatureGrants(levels),
       cantripCounts: progress.cantripCounts,
       preparedCounts: progress.preparedCounts,
+      attackCounts: attackCounts(levels),
       spellSlots: progress.spellSlots,
       savingThrows: row.saving_throws.map((saving) => abilityCode(saving.name)),
       skills: [...fixedSkills].map((skill) => ({ skill })),
