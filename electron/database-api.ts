@@ -9,7 +9,9 @@ import type { SheetCombatSave, SheetData } from '../shared/models/Sheet';
 import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
 import type { PackSummary } from '../shared/models/PackSummary';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
+import type { ImportProgressHandler } from '../shared/packs/importPack';
 import type { PackRemoval } from '../shared/packs/removePack';
+import type { BundleRestoreResult } from '../shared/api/backupBundle';
 
 /** The desktop implementation of the renderer contract. It runs in main, so
  *  no SQL, port or migration ever crosses into the webview. */
@@ -28,8 +30,8 @@ export class MainDatabaseApi implements DatabaseApi {
     return this.api.listPacks();
   }
 
-  importPack(contents: string, options?: ImportTextOptions): Promise<PackImportResult> {
-    return this.api.importPack(contents, options);
+  importPack(contents: string, options?: ImportTextOptions, onProgress?: ImportProgressHandler): Promise<PackImportResult> {
+    return this.api.importPack(contents, options, onProgress);
   }
 
   exportPack(slug: string): Promise<string> {
@@ -73,6 +75,14 @@ export class MainDatabaseApi implements DatabaseApi {
     options?: CharacterImportTextOptions,
   ): Promise<CharacterImportResult> {
     return this.api.importCharacter(contents, options);
+  }
+
+  exportBundle(): Promise<string> {
+    return this.api.exportBundle();
+  }
+
+  restoreBundle(contents: string): Promise<BundleRestoreResult> {
+    return this.api.restoreBundle(contents);
   }
 
   listOrigins(): Promise<OriginChoices> {

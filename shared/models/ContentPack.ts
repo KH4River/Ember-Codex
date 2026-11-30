@@ -67,6 +67,8 @@ export type WeaponProperty =
   | 'reach' | 'thrown' | 'two_handed' | 'ammunition' | 'improvised';
 export type MasteryProperty =
   | 'cleave' | 'graze' | 'nick' | 'push' | 'sap' | 'slow' | 'topple' | 'vex';
+/** What an attack step adds the proficiency bonus for. */
+export type AttackProficiency = 'weapon' | 'spell' | 'none';
 export type SpellSchool =
   | 'abjuration' | 'conjuration' | 'divination' | 'enchantment'
   | 'evocation' | 'illusion' | 'necromancy' | 'transmutation';
@@ -210,6 +212,8 @@ export interface PackClass {
   cantripCounts?: PackCantripCount[];
   cantripDamageDice?: PackCantripDamageDice[];
   preparedCounts?: PackPreparedCount[];
+  /** The attacks one Attack action grants, by class level. Omitted means 1. */
+  attackCounts?: PackAttackCount[];
   spellSlots?: PackSpellSlot[];
   slotRecovery: RestInterval | null;
   savingThrows?: AbilityCode[];
@@ -305,6 +309,11 @@ export interface PackCantripDamageDice {
 export interface PackPreparedCount {
   level: number;
   maxPrepared: number;
+}
+
+export interface PackAttackCount {
+  level: number;
+  attacks: number;
 }
 
 export interface PackSpellSlot {
@@ -531,6 +540,27 @@ export interface PackSpell {
   effects?: PackEffect[];
   damageModifiers?: PackDamageModifierRef[];
   actions?: PackAbilityAction[];
+  /** The spell attack roll. Omitted ability means the class's spellcasting one. */
+  attack?: { ability?: AbilityCode; bonus?: number };
+  /** The target's saving throw; the sheet logs the DC it produces. */
+  save?: { ability: AbilityCode };
+  damage?: PackAbilityDamage[];
+  heal?: string;
+  /** Keyed by slot level, or by character level for a cantrip. */
+  scaling?: PackSpellScaling[];
+}
+
+export interface PackSpellScaling {
+  level: number;
+  damage?: PackAbilityDamage[];
+  heal?: string;
+  note?: string;
+}
+
+/** One dice expression and the damage type it deals. */
+export interface PackAbilityDamage {
+  dice: string;
+  type: Ref;
 }
 
 export interface PackSpellDamageType {
@@ -549,6 +579,9 @@ export interface PackItem {
   costCp: number;
   description?: string;
   requiresAttunement: boolean;
+  /** Omitted means mundane. An attunement requirement is not a substitute:
+   *  a magic rope never asks to be attuned. */
+  isMagicalItem?: boolean;
   /** Marks the item as ammunition, so a weapon can reference it. */
   ammunition?: boolean;
   weapon?: PackWeapon;

@@ -174,5 +174,61 @@
         }
       ]
     }
+  ],
+  "spells": [
+    {
+      "key": "thread-bolt",
+      "name": "Thread Bolt",
+      "spellLevel": 0,
+      "school": "evocation",
+      "castingTime": "Action",
+      "spellRange": "60 feet",
+      "duration": "Instantaneous",
+      "concentration": false,
+      "ritual": false,
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialCostCp": 0,
+      "description": "A needle of force follows the thread to its target.",
+      "attack": { "bonus": 0 },
+      "damage": [{ "dice": "1d8", "type": "force" }]
+    },
+    {
+      "key": "thread-hold",
+      "name": "Thread Hold",
+      "spellLevel": 1,
+      "school": "enchantment",
+      "castingTime": "Action",
+      "spellRange": "30 feet",
+      "duration": "1 minute",
+      "concentration": true,
+      "ritual": false,
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialCostCp": 0,
+      "description": "The thread pins a creature's will in place.",
+      "save": { "ability": "WIS" },
+      "damage": [{ "dice": "2d6", "type": "psychic" }]
+    }
+  ],
+  "items": [
+    {
+      "key": "thread-blade",
+      "name": "Thread Blade",
+      "weight": 3,
+      "costCp": 1500,
+      "requiresAttunement": false,
+      "isMagicalItem": true,
+      "description": "A finesse blade that pulls at the wound it makes.",
+      "weapon": {
+        "category": "martial_melee",
+        "damageDice": "1d8",
+        "damageType": "slashing",
+        "masteryProperty": "vex",
+        "properties": ["finesse"]
+      }
+    }
   ]
 }

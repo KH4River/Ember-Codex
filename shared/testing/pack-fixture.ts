@@ -386,6 +386,7 @@ export const packFixture: PackFile = {
       costCp: 500,
       description: 'A blade that never cools.',
       requiresAttunement: true,
+      isMagicalItem: true,
       weapon: {
         category: 'simple_melee',
         damageDice: '1d4',
@@ -756,15 +757,15 @@ INSERT INTO spell_damage_type (spell_id, damage_type_id, selection, delivery) VA
   ((SELECT id FROM spell WHERE slug = 'starfall'), (SELECT id FROM damage_type WHERE slug = 'fire'),
    'choice', 'cast');
 
-INSERT INTO item (source_id, slug, name, weight, cost_cp, description, requires_attunement) VALUES
-  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'arrow', 'Arrow', 0.05, 1, NULL, 0),
-  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'chain-shirt', 'Chain Shirt', 20, 5000, NULL, 0),
+INSERT INTO item (source_id, slug, name, weight, cost_cp, description, requires_attunement, is_magical_item) VALUES
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'arrow', 'Arrow', 0.05, 1, NULL, 0, 0),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'chain-shirt', 'Chain Shirt', 20, 5000, NULL, 0, 0),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'ember-dagger', 'Ember Dagger', 1, 500,
-   'A blade that never cools.', 1),
-  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'longsword', 'Longsword', 3, 1500, NULL, 0),
-  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'rapier', 'Rapier', 2, 2500, NULL, 0),
-  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'shortbow', 'Shortbow', 2, 2500, NULL, 0),
-  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'traveler-pack', 'Traveler''s Pack', 5, 400, NULL, 0);
+   'A blade that never cools.', 1, 1),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'longsword', 'Longsword', 3, 1500, NULL, 0, 0),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'rapier', 'Rapier', 2, 2500, NULL, 0, 0),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'shortbow', 'Shortbow', 2, 2500, NULL, 0, 0),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'traveler-pack', 'Traveler''s Pack', 5, 400, NULL, 0, 0);
 
 INSERT INTO ammunition (item_id) VALUES
   ((SELECT id FROM item WHERE slug = 'arrow'));

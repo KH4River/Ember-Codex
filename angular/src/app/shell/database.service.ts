@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 
 import type { DatabaseApi, PackImportResult } from '@/api/DatabaseApi';
 import type { CharacterImportResult } from '@/api/DatabaseApi';
@@ -17,8 +17,17 @@ import type {
 import type { Ref } from '@/models/ContentPack';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { PackSummary } from '@/models/PackSummary';
+import type { ImportProgressHandler } from '@/packs/importPack';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
+import type { BundleRestoreResult } from '@/api/backupBundle';
+
+import type { WorkerDatabaseClient } from './database.worker.client';
+
+/** How much the first-launch seed has written, for the boot screen. */
+export interface SeedProgress {
+  rowsWritten: number;
+}
 
 /**
  * The renderer's typed database client. Desktop answers through the preload;
@@ -27,7 +36,12 @@ import type { PackRemoval } from '@/packs/removePack';
  */
 @Injectable({ providedIn: 'root' })
 export class DatabaseService implements DatabaseApi {
-  private api?: Promise<DatabaseApi>;
+  private worker?: Promise<WorkerDatabaseClient>;
+  private prepared?: Promise<void>;
+
+  /** Rows the worker's first-launch seed has written so far. Zero on desktop,
+   *  whose main process seeds before the window exists. */
+  readonly seedProgress = signal<SeedProgress>({ rowsWritten: 0 });
 
   listAbilities(): Promise<Ability[]> {
     return this.call((api) => api.listAbilities());
@@ -37,8 +51,12 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.listPacks());
   }
 
-  importPack(contents: string, options?: ImportTextOptions): Promise<PackImportResult> {
-    return this.call((api) => api.importPack(contents, options));
+  importPack(
+    contents: string,
+    options?: ImportTextOptions,
+    onProgress?: ImportProgressHandler,
+  ): Promise<PackImportResult> {
+    return this.call((api) => api.importPack(contents, options, onProgress));
   }
 
   exportPack(slug: string): Promise<string> {
@@ -84,6 +102,14 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.importCharacter(contents, options));
   }
 
+  exportBundle(): Promise<string> {
+    return this.call((api) => api.exportBundle());
+  }
+
+  restoreBundle(contents: string): Promise<BundleRestoreResult> {
+    return this.call((api) => api.restoreBundle(contents));
+  }
+
   listOrigins(): Promise<OriginChoices> {
     return this.call((api) => api.listOrigins());
   }
@@ -112,21 +138,42 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.sqliteVersion());
   }
 
+  /**
+   * Resolves when the database is open and its content is ready to read. The
+   * boot screen awaits this; it is idempotent, and a failure is reported rather
+   * than swallowed so the screen can offer a retry.
+   */
+  prepare(): Promise<void> {
+    this.prepared ??= this.whenReady();
+    return this.prepared;
+  }
+
+  private async whenReady(): Promise<void> {
+    const desktop = window.electronAPI?.database;
+    if (desktop !== undefined) {
+      await desktop.sqliteVersion();
+      return;
+    }
+    const client = await this.workerClient();
+    await client.whenReady();
+  }
+
+  private workerClient(): Promise<WorkerDatabaseClient> {
+    this.worker ??= import('./database.worker.client').then(({ WorkerDatabaseClient }) =>
+      WorkerDatabaseClient.create((rowsWritten) => this.seedProgress.set({ rowsWritten })),
+    );
+    return this.worker;
+  }
+
   private async call<T>(work: (api: DatabaseApi) => Promise<T>): Promise<T> {
     return work(await this.client());
   }
 
   private client(): Promise<DatabaseApi> {
-    this.api ??= this.createClient();
-    return this.api;
-  }
-
-  private async createClient(): Promise<DatabaseApi> {
     const desktop = window.electronAPI?.database;
     if (desktop !== undefined) {
-      return desktop;
+      return Promise.resolve(desktop);
     }
-    const { WorkerDatabaseClient } = await import('./database.worker.client');
-    return WorkerDatabaseClient.create();
+    return this.workerClient();
   }
 }

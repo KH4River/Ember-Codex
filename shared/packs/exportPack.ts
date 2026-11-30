@@ -38,6 +38,7 @@ import type {
   PackSpeciesVariant,
   PackSpell,
   PackSpellDamageType,
+  PackAbilityDamage,
   PackStartingEquipment,
   PackSubclass,
   SubclassCasting,
@@ -723,6 +724,7 @@ async function classes(pack: Pack): Promise<PackClass[]> {
       cantripCounts: orAbsent(await cantripCounts(pack, row.id)),
       cantripDamageDice: orAbsent(await cantripDamageDice(pack, row.id)),
       preparedCounts: orAbsent(await preparedCounts(pack, row.id)),
+      attackCounts: orAbsent(await attackCounts(pack, row.id)),
       spellSlots: orAbsent(await spellSlots(pack, row.id)),
       slotRecovery: await slotRecovery(pack, row.id),
       savingThrows: orAbsent(await classSavingThrows(pack, row.id)),
@@ -803,6 +805,19 @@ async function preparedCounts(
   return pack.port.all<{ level: number; maxPrepared: number }>(
     `SELECT class_level AS level, max_prepared AS maxPrepared
        FROM class_prepared_count
+      WHERE class_id = ?
+      ORDER BY class_level`,
+    [classId],
+  );
+}
+
+async function attackCounts(
+  pack: Pack,
+  classId: number,
+): Promise<NonNullable<PackClass['attackCounts']>> {
+  return pack.port.all<{ level: number; attacks: number }>(
+    `SELECT class_level AS level, attacks
+       FROM class_attack_count
       WHERE class_id = ?
       ORDER BY class_level`,
     [classId],
@@ -1882,10 +1897,95 @@ async function spells(pack: Pack): Promise<PackSpell[]> {
       materialCostCp: row.material_cost_cp,
       description: orUndefined(row.description),
       damageTypes: orAbsent(await spellDamageTypes(pack, row.id)),
+      attack: await spellAttack(pack, row.id),
+      save: await spellSave(pack, row.id),
+      damage: orAbsent(await spellDamage(pack, row.id)),
+      heal: await spellHeal(pack, row.id),
+      scaling: orAbsent(await spellScaling(pack, row.id)),
       effects: orAbsent(await junctionEffects(pack, 'spell_effect', row.id)),
       damageModifiers: orAbsent(await damageModifiers(pack, 'spell_damage_modifier', row.id)),
       actions: orAbsent(await actions(pack, 'spell_id', row.id)),
     });
+  }
+  return result;
+}
+
+async function spellAttack(pack: Pack, spellId: number): Promise<PackSpell['attack']> {
+  const row = await pack.port.get<{ ability: AbilityCode | null; bonus: number }>(
+    `SELECT a.code AS ability, s.bonus
+       FROM spell_attack s LEFT JOIN ability a ON a.id = s.ability_id
+      WHERE s.spell_id = ?`,
+    [spellId],
+  );
+  if (row === undefined) return undefined;
+  return { ability: row.ability ?? undefined, bonus: row.bonus };
+}
+
+async function spellSave(pack: Pack, spellId: number): Promise<PackSpell['save']> {
+  const row = await pack.port.get<{ ability: AbilityCode }>(
+    `SELECT a.code AS ability
+       FROM spell_save s JOIN ability a ON a.id = s.ability_id
+      WHERE s.spell_id = ?`,
+    [spellId],
+  );
+  if (row === undefined) return undefined;
+  return { ability: row.ability };
+}
+
+async function spellDamage(
+  pack: Pack,
+  spellId: number,
+): Promise<NonNullable<PackSpell['damage']>> {
+  return pack.port.all<PackAbilityDamage>(
+    `SELECT d.dice, dt.slug AS type
+       FROM spell_damage d JOIN damage_type dt ON dt.id = d.damage_type_id
+      WHERE d.spell_id = ?
+      ORDER BY d.damage_no`,
+    [spellId],
+  );
+}
+
+async function spellHeal(pack: Pack, spellId: number): Promise<PackSpell['heal']> {
+  const row = await pack.port.get<{ dice: string }>(
+    'SELECT dice FROM spell_heal WHERE spell_id = ?',
+    [spellId],
+  );
+  return row?.dice;
+}
+
+async function spellScaling(
+  pack: Pack,
+  spellId: number,
+): Promise<NonNullable<PackSpell['scaling']>> {
+  const rows = await pack.port.all<{
+    level: number;
+    damage_no: number;
+    dice: string | null;
+    type: string | null;
+    heal: string | null;
+    note: string | null;
+  }>(
+    `SELECT s.level, s.damage_no, s.dice, dt.slug AS type, s.heal, s.note
+       FROM spell_scaling s LEFT JOIN damage_type dt ON dt.id = s.damage_type_id
+      WHERE s.spell_id = ?
+      ORDER BY s.level, s.damage_no`,
+    [spellId],
+  );
+  const result: NonNullable<PackSpell['scaling']> = [];
+  for (const row of rows) {
+    let entry = result.find((candidate) => candidate.level === row.level);
+    if (entry === undefined) {
+      entry = {
+        level: row.level,
+        damage: [],
+        heal: row.heal ?? undefined,
+        note: row.note ?? undefined,
+      };
+      result.push(entry);
+    }
+    if (row.dice !== null && row.type !== null) {
+      entry.damage?.push({ dice: row.dice, type: row.type });
+    }
   }
   return result;
 }
@@ -1981,9 +2081,11 @@ async function items(pack: Pack): Promise<PackItem[]> {
     cost_cp: number;
     description: string | null;
     requires_attunement: number;
+    is_magical_item: number;
     is_ammunition: number;
   }>(
     `SELECT i.id, i.slug, i.name, i.weight, i.cost_cp, i.description, i.requires_attunement,
+            i.is_magical_item,
             EXISTS (SELECT 1 FROM ammunition a WHERE a.item_id = i.id) AS is_ammunition
        FROM item i
       WHERE i.source_id = ?
@@ -2007,6 +2109,7 @@ async function items(pack: Pack): Promise<PackItem[]> {
       actions: orAbsent(await actions(pack, 'item_id', row.id)),
     };
     if (row.is_ammunition === 1) item.ammunition = true;
+    if (row.is_magical_item === 1) item.isMagicalItem = true;
     result.push(item);
   }
   return result;

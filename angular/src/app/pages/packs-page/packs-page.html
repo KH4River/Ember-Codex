@@ -57,6 +57,70 @@
     </section>
   }
 
+  @if (busy()) {
+    @if (importProgress(); as progress) {
+      <section class="card import-progress">
+        <p class="progress-label">
+          <span>{{ progress.phase }}</span>
+          <span class="progress-percent">{{ progress.percent }}%</span>
+        </p>
+        <mat-progress-bar mode="determinate" [value]="progress.percent" />
+        <p class="hint">{{ progress.rowsWritten }} rows written</p>
+      </section>
+    }
+  }
+
+  @if (lastImport(); as report) {
+    <section class="card import-report" [class.refused]="report.status === 'refused'">
+      <div class="report-head">
+        <h2 class="card-title">
+          @if (report.status === 'imported') {
+            Imported "{{ report.name }}".
+          } @else {
+            Nothing was imported.
+          }
+        </h2>
+        @if (report.status === 'imported') {
+          <span class="pill">{{ report.elapsedMs }} ms</span>
+        }
+      </div>
+
+      @if (report.status === 'imported') {
+        <p class="report-totals">
+          {{ report.added }} added · {{ report.updated }} updated ·
+          {{ report.rowsWritten }} rows written
+          @if (report.warnings.length > 0) {
+            · {{ report.warnings.length }} skipped
+          }
+        </p>
+        @if (report.counts.length > 0) {
+          <ul class="report-counts">
+            @for (count of report.counts; track count.table) {
+              <li>
+                {{ count.table }}: {{ count.inserted }} added,
+                {{ count.updated }} updated
+              </li>
+            }
+          </ul>
+        }
+        @if (report.warnings.length > 0) {
+          <h3 class="report-subhead">Skipped</h3>
+          <ul class="report-reasons">
+            @for (warning of report.warnings; track warning) {
+              <li>{{ warning }}</li>
+            }
+          </ul>
+        }
+      } @else {
+        <ul class="report-reasons" role="alert">
+          @for (reason of report.reasons; track reason) {
+            <li>{{ reason }}</li>
+          }
+        </ul>
+      }
+    </section>
+  }
+
   <div class="pack-grid">
     @for (pack of packs(); track pack.slug) {
       <article class="card pack">

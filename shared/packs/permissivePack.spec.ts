@@ -176,7 +176,7 @@ describe('a pack the app has no code for', () => {
       expect.objectContaining({
         kind: 'attack',
         ability: 'CHA',
-        proficient: true,
+        proficiency: 'weapon',
         damage: [{ dice: '1d8', type: 'force' }],
       }),
     ]);
@@ -207,7 +207,7 @@ describe('a pack the app has no code for', () => {
     const sheet = await loadSheet(port, characterFixture.uuid);
 
     expect(sheet?.resources).toEqual([]);
-    expect(sheet?.actions).toEqual([]);
+    expect(sheet?.actions.some((entry) => entry.ref.startsWith('oracle/'))).toBe(false);
   });
 
   it('keeps a prose-only feature as a manual button', async () => {

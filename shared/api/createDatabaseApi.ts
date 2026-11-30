@@ -22,6 +22,7 @@ import { saveCharacter } from '../characters/saveCharacter';
 import { exportPack } from '../packs/exportPack';
 import { importPackResult } from '../packs/importPackResult';
 import { removePack } from '../packs/removePack';
+import { exportBundle, restoreBundle } from './backupBundle';
 
 import type { DatabaseApi } from './DatabaseApi';
 
@@ -38,8 +39,8 @@ export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseAp
       return listPacks(await port());
     },
 
-    async importPack(contents, options) {
-      return importPackResult(await port(), contents, options);
+    async importPack(contents, options, onProgress) {
+      return importPackResult(await port(), contents, options, onProgress);
     },
 
     async exportPack(slug) {
@@ -80,6 +81,14 @@ export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseAp
 
     async importCharacter(contents, options) {
       return importCharacterResult(await port(), contents, options);
+    },
+
+    async exportBundle() {
+      return exportBundle(await port());
+    },
+
+    async restoreBundle(contents) {
+      return restoreBundle(await port(), contents);
     },
 
     async listOrigins() {

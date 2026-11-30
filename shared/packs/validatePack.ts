@@ -1120,6 +1120,7 @@ export function packWarnings(file: PackFile): string[] {
   warnings.push(...featureChoiceWarnings(file));
   warnings.push(...backgroundToolChoiceWarnings(file));
   warnings.push(...preparedCountWarnings(file));
+  warnings.push(...attackCountWarnings(file));
   warnings.push(...resourceWarnings(file));
   warnings.push(...castingProgressionWarnings(file));
   return warnings;
@@ -1222,6 +1223,29 @@ function castingProgressionWarnings(file: PackFile): string[] {
       warnings.push(
         `classes[${index}].subclasses[${subIndex}].castingProgression "${progression}" is unknown; the subclass casts on its class's progression`,
       );
+    }
+  }
+  return warnings;
+}
+
+/** The attacks table reaches two SQL CHECKs (level 1..20, attacks >= 1), so an
+ *  out-of-range row would abort the import. Name the path first. */
+function attackCountWarnings(file: PackFile): string[] {
+  const warnings: string[] = [];
+  for (const [index, classEntry] of (file.classes ?? []).entries()) {
+    const seen = new Set<number>();
+    for (const count of classEntry.attackCounts ?? []) {
+      const path = `classes[${index}].attackCounts`;
+      if (count.level < 1 || count.level > 20) {
+        warnings.push(`${path}: level ${count.level} is outside 1..20`);
+      }
+      if (count.attacks < 1) {
+        warnings.push(`${path}: level ${count.level} grants ${count.attacks} attacks`);
+      }
+      if (seen.has(count.level)) {
+        warnings.push(`${path}: level ${count.level} appears twice`);
+      }
+      seen.add(count.level);
     }
   }
   return warnings;

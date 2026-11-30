@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import { createDatabaseApi } from '@/api/createDatabaseApi';
-import type { DatabasePort } from '@/db/DatabasePort';
+import type { DatabasePort, DatabaseStatement } from '@/db/DatabasePort';
 import { openDatabase } from '@/db/openDatabase';
 import { ensureSrdContent } from '@/srd/ensureSrdContent';
 import type { Character } from '@/models/Character';
@@ -9,7 +9,15 @@ import type { SheetCombatSave } from '@/models/Sheet';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { ImportTextOptions } from '@/packs/importPackText';
 
-import type { ApiRequest, ApiResponse, ConnectMessage } from './database.protocol';
+import type {
+  ApiRequest,
+  ApiResponse,
+  BootFailedMessage,
+  BootProgressMessage,
+  BootReadyMessage,
+  ConnectMessage,
+  ImportProgressMessage,
+} from './database.protocol';
 import { RpcDatabasePort } from './database.port.rpc';
 
 const worker = self as unknown as DedicatedWorkerGlobalScope;
@@ -19,11 +27,57 @@ const rpcReady = new Promise<MessagePort>((resolve) => {
   resolveRpc = resolve;
 });
 
+/** Counts the rows the seed writes so the boot screen can say how far it is.
+ *  Everything else is a plain pass-through to the real port. */
+class ProgressPort implements DatabasePort {
+  constructor(
+    private readonly port: DatabasePort,
+    private readonly wroteRows: (rows: number) => void,
+  ) {}
+
+  open(): Promise<void> {
+    return this.port.open();
+  }
+
+  exec(sql: string): Promise<void> {
+    return this.port.exec(sql);
+  }
+
+  async run(sql: string, params?: readonly unknown[]): Promise<void> {
+    await this.port.run(sql, params);
+    this.wroteRows(1);
+  }
+
+  async runMany(statements: readonly DatabaseStatement[]): Promise<void> {
+    await this.port.runMany(statements);
+    this.wroteRows(statements.length);
+  }
+
+  all<T>(sql: string, params?: readonly unknown[]): Promise<T[]> {
+    return this.port.all<T>(sql, params);
+  }
+
+  get<T>(sql: string, params?: readonly unknown[]): Promise<T | undefined> {
+    return this.port.get<T>(sql, params);
+  }
+
+  close(): Promise<void> {
+    return this.port.close();
+  }
+}
+
 let connection: Promise<DatabasePort> | undefined;
 function port(): Promise<DatabasePort> {
-  connection ??= rpcReady.then(async (rpc) => {
-    const database = await openDatabase(new RpcDatabasePort(rpc));
-    await ensureSrdContent(database);
+  connection ??= rpcReady.then(async (messagePort) => {
+    const rpc = new RpcDatabasePort(messagePort);
+    let rowsWritten = 0;
+    const progress = new ProgressPort(rpc, (rows) => {
+      rowsWritten += rows;
+      const message: BootProgressMessage = { kind: 'boot-progress', rowsWritten };
+      worker.postMessage(message);
+    });
+    const database = await openDatabase(progress);
+    await ensureSrdContent(progress);
     return database;
   });
   return connection;
@@ -37,6 +91,7 @@ worker.addEventListener('message', (event: MessageEvent) => {
   if (message.kind === 'connect') {
     resolveRpc?.(message.port);
     worker.postMessage({ kind: 'ready' });
+    void announceBoot();
     return;
   }
   queue = queue.then(
@@ -44,6 +99,22 @@ worker.addEventListener('message', (event: MessageEvent) => {
     () => handle(message),
   );
 });
+
+/** The renderer paints before this resolves; these messages move it from the
+ *  boot screen to the app, or to a readable failure with a retry. */
+async function announceBoot(): Promise<void> {
+  try {
+    await port();
+    const ready: BootReadyMessage = { kind: 'boot-ready' };
+    worker.postMessage(ready);
+  } catch (error) {
+    const failure: BootFailedMessage = {
+      kind: 'boot-failed',
+      error: error instanceof Error ? error.message : String(error),
+    };
+    worker.postMessage(failure);
+  }
+}
 
 async function handle(request: ApiRequest): Promise<void> {
   try {
@@ -69,7 +140,14 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.listPacks();
     case 'importPack': {
       const [contents, options] = request.args as [string, ImportTextOptions | undefined];
-      return api.importPack(contents, options);
+      return api.importPack(contents, options, (progress) => {
+        const message: ImportProgressMessage = {
+          kind: 'import-progress',
+          id: request.id,
+          progress,
+        };
+        worker.postMessage(message);
+      });
     }
     case 'exportPack':
       return api.exportPack(request.args[0] as string);
@@ -99,6 +177,10 @@ function call(request: ApiRequest): Promise<unknown> {
       ];
       return api.importCharacter(contents, options);
     }
+    case 'exportBundle':
+      return api.exportBundle();
+    case 'restoreBundle':
+      return api.restoreBundle(request.args[0] as string);
     case 'listOrigins':
       return api.listOrigins();
     case 'listClasses':

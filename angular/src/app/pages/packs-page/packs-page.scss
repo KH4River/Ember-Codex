@@ -80,3 +80,70 @@
 .confirm p {
   margin: 0;
 }
+
+/* ---- Import progress ---- */
+
+.import-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-block-end: 1rem;
+}
+
+.import-progress p {
+  margin: 0;
+}
+
+.progress-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.progress-percent {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Import report ---- */
+
+.import-report {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
+}
+
+.import-report.refused {
+  border-color: var(--mat-sys-error);
+}
+
+.report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.report-head .card-title {
+  margin: 0;
+}
+
+.report-totals {
+  margin: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-counts,
+.report-reasons {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--muted);
+}
+
+.report-subhead {
+  margin: 0.25rem 0 0;
+  font: var(--mat-sys-label-large);
+}

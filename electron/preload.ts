@@ -3,14 +3,34 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 import type { ElectronApi } from '../shared/api/ElectronApi';
+import type { ImportProgress } from '../shared/packs/importPack';
+
+let nextImportId = 1;
 
 const api: ElectronApi = {
   rendererReady: () => ipcRenderer.send('renderer-ready'),
   database: {
     listAbilities: () => ipcRenderer.invoke('database:list-abilities'),
     listPacks: () => ipcRenderer.invoke('database:list-packs'),
-    importPack: (contents, options) =>
-      ipcRenderer.invoke('database:import-pack', contents, options),
+    importPack: (contents, options, onProgress) => {
+      if (onProgress === undefined) {
+        return ipcRenderer.invoke('database:import-pack', contents, options);
+      }
+      const requestId = nextImportId++;
+      const listener = (
+        _event: unknown,
+        received: unknown,
+        progress: ImportProgress,
+      ): void => {
+        if (received === requestId) onProgress(progress);
+      };
+      ipcRenderer.on('database:import-progress', listener);
+      return ipcRenderer
+        .invoke('database:import-pack', contents, options, requestId)
+        .finally(() => {
+          ipcRenderer.removeListener('database:import-progress', listener);
+        });
+    },
     exportPack: (slug) => ipcRenderer.invoke('database:export-pack', slug),
     removePack: (slug) => ipcRenderer.invoke('database:remove-pack', slug),
     listCharacters: () => ipcRenderer.invoke('database:list-characters'),
@@ -23,6 +43,8 @@ const api: ElectronApi = {
     exportCharacter: (uuid) => ipcRenderer.invoke('database:export-character', uuid),
     importCharacter: (contents, options) =>
       ipcRenderer.invoke('database:import-character', contents, options),
+    exportBundle: () => ipcRenderer.invoke('database:export-bundle'),
+    restoreBundle: (contents) => ipcRenderer.invoke('database:restore-bundle', contents),
     listOrigins: () => ipcRenderer.invoke('database:list-origins'),
     listClasses: () => ipcRenderer.invoke('database:list-classes'),
     listCreationContent: () => ipcRenderer.invoke('database:list-creation-content'),

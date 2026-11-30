@@ -89,11 +89,21 @@ const JSON_FILTERS = [{ name: 'JSON files', extensions: ['json'] }];
 export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:list-abilities', () => api.listAbilities());
   ipcMain.handle('database:list-packs', () => api.listPacks());
-  ipcMain.handle('database:import-pack', (_event, contents: unknown, options: unknown) => {
-    assertJsonText(contents);
-    assertImportOptions(options);
-    return api.importPack(contents, options);
-  });
+  ipcMain.handle(
+    'database:import-pack',
+    (event, contents: unknown, options: unknown, requestId: unknown) => {
+      assertJsonText(contents);
+      assertImportOptions(options);
+      if (requestId !== undefined && typeof requestId !== 'number') {
+        throw new TypeError('the import request id must be a number');
+      }
+      return api.importPack(contents, options, (progress) => {
+        if (requestId === undefined) return;
+        if (event.sender.isDestroyed()) return;
+        event.sender.send('database:import-progress', requestId, progress);
+      });
+    },
+  );
   ipcMain.handle('database:export-pack', (_event, slug: unknown) => {
     assertSlug(slug);
     return api.exportPack(slug);
@@ -134,6 +144,11 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
     assertJsonText(contents);
     assertCharacterImportOptions(options);
     return api.importCharacter(contents, options);
+  });
+  ipcMain.handle('database:export-bundle', () => api.exportBundle());
+  ipcMain.handle('database:restore-bundle', (_event, contents: unknown) => {
+    assertJsonText(contents);
+    return api.restoreBundle(contents);
   });
   ipcMain.handle('database:list-origins', () => api.listOrigins());
   ipcMain.handle('database:list-classes', () => api.listClasses());

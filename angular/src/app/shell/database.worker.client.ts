@@ -15,8 +15,10 @@ import type { Ref } from '@/models/ContentPack';
 import type { SheetCombatSave, SheetData } from '@/models/Sheet';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { PackSummary } from '@/models/PackSummary';
+import type { ImportProgressHandler } from '@/packs/importPack';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
+import type { BundleRestoreResult } from '@/api/backupBundle';
 
 import { DatabaseTransport } from './database.transport';
 import type { ApiRequest, WorkerToMain } from './database.protocol';
@@ -31,16 +33,45 @@ type Waiter = {
 export class WorkerDatabaseClient implements DatabaseApi {
   private nextId = 1;
   private readonly pending = new Map<number, Waiter>();
+  private readonly progress = new Map<number, ImportProgressHandler>();
+  private bootReady!: Promise<void>;
+  private finishBoot!: () => void;
+  private failBoot!: (error: Error) => void;
 
   private constructor(
     private readonly worker: Worker,
     private readonly transport: DatabaseTransport,
+    onProgress?: (rowsWritten: number) => void,
   ) {
+    this.bootReady = new Promise<void>((resolve, reject) => {
+      this.finishBoot = resolve;
+      this.failBoot = reject;
+    });
+    // A failure is reported by whenReady(); this keeps an unobserved rejection
+    // from surfacing as an unhandled rejection before the boot screen asks.
+    void this.bootReady.catch(() => undefined);
     worker.addEventListener('message', (event: MessageEvent) => {
       const message = event.data as WorkerToMain;
+      if (message.kind === 'boot-progress') {
+        onProgress?.(message.rowsWritten);
+        return;
+      }
+      if (message.kind === 'boot-ready') {
+        this.finishBoot();
+        return;
+      }
+      if (message.kind === 'boot-failed') {
+        this.failBoot(new Error(message.error));
+        return;
+      }
+      if (message.kind === 'import-progress') {
+        this.progress.get(message.id)?.(message.progress);
+        return;
+      }
       if (message.kind !== 'api-result') {
         return;
       }
+      this.progress.delete(message.id);
       const waiter = this.pending.get(message.id);
       if (waiter === undefined) {
         return;
@@ -53,15 +84,26 @@ export class WorkerDatabaseClient implements DatabaseApi {
       }
     });
     worker.addEventListener('error', (event) => {
-      this.fail(new Error(event.message || 'the database worker failed'));
+      const error = new Error(event.message || 'the database worker failed');
+      this.failBoot(error);
+      this.fail(error);
     });
   }
 
-  static async create(): Promise<WorkerDatabaseClient> {
+  static async create(
+    onProgress?: (rowsWritten: number) => void,
+  ): Promise<WorkerDatabaseClient> {
     const worker = new Worker(new URL('./database.worker', import.meta.url), { type: 'module' });
     const transport = new DatabaseTransport(worker);
+    const client = new WorkerDatabaseClient(worker, transport, onProgress);
     await transport.connect();
-    return new WorkerDatabaseClient(worker, transport);
+    return client;
+  }
+
+  /** Resolves once the worker has opened the database and its content is in
+   *  place; rejects with the seed failure. */
+  whenReady(): Promise<void> {
+    return this.bootReady;
   }
 
   listAbilities(): Promise<Ability[]> {
@@ -72,8 +114,12 @@ export class WorkerDatabaseClient implements DatabaseApi {
     return this.call('listPacks', []);
   }
 
-  importPack(contents: string, options?: ImportTextOptions): Promise<PackImportResult> {
-    return this.call('importPack', [contents, options]);
+  importPack(
+    contents: string,
+    options?: ImportTextOptions,
+    onProgress?: ImportProgressHandler,
+  ): Promise<PackImportResult> {
+    return this.call('importPack', [contents, options], onProgress);
   }
 
   exportPack(slug: string): Promise<string> {
@@ -119,6 +165,14 @@ export class WorkerDatabaseClient implements DatabaseApi {
     return this.call('importCharacter', [contents, options]);
   }
 
+  exportBundle(): Promise<string> {
+    return this.call('exportBundle', []);
+  }
+
+  restoreBundle(contents: string): Promise<BundleRestoreResult> {
+    return this.call('restoreBundle', [contents]);
+  }
+
   listOrigins(): Promise<OriginChoices> {
     return this.call('listOrigins', []);
   }
@@ -147,10 +201,24 @@ export class WorkerDatabaseClient implements DatabaseApi {
     return this.call('sqliteVersion', []);
   }
 
-  private call<T>(method: keyof DatabaseApi, args: unknown[]): Promise<T> {
+  private call<T>(
+    method: keyof DatabaseApi,
+    args: unknown[],
+    onProgress?: ImportProgressHandler,
+  ): Promise<T> {
     const id = this.nextId++;
+    if (onProgress !== undefined) this.progress.set(id, onProgress);
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+      this.pending.set(id, {
+        resolve: (value) => {
+          this.progress.delete(id);
+          resolve(value as T);
+        },
+        reject: (error) => {
+          this.progress.delete(id);
+          reject(error);
+        },
+      });
       const request: ApiRequest = { kind: 'api', id, method, args };
       this.worker.postMessage(request);
     });
@@ -161,5 +229,6 @@ export class WorkerDatabaseClient implements DatabaseApi {
       waiter.reject(error);
     }
     this.pending.clear();
+    this.progress.clear();
   }
 }

@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 
 import type { PackImportResult } from '@/api/DatabaseApi';
 import type { PackSummary } from '@/models/PackSummary';
+import type { ImportProgressHandler } from '@/packs/importPack';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
 
@@ -19,17 +20,27 @@ export class PacksService {
     return this.database.listPacks();
   }
 
-  import(contents: string, options: ImportTextOptions = {}): Promise<PackImportResult> {
-    return this.database.importPack(contents, options);
+  import(
+    contents: string,
+    options: ImportTextOptions = {},
+    onProgress?: ImportProgressHandler,
+  ): Promise<PackImportResult> {
+    if (onProgress === undefined) {
+      return this.database.importPack(contents, options);
+    }
+    return this.database.importPack(contents, options, onProgress);
   }
 
   /** Null means the user cancelled the picker. */
-  async importPicked(options: ImportTextOptions = {}): Promise<PackImportResult | null> {
+  async importPicked(
+    options: ImportTextOptions = {},
+    onProgress?: ImportProgressHandler,
+  ): Promise<PackImportResult | null> {
     const opened = await this.files.openJson();
     if (opened === null) {
       return null;
     }
-    return this.import(opened.contents, options);
+    return this.import(opened.contents, options, onProgress);
   }
 
   async export(slug: string): Promise<boolean> {

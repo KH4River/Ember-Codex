@@ -53,6 +53,15 @@ Codes, not refs, are used where the schema keeps a closed vocabulary:
 `masteryProperty`, `school`, `feat.category`, `rollModifier.scope`,
 `grant.kind`, `damageRelation`, `species.size`, `variantKind` and choice kinds.
 
+## Prose
+
+A description keeps the author's blank lines. The sheet and the creation lists
+split it into blocks on those blank lines; a block whose leading sentence is
+short and ends in `.`, `!`, `?` or `:` becomes a muted label with the rest as
+its paragraph (`Cantrip Upgrade.`, `At Higher Levels.`, `Material:`). Any other
+block stays a plain paragraph, so an unknown pack is never rewritten or
+dropped. Do not bake structure into the spell name to get a label.
+
 ## Origin content
 
 | Collection | Required fields |
@@ -100,6 +109,7 @@ Soldier's one Gaming Set is exactly this shape.
 | `slotRecovery` | `short_rest`, `long_rest` or `null` |
 | `grants` | `{ "level", "kind", "opens" }`; `kind` is a `class_grant_kind` code such as `fighting_style` or `weapon_mastery` |
 | `cantripCounts`, `preparedCounts`, `spellSlots` | `{ "level", … }` tables, one row per class level that changes the total |
+| `attackCounts` | `{ "level", "attacks" }`: how many attacks the Attack action grants at that class level. Omitted means 1. Extra attacks do not stack across classes |
 | `skills`, `tools` | Fixed grants |
 | `skillChoice`, `toolChoice` | `{ "choose", "from" }`, the pool plus the count |
 | `masteryRequirements` | A weapon is mastery-eligible when its category matches and it carries one of the listed properties |
@@ -131,6 +141,30 @@ a species, a variant or a background. It has `key`, `name`, `description` and
 | `damageModifiers` | `{ "damageType", "relation", "conditionsNote" }` |
 | `armourTypes`, `weaponCategories` | Training a child feature grants without changing the class |
 
+## Effects
+
+An effect may hang off a feature, a feat, an invocation, an item or a spell.
+The sheet applies the effects the character actually owns: a feature the class
+or origin reaches, a feat the character picked, an invocation it chose, an item
+it has equipped, and the character's own effect-use rows. An unpicked
+invocation or an unequipped item contributes nothing.
+
+The effect's rows are flattened into one shape whatever the owner was:
+
+| Row | What the sheet does |
+|---|---|
+| `speed.speedDelta` | Adds to the species base Speed; a manual Speed override still wins |
+| `darkvision.rangeFeet` | Shown in the Effects list |
+| `modifiers` | `amount` is added to that ability's modifier, so it moves the score by twice as many points; `maxScore` caps the score first |
+| `rollModifiers` | `flat` and `dice` add when the roll's scope matches; `advantage` and `disadvantage` roll two d20 and the log keeps both |
+| `crit` | The lowest threshold wins; a natural roll at or above it is logged as critical |
+| `weaponProperties`, `conditionModifiers` | Shown in the Effects list |
+| `recharge` | Shown with the effect; the existing uses card reads the effect's own recharge row |
+
+A spell's effect rows are not applied merely because the spell is held; a spell
+that is cast and starts a tracked effect uses `apply_effect`, which the sheet
+keeps as active state.
+
 ## Choices
 
 ```json
@@ -155,6 +189,11 @@ below the owner's level wins. `choose` is the fallback when no row applies.
 | `origin_feat` | `{ "feat": "alert" }` | Every installed Origin feat |
 | `ability` | `{ "ability": "WIS" }` | The six abilities |
 | `spell`, `spellbook` | `{ "spell": "fireball" }` | The class's spell list at this level; `spellbook` offers leveled spells only |
+
+A `spell` pick is granted: it enters the character's cantrips or spells by the
+spell's own level and does not count against the class's cap. A `spellbook`
+pick becomes an unprepared row in the character's book, so the Spells card can
+show it before the player prepares it.
 | `feature_option` | `{ "feature": "child-key" }` | — |
 | `invocation` | `{ "invocation": "agonizing-blast" }` | The Warlock's installed invocations |
 | anything else | `{ "text": "…" }` | Kept read-only; the import warns |
@@ -214,6 +253,11 @@ manual action renders its note and rolls nothing.
 Steps: `attack`, `damage`, `heal`, `save`, `check`, `apply_effect`, `spend`,
 `regain`, `note`.
 
+An `attack` step may carry `proficiency`: `weapon` (add the proficiency bonus
+when the character is trained with the weapon's category), `spell` (always add
+it) or `none`. When it is omitted, the older `proficient` boolean decides:
+`true` reads as `weapon`, `false` as `none`.
+
 `apply_effect` is the only step that starts a tracked effect:
 
 ```json
@@ -242,20 +286,46 @@ A spell has `key`, `name`, `spellLevel` (0 for a cantrip), `school`,
 `somatic`, `material`, `materialCostCp`, and optional `description`,
 `damageTypes`, `effects`, `damageModifiers` and `actions`.
 
+It may also carry the rows the sheet rolls without an `actions` entry:
+
+```json
+{
+  "attack": { "ability": "WIS", "bonus": 0 },
+  "save": { "ability": "DEX" },
+  "damage": [{ "dice": "4d6", "type": "radiant" }],
+  "heal": "2d8",
+  "scaling": [
+    { "level": 5, "damage": [{ "dice": "2d10", "type": "fire" }], "note": "Cantrip upgrade" }
+  ]
+}
+```
+
+`attack.ability` defaults to the class's spellcasting ability. `scaling.level`
+is the slot level for a leveled spell and the character level for a cantrip. A
+spell with none of these is still listed and castable: the Cast button logs the
+spell and spends the slot. An explicit `actions` entry still wins for the mode
+it names; the derived cast adds the rest.
+
 An item has `key`, `name`, `weight` (pounds), `costCp`,
-`requiresAttunement`, and optional `description`, `ammunition`, `weapon`,
-`armour`, `effects`, `damageModifiers` and `actions`. A weapon declares
+`requiresAttunement`, and optional `description`, `isMagicalItem`, `ammunition`,
+`weapon`, `armour`, `effects`, `damageModifiers` and `actions`. A weapon declares
 `category`, `damageDice`, optional `damageType`, `masteryProperty`,
 `versatileDice`, `attackBonus`, `damageBonus`, `thrownRange`, `ammunition` and
 `properties`. Armour declares `armourType`, `baseAc`, optional `maxDexBonus`
 and `stealthDisadvantage`.
+
+`isMagicalItem` is what the inventory sorts on. Omitted means mundane; an
+attunement requirement does not imply it, because a magic rope asks for no
+attunement and a silvered blade asks for none either.
 
 ## Warnings the import may raise
 
 These are reported after a successful import; they never refuse the file:
 
 - an unknown choice kind, or an option that does not match its kind;
-- a repeated level in `maxByLevel` or `preparedCounts` (the highest is kept);
+- a repeated level in `maxByLevel`, `preparedCounts` or `attackCounts` (the
+  highest is kept);
+- an out-of-range `attackCounts` level, or an `attacks` value below 1;
 - an out-of-range `maxByLevel` level or a negative maximum, minimum or count;
 - an unknown subclass `castingProgression`;
 - a background `toolChoice` with no pool, or a count larger than the pool;

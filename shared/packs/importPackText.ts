@@ -5,6 +5,7 @@ import type { PackSummary } from '../models/PackSummary';
 import {
   importPack,
   type ImportMode,
+  type ImportProgressHandler,
   type ImportResult,
 } from './importPack';
 import { PackValidationError, validateStructure, type PackStructureResult } from './validatePack';
@@ -28,6 +29,7 @@ export async function importPackText(
   port: DatabasePort,
   contents: string,
   options: ImportTextOptions = {},
+  onProgress?: ImportProgressHandler,
 ): Promise<PackImportOutcome> {
   const { file } = parsePack(contents);
 
@@ -38,7 +40,7 @@ export async function importPackText(
     }
   }
 
-  const result = await importPack(port, file, options);
+  const result = await importPack(port, file, options, onProgress);
   return { status: 'imported', file, result };
 }
 

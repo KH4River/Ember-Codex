@@ -7,8 +7,10 @@ import type {
   CharacterImportTextOptions,
 } from '../characters/importCharacterText';
 import type { PackSummary } from '../models/PackSummary';
+import type { ImportProgressHandler } from '../packs/importPack';
 import type { ImportTextOptions, PackImportOutcome } from '../packs/importPackText';
 import type { PackRemoval } from '../packs/removePack';
+import type { BundleRestoreResult } from './backupBundle';
 
 /**
  * The whole database surface a renderer may see. Electron answers it from the
@@ -17,7 +19,11 @@ import type { PackRemoval } from '../packs/removePack';
 export interface DatabaseApi {
   listAbilities(): Promise<Ability[]>;
   listPacks(): Promise<PackSummary[]>;
-  importPack(contents: string, options?: ImportTextOptions): Promise<PackImportResult>;
+  importPack(
+    contents: string,
+    options?: ImportTextOptions,
+    onProgress?: ImportProgressHandler,
+  ): Promise<PackImportResult>;
   exportPack(slug: string): Promise<string>;
   removePack(slug: string): Promise<PackRemoval>;
   listCharacters(): Promise<CharacterSummary[]>;
@@ -36,6 +42,10 @@ export interface DatabaseApi {
     contents: string,
     options?: CharacterImportTextOptions,
   ): Promise<CharacterImportResult>;
+  /** Every character and every installed pack as one JSON bundle. */
+  exportBundle(): Promise<string>;
+  /** Restores a bundle through the same importers the single-item files use. */
+  restoreBundle(contents: string): Promise<BundleRestoreResult>;
   listOrigins(): Promise<OriginChoices>;
   listClasses(): Promise<ClassChoice[]>;
   listCreationContent(): Promise<CreationContent>;

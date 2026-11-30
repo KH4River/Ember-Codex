@@ -1,8 +1,10 @@
 import { Component, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 
 import type { PackImportResult } from '@/api/DatabaseApi';
 import type { PackSummary } from '@/models/PackSummary';
+import type { ImportCount, ImportProgress, ImportResult } from '@/packs/importPack';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import { PacksService } from '@/packs/packs.service';
 
@@ -11,11 +13,26 @@ export interface PendingImport {
   installed: PackSummary;
 }
 
+/** What the last import attempt did, including a refusal. The page renders
+ *  this; it never recomputes it from the pack list. */
+export interface ImportReport {
+  /** Null when validation refused the file before its source was read. */
+  name: string | null;
+  status: 'imported' | 'refused';
+  counts: ImportCount[];
+  added: number;
+  updated: number;
+  rowsWritten: number;
+  elapsedMs: number;
+  warnings: string[];
+  reasons: string[];
+}
+
 /** The pack screen. Every flow is one call into PacksService plus one signal;
  *  the page never parses, validates or names a file. */
 @Component({
   selector: 'app-packs-page',
-  imports: [MatButtonModule],
+  imports: [MatButtonModule, MatProgressBarModule],
   templateUrl: './packs-page.html',
   styleUrl: './packs-page.scss',
 })
@@ -29,6 +46,8 @@ export class PacksPage {
   readonly pendingImport = signal<PendingImport | null>(null);
   readonly confirmingRemoval = signal<PackSummary | null>(null);
   readonly newKey = signal('');
+  readonly lastImport = signal<ImportReport | null>(null);
+  readonly importProgress = signal<ImportProgress | null>(null);
 
   constructor() {
     void this.load();
@@ -36,7 +55,10 @@ export class PacksPage {
 
   async importPicked(): Promise<void> {
     await this.busyDuring(async () => {
-      const result = await this.packsService.importPicked();
+      this.lastImport.set(null);
+      const result = await this.packsService.importPicked({}, (progress) =>
+        this.importProgress.set(progress),
+      );
       if (result === null) {
         return;
       }
@@ -101,17 +123,21 @@ export class PacksPage {
 
   private async finishImport(contents: string, options: ImportTextOptions): Promise<void> {
     await this.busyDuring(async () => {
-      await this.handleImport(await this.packsService.import(contents, options));
+      this.lastImport.set(null);
+      const result = await this.packsService.import(contents, options, (progress) =>
+        this.importProgress.set(progress),
+      );
+      await this.handleImport(result);
     });
   }
 
   private async handleImport(result: PackImportResult): Promise<void> {
     if (result.status === 'invalid') {
-      this.problems.set(result.problems);
+      this.lastImport.set(refusal(result.problems));
       return;
     }
     if (result.status === 'blocked') {
-      this.problems.set(result.blockers);
+      this.lastImport.set(refusal(result.blockers));
       return;
     }
     if (result.outcome.status === 'needs-mode') {
@@ -121,13 +147,15 @@ export class PacksPage {
       });
       return;
     }
-    await this.imported(result.outcome.file.source.name);
+    this.lastImport.set(
+      report(result.outcome.file.source.name, result.outcome.result),
+    );
+    await this.imported();
   }
 
-  private async imported(name: string): Promise<void> {
+  private async imported(): Promise<void> {
     this.pendingImport.set(null);
     this.newKey.set('');
-    this.notice.set(`Imported "${name}".`);
     await this.load();
   }
 
@@ -143,6 +171,7 @@ export class PacksPage {
     this.busy.set(true);
     this.problems.set([]);
     this.notice.set(null);
+    this.importProgress.set(null);
     try {
       await work();
     } catch (error) {
@@ -160,4 +189,38 @@ function problemsOf(error: unknown): string[] {
     return [error.message];
   }
   return ['the pack operation failed'];
+}
+
+function report(name: string, result: ImportResult): ImportReport {
+  return {
+    name,
+    status: 'imported',
+    counts: result.counts,
+    added: sum(result.counts, 'inserted'),
+    updated: sum(result.counts, 'updated'),
+    rowsWritten: result.rowsWritten,
+    elapsedMs: result.elapsedMs,
+    warnings: result.warnings,
+    reasons: [],
+  };
+}
+
+function refusal(reasons: string[]): ImportReport {
+  return {
+    name: null,
+    status: 'refused',
+    counts: [],
+    added: 0,
+    updated: 0,
+    rowsWritten: 0,
+    elapsedMs: 0,
+    warnings: [],
+    reasons,
+  };
+}
+
+function sum(counts: readonly ImportCount[], key: 'inserted' | 'updated'): number {
+  let total = 0;
+  for (const count of counts) total += count[key];
+  return total;
 }
