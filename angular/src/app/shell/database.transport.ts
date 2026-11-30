@@ -1,4 +1,4 @@
-import type { DatabasePort } from '@/db/DatabasePort';
+import type { DatabasePort, DatabaseStatement } from '@/db/DatabasePort';
 
 import { CapacitorSqliteDriver } from './capacitor-sqlite.driver';
 import type { ConnectMessage, PortRequest, PortResponse, ReadyMessage } from './database.protocol';
@@ -84,6 +84,8 @@ export class DatabaseTransport {
         return this.driver.exec(args[0] as string);
       case 'run':
         return this.driver.run(args[0] as string, args[1] as readonly unknown[]);
+      case 'runMany':
+        return this.driver.runMany(args[0] as readonly DatabaseStatement[]);
       case 'all':
         return this.driver.all(args[0] as string, args[1] as readonly unknown[]);
       case 'get':

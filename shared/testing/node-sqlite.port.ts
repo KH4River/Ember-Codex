@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
-import type { DatabasePort } from '../db/DatabasePort';
+import type { DatabasePort, DatabaseStatement } from '../db/DatabasePort';
 
 /**
  * A DatabasePort backed by an in-memory node:sqlite database. Test-only, and
@@ -23,6 +23,11 @@ export class NodeSqlitePort implements DatabasePort {
   }
   async run(sql: string, params: readonly unknown[] = []): Promise<void> {
     this.db.prepare(sql).run(...this.bind(params));
+  }
+  async runMany(statements: readonly DatabaseStatement[]): Promise<void> {
+    for (const statement of statements) {
+      this.db.prepare(statement.sql).run(...this.bind(statement.params ?? []));
+    }
   }
   async all<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
     return this.db.prepare(sql).all(...this.bind(params)) as T[];

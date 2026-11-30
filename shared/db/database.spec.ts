@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
-import type { DatabasePort } from './DatabasePort';
+import type { DatabasePort, DatabaseStatement } from './DatabasePort';
 import { runMigrations } from './migrate';
 import { MIGRATIONS } from './migrations.generated';
 import { listAbilities } from './repositories/abilities';
@@ -27,13 +27,13 @@ describe('database bridge', () => {
 
   it('records the applied schema version in user_version', async () => {
     const row = await port.get<{ user_version: number }>('PRAGMA user_version');
-    expect(row?.user_version).toBe(21);
+    expect(row?.user_version).toBe(26);
   });
 
   it('is idempotent: a second migration run changes nothing', async () => {
     await runMigrations(port, MIGRATIONS);
     const row = await port.get<{ user_version: number }>('PRAGMA user_version');
-    expect(row?.user_version).toBe(21);
+    expect(row?.user_version).toBe(26);
     expect(await listAbilities(port)).toHaveLength(6);
   });
 
@@ -172,6 +172,13 @@ class CapacitorSplitPort implements DatabasePort {
   async run(sql: string, params: readonly unknown[] = []): Promise<void> {
     this.db.prepare(sql).run(...(params as unknown as SQLInputValue[]));
   }
+  async runMany(statements: readonly DatabaseStatement[]): Promise<void> {
+    for (const statement of statements) {
+      this.db
+        .prepare(statement.sql)
+        .run(...((statement.params ?? []) as unknown as SQLInputValue[]));
+    }
+  }
   async all<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
     return this.db.prepare(sql).all(...(params as unknown as SQLInputValue[])) as T[];
   }
@@ -201,7 +208,7 @@ describe('Capacitor statement split', () => {
     await runMigrations(port, MIGRATIONS);
 
     const row = await port.get<{ user_version: number }>('PRAGMA user_version');
-    expect(row?.user_version).toBe(21);
+    expect(row?.user_version).toBe(26);
     expect(await listAbilities(port)).toHaveLength(6);
     await port.close();
   });
