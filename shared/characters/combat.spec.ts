@@ -5,13 +5,18 @@ import {
   durationToRounds,
   nextRound,
   nextTurn,
+  recordDeathSave,
+  resetDeathSaves,
+  resolveDeathSave,
   resourceMax,
   resourceTotal,
   rollD20,
   rollDice,
   seededRandom,
+  tickConditions,
   tickEffects,
 } from './combat';
+import type { D20Roll } from './combat';
 import type { ActiveEffect } from '../models/Sheet';
 
 const effect = (overrides: Partial<ActiveEffect>): ActiveEffect => ({
@@ -49,6 +54,20 @@ describe('combat engine', () => {
     expect(ticked.remaining.map((entry) => entry.id)).toEqual([1, 2, 4]);
     expect(ticked.expired.map((entry) => entry.id)).toEqual([3]);
     expect(ticked.remaining.find((entry) => entry.id === 1)?.remaining).toBe(1);
+  });
+
+  it('counts a timed condition down at the end of a turn', () => {
+    const ticked = tickConditions([
+      { condition: 'frightened', remainingRounds: null, severity: 1 },
+      { condition: 'marked', remainingRounds: 2, severity: 1 },
+      { condition: 'prone', remainingRounds: 1, severity: 1 },
+    ]);
+
+    expect(ticked.remaining).toEqual([
+      { condition: 'frightened', remainingRounds: null, severity: 1 },
+      { condition: 'marked', remainingRounds: 1, severity: 1 },
+    ]);
+    expect(ticked.expired.map((condition) => condition.condition)).toEqual(['prone']);
   });
 
   it('uses max(10, half damage) for a concentration save', () => {
@@ -146,5 +165,63 @@ describe('combat engine', () => {
     expect(advantage.natural).toBe(Math.max(...advantage.dice));
     const disadvantage = rollD20(4, 'disadvantage', random);
     expect(disadvantage.natural).toBe(Math.min(...disadvantage.dice));
+  });
+});
+
+describe('death saves', () => {
+  const d20 = (natural: number): D20Roll => ({
+    dice: [natural],
+    natural,
+    total: natural,
+    advantage: false,
+    disadvantage: false,
+  });
+
+  it('succeeds on a 10 or better and fails below it, with no ability', () => {
+    expect(resolveDeathSave({ successes: 0, failures: 0 }, d20(10))).toMatchObject({
+      successes: 1,
+      failures: 0,
+      label: 'Success',
+    });
+    expect(resolveDeathSave({ successes: 0, failures: 0 }, d20(9))).toMatchObject({
+      successes: 0,
+      failures: 1,
+      label: 'Failure',
+    });
+  });
+
+  it('counts a natural 1 as two failures', () => {
+    expect(resolveDeathSave({ successes: 0, failures: 1 }, d20(1))).toMatchObject({
+      failures: 3,
+      label: 'Natural 1: two failures',
+    });
+  });
+
+  it('brings the character back at 1 hit point on a natural 20', () => {
+    expect(resolveDeathSave({ successes: 2, failures: 2 }, d20(20))).toMatchObject({
+      successes: 0,
+      hitPoints: 1,
+      label: 'Natural 20: back at 1 hit point',
+    });
+  });
+
+  it('names the third success Stable and the third failure Dead', () => {
+    expect(resolveDeathSave({ successes: 2, failures: 0 }, d20(12)).label).toBe('Stable');
+    expect(resolveDeathSave({ successes: 0, failures: 2 }, d20(4)).label).toBe('Dead');
+  });
+
+  it('restarts the saves when damage breaks a stable character', () => {
+    expect(recordDeathSave({ successes: 3, failures: 0 }, 'failure')).toEqual({
+      successes: 0,
+      failures: 1,
+    });
+  });
+
+  it('caps a manual count at three and clears both on healing', () => {
+    expect(recordDeathSave({ successes: 3, failures: 3 }, 'success')).toEqual({
+      successes: 3,
+      failures: 3,
+    });
+    expect(resetDeathSaves()).toEqual({ successes: 0, failures: 0 });
   });
 });

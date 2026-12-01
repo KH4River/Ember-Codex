@@ -11,6 +11,9 @@ import { FIXTURE_SQL } from '../../testing/pack-fixture';
 import { NodeSqlitePort } from '../../testing/node-sqlite.port';
 import { saveCharacter } from '../../characters/saveCharacter';
 import { exportCharacter } from '../../characters/exportCharacter';
+import { deriveSheet } from '../../characters/derive';
+import { importPack } from '../../packs/importPack';
+import { SRD_PACK_JSON } from '../../srd/srdPack';
 import { loadSheet, saveCombatState } from './sheet';
 
 /** The sheet's database half: the caster table, the pact pool, resources,
@@ -55,6 +58,25 @@ INSERT INTO resource_max_term (resource_id, term_no, kind, amount, multiplier) V
 
 INSERT INTO resource_recovery (resource_id, event, amount) VALUES
   ((SELECT id FROM resource WHERE slug = 'ki'), 'short_rest', NULL);
+
+INSERT INTO invocation (source_id, slug, name, description, min_level, repeatable) VALUES
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'eldritch-mind-test',
+   'Eldritch Mind (test)', 'A test invocation that carries a speed effect.', 1, 0);
+
+INSERT INTO effect (source_id, slug, name, base_value) VALUES
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'eldritch-mind-focus',
+   'Eldritch Mind (focus)', 0);
+
+INSERT INTO effect_speed (effect_id, speed_delta) VALUES
+  ((SELECT id FROM effect WHERE slug = 'eldritch-mind-focus'), 5);
+
+INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, amount) VALUES
+  ((SELECT id FROM effect WHERE slug = 'eldritch-mind-focus'),
+   (SELECT id FROM roll_scope WHERE code = 'save'), 'advantage', 0);
+
+INSERT INTO invocation_effect (invocation_id, effect_id) VALUES
+  ((SELECT id FROM invocation WHERE slug = 'eldritch-mind-test'),
+   (SELECT id FROM effect WHERE slug = 'eldritch-mind-focus'));
 `;
 
 function caster(
@@ -90,6 +112,7 @@ function combatSave(overrides: Partial<SheetCombatSave> = {}): SheetCombatSave {
     hp: { max: 12, current: 4, temp: 3 },
     inspiration: true,
     rests: { short: 2, long: 1 },
+    items: [],
     resources: [],
     activeEffects: [],
     concentration: null,
@@ -315,6 +338,143 @@ describe('sheet repository', () => {
     });
   });
 
+  it('reads the feature text the character reaches, with its owner', async () => {
+    await saveCharacter(port, characterFixture);
+
+    const features = (await loadSheet(port, characterFixture.uuid))?.features ?? [];
+
+    expect(features.find((feature) => feature.ref === 'my-homebrew/second-wind')).toEqual({
+      ref: 'my-homebrew/second-wind',
+      name: 'Second Wind',
+      description: 'You have a limited well of stamina you can draw on.',
+      ownerKind: 'class',
+      owner: 'my-homebrew/fighter',
+      ownerName: 'Fighter',
+      level: 1,
+    });
+    expect(
+      features.find((feature) => feature.ref === 'my-homebrew/improved-critical')?.ownerKind,
+    ).toBe('subclass');
+    expect(features.find((feature) => feature.ref === 'my-homebrew/trance')?.ownerKind).toBe(
+      'variant',
+    );
+    expect(features.find((feature) => feature.ref === 'my-homebrew/roadwise')?.ownerKind).toBe(
+      'background',
+    );
+    expect(
+      features.find((feature) => feature.ref === 'my-homebrew/elf-darkvision')?.level,
+    ).toBeNull();
+  });
+
+  it('reads armour and weapon training from the classes and the owned features', async () => {
+    await saveCharacter(port, characterFixture);
+
+    const training = (await loadSheet(port, characterFixture.uuid))?.training;
+
+    expect(training?.armourTypes.sort()).toEqual(['heavy', 'light', 'medium', 'shield']);
+    expect(training?.weaponCategories.sort()).toEqual(['martial_melee', 'simple_melee']);
+    expect(training?.tools).toEqual(["Smith's Tools", "Thieves' Tools"]);
+    expect(training?.languages).toEqual(['Old Tongue']);
+  });
+
+  it('derives a weapon attack and the class attack count from the tables', async () => {
+    await port.exec(
+      `INSERT INTO class_attack_count (class_id, class_level, attacks)
+       VALUES ((SELECT id FROM class WHERE slug = 'fighter'), 5, 2)`,
+    );
+    const fighter: Character = {
+      ...characterFixture,
+      classes: [
+        { class: 'my-homebrew/fighter', level: 5, subclass: 'my-homebrew/champion' },
+        { class: 'my-homebrew/star-priest', level: 1, subclass: null },
+      ],
+    };
+    await saveCharacter(port, fighter);
+
+    const sheet = await loadSheet(port, fighter.uuid);
+    const longsword = sheet?.actions.find(
+      (entry) => entry.ref === 'weapon:my-homebrew/longsword',
+    );
+
+    expect(longsword).toMatchObject({ source: 'weapon', group: 'attack', attacks: 2 });
+    expect(longsword?.steps).toHaveLength(2);
+    expect(longsword?.steps[0]).toMatchObject({
+      ability: 'STR',
+      proficiency: 'weapon',
+      bonus: 1,
+      damage: [{ dice: '1d8', type: 'slashing' }],
+      damageBonus: 4,
+    });
+    expect(longsword?.note).toContain('Sap');
+    expect(sheet?.actions.map((entry) => entry.ref)).toContain('core/unarmed-strike');
+  });
+
+  it('reads a spell’s attack, damage and scaling rows', async () => {
+    await port.exec(`
+      INSERT INTO spell_attack (spell_id, ability_id, bonus)
+        VALUES ((SELECT id FROM spell WHERE slug = 'guiding-bolt'),
+                (SELECT id FROM ability WHERE code = 'WIS'), 0);
+      INSERT INTO spell_damage (spell_id, damage_no, dice, damage_type_id)
+        VALUES ((SELECT id FROM spell WHERE slug = 'guiding-bolt'), 1, '4d6',
+                (SELECT id FROM damage_type WHERE slug = 'radiant'));
+      INSERT INTO spell_scaling (spell_id, level, damage_no, dice, damage_type_id)
+        VALUES ((SELECT id FROM spell WHERE slug = 'guiding-bolt'), 2, 1, '5d6',
+                (SELECT id FROM damage_type WHERE slug = 'radiant'));
+    `);
+    await saveCharacter(port, characterFixture);
+
+    const spells = (await loadSheet(port, characterFixture.uuid))?.spells ?? [];
+    const guiding = spells.find(
+      (spell) => spell.ref === 'my-homebrew/guiding-bolt' && !spell.granted,
+    );
+
+    expect(guiding?.attack).toEqual({ ability: 'WIS', bonus: 0 });
+    expect(guiding?.damage).toEqual([{ dice: '4d6', type: 'radiant' }]);
+    expect(guiding?.scaling).toEqual([
+      { level: 2, damage: [{ dice: '5d6', type: 'radiant' }], heal: null, note: null },
+    ]);
+  });
+
+  it('derives a cast action for a spell the character holds', async () => {
+    await saveCharacter(port, characterFixture);
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    const guiding = sheet?.actions.find(
+      (entry) => entry.source === 'spell' && entry.name === 'Guiding Bolt',
+    );
+
+    expect(guiding).toMatchObject({ group: 'magic', slotLevel: 1 });
+    expect(guiding?.costs[0]).toMatchObject({ kind: 'spell_slot', pool: 'spellcasting' });
+  });
+
+  it('replaces the carried item rows the sheet edits', async () => {
+    await saveCharacter(port, characterFixture);
+
+    await saveCombatState(
+      port,
+      characterFixture.uuid,
+      combatSave({
+        items: [
+          { item: 'my-homebrew/longsword', quantity: 2, equipped: false, attuned: true },
+        ],
+      }),
+    );
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    expect(sheet?.character.items).toEqual([
+      { item: 'my-homebrew/longsword', quantity: 2, equipped: false, attuned: true },
+    ]);
+    expect(sheet?.items.find((item) => item.ref === 'my-homebrew/longsword')?.weight).toBe(
+      3,
+    );
+    expect(sheet?.items.find((item) => item.ref === 'my-homebrew/longsword')).toMatchObject({
+      costCp: 1500,
+      requiresAttunement: false,
+      isMagicalItem: false,
+      hasEffects: false,
+    });
+  });
+
   it('reads manual AC and speed back, with NULL meaning derived', async () => {
     await saveCharacter(port, characterFixture);
     expect((await loadSheet(port, characterFixture.uuid))?.character.rules).toMatchObject({
@@ -332,6 +492,38 @@ describe('sheet repository', () => {
       armourClassOverride: 21,
       speedOverride: 25,
     });
+  });
+
+  it('reads the spells the character holds, with the source that granted them', async () => {
+    await saveCharacter(port, characterFixture);
+
+    const spells = (await loadSheet(port, characterFixture.uuid))?.spells ?? [];
+
+    expect(spells.find((spell) => spell.ref === 'my-homebrew/guiding-bolt')).toMatchObject({
+      level: 1,
+      school: 'evocation',
+      castingTime: '1 action',
+      range: '120 feet',
+      components: 'V, S',
+      classRef: 'my-homebrew/star-priest',
+      prepared: true,
+      inSpellbook: true,
+      granted: false,
+    });
+    expect(
+      spells.find((spell) => spell.ref === 'my-homebrew/word-of-light' && !spell.granted),
+    ).toMatchObject({ level: 0, classRef: 'my-homebrew/star-priest', prepared: false });
+    expect(
+      spells.find((spell) => spell.ref === 'my-homebrew/word-of-light' && spell.granted),
+    ).toMatchObject({ classRef: null, prepared: false, inSpellbook: false });
+  });
+
+  it('does not show a spell the character does not hold', async () => {
+    await saveCharacter(port, characterFixture);
+
+    const spells = (await loadSheet(port, characterFixture.uuid))?.spells ?? [];
+
+    expect(spells.map((spell) => spell.ref)).not.toContain('my-homebrew/starfall');
   });
 
   it('round-trips the combat state the tracker saves', async () => {
@@ -401,6 +593,89 @@ describe('sheet repository', () => {
     expect(sheet.concentration?.name).toBe('Second Wind');
     expect(sheet.rollLog).toHaveLength(1);
     expect(sheet.rollLog[0]).toMatchObject({ label: 'Attack', total: 17 });
+  });
+
+  it('reads an invocation effect only when the invocation was picked', async () => {
+    const unpicked: Character = { ...characterFixture, invocations: [] };
+    await saveCharacter(port, unpicked);
+    const before = await loadSheet(port, unpicked.uuid);
+    expect(before?.effects.map((effect) => effect.ref)).not.toContain(
+      'my-homebrew/eldritch-mind-focus',
+    );
+
+    const picked: Character = {
+      ...characterFixture,
+      invocations: ['my-homebrew/eldritch-mind-test'],
+    };
+    await saveCharacter(port, picked);
+    const sheet = await loadSheet(port, picked.uuid);
+    const effect = sheet?.effects.find(
+      (entry) => entry.ref === 'my-homebrew/eldritch-mind-focus',
+    );
+
+    expect(effect).toMatchObject({
+      source: 'my-homebrew/eldritch-mind-test',
+      name: 'Eldritch Mind (focus)',
+      speedDelta: 5,
+    });
+    expect(effect?.rollModifiers).toContainEqual({
+      scope: 'save',
+      ability: null,
+      kind: 'advantage',
+      amount: 0,
+      dice: null,
+      damageType: null,
+      trigger: null,
+    });
+  });
+
+  it('reads an item effect only while the item is equipped', async () => {
+    const equipped: Character = {
+      ...characterFixture,
+      uuid: '8b1f0000-0000-4000-8000-0000000000e1',
+      items: [{ item: 'my-homebrew/ember-dagger', quantity: 1, equipped: true, attuned: false }],
+    };
+    await saveCharacter(port, equipped);
+    const withEffect = await loadSheet(port, equipped.uuid);
+    expect(withEffect?.effects.map((effect) => effect.ref)).toContain(
+      'my-homebrew/dagger-warmth',
+    );
+    expect(withEffect?.items.find((item) => item.ref === 'my-homebrew/ember-dagger')).toMatchObject({
+      costCp: 500,
+      requiresAttunement: true,
+      isMagicalItem: true,
+      hasEffects: true,
+    });
+
+    const unequipped: Character = {
+      ...equipped,
+      items: [{ item: 'my-homebrew/ember-dagger', quantity: 1, equipped: false, attuned: false }],
+    };
+    await saveCharacter(port, unequipped);
+    const withoutEffect = await loadSheet(port, unequipped.uuid);
+    expect(withoutEffect?.effects.map((effect) => effect.ref)).not.toContain(
+      'my-homebrew/dagger-warmth',
+    );
+  });
+
+  it('reads the SRD Wood Elf speed effect and applies it to the sheet speed', async () => {
+    await importPack(port, JSON.parse(SRD_PACK_JSON));
+    const woodElf: Character = {
+      ...characterFixture,
+      uuid: '8b1f0000-0000-4000-8000-0000000000e2',
+      species: 'srd-5.2.1/elf',
+      variant: 'srd-5.2.1/elven-lineage-wood-elf',
+    };
+    await saveCharacter(port, woodElf);
+
+    const sheet = await loadSheet(port, woodElf.uuid);
+    if (sheet === undefined) throw new Error('the wood elf did not load');
+
+    expect(sheet.speed).toBe(30);
+    expect(sheet.effects.map((effect) => effect.ref)).toContain(
+      'srd-5.2.1/elven-lineage-wood-elf-wood-elf-speed-increase-speed',
+    );
+    expect(deriveSheet(sheet).speed).toBe(35);
   });
 
   it('exports the state the character owns and not the encounter clock', async () => {

@@ -6,7 +6,14 @@ import type {
   CharacterBackgroundAsi,
 } from '../models/Character';
 import { ABILITY_CODES } from '../models/Character';
-import type { SheetData, SheetDerived, SheetItemContent } from '../models/Sheet';
+import type {
+  EffectRollScope,
+  SheetData,
+  SheetDerived,
+  SheetEffect,
+  SheetEffectRollModifier,
+  SheetItemContent,
+} from '../models/Sheet';
 
 /** Rules-derived values that must not be typed in by the player: saving-throw
  *  proficiency and hit points come from the chosen class and ability scores. */
@@ -32,15 +39,30 @@ function bonusFor(
     .reduce((sum, entry) => sum + entry.bonus, 0);
 }
 
-/** The final score: the base, the background bonuses and every ASI bonus. */
-export function effectiveAbilityScore(character: Character, ability: AbilityCode): number {
+/** The final score: the base, the background bonuses, every ASI bonus and the
+ *  modifiers the character's own effects contribute. An effect's `amount` is
+ *  a modifier delta, so it moves the score by twice that many points. */
+export function effectiveAbilityScore(
+  character: Character,
+  ability: AbilityCode,
+  effects: readonly SheetEffect[] = [],
+): number {
   const base = character.abilities.find((entry) => entry.ability === ability)?.base ?? 10;
-  return effectiveAbilityScoreFor(
+  let score = effectiveAbilityScoreFor(
     ability,
     base,
     character.backgroundAsi,
     character.asiBonuses,
   );
+  for (const effect of effects) {
+    for (const modifier of effect.abilityModifiers) {
+      if (modifier.ability !== ability) continue;
+      if (modifier.amount === 0) continue;
+      if (score >= modifier.maxScore) continue;
+      score = Math.min(modifier.maxScore, score + modifier.amount * 2);
+    }
+  }
+  return score;
 }
 
 export function abilityModifier(score: number): number {
@@ -105,11 +127,15 @@ export function deriveSheet(sheet: SheetData): SheetDerived {
   const character = sheet.character;
   const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
   const proficiencyBonus = proficiencyBonusFor(level);
-  const dexterity = abilityModifier(effectiveAbilityScore(character, 'DEX'));
+  const score = (ability: AbilityCode): number =>
+    effectiveAbilityScore(character, ability, sheet.effects);
+  const dexterity = abilityModifier(score('DEX'));
+  const baseArmourClass = armourClass(character, sheet.items, dexterity);
+  const baseSpeed = speedWithEffects(sheet.speed, sheet.effects);
 
   const skills = sheet.skills.map((skill) => {
     const pick = character.skills.find((entry) => entry.skill === skill.ref);
-    const modifier = abilityModifier(effectiveAbilityScore(character, skill.ability));
+    const modifier = abilityModifier(score(skill.ability));
     let total = modifier;
     if (pick?.proficient === true) total += proficiencyBonus;
     if (pick?.expertise === true) total += proficiencyBonus;
@@ -125,10 +151,12 @@ export function deriveSheet(sheet: SheetData): SheetDerived {
 
   return {
     proficiencyBonus,
-    armourClass: character.rules.armourClassOverride ?? armourClass(character, sheet.items, dexterity),
+    armourClass: character.rules.armourClassOverride ?? baseArmourClass,
+    armourClassBase: baseArmourClass,
     initiative: dexterity,
-    speed: character.rules.speedOverride ?? sheet.speed,
-    saves: savingThrows(character, proficiencyBonus),
+    speed: character.rules.speedOverride ?? baseSpeed,
+    speedBase: baseSpeed,
+    saves: savingThrows(character, proficiencyBonus, sheet.effects),
     skills,
     passives: skills.map((skill) => ({
       ref: skill.ref,
@@ -139,11 +167,98 @@ export function deriveSheet(sheet: SheetData): SheetDerived {
   };
 }
 
-function savingThrows(character: Character, proficiencyBonus: number) {
+/** A speed effect adds to the species base; a manual override wins above. */
+export function speedWithEffects(
+  baseSpeed: number | null,
+  effects: readonly SheetEffect[],
+): number | null {
+  if (baseSpeed === null) return null;
+  const delta = effects.reduce((sum, effect) => sum + effect.speedDelta, 0);
+  return Math.max(0, baseSpeed + delta);
+}
+
+/** The lowest critical threshold an owned effect declares; 20 when none does. */
+export function criticalThreshold(effects: readonly SheetEffect[]): number {
+  let threshold = 20;
+  for (const effect of effects) {
+    if (effect.critThreshold === null) continue;
+    threshold = Math.min(threshold, effect.critThreshold);
+  }
+  return threshold;
+}
+
+export type EffectRollMode = 'normal' | 'advantage' | 'disadvantage';
+
+export interface EffectRollBonus {
+  /** Flat modifiers that add to the d20 check. */
+  modifier: number;
+  mode: EffectRollMode;
+  /** Dice riders, rolled by the caller so the sheet owns randomness. */
+  dice: SheetEffectRollModifier[];
+  /** Named contributions, for the log detail. */
+  notes: string[];
+}
+
+/** The effect modifiers that match a roll's scopes and ability. An advantage
+ *  and a disadvantage cancel; a rider whose scope names an ability applies
+ *  only to that ability. */
+export function effectRollBonus(
+  effects: readonly SheetEffect[],
+  scopes: readonly EffectRollScope[],
+  ability: AbilityCode | null,
+): EffectRollBonus {
+  let modifier = 0;
+  let advantage = false;
+  let disadvantage = false;
+  const dice: SheetEffectRollModifier[] = [];
+  const notes: string[] = [];
+  for (const effect of effects) {
+    for (const roll of effect.rollModifiers) {
+      if (!scopes.includes(roll.scope)) continue;
+      if (roll.ability !== null && ability !== null && roll.ability !== ability) continue;
+      if (roll.kind === 'flat') {
+        modifier += roll.amount;
+        notes.push(`${effect.name}: ${signed(roll.amount)}`);
+        continue;
+      }
+      if (roll.kind === 'dice' && roll.dice !== null) {
+        dice.push(roll);
+        notes.push(`${effect.name}: ${roll.dice}`);
+        continue;
+      }
+      if (roll.kind === 'advantage') {
+        advantage = true;
+        notes.push(`${effect.name}: advantage`);
+        continue;
+      }
+      if (roll.kind === 'disadvantage') {
+        disadvantage = true;
+        notes.push(`${effect.name}: disadvantage`);
+        continue;
+      }
+      notes.push(`${effect.name}: ${roll.kind}`);
+    }
+  }
+  let mode: EffectRollMode = 'normal';
+  if (advantage && !disadvantage) mode = 'advantage';
+  if (disadvantage && !advantage) mode = 'disadvantage';
+  return { modifier, mode, dice, notes };
+}
+
+function signed(value: number): string {
+  if (value > 0) return `+${value}`;
+  return `${value}`;
+}
+
+function savingThrows(
+  character: Character,
+  proficiencyBonus: number,
+  effects: readonly SheetEffect[],
+) {
   const rows = [];
   for (const ability of ABILITY_CODES) {
     const entry = character.abilities.find((row) => row.ability === ability);
-    const modifier = abilityModifier(effectiveAbilityScore(character, ability));
+    const modifier = abilityModifier(effectiveAbilityScore(character, ability, effects));
     const proficient = entry?.proficient === true;
     rows.push({
       ability,
@@ -159,7 +274,7 @@ function spellcasting(sheet: SheetData, proficiencyBonus: number) {
   for (const entry of sheet.classes) {
     if (entry.spellcastingAbility === null) continue;
     const modifier = abilityModifier(
-      effectiveAbilityScore(sheet.character, entry.spellcastingAbility),
+      effectiveAbilityScore(sheet.character, entry.spellcastingAbility, sheet.effects),
     );
     rows.push({
       class: entry.ref,
