@@ -1,24 +1,159 @@
 <div class="page sheet">
-  <header class="page-header sheet-head">
-    <div class="sheet-identity">
-      @if (character()?.image?.src; as src) {
-        <img class="portrait" [src]="src" [alt]="character()?.image?.altText ?? ''" />
-      }
-      <div>
-        <h1 class="page-title">{{ character()?.name ?? 'Character sheet' }}</h1>
-        @if (classLine(); as line) {
-          <p class="page-subtitle">{{ line }}</p>
+  <header class="sheet-header">
+    <div class="sheet-head">
+      <div class="sheet-identity">
+        @if (character()?.image?.src; as src) {
+          <img class="portrait" [src]="src" [alt]="character()?.image?.altText ?? ''" />
+        }
+        <div class="identity-copy">
+          <h1 class="page-title">{{ character()?.name ?? 'Character sheet' }}</h1>
+          @if (classLine(); as line) {
+            <p class="page-subtitle">{{ line }}</p>
+          }
+        </div>
+        @if (totalLevel() > 0) {
+          <span class="pill level-pill">Level {{ totalLevel() }}</span>
         }
       </div>
+      <div class="actions sheet-links">
+        @if (totalLevel() > 0 && totalLevel() < 20) {
+          <a
+            matButton="outlined"
+            [routerLink]="['/characters', uuid(), 'level-up']"
+            queryParamsHandling="preserve"
+          >
+            Level up
+          </a>
+        }
+        <a
+          matButton="outlined"
+          [routerLink]="['/character', uuid()]"
+          queryParamsHandling="preserve"
+        >
+          Edit
+        </a>
+        <a matButton="text" routerLink="/characters">Characters</a>
+      </div>
     </div>
-    <div class="actions">
-      @if (totalLevel() > 0) {
-        <span class="pill">Level {{ totalLevel() }}</span>
+
+    @if (derived(); as computed) {
+      <div class="vitals-strip" aria-label="At a glance">
+        <div class="mini-vital">
+          <span class="vital-label">AC</span>
+          <strong class="vital-value">{{ computed.armourClass }}</strong>
+          @if (acOverridden()) {
+            <span class="vital-note">manual</span>
+          }
+        </div>
+        @if (character(); as current) {
+          <div class="mini-vital mini-hp" [class.low]="hpPercent() <= 25">
+            <span class="vital-label">HP</span>
+            <strong class="vital-value">
+              {{ current.hp.current }}<span class="vital-max">/ {{ current.hp.max }}</span>
+            </strong>
+            @if (current.hp.temp > 0) {
+              <span class="vital-note">+{{ current.hp.temp }} temp</span>
+            }
+            <div class="mini-hp-controls">
+              <input
+                type="number"
+                min="0"
+                aria-label="Damage or healing amount"
+                [value]="damageAmount()"
+                (input)="setDamage($any($event.target).value)"
+              />
+              <button type="button" class="mini-button" (click)="takeDamage()">
+                Damage
+              </button>
+              <button type="button" class="mini-button" (click)="heal()">Heal</button>
+            </div>
+          </div>
+        }
+        <div class="mini-vital">
+          <span class="vital-label">Initiative</span>
+          <strong class="vital-value">{{ signed(computed.initiative) }}</strong>
+        </div>
+        @if (computed.speed !== null) {
+          <div class="mini-vital">
+            <span class="vital-label">Speed</span>
+            <strong class="vital-value">{{ computed.speed }} ft</strong>
+            @if (speedOverridden()) {
+              <span class="vital-note">manual</span>
+            }
+          </div>
+        }
+        <div class="mini-vital">
+          <span class="vital-label">Proficiency</span>
+          <strong class="vital-value">{{ signed(computed.proficiencyBonus) }}</strong>
+        </div>
+      </div>
+    }
+
+    @if (sheet()?.concentration; as concentration) {
+      <p class="concentration-flag" role="status">
+        Concentrating: <strong>{{ concentration.name }}</strong>
+        @if (concentration.remaining !== null) {
+          <span class="vital-note">{{ roundsText(concentration.remaining) }} left</span>
+        }
+      </p>
+    }
+
+    <nav class="view-switch" aria-label="Sheet views">
+      @for (tab of views; track tab.view) {
+        <button
+          type="button"
+          class="view-tab"
+          [class.active]="activeView() === tab.view"
+          [attr.aria-pressed]="activeView() === tab.view"
+          (click)="selectView(tab.view)"
+        >
+          {{ tab.label }}
+        </button>
       }
-      <a matButton="outlined" [routerLink]="['/character', uuid()]">Edit</a>
-      <a matButton="text" routerLink="/characters">Characters</a>
-    </div>
+    </nav>
   </header>
+
+  @if (rollDisplay(); as rolled) {
+    <aside
+      class="roll-banner"
+      [class.rolling]="rolling()"
+      role="status"
+      aria-live="polite"
+    >
+      <div class="roll-dice" aria-hidden="true">
+        @for (die of shownDice(); track $index) {
+          <span [class]="'die die-d' + die.sides">{{ die.value }}</span>
+        }
+      </div>
+      <div class="roll-copy">
+        <span class="roll-label">{{ rolled.label }}</span>
+        <strong class="roll-total">{{ rolled.total }}</strong>
+      </div>
+      <button
+        type="button"
+        class="roll-close"
+        aria-label="Dismiss roll"
+        (click)="clearRoll()"
+      >
+        ×
+      </button>
+    </aside>
+  }
+
+  @if (pendingReplace(); as pending) {
+    <div class="replace" role="alert">
+      <p class="hint">
+        "{{ pending.action.name }}" would replace the concentration on
+        "{{ sheet()?.concentration?.name }}".
+      </p>
+      <div class="actions">
+        <button matButton="filled" type="button" (click)="confirmReplace()">
+          Replace
+        </button>
+        <button mat-button type="button" (click)="cancelReplace()">Cancel</button>
+      </div>
+    </div>
+  }
 
   @if (problems().length > 0) {
     <ul class="problems" role="alert">
@@ -33,63 +168,54 @@
 
   @if (sheet(); as data) {
     @if (derived(); as computed) {
-      <section class="card vitals" aria-label="At a glance">
-        <article class="vital">
-          <span class="vital-label">Armour class</span>
-          <strong class="vital-value">{{ computed.armourClass }}</strong>
-          @if (data.character.rules.armourClassOverride !== null) {
-            <span class="vital-note">manual override</span>
+      @if (activeView() === 'overview') {
+        <section class="card">
+          <h2 class="card-title">Abilities</h2>
+          @for (section of abilitySections(); track section.label) {
+            <h3 class="group-title">{{ section.label }}</h3>
+            <div class="ability-grid">
+              @for (group of section.rows; track group.ability) {
+                <article class="ability">
+                  <header class="ability-head">
+                    <span class="ability-name">{{ group.name }}</span>
+                    <span class="tag-ability">{{ group.ability }}</span>
+                  </header>
+                  <div class="ability-score">
+                    <strong class="ability-score-value">{{ group.score }}</strong>
+                    <span class="ability-mod">{{ signed(group.modifier) }}</span>
+                  </div>
+                  <div class="ability-save" [class.proficient]="group.proficient">
+                    <span class="tag-ability">Save</span>
+                    @if (group.proficient) {
+                      <span class="badge">Proficient</span>
+                    }
+                    <strong class="ability-save-value">{{ signed(group.save) }}</strong>
+                  </div>
+                  <ul class="ability-skills">
+                    @for (skill of group.skills; track skill.ref) {
+                      <li class="skill" [class.proficient]="skill.proficient">
+                        <span class="skill-name">{{ skill.name }}</span>
+                        <span class="skill-tags">
+                          @if (skill.expertise) {
+                            <span class="badge">Expertise</span>
+                          } @else if (skill.proficient) {
+                            <span class="badge">Proficient</span>
+                          }
+                        </span>
+                        <strong class="skill-value">{{ signed(skill.modifier) }}</strong>
+                      </li>
+                    }
+                  </ul>
+                </article>
+              }
+            </div>
           }
-        </article>
-        <article class="vital">
-          <span class="vital-label">Initiative</span>
-          <strong class="vital-value">{{ signed(computed.initiative) }}</strong>
-        </article>
-        @if (computed.speed !== null) {
-          <article class="vital">
-            <span class="vital-label">Speed</span>
-            <strong class="vital-value">{{ computed.speed }} ft</strong>
-            @if (data.character.rules.speedOverride !== null) {
-              <span class="vital-note">manual override</span>
-            }
-          </article>
-        }
-        @if (passivePerception(); as passive) {
-          <article class="vital">
-            <span class="vital-label">Passive Perception</span>
-            <strong class="vital-value">{{ passive.value }}</strong>
-          </article>
-        }
-        <article class="vital">
-          <span class="vital-label">Proficiency</span>
-          <strong class="vital-value">{{ signed(computed.proficiencyBonus) }}</strong>
-        </article>
-        <div class="override-row">
-          <label class="field">
-            <span>AC override</span>
-            <input
-              type="number"
-              min="0"
-              [value]="data.character.rules.armourClassOverride ?? ''"
-              (change)="setAcOverride($any($event.target).value)"
-            />
-          </label>
-          <label class="field">
-            <span>Speed override</span>
-            <input
-              type="number"
-              min="0"
-              [value]="data.character.rules.speedOverride ?? ''"
-              (change)="setSpeedOverride($any($event.target).value)"
-            />
-          </label>
-        </div>
-      </section>
+        </section>
 
-      <div class="combat-row">
-        <section class="card hp-card" [class.low]="hpPercent() <= 25">
+        <section class="card hp-card" [class.low]="hpPercent() <= 25" [class.down]="isDown()">
           <div class="card-head">
-            <h2 class="card-title">Hit points</h2>
+            <h2 class="card-title">Hit points &amp; armour</h2>
+            <span class="pill">AC {{ computed.armourClass }}</span>
             @if (data.character.inspiration) {
               <span class="badge">Inspired</span>
             }
@@ -112,6 +238,9 @@
           >
             <span class="hp-fill" [style.width.%]="hpPercent()"></span>
           </div>
+          @if (acOverridden()) {
+            <p class="hint">Manual AC override; the derivation gives {{ computed.armourClassBase }}.</p>
+          }
           <div class="hp-controls">
             <label class="field">
               <span>Amount</span>
@@ -129,31 +258,139 @@
               </button>
               <button matButton="outlined" type="button" (click)="heal()">Heal</button>
             </div>
+            <label class="field">
+              <span>Temp HP</span>
+              <input
+                type="number"
+                min="0"
+                aria-label="Temporary hit points"
+                [value]="data.character.hp.temp"
+                (change)="setTempHp($any($event.target).value)"
+              />
+            </label>
           </div>
-          <div
-            class="death-saves"
-            role="group"
-            [attr.aria-label]="'Death saves: ' + data.combat.deathSaveSuccesses + ' successes, ' + data.combat.deathSaveFailures + ' failures'"
-          >
-            <div class="death-row">
-              <span class="vital-label">Successes</span>
-              <span class="pips" aria-hidden="true">
-                @for (slot of deathSavePips; track slot) {
-                  <span class="pip" [class.filled]="data.combat.deathSaveSuccesses >= slot"></span>
-                }
-              </span>
+
+          @if (isDown()) {
+            <div
+              class="death-saves"
+              role="group"
+              [attr.aria-label]="'Death saves: ' + data.combat.deathSaveSuccesses + ' successes, ' + data.combat.deathSaveFailures + ' failures'"
+            >
+              <div class="card-head">
+                <h3 class="subheading">Death saves</h3>
+                <span class="pill" [class.dead]="deathState() === 'Dead'">
+                  {{ deathState() }}
+                </span>
+              </div>
+              <div class="death-row">
+                <span class="vital-label">Successes</span>
+                <span class="pips" aria-hidden="true">
+                  @for (slot of deathSavePips; track slot) {
+                    <span class="pip" [class.filled]="data.combat.deathSaveSuccesses >= slot"></span>
+                  }
+                </span>
+                <button
+                  type="button"
+                  class="step"
+                  aria-label="Remove a death save success"
+                  (click)="adjustDeathSave('success', -1)"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  class="step"
+                  aria-label="Record a death save success"
+                  (click)="adjustDeathSave('success', 1)"
+                >
+                  +
+                </button>
+              </div>
+              <div class="death-row">
+                <span class="vital-label">Failures</span>
+                <span class="pips" aria-hidden="true">
+                  @for (slot of deathSavePips; track slot) {
+                    <span class="pip" [class.filled]="data.combat.deathSaveFailures >= slot"></span>
+                  }
+                </span>
+                <button
+                  type="button"
+                  class="step"
+                  aria-label="Remove a death save failure"
+                  (click)="adjustDeathSave('failure', -1)"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  class="step"
+                  aria-label="Record a death save failure"
+                  (click)="adjustDeathSave('failure', 1)"
+                >
+                  +
+                </button>
+              </div>
+              <div class="actions">
+                <button matButton="filled" type="button" (click)="rollDeathSave()">
+                  Roll death save
+                </button>
+              </div>
+              <p class="hint">
+                A natural 20 returns 1 hit point; a natural 1 counts as two failures.
+                Healing above 0 ends the saves.
+              </p>
             </div>
-            <div class="death-row">
-              <span class="vital-label">Failures</span>
-              <span class="pips" aria-hidden="true">
-                @for (slot of deathSavePips; track slot) {
-                  <span class="pip" [class.filled]="data.combat.deathSaveFailures >= slot"></span>
-                }
-              </span>
-            </div>
-          </div>
+          }
         </section>
 
+        <section class="card">
+          <h2 class="card-title">Passives</h2>
+          @if (computed.passives.length === 0) {
+            <p class="empty">No passive score.</p>
+          } @else {
+            <ul class="tag-list">
+              @for (passive of computed.passives; track passive.ref) {
+                <li class="tag">
+                  <span class="tag-name">{{ passive.name }}</span>
+                  <span class="tag-note">{{ passive.value }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">Roll log</h2>
+            @if (data.rollLog.length > 0) {
+              <span class="badge">{{ data.rollLog.length }}</span>
+            }
+          </div>
+          @if (data.rollLog.length === 0) {
+            <p class="empty">No roll yet.</p>
+          } @else {
+            <ol class="log">
+              @for (entry of recentLog(); track $index) {
+                <li class="log-entry">
+                  <span class="log-time">{{ logTime(entry) }}</span>
+                  @if (entry.kind !== 'other') {
+                    <span class="log-kind">{{ entry.kind }}</span>
+                  }
+                  <span class="log-label">{{ entry.label }}</span>
+                  @if (entry.total !== null) {
+                    <strong class="log-total">{{ entry.total }}</strong>
+                  }
+                  @if (entry.detail !== null) {
+                    <span class="log-detail">{{ entry.detail }}</span>
+                  }
+                </li>
+              }
+            </ol>
+          }
+        </section>
+      }
+
+      @if (activeView() === 'combat') {
         <section class="card">
           <div class="card-head">
             <h2 class="card-title">Turn</h2>
@@ -184,263 +421,309 @@
             </p>
           </div>
         </section>
-      </div>
 
-      <div class="tracker-grid">
-        <section class="card">
-          <h2 class="card-title">Resources</h2>
-          @if (data.resources.length === 0) {
-            <p class="empty">No resource pool is installed for this character.</p>
-          } @else {
-            <ul class="pool-list">
-              @for (resource of data.resources; track resource.ref) {
-                <li class="pool" [class.over]="isOverMax(resource)">
-                  <div class="pool-copy">
-                    <strong>{{ resource.name }}</strong>
-                    <span class="hint">{{ recoveryText(resource) }}</span>
-                    @if (isManualMax(resource)) {
-                      <span class="hint">Type the maximum below.</span>
-                    }
-                    @if (isOverMax(resource)) {
-                      <span class="over-max">Over maximum</span>
-                    }
-                  </div>
-                  <div class="pool-actions">
-                    <button
-                      type="button"
-                      class="step"
-                      [attr.aria-label]="'Spend one ' + resource.name"
-                      (click)="spend(resource, 1)"
-                    >
-                      −
-                    </button>
-                    <span class="pool-value">{{ resourceRemaining(resource) }}</span>
-                    <button
-                      type="button"
-                      class="step"
-                      [attr.aria-label]="'Regain one ' + resource.name"
-                      (click)="regain(resource, 1)"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <label class="field max-field">
-                    <span>Max override</span>
-                    <input
-                      type="number"
-                      min="0"
-                      [attr.aria-label]="'Maximum for ' + resource.name"
-                      [value]="resource.maxOverride ?? ''"
-                      (change)="setResourceMax(resource, $any($event.target).value)"
-                    />
-                  </label>
-                </li>
-              }
-            </ul>
-          }
-        </section>
-
-        <section class="card">
-          <h2 class="card-title">Uses</h2>
-          @if (data.uses.length === 0) {
-            <p class="empty">No limited-use feature.</p>
-          } @else {
-            <ul class="pool-list">
-              @for (use of data.uses; track use.effect) {
-                <li class="pool">
-                  <div class="pool-copy">
-                    <strong>{{ useName(use) }}</strong>
-                  </div>
-                  <div class="pool-actions">
-                    <button
-                      type="button"
-                      class="step"
-                      [attr.aria-label]="'Spend one use of ' + useName(use)"
-                      (click)="spendUse(use, 1)"
-                    >
-                      −
-                    </button>
-                    <span class="pool-value">{{ useMax(use) - use.usesSpent }}/{{ useMax(use) }}</span>
-                    <button
-                      type="button"
-                      class="step"
-                      [attr.aria-label]="'Regain one use of ' + useName(use)"
-                      (click)="spendUse(use, -1)"
-                    >
-                      +
-                    </button>
-                  </div>
-                </li>
-              }
-            </ul>
-          }
-        </section>
-
-        <section class="card">
-          <h2 class="card-title">Spell slots</h2>
-          @if (slotRows().length === 0) {
-            <p class="empty">No spell slots.</p>
-          } @else {
-            <ul class="pool-list">
-              @for (slot of slotRows(); track slot.pool + slot.level) {
-                <li class="pool">
-                  <div class="pool-copy">
-                    @if (slot.pool === 'pact') {
-                      <strong>Pact slot</strong>
-                    } @else {
-                      <strong>Level {{ slot.level }}</strong>
-                    }
-                  </div>
-                  <div class="pool-actions">
-                    <button
-                      type="button"
-                      class="step"
-                      [attr.aria-label]="'Spend a slot of ' + slotLabel(slot)"
-                      (click)="spendSlot(slot, 1)"
-                    >
-                      −
-                    </button>
-                    <span class="pool-value">{{ slot.max - slot.spent }}/{{ slot.max }}</span>
-                    <button
-                      type="button"
-                      class="step"
-                      [attr.aria-label]="'Regain a slot of ' + slotLabel(slot)"
-                      (click)="spendSlot(slot, -1)"
-                    >
-                      +
-                    </button>
-                  </div>
-                </li>
-              }
-            </ul>
-          }
-        </section>
-      </div>
-
-      <section class="card">
-        <div class="card-head">
-          <h2 class="card-title">Actions</h2>
-          @if (data.actions.length > 0) {
-            <span class="badge">{{ data.actions.length }}</span>
-          }
-        </div>
-        @if (data.actions.length === 0) {
-          <p class="empty">This content declares no action.</p>
-        } @else {
-          @if (pendingReplace(); as pending) {
-            <div class="replace" role="alert">
-              <p class="hint">
-                "{{ pending.action.name }}" would replace the concentration on
-                "{{ data.concentration?.name }}".
-              </p>
-              <div class="actions">
-                <button matButton="filled" type="button" (click)="confirmReplace()">
-                  Replace
-                </button>
-                <button mat-button type="button" (click)="cancelReplace()">Cancel</button>
+        <div class="state-grid">
+          <section class="card concentration" [class.active]="data.concentration !== null">
+            <h2 class="card-title">Concentration</h2>
+            @if (data.concentration === null) {
+              <p class="empty">Not concentrating.</p>
+            } @else {
+              <div class="card-head">
+                <strong>{{ data.concentration.name }}</strong>
+                @if (data.concentration.remaining !== null) {
+                  <span class="pill">{{ roundsText(data.concentration.remaining) }} left</span>
+                }
               </div>
-            </div>
-          }
-          <ul class="action-list">
-            @for (action of data.actions; track action.ref) {
-              <li class="action">
-                <div class="action-head">
-                  <h3>{{ action.name }}</h3>
-                  <span class="badge">{{ activationLabel(action) }}</span>
-                </div>
-                @if (action.costs.length > 0) {
-                  <div class="costs">
-                    @for (cost of action.costs; track $index) {
-                      <span class="pill">{{ cost.label }}</span>
-                    }
-                  </div>
-                }
-                @if (action.steps.length > 0) {
-                  <div class="actions">
-                    @for (step of action.steps; track $index) {
-                      <button mat-button type="button" (click)="rollStep(action, step)">
-                        {{ stepLabel(step) }}
-                      </button>
-                    }
-                  </div>
-                }
-                @if (action.note !== null) {
-                  <p class="hint">{{ action.note }}</p>
-                }
-              </li>
+              @if (data.concentration.note !== null) {
+                <p class="hint">{{ data.concentration.note }}</p>
+              }
+              <button matButton="outlined" type="button" (click)="endConcentration()">
+                End concentration
+              </button>
             }
-          </ul>
-        }
-      </section>
+          </section>
 
-      <div class="state-grid">
-        <section class="card concentration" [class.active]="data.concentration !== null">
-          <h2 class="card-title">Concentration</h2>
-          @if (data.concentration === null) {
-            <p class="empty">Not concentrating.</p>
-          } @else {
+          <section class="card">
+            <h2 class="card-title">Conditions</h2>
+            @if (data.conditions.length === 0) {
+              <p class="empty">No condition.</p>
+            } @else {
+              <ul class="tag-list">
+                @for (condition of data.conditions; track condition.condition) {
+                  <li class="tag">
+                    <span class="tag-name">{{ refName(condition.condition) }}</span>
+                    <span class="tag-note">{{ conditionTiming(condition) }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+
+          <section class="card">
             <div class="card-head">
-              <strong>{{ data.concentration.name }}</strong>
-              @if (data.concentration.remaining !== null) {
-                <span class="pill">{{ roundsText(data.concentration.remaining) }} left</span>
+              <h2 class="card-title">Active effects</h2>
+              @if (data.activeEffects.length > 0) {
+                <span class="badge">{{ data.activeEffects.length }}</span>
               }
             </div>
-            @if (data.concentration.note !== null) {
-              <p class="hint">{{ data.concentration.note }}</p>
+            @if (data.activeEffects.length === 0) {
+              <p class="empty">No active effect.</p>
+            } @else {
+              <ul class="effect-list">
+                @for (effect of data.activeEffects; track effect.id) {
+                  <li class="effect">
+                    <div class="effect-head">
+                      <strong>{{ effect.name }}</strong>
+                      @if (effect.concentration) {
+                        <span class="badge">Concentration</span>
+                      }
+                    </div>
+                    <span class="hint">{{ effectTiming(effect) }}</span>
+                    @if (effect.note !== null) {
+                      <p class="hint">{{ effect.note }}</p>
+                    }
+                  </li>
+                }
+              </ul>
             }
-            <button matButton="outlined" type="button" (click)="endConcentration()">
-              End concentration
-            </button>
-          }
-        </section>
+          </section>
+        </div>
+      }
 
+      @if (activeView() === 'actions') {
+        <div class="tracker-grid">
+          <section class="card">
+            <h2 class="card-title">Resources</h2>
+            @if (data.resources.length === 0) {
+              <p class="empty">No resource pool is installed for this character.</p>
+            } @else {
+              <ul class="pool-list">
+                @for (resource of data.resources; track resource.ref) {
+                  <li class="pool" [class.over]="isOverMax(resource)">
+                    <div class="pool-copy">
+                      <strong>{{ resource.name }}</strong>
+                      <span class="hint">{{ recoveryText(resource) }}</span>
+                      @if (isManualMax(resource)) {
+                        <span class="hint">Type the maximum below.</span>
+                      }
+                      @if (isOverMax(resource)) {
+                        <span class="over-max">Over maximum</span>
+                      }
+                    </div>
+                    <div class="pool-actions">
+                      <button
+                        type="button"
+                        class="step"
+                        [attr.aria-label]="'Spend one ' + resource.name"
+                        (click)="spend(resource, 1)"
+                      >
+                        −
+                      </button>
+                      <span class="pool-value">{{ resourceRemaining(resource) }}</span>
+                      <button
+                        type="button"
+                        class="step"
+                        [attr.aria-label]="'Regain one ' + resource.name"
+                        (click)="regain(resource, 1)"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <label class="field max-field">
+                      <span>Max override</span>
+                      <input
+                        type="number"
+                        min="0"
+                        [attr.aria-label]="'Maximum for ' + resource.name"
+                        [value]="resource.maxOverride ?? ''"
+                        (change)="setResourceMax(resource, $any($event.target).value)"
+                      />
+                    </label>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">Uses</h2>
+            @if (data.uses.length === 0) {
+              <p class="empty">No limited-use feature.</p>
+            } @else {
+              <ul class="pool-list">
+                @for (use of data.uses; track use.effect) {
+                  <li class="pool">
+                    <div class="pool-copy">
+                      <strong>{{ useName(use) }}</strong>
+                    </div>
+                    <div class="pool-actions">
+                      <button
+                        type="button"
+                        class="step"
+                        [attr.aria-label]="'Spend one use of ' + useName(use)"
+                        (click)="spendUse(use, 1)"
+                      >
+                        −
+                      </button>
+                      <span class="pool-value">{{ useMax(use) - use.usesSpent }}/{{ useMax(use) }}</span>
+                      <button
+                        type="button"
+                        class="step"
+                        [attr.aria-label]="'Regain one use of ' + useName(use)"
+                        (click)="spendUse(use, -1)"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">Spell slots</h2>
+            @if (slotRows().length === 0) {
+              <p class="empty">No spell slots.</p>
+            } @else {
+              <ul class="pool-list">
+                @for (slot of slotRows(); track slot.pool + slot.level) {
+                  <li class="pool">
+                    <div class="pool-copy">
+                      @if (slot.pool === 'pact') {
+                        <strong>Pact slot</strong>
+                      } @else {
+                        <strong>Level {{ slot.level }}</strong>
+                      }
+                    </div>
+                    <div class="pool-actions">
+                      <button
+                        type="button"
+                        class="step"
+                        [attr.aria-label]="'Spend a slot of ' + slotLabel(slot)"
+                        (click)="spendSlot(slot, 1)"
+                      >
+                        −
+                      </button>
+                      <span class="pool-value">{{ slot.max - slot.spent }}/{{ slot.max }}</span>
+                      <button
+                        type="button"
+                        class="step"
+                        [attr.aria-label]="'Regain a slot of ' + slotLabel(slot)"
+                        (click)="spendSlot(slot, -1)"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        </div>
+      }
+
+      @if (activeView() === 'actions' || activeView() === 'combat') {
         <section class="card">
           <div class="card-head">
-            <h2 class="card-title">Active effects</h2>
-            @if (data.activeEffects.length > 0) {
-              <span class="badge">{{ data.activeEffects.length }}</span>
+            <h2 class="card-title">{{ activeView() === 'combat' ? 'Attacks' : 'Actions' }}</h2>
+            @if (rowCount() > 0) {
+              <span class="badge">{{ rowCount() }}</span>
             }
           </div>
-          @if (data.activeEffects.length === 0) {
-            <p class="empty">No active effect.</p>
+          @if (actionGroups().length === 0) {
+            <p class="empty">
+              @if (activeView() === 'combat') {
+                No equipped weapon or unarmed strike.
+              } @else {
+                This content declares no action.
+              }
+            </p>
           } @else {
-            <ul class="effect-list">
-              @for (effect of data.activeEffects; track effect.id) {
-                <li class="effect">
-                  <div class="effect-head">
-                    <strong>{{ effect.name }}</strong>
-                    @if (effect.concentration) {
-                      <span class="badge">Concentration</span>
+            @for (group of actionGroups(); track group.group) {
+              <section class="action-group">
+                <h3 class="group-title">{{ group.label }}</h3>
+                @if (group.rows.length > 0) {
+                  <ul class="action-list">
+                    @for (action of group.rows; track action.ref) {
+                      <li class="action">
+                        <div class="action-head">
+                          <h3>{{ action.name }}</h3>
+                          <span class="badge">{{ activationLabel(action) }}</span>
+                          @if (action.note !== null) {
+                            <button
+                              type="button"
+                              class="expand"
+                              [attr.aria-expanded]="isActionExpanded(action)"
+                              (click)="toggleAction(action)"
+                            >
+                              {{ isActionExpanded(action) ? 'Hide' : 'Details' }}
+                            </button>
+                          }
+                        </div>
+                        @if (action.costs.length > 0) {
+                          <div class="costs">
+                            @for (cost of action.costs; track $index) {
+                              <span class="pill">{{ cost.label }}</span>
+                            }
+                          </div>
+                        }
+                        @if (slotLevels(action); as levels) {
+                          @if (levels.length > 1) {
+                            <label class="field slot-choice">
+                              <span>Slot level</span>
+                              <select
+                                [value]="castLevel(action)"
+                                (change)="setCastLevel(action, $any($event.target).value)"
+                              >
+                                @for (level of levels; track level) {
+                                  <option [value]="level">{{ level }}</option>
+                                }
+                              </select>
+                            </label>
+                          }
+                        }
+                        @if (action.steps.length > 0) {
+                          <div class="actions">
+                            @for (step of action.steps; track $index) {
+                              <button
+                                mat-button
+                                type="button"
+                                (click)="rollStep(action, step, castLevel(action))"
+                              >
+                                {{ stepLabel(step) }}
+                              </button>
+                              @if ((action.attacks ?? 1) > 1) {
+                                <button
+                                  mat-button
+                                  type="button"
+                                  (click)="rollAll(action, step, castLevel(action))"
+                                >
+                                  Roll all {{ action.attacks }}
+                                </button>
+                              }
+                            }
+                          </div>
+                        }
+                        @if (isActionExpanded(action) && action.note !== null) {
+                          <p class="hint">{{ action.note }}</p>
+                        }
+                      </li>
                     }
-                  </div>
-                  <span class="hint">{{ effectTiming(effect) }}</span>
-                  @if (effect.note !== null) {
-                    <p class="hint">{{ effect.note }}</p>
-                  }
-                </li>
-              }
-            </ul>
+                  </ul>
+                }
+                @if (group.mentions.length > 0) {
+                  <p class="mention">Also available: {{ mentionText(group.mentions) }}.</p>
+                }
+              </section>
+            }
           }
         </section>
+      }
 
-        <section class="card">
-          <h2 class="card-title">Conditions</h2>
-          @if (data.conditions.length === 0) {
-            <p class="empty">No condition.</p>
-          } @else {
-            <ul class="tag-list">
-              @for (condition of data.conditions; track condition.condition) {
-                <li class="tag">
-                  <span class="tag-name">{{ refName(condition.condition) }}</span>
-                  <span class="tag-note">{{ conditionTiming(condition) }}</span>
-                </li>
-              }
-            </ul>
-          }
-        </section>
-
+      @if (activeView() === 'spells') {
         @if (computed.spellcasting.length > 0) {
-          <section class="card">
+          <section class="card spellcasting-card">
             <h2 class="card-title">Spellcasting</h2>
             <ul class="casting-list">
               @for (casting of computed.spellcasting; track casting.class) {
@@ -458,77 +741,264 @@
             </ul>
           </section>
         }
-      </div>
 
-      <section class="card">
-        <h2 class="card-title">Abilities</h2>
-        <div class="ability-grid">
-          @for (group of abilityGroups(); track group.ability) {
-            <article class="ability">
-              <header class="ability-head">
-                <span class="ability-name">{{ group.name }}</span>
-                <span class="tag-ability">{{ group.ability }}</span>
-              </header>
-              <div class="ability-score">
-                <strong class="ability-score-value">{{ group.score }}</strong>
-                <span class="ability-mod">{{ signed(group.modifier) }}</span>
-              </div>
-              <div class="ability-save" [class.proficient]="group.proficient">
-                <span class="tag-ability">Save</span>
-                @if (group.proficient) {
-                  <span class="badge">Proficient</span>
-                }
-                <strong class="ability-save-value">{{ signed(group.save) }}</strong>
-              </div>
-              <ul class="ability-skills">
-                @for (skill of group.skills; track skill.ref) {
-                  <li class="skill" [class.proficient]="skill.proficient">
-                    <span class="skill-name">{{ skill.name }}</span>
-                    <span class="skill-tags">
-                      @if (skill.expertise) {
-                        <span class="badge">Expertise</span>
-                      } @else if (skill.proficient) {
-                        <span class="badge">Proficient</span>
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">Spells</h2>
+            @if (data.spells.length > 0) {
+              <span class="badge">{{ data.spells.length }}</span>
+            }
+          </div>
+          @if (data.spells.length === 0) {
+            <p class="empty">No spell is held.</p>
+          } @else {
+            @for (group of spellGroups(); track group.label) {
+              <h3 class="group-title">{{ group.label }}</h3>
+              <ul class="spell-list">
+                @for (spell of group.rows; track spellRowKey(spell)) {
+                  <li class="spell">
+                    <button
+                      type="button"
+                      class="spell-head"
+                      [attr.aria-expanded]="isSpellExpanded(spell)"
+                      (click)="toggleSpellRow(spell)"
+                    >
+                      <span class="spell-level">{{ spellLevel(spell) }}</span>
+                      <strong class="spell-name">{{ spell.name }}</strong>
+                      @if (spell.concentration) {
+                        <span class="spell-tag">Concentration</span>
                       }
-                    </span>
-                    <strong class="skill-value">{{ signed(skill.modifier) }}</strong>
+                      @if (spell.ritual) {
+                        <span class="spell-tag">Ritual</span>
+                      }
+                      @if (spell.components !== '') {
+                        <span class="spell-tag">{{ spell.components }}</span>
+                      }
+                      <span class="expand" aria-hidden="true">
+                        {{ isSpellExpanded(spell) ? '−' : '+' }}
+                      </span>
+                    </button>
+                    @if (isSpellExpanded(spell)) {
+                      <div class="spell-detail">
+                        <span class="pill">{{ spellSource(spell) }}</span>
+                        <span class="hint">{{ spellMeta(spell) }}</span>
+                        @if (spellActionFor(spell); as cast) {
+                          <div class="spell-cast">
+                            @if (slotLevels(cast); as levels) {
+                              @if (levels.length > 1) {
+                                <label class="field slot-choice">
+                                  <span>Slot level</span>
+                                  <select
+                                    [value]="castLevel(cast)"
+                                    (change)="setCastLevel(cast, $any($event.target).value)"
+                                  >
+                                    @for (level of levels; track level) {
+                                      <option [value]="level">{{ level }}</option>
+                                    }
+                                  </select>
+                                </label>
+                              }
+                            }
+                            <div class="actions">
+                              @for (step of cast.steps; track $index) {
+                                <button
+                                  mat-button
+                                  type="button"
+                                  (click)="rollStep(cast, step, castLevel(cast))"
+                                >
+                                  {{ castLabel(step) }}
+                                </button>
+                              }
+                            </div>
+                            @if (cast.note !== null) {
+                              <p class="hint">{{ cast.note }}</p>
+                            }
+                          </div>
+                        }
+                        <div class="prose">
+                          @for (section of spellSections(spell); track $index) {
+                            <div class="prose-section">
+                              @if (section.label !== null) {
+                                <span class="prose-label">{{ section.label }}</span>
+                              }
+                              <p>{{ section.body }}</p>
+                            </div>
+                          }
+                        </div>
+                      </div>
+                    }
                   </li>
                 }
               </ul>
-            </article>
-          }
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h2 class="card-title">Roll log</h2>
-          @if (data.rollLog.length > 0) {
-            <span class="badge">{{ data.rollLog.length }}</span>
-          }
-        </div>
-        @if (data.rollLog.length === 0) {
-          <p class="empty">No roll yet.</p>
-        } @else {
-          <ol class="log">
-            @for (entry of recentLog(); track $index) {
-              <li class="log-entry">
-                <span class="log-time">{{ logTime(entry) }}</span>
-                @if (entry.kind !== 'other') {
-                  <span class="log-kind">{{ entry.kind }}</span>
-                }
-                <span class="log-label">{{ entry.label }}</span>
-                @if (entry.total !== null) {
-                  <strong class="log-total">{{ entry.total }}</strong>
-                }
-                @if (entry.detail !== null) {
-                  <span class="log-detail">{{ entry.detail }}</span>
-                }
-              </li>
             }
-          </ol>
-        }
-      </section>
+          }
+        </section>
+      }
+
+      @if (activeView() === 'inventory') {
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">Inventory</h2>
+            <span class="pill">{{ carriedWeight() }} lb</span>
+            <span class="pill">{{ goldText(data.character.goldCp) }}</span>
+          </div>
+          @if (inventoryRows().length === 0) {
+            <p class="empty">Nothing is carried.</p>
+          } @else {
+            <ul class="inventory-list">
+              @for (row of inventoryRows(); track row.ref) {
+                <li class="inventory">
+                  <div class="inventory-head">
+                    <strong>{{ row.name }}</strong>
+                    @if (row.isMagicalItem) {
+                      <span class="badge magic">Magic</span>
+                    }
+                    @if (row.healing) {
+                      <span class="badge">Healing</span>
+                    }
+                    <span class="hint">{{ row.quantity }} × {{ row.weight }} lb</span>
+                    @if (row.costCp > 0) {
+                      <span class="hint">{{ goldText(row.costCp) }}</span>
+                    }
+                    @if (row.equipped) {
+                      <span class="badge">Equipped</span>
+                    }
+                    @if (row.attuned) {
+                      <span class="badge">Attuned</span>
+                    }
+                  </div>
+                  <div class="actions">
+                    <button mat-button type="button" (click)="toggleEquipped(row)">
+                      {{ row.equipped ? 'Unequip' : 'Equip' }}
+                    </button>
+                    @if (row.requiresAttunement) {
+                      <button mat-button type="button" (click)="toggleAttuned(row)">
+                        {{ row.attuned ? 'Unattune' : 'Attune' }}
+                      </button>
+                    }
+                    <label class="field">
+                      <span>Quantity</span>
+                      <input
+                        type="number"
+                        min="1"
+                        [value]="row.quantity"
+                        (change)="setQuantity(row, $any($event.target).value)"
+                      />
+                    </label>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      }
+
+      @if (activeView() === 'features') {
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">Features</h2>
+            @if (data.features.length > 0) {
+              <span class="badge">{{ data.features.length }}</span>
+            }
+          </div>
+          @if (data.features.length === 0) {
+            <p class="empty">No feature is unlocked.</p>
+          } @else {
+            @for (group of featureGroups(); track group.label) {
+              <section class="feature-group" [attr.data-kind]="group.kind">
+                <header class="group-head">
+                  <h3 class="group-title">
+                    <span class="group-kind">{{ group.kindLabel }}</span>
+                    {{ group.label }}
+                  </h3>
+                  <span class="badge">{{ group.rows.length }}</span>
+                </header>
+                <ul class="feature-list">
+                  @for (feature of group.rows; track feature.ref) {
+                    <li class="feature">
+                      <button
+                        type="button"
+                        class="feature-head"
+                        [attr.aria-expanded]="isFeatureExpanded(feature)"
+                        (click)="toggleFeature(feature)"
+                      >
+                        <strong>{{ feature.name }}</strong>
+                        @if (feature.level !== null) {
+                          <span class="badge">Level {{ feature.level }}</span>
+                        }
+                        <span class="expand" aria-hidden="true">
+                          {{ isFeatureExpanded(feature) ? '−' : '+' }}
+                        </span>
+                      </button>
+                      @if (isFeatureExpanded(feature)) {
+                        <div class="prose">
+                          @for (section of featureSections(feature); track $index) {
+                            <div class="prose-section">
+                              @if (section.label !== null) {
+                                <span class="prose-label">{{ section.label }}</span>
+                              }
+                              <p>{{ section.body }}</p>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          }
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Proficiencies</h2>
+          @if (trainingRows().length === 0) {
+            <p class="empty">No training is recorded.</p>
+          } @else {
+            @for (group of trainingRows(); track group.label) {
+              <h3 class="group-title">{{ group.label }}</h3>
+              <ul class="tag-list">
+                @for (value of group.values; track value) {
+                  <li class="tag">
+                    <span class="tag-name">{{ value }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          }
+          @if (untrainedArmour().length > 0) {
+            <p class="hint" role="status">
+              Worn armour is untrained: Disadvantage on STR and DEX tests, and no spellcasting.
+            </p>
+          }
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Identity</h2>
+          @if (identityRows().length === 0) {
+            <p class="empty">No identity is recorded.</p>
+          } @else {
+            <dl class="identity-list">
+              @for (row of identityRows(); track row.label) {
+                <div class="identity-row">
+                  <dt>{{ row.label }}</dt>
+                  <dd>{{ row.value }}</dd>
+                </div>
+              }
+            </dl>
+          }
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Experience</h2>
+          <div class="tag-list">
+            <span class="pill">{{ experienceText() }}</span>
+            @for (entry of data.classes; track entry.ref) {
+              <span class="pill">{{ entry.name }} {{ entry.level }}</span>
+            }
+          </div>
+        </section>
+      }
     }
   }
 </div>

@@ -22,6 +22,7 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
+            "baseHref": "./",
             "tsConfig": "tsconfig.app.json",
             "webWorkerTsConfig": "tsconfig.worker.json",
             "inlineStyleLanguage": "scss",
@@ -54,15 +55,17 @@
                   // The creation wizard and the sheet page are the two
                   // feature surfaces; the rest is framework and Material.
                   "maximumWarning": "900kB",
-                  "maximumError": "1MB"
+                  "maximumError": "1100kB"
                 },
                 {
                   "type": "anyComponentStyle",
                   // A page with a dozen panels (the sheet) needs more than
                   // the scaffold's 4 kB hint; the warning is there to catch
-                  // a runaway component, not a dense page.
-                  "maximumWarning": "10kB",
-                  "maximumError": "14kB"
+                  // a runaway component, not a dense page. The sheet also
+                  // carries the roll banner and one shape per die, which is
+                  // why its warning sits at 16 kB and its error at 18 kB.
+                  "maximumWarning": "16kB",
+                  "maximumError": "18kB"
                 }
               ],
               "outputHashing": "all"
