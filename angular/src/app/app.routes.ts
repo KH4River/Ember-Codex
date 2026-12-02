@@ -4,6 +4,7 @@ import { Homepage } from './pages/homepage/homepage';
 import { CharacterListPage } from './pages/character-list-page/character-list-page';
 import { CharacterCreationPage } from './pages/character-creation-page/character-creation-page';
 import { CharacterSheetPage } from './pages/character-sheet-page/character-sheet-page';
+import { CharacterLevelUpPage } from './pages/character-level-up-page/character-level-up-page';
 import { PacksPage } from './pages/packs-page/packs-page';
 
 export const routes: Routes = [
@@ -30,5 +31,9 @@ export const routes: Routes = [
   {
     path: 'characters/:uuid/sheet',
     component: CharacterSheetPage,
+  },
+  {
+    path: 'characters/:uuid/level-up',
+    component: CharacterLevelUpPage,
   },
 ];

@@ -1,0 +1,265 @@
+<div class="page level-up">
+  <header class="page-header level-up-head">
+    <div>
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a mat-button routerLink="/characters">Characters</a>
+        <span aria-hidden="true">/</span>
+        <span>Level up</span>
+      </nav>
+      <h1 class="page-title">
+        Level up {{ context()?.character?.name ?? 'character' }}
+      </h1>
+      @if (context(); as ctx) {
+        <p class="page-subtitle">
+          Total level {{ totalLevel() }} of 20 · one class gains one level
+        </p>
+      }
+    </div>
+    <div class="actions">
+      <a matButton="outlined" [routerLink]="['/characters', uuid(), 'sheet']">
+        Character sheet
+      </a>
+      <a matButton="text" [routerLink]="['/character', uuid()]">Edit</a>
+    </div>
+  </header>
+
+  @if (problems().length > 0) {
+    <ul class="problems" role="alert">
+      @for (problem of problems(); track problem) {
+        <li>{{ problem }}</li>
+      }
+    </ul>
+  }
+  @if (notice(); as message) {
+    <p class="notice" role="status">{{ message }}</p>
+  }
+
+  @if (context(); as ctx) {
+    @if (plan(); as levelPlan) {
+      @if (levelPlan.problems.length > 0) {
+        <ul class="problems" role="alert">
+          @for (problem of levelPlan.problems; track problem) {
+            <li>{{ problem }}</li>
+          }
+        </ul>
+      }
+
+      <section class="card" aria-label="Class">
+        <h2>Class to level</h2>
+        @if (ctx.character.classes.length > 1) {
+          <label class="field">
+            <span>Class</span>
+            <select [value]="classRef()" (change)="chooseClass($any($event.target).value)">
+              @for (entry of ctx.character.classes; track entry.class) {
+                <option [value]="entry.class">
+                  {{ className(entry.class) }} {{ entry.level }}
+                </option>
+              }
+            </select>
+          </label>
+        } @else {
+          <p class="muted">{{ levelPlan.className }} {{ levelPlan.fromLevel }}</p>
+        }
+        <p class="hint">
+          {{ levelPlan.className }} {{ levelPlan.fromLevel }} → {{ levelPlan.toLevel }}
+        </p>
+      </section>
+
+      <section class="card" aria-label="Hit points">
+        <h2>Hit points</h2>
+        @if (ctx.character.rules.hpType === 'rolled') {
+          <label class="field">
+            <span>Roll (d{{ levelPlan.hitDie }})</span>
+            <input
+              type="number"
+              min="1"
+              [max]="levelPlan.hitDie"
+              [value]="hpRoll() ?? ''"
+              (input)="setHpRoll($any($event.target).value)"
+            />
+          </label>
+          <p class="hint">
+            Roll plus CON, minimum 1. This level gains
+            <strong>{{ hpGain() }}</strong> hit points.
+          </p>
+        } @else {
+          <p class="hint">
+            Half the d{{ levelPlan.hitDie }} plus one plus CON, minimum 1. This
+            level gains <strong>{{ levelPlan.hitPoints.fixed }}</strong> hit
+            points.
+          </p>
+        }
+      </section>
+
+      @if (levelPlan.subclass; as subclassPlan) {
+        <section class="card" aria-label="Subclass">
+          <h2>Subclass</h2>
+          <p class="hint">
+            {{ levelPlan.className }} opens its subclass at level
+            {{ subclassPlan.unlockLevel }}.
+          </p>
+          <label class="field">
+            <span>Subclass</span>
+            <select
+              [value]="subclassRef() ?? ''"
+              (change)="chooseSubclass($any($event.target).value)"
+            >
+              <option value="">
+                @if (subclassPlan.required) {
+                  Choose a subclass
+                } @else {
+                  No subclass chosen
+                }
+              </option>
+              @for (choice of subclassPlan.choices; track choice.ref) {
+                <option [value]="choice.ref">{{ choice.name }}</option>
+              }
+            </select>
+          </label>
+          @if (subclassPlan.required) {
+            <p class="warning" role="alert">A subclass is required at this level.</p>
+          }
+        </section>
+      }
+
+      @if (newFeatureNames().length > 0) {
+        <section class="card" aria-label="New features">
+          <h2>New features</h2>
+          <ul class="feature-list">
+            @for (name of newFeatureNames(); track $index) {
+              <li>{{ name }}</li>
+            }
+          </ul>
+          <p class="hint">
+            A feature whose text opens a choice is answered on the sheet's
+            feature list once the level is written; the same sync gate keeps
+            only legal picks.
+          </p>
+        </section>
+      }
+
+      @if (levelPlan.grantSlots.length > 0 && grantClass(); as grantChoice) {
+        <section class="card" aria-label="Granted picks">
+          <app-character-creator-grants
+            [classChoice]="grantChoice"
+            [level]="levelPlan.toLevel"
+            [options]="grantOptions()"
+            [picks]="ctx.character.grantPicks"
+            [asiBonuses]="ctx.character.asiBonuses"
+            (grantsChanged)="grantSelection.set($event)"
+          />
+          @if (openSlots().length > 0) {
+            <p class="warning" role="alert">
+              Still open: {{ openSlots().length }} slot(s) with content the page
+              cannot fill yet.
+            </p>
+          }
+        </section>
+      }
+
+      @if (
+        levelPlan.cantrips.to > 0 ||
+        levelPlan.maxSpellLevel > 0 ||
+        levelPlan.options.spells.length > 0
+      ) {
+        <section class="card" aria-label="Spells">
+          <app-character-creator-spells
+            [classChoice]="levelPlan.classChoice"
+            [level]="levelPlan.toLevel"
+            [options]="levelPlan.options"
+            [spells]="ctx.character.spells"
+            [cantrips]="ctx.character.cantrips"
+            [subclass]="chosenSubclass() ?? undefined"
+            [bookSpells]="levelPlan.prepared.book"
+            (spellsChanged)="spellSelection.set($event)"
+          />
+          @if (levelPlan.cantrips.gained > 0 || levelPlan.prepared.gained > 0) {
+            <p class="hint">
+              This level offers {{ levelPlan.cantrips.gained }} new cantrip(s)
+              and {{ levelPlan.prepared.gained }} new prepared spell(s); the
+              totals are the class table's totals.
+            </p>
+          }
+          @if (!spellGrowthValid()) {
+            <p class="warning" role="alert">
+              Remove the extra spells: this level only adds the difference
+              between the old and new totals.
+            </p>
+          }
+        </section>
+      }
+
+      @if (reviewing()) {
+        <section class="card review" aria-label="Review the level-up">
+          <h2>Review</h2>
+          <dl class="summary">
+            <div>
+              <dt>Class</dt>
+              <dd>
+                {{ levelPlan.className }} {{ levelPlan.fromLevel }} →
+                {{ levelPlan.toLevel }}
+              </dd>
+            </div>
+            <div>
+              <dt>Hit points</dt>
+              <dd>+{{ hpGain() }}</dd>
+            </div>
+            @if (subclassRef(); as subclass) {
+              <div>
+                <dt>Subclass</dt>
+                <dd>{{ chosenSubclass()?.name ?? subclass }}</dd>
+              </div>
+            }
+            @for (row of grantReview(); track $index) {
+              <div>
+                <dt>{{ row.label }}</dt>
+                <dd>{{ row.value }}</dd>
+              </div>
+            }
+          </dl>
+          <div class="actions">
+            <button matButton="filled" type="button" [disabled]="busy()" (click)="confirm()">
+              Confirm level up
+            </button>
+            <button mat-button type="button" [disabled]="busy()" (click)="back()">
+              Back
+            </button>
+          </div>
+        </section>
+      } @else {
+        <div class="action-bar">
+          <span class="action-status">
+            @if (canReview()) {
+              <span class="ready">Ready to review.</span>
+            } @else {
+              <span class="muted">Answer the choices this level opens first.</span>
+            }
+          </span>
+          <button
+            matButton="filled"
+            type="button"
+            [disabled]="!canReview() || busy()"
+            (click)="review()"
+          >
+            Review level up
+          </button>
+        </div>
+      }
+    }
+  }
+
+  @if (snapshot(); as before) {
+    <section class="card undo" aria-label="Undo the last level-up">
+      <div>
+        <h2>Undo the last level</h2>
+        <p class="hint">
+          Restores {{ before.name }} to the character stored before this
+          level-up. The history row is cleared by that write.
+        </p>
+      </div>
+      <button matButton="outlined" type="button" [disabled]="busy()" (click)="undo()">
+        Undo level up
+      </button>
+    </section>
+  }
+</div>

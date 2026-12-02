@@ -56,6 +56,7 @@ const CHILD_TABLES = [
   'character_damage_modifier',
   'character_spell_slot_spends',
   'character_class',
+  'character_level_step',
 ] as const;
 
 function bool(value: boolean): number {
@@ -250,6 +251,26 @@ export async function writeCharacterRows(
   await writeEffects(port, characterId, resolved);
   await writeDamageModifiers(port, characterId, resolved);
   await writeSpellSlotSpends(port, characterId, resolved);
+}
+
+/** The undo row a level-up appends. The caller owns the transaction, so the
+ *  rows above and this step commit or roll back together. */
+export async function writeCharacterLevelStep(
+  port: DatabasePort,
+  characterId: number,
+  step: {
+    classRef: string;
+    fromLevel: number;
+    toLevel: number;
+    snapshot: string;
+  },
+): Promise<void> {
+  await port.run(
+    `INSERT INTO character_level_step
+       (character_id, class_ref, from_level, to_level, snapshot, created_at)
+     VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
+    [characterId, step.classRef, step.fromLevel, step.toLevel, step.snapshot],
+  );
 }
 
 async function writeRules(
@@ -1157,10 +1178,25 @@ async function readSpells(port: DatabasePort, characterId: number): Promise<Char
     class_owner: string | null;
     prepared: number;
     in_spellbook: number;
+    granted: number;
   }>(
     `SELECT s.slug AS spell_slug, so.slug AS spell_owner,
-            cl.slug AS class_slug, co.slug AS class_owner, cs.is_prepared AS prepared
-            , cs.in_spellbook
+            cl.slug AS class_slug, co.slug AS class_owner, cs.is_prepared AS prepared,
+            cs.in_spellbook,
+            EXISTS (
+              SELECT 1 FROM character_feature_choice cfc
+                JOIN feature_choice fc
+                  ON fc.feature_id = cfc.feature_id
+                 AND fc.choice_key = cfc.choice_key
+                JOIN feature f ON f.id = cfc.feature_id
+               WHERE cfc.character_id = cs.character_id
+                 AND cfc.spell_id = cs.spell_id
+                 AND fc.kind = 'spell'
+                 AND COALESCE(
+                   f.class_id,
+                   (SELECT sc.class_id FROM subclass sc WHERE sc.id = f.subclass_id)
+                 ) = cs.class_id
+            ) AS granted
        FROM character_spell cs
        JOIN spell s ON s.id = cs.spell_id
        LEFT JOIN source so ON so.id = s.source_id
@@ -1175,6 +1211,7 @@ async function readSpells(port: DatabasePort, characterId: number): Promise<Char
     class: reference(row.class_owner, row.class_slug),
     prepared: row.prepared === 1,
     inSpellbook: row.in_spellbook === 1,
+    ...(row.granted === 1 ? { granted: true } : {}),
   }));
 }
 
@@ -1184,9 +1221,24 @@ async function readCantrips(port: DatabasePort, characterId: number): Promise<Ch
     spell_owner: string | null;
     class_slug: string;
     class_owner: string | null;
+    granted: number;
   }>(
     `SELECT s.slug AS spell_slug, so.slug AS spell_owner,
-            cl.slug AS class_slug, co.slug AS class_owner
+            cl.slug AS class_slug, co.slug AS class_owner,
+            EXISTS (
+              SELECT 1 FROM character_feature_choice cfc
+                JOIN feature_choice fc
+                  ON fc.feature_id = cfc.feature_id
+                 AND fc.choice_key = cfc.choice_key
+                JOIN feature f ON f.id = cfc.feature_id
+               WHERE cfc.character_id = cc.character_id
+                 AND cfc.spell_id = cc.spell_id
+                 AND fc.kind = 'spell'
+                 AND COALESCE(
+                   f.class_id,
+                   (SELECT sc.class_id FROM subclass sc WHERE sc.id = f.subclass_id)
+                 ) = cc.class_id
+            ) AS granted
        FROM character_cantrip cc
        JOIN spell s ON s.id = cc.spell_id
        LEFT JOIN source so ON so.id = s.source_id
@@ -1199,6 +1251,7 @@ async function readCantrips(port: DatabasePort, characterId: number): Promise<Ch
   return rows.map((row) => ({
     spell: reference(row.spell_owner, row.spell_slug),
     class: reference(row.class_owner, row.class_slug),
+    ...(row.granted === 1 ? { granted: true } : {}),
   }));
 }
 
