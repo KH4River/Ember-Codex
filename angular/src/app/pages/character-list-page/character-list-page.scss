@@ -74,6 +74,20 @@
   margin-block-end: 1rem;
 }
 
+.backup-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 1rem;
+}
+
+.backup-panel p {
+  margin: 0.25rem 0 0;
+  max-width: 46ch;
+}
+
 .confirm {
   width: 100%;
   display: flex;

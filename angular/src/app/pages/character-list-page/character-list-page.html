@@ -35,6 +35,24 @@
     </ul>
   }
 
+  <section class="card backup-panel">
+    <div>
+      <h2 class="card-title">Backup and restore</h2>
+      <p class="muted">
+        One file holds every character and every installed pack. A single
+        character still exports on its own card.
+      </p>
+    </div>
+    <div class="actions">
+      <button matButton="filled" type="button" (click)="exportBackup()" [disabled]="busy()">
+        Back up everything
+      </button>
+      <button matButton="outlined" type="button" (click)="restoreBackup()" [disabled]="busy()">
+        Restore a backup
+      </button>
+    </div>
+  </section>
+
   @if (pendingImport(); as pending) {
     <section class="card mode-panel">
       <div>

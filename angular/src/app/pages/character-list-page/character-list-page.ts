@@ -3,6 +3,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 
 import type { CharacterImportResult } from '@/api/DatabaseApi';
+import type { BundleRestoreReport } from '@/api/backupBundle';
+import { BackupService } from '@/characters/backup.service';
 import { CharactersService } from '@/characters/characters.service';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { CharacterSummary } from '@/models/Character';
@@ -13,7 +15,8 @@ interface PendingImport {
 }
 
 /** The characters stored on this device. Import asks replace or keep-both by
- *  uuid, never by name; export writes one file per character. */
+ *  uuid, never by name; export writes one file per character and one bundle for
+ *  the whole device. */
 @Component({
   selector: 'app-character-list-page',
   imports: [MatButtonModule, RouterLink],
@@ -22,6 +25,7 @@ interface PendingImport {
 })
 export class CharacterListPage {
   private readonly charactersService = inject(CharactersService);
+  private readonly backupService = inject(BackupService);
 
   readonly characters = signal<CharacterSummary[]>([]);
   readonly problems = signal<string[]>([]);
@@ -71,6 +75,31 @@ export class CharacterListPage {
       if (await this.charactersService.export(character.uuid, character.name)) {
         this.notice.set(`Exported "${character.name}".`);
       }
+    });
+  }
+
+  /** One file for the whole device; the per-character Export button stays. */
+  async exportBackup(): Promise<void> {
+    await this.busyDuring(async () => {
+      if (await this.backupService.exportAll()) {
+        this.notice.set('Saved every character and installed pack to one backup file.');
+      }
+    });
+  }
+
+  async restoreBackup(): Promise<void> {
+    await this.busyDuring(async () => {
+      const outcome = await this.backupService.restore();
+      if (outcome.status === 'cancelled') {
+        return;
+      }
+      if (outcome.status === 'invalid') {
+        this.problems.set(outcome.problems);
+        return;
+      }
+      this.warnings.set(refusalLines(outcome.report));
+      this.notice.set(restoreSummary(outcome.report));
+      await this.load();
     });
   }
 
@@ -134,6 +163,7 @@ export class CharacterListPage {
   private async busyDuring(work: () => Promise<void>): Promise<void> {
     this.busy.set(true);
     this.problems.set([]);
+    this.warnings.set([]);
     this.notice.set(null);
     try {
       await work();
@@ -148,4 +178,27 @@ export class CharacterListPage {
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return 'the character operation failed';
+}
+
+/** A refusal names the item and the importer's own reason, so the player can
+ *  install the missing pack or fix the file. */
+function refusalLines(report: BundleRestoreReport): string[] {
+  const lines: string[] = [];
+  for (const refusal of [...report.packs.refused, ...report.characters.refused]) {
+    lines.push(`Refused "${refusal.name}": ${refusal.reason}`);
+  }
+  return lines;
+}
+
+function restoreSummary(report: BundleRestoreReport): string {
+  const characters = countLabel(report.characters.added.length, 'character');
+  const packs = countLabel(report.packs.added.length, 'pack');
+  return `Restored ${characters} and ${packs}.`;
+}
+
+function countLabel(count: number, noun: string): string {
+  if (count === 1) {
+    return `1 ${noun}`;
+  }
+  return `${count} ${noun}s`;
 }
