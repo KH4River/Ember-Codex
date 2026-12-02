@@ -1,0 +1,12 @@
+<section class="boot" role="status" aria-live="polite">
+  <p class="boot__app">Ember Codex</p>
+
+  @if (boot.status() === 'failed') {
+    <h1 class="boot__title">The content could not be prepared</h1>
+    <p class="boot__detail">{{ boot.error() }}</p>
+    <button matButton="filled" type="button" (click)="boot.retry()">Try again</button>
+  } @else {
+    <h1 class="boot__title">Loading…</h1>
+    <mat-progress-bar mode="indeterminate" aria-label="Loading" />
+  }
+</section>

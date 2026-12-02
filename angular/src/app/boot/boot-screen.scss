@@ -1,0 +1,43 @@
+:host {
+  display: grid;
+  min-height: 100dvh;
+  background: var(--mat-sys-surface, #1b1b1f);
+  color: var(--mat-sys-on-surface, #e6e1e5);
+}
+
+.boot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-md, 1rem);
+  width: min(34rem, calc(100% - 2 * var(--page-gutter, 2rem)));
+  margin-inline: auto;
+  padding-block: var(--gap-lg, 1.5rem);
+  text-align: center;
+}
+
+.boot__app {
+  font: var(--mat-sys-label-large, 500 0.875rem/1.25rem Roboto, sans-serif);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mat-sys-primary, #a7c8ff);
+}
+
+.boot__title {
+  font: var(--mat-sys-headline-small, 400 1.5rem/2rem Roboto, sans-serif);
+}
+
+.boot__detail {
+  color: var(--mat-sys-on-surface-variant, #c5c6d0);
+  max-width: 46ch;
+}
+
+.boot__progress {
+  font: var(--mat-sys-body-small, 400 0.75rem/1rem Roboto, sans-serif);
+  color: var(--mat-sys-on-surface-variant, #c5c6d0);
+}
+
+mat-progress-bar {
+  width: 100%;
+}

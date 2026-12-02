@@ -22,6 +22,53 @@
     />
   </head>
   <body>
-    <app-root></app-root>
+    <!-- Painted before Angular has parsed its bundle, so the window is never
+         blank while the renderer starts. App replaces it with the same boot
+         screen once the app boots. -->
+    <app-root>
+      <div class="boot-splash">
+        <p class="boot-splash__app">Ember Codex</p>
+        <h1 class="boot-splash__title">Preparing the content…</h1>
+        <p class="boot-splash__detail">Opening the character database.</p>
+      </div>
+    </app-root>
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background-color: var(--mat-sys-surface, #1b1b1f);
+        color: var(--mat-sys-on-surface, #e6e1e5);
+      }
+      .boot-splash {
+        display: flex;
+        min-height: 100dvh;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        padding: 1.5rem;
+        box-sizing: border-box;
+        text-align: center;
+        font-family: Roboto, sans-serif;
+      }
+      .boot-splash__app {
+        margin: 0;
+        font-size: 0.875rem;
+        font-weight: 500;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--mat-sys-primary, #a7c8ff);
+      }
+      .boot-splash__title {
+        margin: 0;
+        font-size: 1.5rem;
+        font-weight: 400;
+      }
+      .boot-splash__detail {
+        margin: 0;
+        color: var(--mat-sys-on-surface-variant, #c5c6d0);
+      }
+    </style>
   </body>
 </html>
