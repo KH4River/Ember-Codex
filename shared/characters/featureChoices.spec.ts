@@ -217,6 +217,61 @@ describe('feature choice projections', () => {
 
     expect(projected.expertise).toEqual(['pack/stealth']);
   });
+
+  it('reads the spell and book picks a feature declares', () => {
+    const spellcaster = feature({
+      ref: 'pack/spellcasting',
+      choices: [
+        { key: 'cantrip', kind: 'spell', choose: 1, counts: [], options: [] },
+        { key: 'spellbook', kind: 'spellbook', choose: 2, counts: [], options: [] },
+      ],
+    });
+
+    const projected = featureChoiceProjections(
+      [
+        {
+          feature: 'pack/spellcasting',
+          choiceKey: 'cantrip',
+          pickNo: 1,
+          payload: { spell: 'pack/guidance' },
+        },
+        {
+          feature: 'pack/spellcasting',
+          choiceKey: 'spellbook',
+          pickNo: 1,
+          payload: { spell: 'pack/shield' },
+        },
+      ],
+      [spellcaster],
+    );
+
+    expect(projected.spellPicks).toEqual([
+      { feature: 'pack/spellcasting', spell: 'pack/guidance', kind: 'spell' },
+      { feature: 'pack/spellcasting', spell: 'pack/shield', kind: 'spellbook' },
+    ]);
+  });
+
+  it('does not treat an unknown choice kind as a spell pick', () => {
+    const unknown = feature({
+      choices: [
+        { key: 'gift', kind: 'arcane_gift', choose: 1, counts: [], options: [] },
+      ],
+    });
+
+    const projected = featureChoiceProjections(
+      [
+        {
+          feature: 'pack/rogue-expertise',
+          choiceKey: 'gift',
+          pickNo: 1,
+          payload: { spell: 'pack/guidance' },
+        },
+      ],
+      [unknown],
+    );
+
+    expect(projected.spellPicks).toEqual([]);
+  });
 });
 
 describe('feature choice sync', () => {

@@ -9,235 +9,79 @@
           <h4>{{ feature.name }}</h4>
           <p class="muted">{{ feature.description }}</p>
           @for (choice of feature.choices ?? []; track choice.key) {
-            <div class="choice">
-              <p class="hint">
-                {{ choice.kind }} ({{ picksFor(feature.ref, choice.key).length }}/{{
-                  expected(choice)
-                }} chosen)
-              </p>
+            <section class="choice">
+              <header class="choice-head">
+                <h5>{{ choiceTitle(choice) }}</h5>
+                <span class="count">
+                  {{ picksFor(feature.ref, choice.key).length }} of
+                  {{ expected(choice) }} chosen
+                </span>
+              </header>
 
-              @if (choice.options.length === 0) {
-                @if (choice.kind === 'ability') {
-                  <div class="checklist">
-                    @for (ability of abilityCodes; track ability) {
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="isPicked(feature.ref, choice.key, ability, 'ability')"
-                          [disabled]="
-                            !isPicked(feature.ref, choice.key, ability, 'ability') &&
-                            picksFor(feature.ref, choice.key).length >= expected(choice)
-                          "
-                          (change)="
-                            toggle(feature, choice.key, 'ability', ability, $any($event.target).checked)
-                          "
-                        />
-                        {{ ability }}
-                      </label>
-                    }
-                  </div>
-                } @else if (choice.kind === 'skill_expertise') {
-                  <div class="checklist">
-                    @for (skill of expertiseSkills(); track skill.skill) {
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="isPicked(feature.ref, choice.key, skill.skill, 'skill')"
-                          [disabled]="
-                            !isPicked(feature.ref, choice.key, skill.skill, 'skill') &&
-                            picksFor(feature.ref, choice.key).length >= expected(choice)
-                          "
-                          (change)="
-                            toggle(feature, choice.key, 'skill', skill.skill, $any($event.target).checked)
-                          "
-                        />
-                        {{ skill.skill }}
-                      </label>
-                    }
-                  </div>
-                } @else if (choice.kind === 'spell' || choice.kind === 'spellbook') {
-                  @if (spellPool(choice.kind).length === 0) {
-                    <p class="empty">No spells are installed for this class.</p>
-                  } @else {
-                    <div class="checklist">
-                      @for (spell of spellPool(choice.kind); track spell.ref) {
-                        <label>
-                          <input
-                            type="checkbox"
-                            [checked]="isPicked(feature.ref, choice.key, spell.ref, choice.kind)"
-                            [disabled]="
-                              !isPicked(feature.ref, choice.key, spell.ref, choice.kind) &&
-                              picksFor(feature.ref, choice.key).length >= expected(choice)
-                            "
-                            (change)="
-                              toggle(
-                                feature,
-                                choice.key,
-                                choice.kind,
-                                spell.ref,
-                                $any($event.target).checked
-                              )
-                            "
-                          />
-                          {{ spell.name }}
-                          <span class="muted">Level {{ spell.level }}</span>
-                        </label>
-                      }
-                    </div>
+              @if (picksFor(feature.ref, choice.key).length > 0) {
+                <p class="picks">
+                  <span class="picks-label">Chosen</span>
+                  @for (pick of picksFor(feature.ref, choice.key); track pick.pickNo) {
+                    <span class="pick">{{ pickName(choice, pick) }}</span>
                   }
-                } @else if (choice.kind === 'skill') {
-                  <div class="checklist">
-                    @for (skill of skills(); track skill.ref) {
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="isPicked(feature.ref, choice.key, skill.ref, 'skill')"
-                          [disabled]="
-                            !isPicked(feature.ref, choice.key, skill.ref, 'skill') &&
-                            picksFor(feature.ref, choice.key).length >= expected(choice)
-                          "
-                          (change)="
-                            toggle(feature, choice.key, 'skill', skill.ref, $any($event.target).checked)
-                          "
-                        />
-                        {{ skill.name }}
-                      </label>
-                    }
-                  </div>
-                } @else if (choice.kind === 'tool') {
-                  <div class="checklist">
-                    @for (tool of tools(); track tool.ref) {
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="isPicked(feature.ref, choice.key, tool.ref, 'tool')"
-                          [disabled]="
-                            !isPicked(feature.ref, choice.key, tool.ref, 'tool') &&
-                            picksFor(feature.ref, choice.key).length >= expected(choice)
-                          "
-                          (change)="
-                            toggle(feature, choice.key, 'tool', tool.ref, $any($event.target).checked)
-                          "
-                        />
-                        {{ tool.name }}
-                      </label>
-                    }
-                  </div>
-                } @else if (choice.kind === 'language') {
-                  <div class="checklist">
-                    @for (language of languages(); track language.ref) {
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="isPicked(feature.ref, choice.key, language.ref, 'language')"
-                          [disabled]="
-                            !isPicked(feature.ref, choice.key, language.ref, 'language') &&
-                            picksFor(feature.ref, choice.key).length >= expected(choice)
-                          "
-                          (change)="
-                            toggle(
-                              feature,
-                              choice.key,
-                              'language',
-                              language.ref,
-                              $any($event.target).checked
-                            )
-                          "
-                        />
-                        {{ language.name }}
-                      </label>
-                    }
-                  </div>
-                } @else if (choice.kind === 'origin_feat') {
-                  <div class="checklist">
-                    @for (feat of originFeats(); track feat.ref) {
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="isPicked(feature.ref, choice.key, feat.ref, 'origin_feat')"
-                          [disabled]="
-                            !isPicked(feature.ref, choice.key, feat.ref, 'origin_feat') &&
-                            picksFor(feature.ref, choice.key).length >= expected(choice)
-                          "
-                          (change)="
-                            toggle(
-                              feature,
-                              choice.key,
-                              'origin_feat',
-                              feat.ref,
-                              $any($event.target).checked
-                            )
-                          "
-                        />
-                        {{ feat.name }}
-                      </label>
-                    }
-                  </div>
-                } @else if (choice.kind === 'invocation') {
-                  <div class="checklist">
-                    @for (invocation of invocations(); track invocation.ref) {
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="isPicked(feature.ref, choice.key, invocation.ref, 'invocation')"
-                          [disabled]="
-                            !isPicked(feature.ref, choice.key, invocation.ref, 'invocation') &&
-                            picksFor(feature.ref, choice.key).length >= expected(choice)
-                          "
-                          (change)="
-                            toggle(
-                              feature,
-                              choice.key,
-                              'invocation',
-                              invocation.ref,
-                              $any($event.target).checked
-                            )
-                          "
-                        />
-                        {{ invocation.name }}
-                      </label>
-                    }
-                  </div>
-                } @else {
-                  <p class="empty">
-                    This pack leaves the pool open. Record the pick on the sheet;
-                    the choice is kept as written.
-                  </p>
-                }
-              } @else {
-                <div class="checklist">
-                  @for (option of choice.options; track option.ref ?? option.text) {
-                    @if (option.ref !== null) {
-                      <label>
-                        <input
-                          type="checkbox"
-                          [checked]="isPicked(feature.ref, choice.key, option.ref, choice.kind)"
-                          [disabled]="
-                            !isPicked(feature.ref, choice.key, option.ref, choice.kind) &&
-                            picksFor(feature.ref, choice.key).length >= expected(choice)
-                          "
-                          (change)="
-                            toggle(
-                              feature,
-                              choice.key,
-                              choice.kind,
-                              option.ref,
-                              $any($event.target).checked
-                            )
-                          "
-                        />
-                        {{ option.name }}
-                        @if (option.description !== null) {
-                          <span class="muted">{{ option.description }}</span>
-                        }
-                      </label>
-                    } @else {
-                      <p class="muted">{{ option.text }}</p>
-                    }
+                </p>
+              }
+
+              @for (row of rows(choice); track $index) {
+                <div class="option">
+                  @if (row.ref !== '') {
+                    <input
+                      type="checkbox"
+                      [checked]="isPicked(feature.ref, choice.key, row.ref, row.kind)"
+                      [attr.aria-label]="row.name"
+                      [disabled]="
+                        !isPicked(feature.ref, choice.key, row.ref, row.kind) &&
+                        (isExcluded(choice, row) ||
+                          picksFor(feature.ref, choice.key).length >= expected(choice))
+                      "
+                      (change)="
+                        toggle(feature, choice.key, row.kind, row.ref, $any($event.target).checked)
+                      "
+                    />
+                  }
+                  @if (row.text !== null) {
+                    <button
+                      type="button"
+                      class="option-head"
+                      [attr.aria-expanded]="isOpen(feature.ref, choice.key, row.target)"
+                      (click)="toggleRow(feature.ref, choice.key, row.target)"
+                    >
+                      <span class="option-name">{{ row.name }}</span>
+                      @if (row.note !== null) {
+                        <span class="option-note">{{ row.note }}</span>
+                      }
+                      <span class="expand" aria-hidden="true">
+                        {{ isOpen(feature.ref, choice.key, row.target) ? '−' : '+' }}
+                      </span>
+                    </button>
+                  } @else {
+                    <span class="option-head option-static">
+                      <span class="option-name">{{ row.name }}</span>
+                      @if (row.note !== null) {
+                        <span class="option-note">{{ row.note }}</span>
+                      }
+                    </span>
                   }
                 </div>
+                @if (row.text !== null) {
+                  <p
+                    class="option-text"
+                    [hidden]="!isOpen(feature.ref, choice.key, row.target)"
+                  >
+                    {{ row.text }}
+                  </p>
+                }
               }
-            </div>
+
+              @if (poolMessage(choice); as message) {
+                <p class="empty">{{ message }}</p>
+              }
+            </section>
           }
         </article>
       }

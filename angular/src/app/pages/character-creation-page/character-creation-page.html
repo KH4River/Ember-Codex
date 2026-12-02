@@ -16,7 +16,7 @@
     }
   </header>
 
-  @if (!hasContent()) {
+  @if (!contentLoading() && !hasContent()) {
     <div class="notice" role="alert">
       <div>
         <strong>No character content is installed.</strong>
@@ -96,7 +96,7 @@
 
     @if (showSteps()) {
       <div class="card tabs-card">
-        <mat-tab-group animationDuration="150ms" mat-stretch-tabs="false">
+        <mat-tab-group animationDuration="150ms" disablePagination>
           <mat-tab label="1. Class & Levels">
             <div class="tab-panel">
               @if (character().classes.length === 0) {
@@ -222,6 +222,7 @@
                 [tools]="content().tools"
                 [languages]="content().languages"
                 [originFeats]="content().originFeats"
+                [excludedFeats]="speciesOriginFeatRefs()"
                 (choicesChanged)="updateFeatureChoices($event)"
               />
             </div>
@@ -246,6 +247,7 @@
                 [tools]="content().tools"
                 [languages]="content().languages"
                 [originFeats]="content().originFeats"
+                [excludedFeats]="backgroundOriginFeatRefs()"
                 (choicesChanged)="updateFeatureChoices($event)"
               />
             </div>
@@ -324,6 +326,7 @@
             <div class="tab-panel">
               <app-character-creator-rules
                 [rules]="creationRules()"
+                [editing]="!isNew()"
                 (ruleUpdated)="updateRules($event)"
               />
             </div>

@@ -38,16 +38,54 @@ const starPriest: ClassChoice = {
 };
 
 const spells = [
-  { ref: 'pack/word-of-light', name: 'Word of Light', level: 0 },
-  { ref: 'pack/light', name: 'Light', level: 0 },
-  { ref: 'pack/guiding-bolt', name: 'Guiding Bolt', level: 1 },
-  { ref: 'pack/prayer-of-healing', name: 'Prayer of Healing', level: 2 },
-  { ref: 'pack/fireball', name: 'Fireball', level: 3 },
+  {
+    ref: 'pack/word-of-light',
+    name: 'Word of Light',
+    level: 0,
+    concentration: false,
+    ritual: false,
+    components: 'V',
+    description: 'Word of Light text.',
+  },
+  {
+    ref: 'pack/light',
+    name: 'Light',
+    level: 0,
+    concentration: false,
+    ritual: false,
+    components: 'V, M',
+    description: 'Light text.',
+  },
+  {
+    ref: 'pack/guiding-bolt',
+    name: 'Guiding Bolt',
+    level: 1,
+    concentration: true,
+    ritual: true,
+    components: 'V, S',
+    description: 'A guiding flash.\n\nAt Higher Levels. The damage grows.',
+  },
+  {
+    ref: 'pack/prayer-of-healing',
+    name: 'Prayer of Healing',
+    level: 2,
+    concentration: false,
+    ritual: true,
+    components: 'V',
+    description: 'Prayer of Healing text.',
+  },
+  {
+    ref: 'pack/fireball',
+    name: 'Fireball',
+    level: 3,
+    concentration: false,
+    ritual: false,
+    components: 'V, S, M',
+    description: 'Fireball text.',
+  },
 ].map((entry) => ({
   ...entry,
   school: 'evocation' as const,
-  ritual: false,
-  concentration: false,
   castingTime: '1 action',
   range: '60 feet',
   duration: 'Instantaneous',
@@ -134,6 +172,60 @@ describe('CharacterCreatorSpells', () => {
     expect(text).not.toContain('Fireball');
     expect(text).toContain('Level 1: 4 slots');
     expect(text).toContain('Level 2: 2 slots');
+  });
+
+  it('gives every row a level cell and one tag order', async () => {
+    const fixture = await create();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const levels = Array.from(element.querySelectorAll('.spell-level')).map((cell) =>
+      (cell.textContent ?? '').trim(),
+    );
+    expect(levels).toEqual(['Cantrip', 'Cantrip', '1', '2']);
+
+    const rows = Array.from(element.querySelectorAll('.spell-row'));
+    expect(
+      rows.map((row) => row.children[1]?.classList.contains('spell-level')),
+    ).toEqual([true, true, true, true]);
+
+    const guidingBoltTags = Array.from(rows[2].querySelectorAll('.spell-tag')).map(
+      (tag) => (tag.textContent ?? '').trim(),
+    );
+    expect(guidingBoltTags).toEqual(['Concentration', 'Ritual', 'V, S']);
+  });
+
+  it('reveals one description at a time and keeps it out of the DOM until asked', async () => {
+    const fixture = await create();
+    const element = fixture.nativeElement as HTMLElement;
+    const heads = (): HTMLButtonElement[] =>
+      Array.from(element.querySelectorAll<HTMLButtonElement>('.spell-head'));
+    const texts = (): HTMLElement[] =>
+      Array.from(element.querySelectorAll<HTMLElement>('.spell-text'));
+
+    expect(heads().map((head) => head.getAttribute('aria-expanded'))).toEqual([
+      'false',
+      'false',
+      'false',
+      'false',
+    ]);
+    expect(texts()).toHaveLength(0);
+    expect(element.textContent).not.toContain('Word of Light text.');
+
+    heads()[0].click();
+    await fixture.whenStable();
+    expect(heads()[0].getAttribute('aria-expanded')).toBe('true');
+    expect(texts()).toHaveLength(1);
+    expect(texts()[0].textContent).toContain('Word of Light text.');
+
+    heads()[2].click();
+    await fixture.whenStable();
+    expect(heads()[0].getAttribute('aria-expanded')).toBe('false');
+    expect(texts()).toHaveLength(1);
+    expect(texts()[0].textContent).toContain('A guiding flash.');
+    expect(texts()[0].querySelectorAll('.prose-section')).toHaveLength(2);
+    expect(texts()[0].querySelector('.prose-label')?.textContent).toContain(
+      'At Higher Levels',
+    );
   });
 
   it('adds and removes a cantrip', async () => {

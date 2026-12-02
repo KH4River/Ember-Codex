@@ -18,6 +18,17 @@
             <span class="meta">
               Class level {{ row.slot.level }} · pick {{ row.slot.pickNo }}
             </span>
+            @if (infoFor(row); as info) {
+              <button
+                type="button"
+                class="info-button"
+                [attr.aria-label]="'Explain ' + info.name"
+                [attr.aria-expanded]="isInfoOpen(row)"
+                (click)="toggleInfo(row)"
+              >
+                ?
+              </button>
+            }
           </header>
 
           @switch (row.slot.kind) {
@@ -49,15 +60,17 @@
                   [value]="asiChoice(row)"
                   (change)="chooseAsiChoice(row.slot, $any($event.target).value)"
                 >
-                  <option value="">Choose a feat or an ability increase</option>
-                  <option value="__asi">Ability score increase</option>
+                  <option value="">Choose an Ability Score Improvement or a feat</option>
+                  @if (asiFeatRef() === null) {
+                    <option value="__asi">Ability Score Improvement</option>
+                  }
                   @for (feat of kindFeats(row.slot.kind); track feat.ref) {
                     <option [value]="feat.ref">{{ feat.name }}</option>
                   }
                 </select>
               </label>
 
-              @if (row.pick !== null && row.pick.feat === null) {
+              @if (isAsiBranch(row)) {
                 @if (row.bonuses.length === 0) {
                   <div class="modes">
                     <button
@@ -135,6 +148,25 @@
                   </select>
                 </label>
               }
+            }
+          }
+
+          @if (isInfoOpen(row)) {
+            @if (infoFor(row); as info) {
+              <div class="info-popover" role="note">
+                <div class="info-head">
+                  <strong>{{ info.name }}</strong>
+                  <button
+                    type="button"
+                    class="info-close"
+                    aria-label="Close explanation"
+                    (click)="closeInfo()"
+                  >
+                    ×
+                  </button>
+                </div>
+                <p>{{ info.text }}</p>
+              </div>
             }
           }
         </article>

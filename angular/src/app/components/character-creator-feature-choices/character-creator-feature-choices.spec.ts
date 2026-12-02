@@ -68,6 +68,8 @@ const classSpells: SpellChoice[] = [
     castingTime: '1 action',
     range: 'Self',
     duration: '10 minutes',
+    components: 'V, S',
+    description: 'You sense magic nearby.',
   },
   {
     ref: 'pack/find-familiar',
@@ -79,6 +81,8 @@ const classSpells: SpellChoice[] = [
     castingTime: '1 hour',
     range: '10 feet',
     duration: 'Instantaneous',
+    components: 'V, S, M',
+    description: 'You gain a familiar.',
   },
 ];
 
@@ -90,6 +94,7 @@ interface CreateOptions {
   skills?: ContentChoice[];
   tools?: ContentChoice[];
   originFeats?: ContentChoice[];
+  excludedFeats?: readonly string[];
   invocations?: ContentChoice[];
 }
 
@@ -108,6 +113,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentRef.setInput('skills', options.skills ?? []);
     fixture.componentRef.setInput('tools', options.tools ?? []);
     fixture.componentRef.setInput('originFeats', options.originFeats ?? []);
+    fixture.componentRef.setInput('excludedFeats', options.excludedFeats ?? []);
     fixture.componentRef.setInput('invocations', options.invocations ?? []);
     await fixture.whenStable();
     return fixture;
@@ -126,7 +132,64 @@ describe('CharacterCreatorFeatureChoices', () => {
     expect(text).toContain('Divine Order');
     expect(text).toContain('Protector');
     expect(text).toContain('Thaumaturge');
-    expect(text).toContain('feature_option (0/1 chosen)');
+    expect(text).toContain('0 of 1 chosen');
+  });
+
+  it('keeps the count header in step with the picks', async () => {
+    const order = feature();
+    const fixture = await create([order]);
+    expect(textOf(fixture)).toContain('0 of 1 chosen');
+
+    fixture.componentRef.setInput('choices', [
+      {
+        feature: 'pack/divine-order',
+        choiceKey: 'order',
+        pickNo: 1,
+        payload: { feature: 'pack/protector' },
+      },
+    ]);
+    await fixture.whenStable();
+
+    expect(textOf(fixture)).toContain('1 of 1 chosen');
+    expect(textOf(fixture)).toContain('Chosen');
+    expect(textOf(fixture)).toContain('Protector');
+  });
+
+  it('opens an option description without picking it', async () => {
+    const order = feature({
+      choices: [
+        choice({
+          options: [
+            {
+              kind: 'feature_option',
+              ref: 'pack/protector',
+              name: 'Protector',
+              description: 'You wear heavy armour.',
+              text: null,
+            },
+            option('feature_option', 'pack/thaumaturge', 'Thaumaturge'),
+          ],
+        }),
+      ],
+    });
+    const fixture = await create([order]);
+    const emitted: CharacterFeatureChoice[][] = [];
+    fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
+    const element = fixture.nativeElement as HTMLElement;
+    const head = element.querySelector<HTMLButtonElement>('.option-head')!;
+    const text = element.querySelector<HTMLParagraphElement>('.option-text')!;
+
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(text.hidden).toBe(true);
+
+    head.click();
+    await fixture.whenStable();
+
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+    expect(text.hidden).toBe(false);
+    expect(text.textContent).toContain('You wear heavy armour.');
+    expect(emitted).toEqual([]);
+    expect(checkboxes(fixture)[0].checked).toBe(false);
   });
 
   it('emits the child feature for the chosen order', async () => {
@@ -136,6 +199,29 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
     fixture.componentInstance.toggle(order, 'order', 'feature_option', 'pack/protector', true);
+
+    expect(emitted).toEqual([
+      [
+        {
+          feature: 'pack/divine-order',
+          choiceKey: 'order',
+          pickNo: 1,
+          payload: { feature: 'pack/protector' },
+        },
+      ],
+    ]);
+  });
+
+  it('emits the same payload when the row control is clicked', async () => {
+    const order = feature();
+    const fixture = await create([order]);
+    const emitted: CharacterFeatureChoice[][] = [];
+    fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
+
+    const [protector] = checkboxes(fixture);
+    protector.checked = true;
+    protector.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
 
     expect(emitted).toEqual([
       [
@@ -182,7 +268,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     await fixture.whenStable();
 
     expect(fixture.componentInstance.expected(expertiseChoice)).toBe(4);
-    expect(textOf(fixture)).toContain('0/4 chosen');
+    expect(textOf(fixture)).toContain('0 of 4 chosen');
   });
 
   it('offers the proficient skills for an expertise choice', async () => {
@@ -342,6 +428,34 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.toggle(versatile, 'origin-feat', 'origin_feat', 'pack/tough', true);
 
     expect(emitted[0][0].payload).toEqual({ feat: 'pack/tough' });
+  });
+
+  it('refuses an Origin feat another step already granted', async () => {
+    const versatile = feature({
+      ref: 'pack/human-versatile',
+      name: 'Versatile',
+      choices: [
+        choice({
+          key: 'origin-feat',
+          kind: 'origin_feat',
+          options: [
+            option('origin_feat', 'pack/alert', 'Alert'),
+            option('origin_feat', 'pack/tough', 'Tough'),
+          ],
+        }),
+      ],
+    });
+    const fixture = await create([versatile], { excludedFeats: ['pack/alert'] });
+    let emitted = false;
+    fixture.componentInstance.choicesChanged.subscribe(() => (emitted = true));
+
+    const [alert, tough] = checkboxes(fixture);
+    expect(alert.disabled).toBe(true);
+    expect(tough.disabled).toBe(false);
+    expect(textOf(fixture)).toContain('Already chosen elsewhere');
+
+    fixture.componentInstance.toggle(versatile, 'origin-feat', 'origin_feat', 'pack/alert', true);
+    expect(emitted).toBe(false);
   });
 
   it('emits a language pick from the species pool', async () => {

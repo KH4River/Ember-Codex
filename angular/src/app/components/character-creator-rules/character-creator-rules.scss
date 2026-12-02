@@ -32,3 +32,31 @@ mat-button-toggle-group,
 mat-slide-toggle {
   margin-block-start: 0.25rem;
 }
+
+.override-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.override {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.override > span {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+}
+
+.override input {
+  width: 6rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+  font-variant-numeric: tabular-nums;
+}

@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 
 import {
   ABILITY_CODES,
@@ -12,6 +12,7 @@ import type { AbilityCode } from '@/models/ContentPack';
 import {
   buildGrantPlan,
   featCategoryFor,
+  featureFeatRefs,
   grantKindLabel,
   type ExpectedGrantSlot,
   type GrantSelection,
@@ -27,6 +28,21 @@ interface GrantRow {
 type AsiMode = 'plus-two' | 'two-ones';
 
 const ASI_CHOICE = '__asi';
+
+/** The app's own wording when the pack ships no Ability Score Improvement
+ *  feat, so the option still explains itself. */
+const ASI_TEXT =
+  'Increase one ability score by 2, or increase two ability scores by 1. This increase cannot raise a score above 20, and the feat can be taken more than once.';
+
+/** The rules text a small "?" opens for the chosen feat. */
+interface InfoEntry {
+  name: string;
+  text: string;
+}
+
+/** The grant kinds whose pick is a feat, so the explainer has rules text. A
+ *  weapon mastery pick has a weapon, not a feat. */
+const FEAT_KINDS = new Set(['asi_or_feat', 'epic_boon', 'fighting_style']);
 
 /** The picks one class level opens: a fighting style, weapon masteries, an
  *  ability score increase or general feat, and an epic boon. The pool is the
@@ -45,6 +61,10 @@ export class CharacterCreatorGrants {
   grantsChanged = output<GrantSelection>();
 
   readonly abilityCodes = ABILITY_CODES;
+
+  /** One explanation is open at a time. The trigger is a small "?" beside the
+   *  picker, so the rules text never pushes the choice itself away. */
+  readonly infoKey = signal<string | null>(null);
 
   readonly slots = computed(() =>
     buildGrantPlan(
@@ -66,6 +86,23 @@ export class CharacterCreatorGrants {
     return grantKindLabel(kind);
   }
 
+  /** The feat that carries the name of a feature this class gains at this
+   *  level, if the pack ships one. Selecting it runs the ASI branch rather
+   *  than storing a second, inert feat pick; when the pack ships none, the
+   *  picker offers the app's own ASI option instead. */
+  private readonly featureFeats = computed<ReadonlySet<string>>(() =>
+    featureFeatRefs(
+      this.classChoice().features,
+      this.level(),
+      this.options().feats,
+    ),
+  );
+
+  /** The pack's own ASI feat, when it has one. */
+  asiFeatRef(): string | null {
+    return [...this.featureFeats()][0] ?? null;
+  }
+
   /** The feats this slot's category offers. Weapon mastery has no feat pool. */
   kindFeats(kind: string): FeatChoice[] {
     const category = featCategoryFor(kind);
@@ -73,10 +110,52 @@ export class CharacterCreatorGrants {
     return this.options().feats.filter((feat) => feat.category === category);
   }
 
+  /** A pick with no feat is the ASI branch; a pick naming the feature's own
+   *  feat is too, so an old character that stored it still gets the shapes. */
+  isAsiBranch(row: GrantRow): boolean {
+    if (row.pick === null) return false;
+    if (row.pick.feat === null) return true;
+    return this.featureFeats().has(row.pick.feat);
+  }
+
   asiChoice(row: GrantRow): string {
     if (row.pick === null) return '';
     if (row.pick.feat !== null) return row.pick.feat;
-    return ASI_CHOICE;
+    return this.asiFeatRef() ?? ASI_CHOICE;
+  }
+
+  /** The rules text of what this row currently holds, or null when nothing is
+   *  chosen. The ASI branch falls back to the app's own wording when the pack
+   *  ships no ASI feat. */
+  infoFor(row: GrantRow): InfoEntry | null {
+    if (row.pick === null) return null;
+    if (!FEAT_KINDS.has(row.slot.kind)) return null;
+    if (row.pick.feat !== null) return this.featInfo(row.pick.feat);
+    const asiRef = this.asiFeatRef();
+    if (asiRef !== null) return this.featInfo(asiRef);
+    return { name: 'Ability Score Improvement', text: ASI_TEXT };
+  }
+
+  private featInfo(ref: string): InfoEntry | null {
+    const feat = this.options().feats.find((entry) => entry.ref === ref);
+    if (feat === undefined) return null;
+    return {
+      name: feat.name,
+      text: feat.description ?? 'No description is installed for this feat.',
+    };
+  }
+
+  toggleInfo(row: GrantRow): void {
+    const open = this.infoKey() === row.key;
+    this.infoKey.set(open ? null : row.key);
+  }
+
+  isInfoOpen(row: GrantRow): boolean {
+    return this.infoKey() === row.key;
+  }
+
+  closeInfo(): void {
+    this.infoKey.set(null);
   }
 
   isPlusTwo(row: GrantRow): boolean {
@@ -111,7 +190,7 @@ export class CharacterCreatorGrants {
       this.emit(slot, null, []);
       return;
     }
-    if (choice === ASI_CHOICE) {
+    if (choice === ASI_CHOICE || this.featureFeats().has(choice)) {
       this.emit(slot, this.pickOf(slot, null, null), []);
       return;
     }

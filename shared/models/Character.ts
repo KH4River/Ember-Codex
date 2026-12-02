@@ -75,6 +75,10 @@ export interface CharacterCreationRules {
   abilityMethod: AbilityMethod;
   strictRules: boolean;
   allowCustomEquipment: boolean;
+  /** A homebrew formula the sheet cannot derive. Set on the edit page, never
+   *  on the sheet itself. Omitted means the derived value stands. */
+  armourClassOverride?: number;
+  speedOverride?: number;
 }
 
 /** character_rule_preference */
@@ -219,12 +223,18 @@ export interface CharacterSpell {
   class: Ref;
   prepared: boolean;
   inSpellbook: boolean;
+  /** Set when a feature choice granted the spell. It is not one of the class's
+   *  prepared picks and does not count against its cap. */
+  granted?: boolean;
 }
 
 /** character_cantrip */
 export interface CharacterCantrip {
   spell: Ref;
   class: Ref;
+  /** Set when a feature choice granted the cantrip. It does not count against
+   *  the class's cantrip cap. */
+  granted?: boolean;
 }
 
 /** character_item */
@@ -402,6 +412,9 @@ export interface SpellChoice extends ContentChoice {
   castingTime: string;
   range: string;
   duration: string;
+  /** "V, S, M" in that order; empty when the spell needs no component. */
+  components: string;
+  description: string | null;
 }
 
 export interface WeaponChoice extends ContentChoice {
@@ -600,6 +613,9 @@ export interface BackgroundChoice {
 export interface ContentChoice {
   ref: Ref;
   name: string;
+  /** Rules text, when the read carries it. A picker can show it without a
+   *  second lookup. */
+  description?: string | null;
 }
 
 /** A pool plus the number the player must choose from it. */

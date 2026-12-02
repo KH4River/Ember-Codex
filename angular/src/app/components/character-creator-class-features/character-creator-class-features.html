@@ -5,9 +5,26 @@
     <h4>Features</h4>
     @for (feature of plainFeatures(); track feature.ref) {
       <article class="feature">
-        <h5>{{ feature.name }}</h5>
+        <button
+          type="button"
+          class="feature-head"
+          [attr.aria-expanded]="isExpanded(feature.ref)"
+          (click)="toggle(feature.ref)"
+        >
+          <h5>{{ feature.name }}</h5>
+          <span class="expand" aria-hidden="true">{{ isExpanded(feature.ref) ? '−' : '+' }}</span>
+        </button>
         @if (feature.description !== '') {
-          <p>{{ feature.description }}</p>
+          <div class="prose" [hidden]="!isExpanded(feature.ref)">
+            @for (section of sections(feature.description); track $index) {
+              <div class="prose-section">
+                @if (section.label !== null) {
+                  <span class="prose-label">{{ section.label }}</span>
+                }
+                <p>{{ section.body }}</p>
+              </div>
+            }
+          </div>
         }
       </article>
     }

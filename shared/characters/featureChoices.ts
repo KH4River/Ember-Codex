@@ -4,13 +4,17 @@ import type {
   FeatureChoiceDetail,
   FeatureDetail,
 } from '../models/Character';
+import type { Ref } from '../models/ContentPack';
 import { FEATURE_CHOICE_KINDS } from '../models/ContentPack';
 
 /** One feature the character owns, with the level that gates its choices: the
- *  class level for a class feature, the character level otherwise. */
+ *  class level for a class feature, the character level otherwise. `classRef`
+ *  is the class that owns a class feature; null or absent for a species,
+ *  variant or background feature. */
 export interface FeatureScope {
   feature: FeatureDetail;
   level: number;
+  classRef?: Ref | null;
 }
 
 export interface FeatureChoiceValidation {
@@ -191,6 +195,8 @@ export function featureChoiceProjections(
   languages: string[];
   originFeats: string[];
   invocations: string[];
+  /** Spells a feature granted, with the kind that decides their cap rule. */
+  spellPicks: FeatureSpellPick[];
 } {
   const kinds = choiceKinds(features);
   const skills: string[] = [];
@@ -199,6 +205,7 @@ export function featureChoiceProjections(
   const languages: string[] = [];
   const originFeats: string[] = [];
   const invocations: string[] = [];
+  const spellPicks: FeatureSpellPick[] = [];
   for (const pick of choices) {
     if ('skill' in pick.payload) {
       skills.push(pick.payload.skill);
@@ -210,8 +217,26 @@ export function featureChoiceProjections(
     if ('language' in pick.payload) languages.push(pick.payload.language);
     if ('feat' in pick.payload) originFeats.push(pick.payload.feat);
     if ('invocation' in pick.payload) invocations.push(pick.payload.invocation);
+    if ('spell' in pick.payload) {
+      const kind = kinds.get(`${pick.feature}:${pick.choiceKey}`);
+      if (kind === 'spell' || kind === 'spellbook') {
+        spellPicks.push({
+          feature: pick.feature,
+          spell: pick.payload.spell,
+          kind,
+        });
+      }
+    }
   }
-  return { skills, expertise, tools, languages, originFeats, invocations };
+  return { skills, expertise, tools, languages, originFeats, invocations, spellPicks };
+}
+
+/** A spell a feature choice holds. A `spell` pick is granted: it does not
+ *  count against the class's cap. A `spellbook` pick is a book row instead. */
+export interface FeatureSpellPick {
+  feature: Ref;
+  spell: Ref;
+  kind: 'spell' | 'spellbook';
 }
 
 function choiceKinds(

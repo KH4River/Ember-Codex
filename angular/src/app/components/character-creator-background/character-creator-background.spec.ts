@@ -13,7 +13,11 @@ describe('CharacterCreatorBackground', () => {
     { ref: 'my-homebrew/wayfarer', name: 'Wayfarer' },
   ];
   const originFeatChoices: ContentChoice[] = [
-    { ref: 'my-homebrew/alert', name: 'Alert' },
+    {
+      ref: 'my-homebrew/alert',
+      name: 'Alert',
+      description: 'You gain a bonus to Initiative and can swap initiative with an ally.',
+    },
   ];
   const abilities: CharacterAbility[] = [
     { ability: 'STR', base: 10, proficient: true },
@@ -203,6 +207,25 @@ describe('CharacterCreatorBackground', () => {
     fixture.componentInstance.choseOriginFeat('my-homebrew/alert');
 
     expect(emitted).toEqual([{ feat: 'my-homebrew/alert', origin: 'background' }]);
+  });
+
+  it('explains the chosen Origin feat behind a small button', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('originFeats', [
+      { feat: 'my-homebrew/alert', origin: 'background' },
+    ]);
+    await fixture.whenStable();
+
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.info-button',
+    );
+    if (button === null) throw new Error('the Origin feat explainer is not rendered');
+    button.click();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'You gain a bonus to Initiative',
+    );
   });
 
   it('shows the fixed skill and tool grants the background applies', async () => {

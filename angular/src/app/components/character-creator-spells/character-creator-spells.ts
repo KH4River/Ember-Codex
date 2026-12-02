@@ -8,6 +8,7 @@ import type {
   GrantedSpellChoice,
   SubclassChoice,
 } from '@/models/Character';
+import { proseSections, type ProseSection } from '@/characters/prose';
 import { buildSpellPlan } from '@/characters/spells';
 
 export interface SpellSelection {
@@ -37,6 +38,11 @@ export class CharacterCreatorSpells {
   spellsChanged = output<SpellSelection>();
 
   readonly warning = signal<string | null>(null);
+
+  /** One description is open at a time; the list is dense and the text is long.
+   *  A spell can sit in the book and the prepared list, so the group is part of
+   *  the key. */
+  readonly expanded = signal<string | null>(null);
 
   readonly plan = computed(() =>
     buildSpellPlan(this.classChoice(), this.level(), this.subclass()),
@@ -69,11 +75,15 @@ export class CharacterCreatorSpells {
   });
 
   readonly classCantrips = computed(() =>
-    this.cantrips().filter((entry) => entry.class === this.classChoice().ref),
+    this.cantrips().filter(
+      (entry) => entry.class === this.classChoice().ref && entry.granted !== true,
+    ),
   );
 
   readonly classSpells = computed(() =>
-    this.spells().filter((entry) => entry.class === this.classChoice().ref),
+    this.spells().filter(
+      (entry) => entry.class === this.classChoice().ref && entry.granted !== true,
+    ),
   );
 
   readonly preparedCount = computed(
@@ -82,6 +92,28 @@ export class CharacterCreatorSpells {
 
   hasCantrip(ref: string): boolean {
     return this.classCantrips().some((entry) => entry.spell === ref);
+  }
+
+  levelLabel(level: number): string {
+    if (level === 0) return 'Cantrip';
+    return String(level);
+  }
+
+  sections(description: string | null): ProseSection[] {
+    return proseSections(description);
+  }
+
+  toggle(group: string, ref: string): void {
+    const key = `${group}:${ref}`;
+    if (this.expanded() === key) {
+      this.expanded.set(null);
+      return;
+    }
+    this.expanded.set(key);
+  }
+
+  isExpanded(group: string, ref: string): boolean {
+    return this.expanded() === `${group}:${ref}`;
   }
 
   isPrepared(ref: string): boolean {

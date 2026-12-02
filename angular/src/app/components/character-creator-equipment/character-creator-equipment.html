@@ -113,6 +113,7 @@
       class="filter"
       type="search"
       placeholder="Search items…"
+      aria-label="Search items"
       [value]="itemFilter()"
       (input)="itemFilter.set($any($event.target).value)"
     />
@@ -129,6 +130,7 @@
             <input
               type="number"
               [min]="packageQuantity(item.ref)"
+              [attr.aria-label]="'Quantity of ' + item.name"
               [value]="totalQuantity(item.ref)"
               (change)="setItemQuantity(item.ref, $any($event.target).value)"
             />

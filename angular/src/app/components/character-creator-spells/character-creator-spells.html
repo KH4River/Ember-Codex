@@ -38,14 +38,47 @@
       } @else {
         <div class="checklist">
           @for (spell of cantripChoices(); track spell.ref) {
-            <label class="spell">
+            <div class="spell-row">
               <input
                 type="checkbox"
                 [checked]="hasCantrip(spell.ref)"
+                [attr.aria-label]="spell.name"
                 (change)="toggleCantrip(spell.ref, $any($event.target).checked)"
               />
-              {{ spell.name }}
-            </label>
+              <span class="spell-level">{{ levelLabel(spell.level) }}</span>
+              <button
+                type="button"
+                class="spell-head"
+                [attr.aria-expanded]="isExpanded('cantrip', spell.ref)"
+                (click)="toggle('cantrip', spell.ref)"
+              >
+                <span class="spell-name">{{ spell.name }}</span>
+                @if (spell.concentration) {
+                  <span class="spell-tag">Concentration</span>
+                }
+                @if (spell.ritual) {
+                  <span class="spell-tag">Ritual</span>
+                }
+                @if (spell.components !== '') {
+                  <span class="spell-tag">{{ spell.components }}</span>
+                }
+                <span class="expand" aria-hidden="true">
+                  {{ isExpanded('cantrip', spell.ref) ? '−' : '+' }}
+                </span>
+              </button>
+            </div>
+            @if (isExpanded('cantrip', spell.ref) && spell.description !== null) {
+              <div class="spell-text">
+                @for (section of sections(spell.description); track $index) {
+                  <div class="prose-section">
+                    @if (section.label !== null) {
+                      <span class="prose-label">{{ section.label }}</span>
+                    }
+                    <p>{{ section.body }}</p>
+                  </div>
+                }
+              </div>
+            }
           }
         </div>
       }
@@ -85,24 +118,53 @@
       } @else {
         <div class="checklist">
           @for (spell of preparedChoices(); track spell.ref) {
-            <label class="spell">
+            <div class="spell-row">
               <input
                 type="checkbox"
                 [checked]="isPrepared(spell.ref)"
+                [attr.aria-label]="spell.name"
                 [disabled]="
                   plan().spellbook && !inBook(spell.ref) && !isPrepared(spell.ref)
                 "
                 (change)="toggleSpell(spell.ref, $any($event.target).checked)"
               />
-              {{ spell.name }}
-              <span class="level">Level {{ spell.level }}</span>
-              @if (spell.ritual) {
-                <span class="badge">Ritual</span>
-              }
-              @if (plan().spellbook && !inBook(spell.ref)) {
-                <span class="muted">not in the book</span>
-              }
-            </label>
+              <span class="spell-level">{{ levelLabel(spell.level) }}</span>
+              <button
+                type="button"
+                class="spell-head"
+                [attr.aria-expanded]="isExpanded('prepared', spell.ref)"
+                (click)="toggle('prepared', spell.ref)"
+              >
+                <span class="spell-name">{{ spell.name }}</span>
+                @if (spell.concentration) {
+                  <span class="spell-tag">Concentration</span>
+                }
+                @if (spell.ritual) {
+                  <span class="spell-tag">Ritual</span>
+                }
+                @if (spell.components !== '') {
+                  <span class="spell-tag">{{ spell.components }}</span>
+                }
+                @if (plan().spellbook && !inBook(spell.ref)) {
+                  <span class="muted">not in the book</span>
+                }
+                <span class="expand" aria-hidden="true">
+                  {{ isExpanded('prepared', spell.ref) ? '−' : '+' }}
+                </span>
+              </button>
+            </div>
+            @if (isExpanded('prepared', spell.ref) && spell.description !== null) {
+              <div class="spell-text">
+                @for (section of sections(spell.description); track $index) {
+                  <div class="prose-section">
+                    @if (section.label !== null) {
+                      <span class="prose-label">{{ section.label }}</span>
+                    }
+                    <p>{{ section.body }}</p>
+                  </div>
+                }
+              </div>
+            }
           }
         </div>
       }

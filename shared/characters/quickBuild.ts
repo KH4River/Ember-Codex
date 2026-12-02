@@ -42,6 +42,7 @@ import { expectedCount, featureChoiceProjections } from './featureChoices';
 import {
   buildGrantPlan,
   featCategoryFor,
+  featureFeatRefs,
   grantKindLabel,
   type ExpectedGrantSlot,
 } from './grants';
@@ -113,6 +114,7 @@ export function quickBuildCharacter(
     sources.options,
     scoresBeforeGrants,
     priority,
+    classChoice.features ?? [],
     random,
   );
 
@@ -154,6 +156,7 @@ export function quickBuildCharacter(
     spellPoolForOwner(classFeatureRefs, bookPool),
     random,
     notes,
+    originFeats.map((entry) => entry.feat),
   );
   const book = spellbookPicks(choices, choiceFeatures);
   const spells = chooseSpells(
@@ -319,6 +322,7 @@ function chooseGrants(
   options: ClassOptions,
   scores: Readonly<Record<AbilityCode, number>>,
   priority: readonly AbilityCode[],
+  features: readonly { name: string; level: number | null }[],
   random?: RandomSource,
 ): GrantChoices {
   const picks: CharacterGrantPick[] = [];
@@ -346,7 +350,13 @@ function chooseGrants(
     }
 
     if (slot.kind === 'asi_or_feat') {
-      const feat = pick(legalFeats(options, slot, scores, usedFeats), random);
+      const ownFeats = featureFeatRefs(features, slot.level, options.feats);
+      const feat = pick(
+        legalFeats(options, slot, scores, usedFeats).filter(
+          (entry) => !ownFeats.has(entry.ref),
+        ),
+        random,
+      );
       if (feat !== undefined) {
         usedFeats.add(feat.ref);
         picks.push({ ...emptyPick(slot), feat: feat.ref });
@@ -671,6 +681,7 @@ function chooseFeatureChoices(
   spellPool: (feature: FeatureDetail) => readonly SpellChoice[],
   random: RandomSource | undefined,
   notes: string[],
+  unavailableOriginFeats: readonly Ref[] = [],
 ): CharacterFeatureChoice[] {
   const choices: CharacterFeatureChoice[] = [];
   for (const feature of features) {
@@ -684,6 +695,7 @@ function chooseFeatureChoices(
         priority,
         spellPool(feature),
         random,
+        unavailableOriginFeats,
       );
       let pickNo = 0;
       for (const payload of payloads.slice(0, count)) {
@@ -713,15 +725,24 @@ function choicePayloads(
   priority: readonly AbilityCode[],
   spellPool: readonly SpellChoice[],
   random: RandomSource | undefined,
+  unavailableOriginFeats: readonly Ref[],
 ): CharacterFeatureChoice['payload'][] {
   const payloads: CharacterFeatureChoice['payload'][] = [];
   for (const option of choice.options) {
     if (option.ref === null) continue;
+    if (kind === 'origin_feat' && unavailableOriginFeats.includes(option.ref)) continue;
     payloads.push(payloadForOption(kind, option.ref));
   }
   if (payloads.length > 0) return payloads;
 
-  const openPool = openPoolFor(kind, sources, proficientSkills, priority, spellPool);
+  const openPool = openPoolFor(
+    kind,
+    sources,
+    proficientSkills,
+    priority,
+    spellPool,
+    unavailableOriginFeats,
+  );
   const picked = pickMany(openPool, expectedCount(choice, 1), random);
   return picked.map((ref) => payloadForOption(kind, ref));
 }
@@ -733,6 +754,7 @@ function openPoolFor(
   proficientSkills: readonly CharacterSkill[],
   priority: readonly AbilityCode[],
   spellPool: readonly SpellChoice[],
+  unavailableOriginFeats: readonly Ref[],
 ): string[] {
   if (kind === 'ability') return [...priority, ...ABILITY_CODES].filter(uniqueRef);
   if (kind === 'skill') return sources.content.skills.map((entry) => entry.ref);
@@ -741,7 +763,11 @@ function openPoolFor(
   }
   if (kind === 'tool') return sources.content.tools.map((entry) => entry.ref);
   if (kind === 'language') return sources.content.languages.map((entry) => entry.ref);
-  if (kind === 'origin_feat') return sources.content.originFeats.map((entry) => entry.ref);
+  if (kind === 'origin_feat') {
+    return sources.content.originFeats
+      .map((entry) => entry.ref)
+      .filter((ref) => !unavailableOriginFeats.includes(ref));
+  }
   if (kind === 'invocation') {
     return (sources.options.invocations ?? []).map((entry) => entry.ref);
   }

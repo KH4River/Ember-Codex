@@ -56,6 +56,9 @@ export class CharacterCreatorAbilities {
 
   readonly names = signal<Record<string, string>>({});
   readonly error = signal<string | null>(null);
+  /** One ability's explanation is open at a time; the card itself stays
+   *  readable on a phone when the prose is folded away. */
+  readonly expanded = signal<AbilityCode | null>(null);
 
   readonly methods = METHOD_OPTIONS;
   readonly standardArray = STANDARD_ARRAY;
@@ -76,6 +79,22 @@ export class CharacterCreatorAbilities {
 
   nameOf(code: string): string {
     return this.names()[code] ?? code;
+  }
+
+  toggle(ability: AbilityCode): void {
+    if (this.expanded() === ability) {
+      this.expanded.set(null);
+      return;
+    }
+    this.expanded.set(ability);
+  }
+
+  isExpanded(ability: AbilityCode): boolean {
+    return this.expanded() === ability;
+  }
+
+  explanation(ability: AbilityCode): string {
+    return ABILITY_EXPLANATION[ability];
   }
 
   modifier(score: number): string {
@@ -231,3 +250,13 @@ function bonusOf(
     .filter((entry) => entry.ability === ability)
     .reduce((sum, entry) => sum + entry.bonus, 0);
 }
+
+/** One line per ability, shown only when the player asks for it. */
+const ABILITY_EXPLANATION: Record<AbilityCode, string> = {
+  STR: 'Bodily power: lifting, carrying, shoving, and melee attacks with most weapons.',
+  DEX: 'Agility: ranged and finesse attacks, armour class, initiative and Stealth.',
+  CON: 'Endurance: hit points, endurance checks and concentration saves.',
+  INT: 'Reasoning and memory: Arcana, History, Investigation and some spellcasting.',
+  WIS: 'Awareness and insight: Perception, Insight, Survival and some spellcasting.',
+  CHA: 'Force of personality: Deception, Intimidation, Persuasion and some spellcasting.',
+};

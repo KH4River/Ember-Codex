@@ -195,7 +195,13 @@ describe('creation choices', () => {
         ref: 'my-homebrew/wayfarer',
         name: 'Wayfarer',
         abilities: ['DEX', 'CON', 'WIS'],
-        originFeats: [{ ref: 'my-homebrew/alert', name: 'Alert' }],
+        originFeats: [
+          {
+            ref: 'my-homebrew/alert',
+            name: 'Alert',
+            description: 'Always on the lookout for danger.',
+          },
+        ],
         skills: [{ ref: 'my-homebrew/skyriding', name: 'Skyriding' }],
         tools: [{ ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" }],
         toolChoice: null,
@@ -268,6 +274,7 @@ describe('creation choices', () => {
       {
         ref: 'my-homebrew/alert',
         name: 'Alert',
+        description: 'Always on the lookout for danger.',
         category: 'general',
         prerequisites: [{ ability: 'DEX', minScore: 13 }],
         minLevel: null,
@@ -278,6 +285,7 @@ describe('creation choices', () => {
       {
         ref: 'my-homebrew/ember-brand',
         name: 'Ember Brand',
+        description: 'Your strikes leave burning marks.',
         category: 'general',
         prerequisites: [],
         minLevel: null,
@@ -335,6 +343,8 @@ describe('creation choices', () => {
       castingTime: '1 action',
       range: '150 feet',
       duration: 'Instantaneous',
+      components: 'V, S',
+      description: null,
     });
     expect(starPriest.weapons).toEqual([]);
     expect(starPriest.invocations).toEqual([]);
@@ -445,7 +455,9 @@ describe('creation choices', () => {
 
     const content = await listCreationContent(port);
 
-    expect(content.originFeats).toEqual([{ ref: 'my-homebrew/lucky', name: 'Lucky' }]);
+    expect(content.originFeats).toEqual([
+      { ref: 'my-homebrew/lucky', name: 'Lucky', description: 'x' },
+    ]);
   });
 
   it('reads weapon and armour rows as item detail', async () => {

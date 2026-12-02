@@ -124,6 +124,24 @@ describe('CharacterCreatorAbilities', () => {
     expect(emitted?.[0].base).toBe(1);
   });
 
+  it('shows the assigned value in each standard-array select', async () => {
+    const fixture = await create(standardScores, 'standard');
+    const selects = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLSelectElement>(
+        'select.score-select',
+      ),
+    );
+
+    expect(selects.map((select) => select.value)).toEqual([
+      '15',
+      '14',
+      '13',
+      '12',
+      '10',
+      '8',
+    ]);
+  });
+
   it('uses each standard array value once by swapping two abilities', async () => {
     const fixture = await create(standardScores, 'standard');
     let emitted: CharacterAbility[] | undefined;

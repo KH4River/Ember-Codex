@@ -3,11 +3,102 @@
 }
 
 .choice {
-  margin-left: 0.5rem;
+  margin-block: 0.6rem 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
 }
 
-.checklist {
+.choice-head {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.choice-head h5 {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+}
+
+.count {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0;
+}
+
+.picks-label {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+}
+
+.pick {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  font: var(--mat-sys-label-small);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-block: 0.4rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.option:first-of-type {
+  border-block-start: 0;
+}
+
+.option-head {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.4rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.option-static {
+  cursor: default;
+}
+
+.option-name {
+  overflow-wrap: anywhere;
+}
+
+.option-note {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+}
+
+.expand {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.option-text {
+  margin: 0 0 0.4rem;
+  padding-inline-start: 1.9rem;
+  color: var(--muted);
+  white-space: pre-line;
+  line-height: 1.5;
 }

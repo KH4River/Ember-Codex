@@ -196,7 +196,21 @@ export class CharacterCreatorBackground {
     return this.originFeats()[0]?.feat ?? null;
   }
 
+  /** The chosen Origin feat, with the rules text the pack read alongside it. */
+  selectedOriginFeat(): ContentChoice | null {
+    const ref = this.originFeat();
+    if (ref === null) return null;
+    return this.originFeatChoices().find((feat) => feat.ref === ref) ?? null;
+  }
+
+  readonly originFeatInfoOpen = signal(false);
+
+  toggleOriginFeatInfo(): void {
+    this.originFeatInfoOpen.update((open) => !open);
+  }
+
   choseOriginFeat(ref: string | null): void {
+    this.originFeatInfoOpen.set(false);
     if (ref === null) {
       this.originFeatsChanged.emit([]);
       return;

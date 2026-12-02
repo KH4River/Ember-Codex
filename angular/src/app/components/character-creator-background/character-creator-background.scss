@@ -59,3 +59,50 @@
 .feature-description {
   color: var(--muted);
 }
+
+.feat-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.feat-line mat-form-field {
+  flex: 1 1 auto;
+}
+
+.info-button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.info-button:hover,
+.info-button[aria-expanded='true'] {
+  border-color: var(--mat-sys-primary);
+  color: var(--mat-sys-primary);
+}
+
+.info-popover {
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+}
+
+.info-popover strong {
+  font: var(--mat-sys-label-large);
+}
+
+.info-popover p {
+  margin: 0.25rem 0 0;
+  white-space: pre-line;
+}

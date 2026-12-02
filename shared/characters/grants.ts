@@ -25,7 +25,7 @@ export interface GrantSelection {
 }
 
 const KIND_LABEL: Record<GrantKind, string> = {
-  asi_or_feat: 'ability score or feat',
+  asi_or_feat: 'ability score improvement or feat',
   epic_boon: 'epic boon',
   fighting_style: 'fighting style',
   weapon_mastery: 'weapon mastery',
@@ -49,6 +49,28 @@ export function featCategoryFor(kind: string): FeatCategory | null {
     return FEAT_CATEGORY_BY_KIND[kind as keyof typeof FEAT_CATEGORY_BY_KIND];
   }
   return null;
+}
+
+/** A feat whose name is also a feature the class gains at this level is that
+ *  feature's own feat, not an alternative to it. The 2024 Ability Score
+ *  Improvement is both a class feature and a general feat; the pickers route
+ *  the feat to the ability-bonus branch instead of storing it as a plain feat.
+ *  The pack supplies both names, so no content is named here. */
+export function featureFeatRefs(
+  features: readonly { name: string; level: number | null }[],
+  level: number,
+  feats: readonly { ref: Ref; name: string }[],
+): ReadonlySet<Ref> {
+  const names = new Set(
+    features
+      .filter((feature) => feature.level === level)
+      .map((feature) => feature.name.toLowerCase()),
+  );
+  return new Set(
+    feats
+      .filter((feat) => names.has(feat.name.toLowerCase()))
+      .map((feat) => feat.ref),
+  );
 }
 
 /** One slot per pick the class has opened by this level. */

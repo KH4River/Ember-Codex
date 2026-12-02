@@ -35,7 +35,16 @@ const fighter: ClassChoice = {
   spellcastingAbility: null,
   castingProgression: 'none',
   weaponCategories: [],
-  features: [],
+  features: [
+    {
+      ref: 'pack/fighter-asi',
+      name: 'Ability Score Improvement',
+      description: 'You gain the Ability Score Improvement feat or another feat.',
+      level: 4,
+      grantedSpells: [],
+      choices: [],
+    },
+  ],
 };
 
 const options: ClassOptions = {
@@ -51,6 +60,16 @@ const options: ClassOptions = {
       name: 'Alert',
       category: 'general',
       prerequisites: [{ ability: 'DEX', minScore: 13 }],
+    },
+    {
+      ref: 'pack/ability-score-improvement',
+      name: 'Ability Score Improvement',
+      description:
+        'Increase one ability score of your choice by 2, or increase two ability scores of your choice by 1.',
+      category: 'general',
+      prerequisites: [],
+      minLevel: 4,
+      repeatable: true,
     },
   ],
   spells: [],
@@ -234,5 +253,84 @@ describe('CharacterCreatorGrants', () => {
       { class: 'pack/fighter', level: 4, pickNo: 1, ability: 'STR', bonus: 1 },
       { class: 'pack/fighter', level: 4, pickNo: 1, ability: 'CON', bonus: 1 },
     ]);
+  });
+
+  it('lists the ASI feat once and routes it to the ASI branch', async () => {
+    const fixture = await create(4);
+    const component = fixture.componentInstance;
+
+    expect(component.kindFeats('asi_or_feat').map((feat) => feat.name)).toEqual([
+      'Alert',
+      'Ability Score Improvement',
+    ]);
+    expect(component.asiFeatRef()).toBe('pack/ability-score-improvement');
+
+    const asiSelect = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('select'),
+    ).find((select) =>
+      (select.options[0]?.textContent ?? '').includes('Ability Score Improvement'),
+    );
+    if (asiSelect === undefined) throw new Error('the ASI picker is not rendered');
+    expect(Array.from(asiSelect.options).map((option) => option.textContent?.trim())).toEqual([
+      'Choose an Ability Score Improvement or a feat',
+      'Alert',
+      'Ability Score Improvement',
+    ]);
+  });
+
+  it('turns the selected ASI feat into the ASI branch, not a feat pick', async () => {
+    const fixture = await create(4);
+    const component = fixture.componentInstance;
+    const row = component.rows().find((entry) => entry.slot.kind === 'asi_or_feat');
+    if (row === undefined) throw new Error('the ASI row is not rendered');
+
+    let emitted: CharacterGrantPick[] | undefined;
+    component.grantsChanged.subscribe((value) => (emitted = value.grantPicks));
+    component.chooseAsiChoice(row.slot, 'pack/ability-score-improvement');
+
+    expect(emitted?.[0].feat).toBeNull();
+  });
+
+  it('treats a stored ASI feat as the ASI branch, not a feat choice', async () => {
+    const picks: CharacterGrantPick[] = [
+      {
+        class: 'pack/fighter',
+        level: 4,
+        kind: 'asi_or_feat',
+        pickNo: 1,
+        feat: 'pack/ability-score-improvement',
+        item: null,
+      },
+    ];
+    const fixture = await create(4, picks);
+    const component = fixture.componentInstance;
+    const row = component.rows().find((entry) => entry.slot.kind === 'asi_or_feat');
+    if (row === undefined) throw new Error('the ASI row is not rendered');
+    expect(component.asiChoice(row)).toBe('pack/ability-score-improvement');
+    expect(component.isAsiBranch(row)).toBe(true);
+  });
+
+  it('explains the chosen feat behind a small button', async () => {
+    const picks: CharacterGrantPick[] = [
+      {
+        class: 'pack/fighter',
+        level: 4,
+        kind: 'asi_or_feat',
+        pickNo: 1,
+        feat: 'pack/ability-score-improvement',
+        item: null,
+      },
+    ];
+    const fixture = await create(4, picks);
+    const element = fixture.nativeElement as HTMLElement;
+    const button = element.querySelector<HTMLButtonElement>('.info-button');
+    if (button === null) throw new Error('the feat explainer is not rendered');
+
+    button.click();
+    fixture.detectChanges();
+
+    const panel = element.querySelector('.info-popover');
+    expect(panel?.textContent).toContain('Ability Score Improvement');
+    expect(panel?.textContent).toContain('Increase one ability score');
   });
 });

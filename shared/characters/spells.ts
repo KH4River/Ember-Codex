@@ -33,6 +33,83 @@ export interface SpellSelection {
   cantrips: CharacterCantrip[];
 }
 
+/** A spell pick with the class that owns the feature granting it. */
+export interface SpellPickGrant {
+  feature: Ref;
+  spell: Ref;
+  kind: 'spell' | 'spellbook';
+  class: Ref;
+}
+
+/** Projects feature spell picks by the spell's own level: a cantrip goes to
+ *  `cantrips`, a leveled spell to `spells`. A `spell` pick is granted and does
+ *  not count against the class's cap; a `spellbook` pick is an unprepared book
+ *  row. Rows the player owns are left alone, and a spell already held on the
+ *  same class is not written twice. */
+export function projectSpellPicks(
+  picks: readonly SpellPickGrant[],
+  spells: readonly CharacterSpell[],
+  cantrips: readonly CharacterCantrip[],
+  levelOf: (spell: Ref) => number | undefined,
+): SpellSelection {
+  const nextSpells = spells.filter((row) => row.granted !== true);
+  const nextCantrips = cantrips.filter((row) => row.granted !== true);
+  for (const pick of picks) {
+    const level = levelOf(pick.spell);
+    if (level === undefined) continue;
+    if (level === 0) {
+      addCantripPick(nextCantrips, pick);
+      continue;
+    }
+    addSpellPick(nextSpells, pick);
+  }
+  return { spells: nextSpells, cantrips: nextCantrips };
+}
+
+function addCantripPick(
+  cantrips: CharacterCantrip[],
+  pick: SpellPickGrant,
+): void {
+  if (cantrips.some((row) => row.spell === pick.spell && row.class === pick.class)) {
+    return;
+  }
+  const row: CharacterCantrip = { spell: pick.spell, class: pick.class };
+  if (pick.kind === 'spell') row.granted = true;
+  cantrips.push(row);
+}
+
+function addSpellPick(
+  spells: CharacterSpell[],
+  pick: SpellPickGrant,
+): void {
+  const existing = spells.find(
+    (row) => row.spell === pick.spell && row.class === pick.class,
+  );
+  if (pick.kind === 'spellbook') {
+    if (existing === undefined) {
+      spells.push({
+        spell: pick.spell,
+        class: pick.class,
+        prepared: false,
+        inSpellbook: true,
+      });
+      return;
+    }
+    if (!existing.inSpellbook) {
+      spells[spells.indexOf(existing)] = { ...existing, inSpellbook: true };
+    }
+    return;
+  }
+  if (existing !== undefined) return;
+  spells.push({
+    spell: pick.spell,
+    class: pick.class,
+    prepared: false,
+    inSpellbook: false,
+    granted: true,
+  });
+}
+
 export function buildSpellPlan(
   choice: ClassChoice,
   level: number,
@@ -181,14 +258,17 @@ export function spellPlanProblems(
   classRef: Ref,
 ): string[] {
   const problems: string[] = [];
-  const classCantrips = cantrips.filter((entry) => entry.class === classRef);
+  const classCantrips = cantrips.filter(
+    (entry) => entry.class === classRef && entry.granted !== true,
+  );
   if (classCantrips.length > plan.cantripCap) {
     problems.push(
       `keep at most ${plan.cantripCap} ${plan.className} cantrips (currently ${classCantrips.length})`,
     );
   }
   const prepared = spells.filter(
-    (entry) => entry.class === classRef && entry.prepared,
+    (entry) =>
+      entry.class === classRef && entry.prepared && entry.granted !== true,
   ).length;
   if (prepared > plan.preparedCap) {
     problems.push(
@@ -197,7 +277,11 @@ export function spellPlanProblems(
   }
   if (plan.spellbook) {
     for (const row of spells.filter(
-      (entry) => entry.class === classRef && entry.prepared && !entry.inSpellbook,
+      (entry) =>
+        entry.class === classRef &&
+        entry.prepared &&
+        entry.granted !== true &&
+        !entry.inSpellbook,
     )) {
       problems.push(
         `add "${row.spell}" to the ${plan.className} spellbook before preparing it`,
@@ -220,6 +304,7 @@ export function spellContentProblems(
   const listed = new Map(options.spells.map((spell) => [spell.ref, spell]));
 
   for (const row of cantrips.filter((entry) => entry.class === classRef)) {
+    if (row.granted === true) continue;
     const spell = listed.get(row.spell);
     if (spell === undefined) {
       problems.push(
@@ -235,6 +320,7 @@ export function spellContentProblems(
   }
 
   for (const row of spells.filter((entry) => entry.class === classRef)) {
+    if (row.granted === true) continue;
     const spell = listed.get(row.spell);
     if (spell === undefined) {
       problems.push(`add "${row.spell}" to the ${plan.className} spell list first`);
@@ -281,13 +367,26 @@ export function syncSpells(
     return spell.level > 0 && spell.level <= plan.maxSpellLevel;
   };
 
+  const grantedCantrips = cantrips.filter(
+    (entry) => entry.class === classRef && entry.granted === true,
+  );
   const keptCantrips = cantrips
-    .filter((entry) => entry.class === classRef && cantrip(entry.spell))
+    .filter(
+      (entry) =>
+        entry.class === classRef &&
+        entry.granted !== true &&
+        cantrip(entry.spell),
+    )
     .slice(0, plan.cantripCap);
   let prepared = 0;
   const keptSpells: CharacterSpell[] = [];
   for (const row of spells) {
-    if (row.class !== classRef || !leveled(row.spell)) continue;
+    if (row.class !== classRef) continue;
+    if (row.granted === true) {
+      keptSpells.push(row);
+      continue;
+    }
+    if (!leveled(row.spell)) continue;
     if (!row.prepared) {
       keptSpells.push(row);
       continue;
@@ -305,6 +404,7 @@ export function syncSpells(
     ],
     cantrips: [
       ...cantrips.filter((entry) => entry.class !== classRef),
+      ...grantedCantrips,
       ...keptCantrips,
     ],
   };

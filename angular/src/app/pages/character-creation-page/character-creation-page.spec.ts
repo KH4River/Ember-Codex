@@ -2,8 +2,20 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import type { ClassChoice } from '@/models/Character';
+import { CharactersService } from '@/characters/characters.service';
 
 import { CharacterCreationPage } from './character-creation-page';
+
+/** The pack read never answers, which is the state the first paint must
+ *  survive. */
+const pending = <T>(): Promise<T> => new Promise<T>(() => undefined);
+
+const pendingCharacters = {
+  listOrigins: () => pending(),
+  listClasses: () => pending(),
+  listCreationContent: () => pending(),
+  listPremades: () => pending(),
+};
 
 const fighter: ClassChoice = {
   ref: 'test/fighter',
@@ -67,7 +79,10 @@ describe('CharacterCreationPage', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [CharacterCreationPage],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([]),
+        { provide: CharactersService, useValue: pendingCharacters },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CharacterCreationPage);
@@ -82,6 +97,23 @@ describe('CharacterCreationPage', () => {
   it('asks how to build before showing the creation steps', () => {
     expect(component.choosingMode()).toBe(true);
     expect(component.showSteps()).toBe(false);
+  });
+
+  it('paints the start choice before the pack read resolves', () => {
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.textContent).not.toContain('Loading');
+    const stepByStep = Array.from(element.querySelectorAll('button')).find((button) =>
+      (button.textContent ?? '').includes('Build step by step'),
+    );
+    expect(stepByStep).toBeDefined();
+    expect(stepByStep!.disabled).toBe(false);
+
+    stepByStep!.click();
+    fixture.detectChanges();
+
+    expect(component.choosingMode()).toBe(false);
+    expect(element.textContent).toContain('No classes are installed');
   });
 
   it('opens the steps when step by step is chosen', () => {
@@ -222,6 +254,20 @@ describe('CharacterCreationPage', () => {
 
   it('labels a clean save plainly', () => {
     expect(component.saveLabel()).toBe('Save character');
+  });
+
+  it('keeps the species Origin feat when the background feat changes', () => {
+    component.character.update((character) => ({
+      ...character,
+      originFeats: [{ feat: 'pack/tough', origin: 'species' }],
+    }));
+
+    component.updateOriginFeats([{ feat: 'pack/alert', origin: 'background' }]);
+
+    expect(component.character().originFeats).toEqual([
+      { feat: 'pack/tough', origin: 'species' },
+      { feat: 'pack/alert', origin: 'background' },
+    ]);
   });
 
   it('writes a feature choice into the skill rows', async () => {
@@ -379,6 +425,97 @@ describe('CharacterCreationPage', () => {
     ]);
     await fixture.whenStable();
     expect(component.featureWarnings()).toEqual([]);
+  });
+
+  it('projects a feature spell pick into the character cantrips', async () => {
+    const child = {
+      ref: 'test/thaumaturge',
+      name: 'Thaumaturge',
+      description: '',
+      level: 1,
+      grantedSpells: [],
+      choices: [
+        { key: 'cantrip', kind: 'spell', choose: 1, counts: [], options: [] },
+      ],
+    };
+    const orderClass: ClassChoice = {
+      ...fighter,
+      ref: 'test/cleric',
+      name: 'Cleric',
+      features: [
+        {
+          ref: 'test/divine-order',
+          name: 'Divine Order',
+          description: '',
+          level: 1,
+          grantedSpells: [],
+          choices: [
+            {
+              key: 'order',
+              kind: 'feature_option',
+              choose: 1,
+              counts: [],
+              options: [
+                {
+                  kind: 'feature_option',
+                  ref: 'test/thaumaturge',
+                  name: 'Thaumaturge',
+                  description: null,
+                  text: null,
+                },
+              ],
+            },
+          ],
+          options: [child],
+        },
+      ],
+    };
+    setClass(component, orderClass);
+    component.classOptions.set({
+      'test/cleric': {
+        feats: [],
+        weapons: [],
+        spells: [
+          {
+            ref: 'test/sacred-flame',
+            name: 'Sacred Flame',
+            level: 0,
+            school: 'evocation',
+            ritual: false,
+            concentration: false,
+            castingTime: '1 action',
+            range: '60 feet',
+            duration: 'Instantaneous',
+            components: 'V, S',
+            description: null,
+          },
+        ],
+      },
+    });
+    const orderPick = {
+      feature: 'test/divine-order',
+      choiceKey: 'order',
+      pickNo: 1,
+      payload: { feature: 'test/thaumaturge' },
+    };
+    const cantripPick = {
+      feature: 'test/thaumaturge',
+      choiceKey: 'cantrip',
+      pickNo: 1,
+      payload: { spell: 'test/sacred-flame' },
+    };
+
+    component.updateFeatureChoices([orderPick, cantripPick]);
+    await fixture.whenStable();
+
+    expect(component.character().cantrips).toEqual([
+      { spell: 'test/sacred-flame', class: 'test/cleric', granted: true },
+    ]);
+
+    component.updateFeatureChoices([orderPick]);
+    await fixture.whenStable();
+
+    expect(component.character().cantrips).toEqual([]);
   });
 
   it('does not offer a class feature above the class level', async () => {

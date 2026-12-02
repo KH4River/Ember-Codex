@@ -104,7 +104,7 @@ describe('grant plan', () => {
     );
 
     expect(problems).toContain(
-      'replace the ability score or feat pick at class level 4, which no slot opens',
+      'replace the ability score improvement or feat pick at class level 4, which no slot opens',
     );
   });
 

@@ -43,6 +43,7 @@ import {
   featureChoiceProjections,
   syncFeatureChoices,
   type FeatureScope,
+  type FeatureSpellPick,
 } from '@/characters/featureChoices';
 import {
   buildGrantPlan,
@@ -61,10 +62,12 @@ import { quickBuildCharacter } from '@/characters/quickBuild';
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
+  projectSpellPicks,
   spellContentProblems,
   spellPlanProblems,
   spellbookPicks,
   syncSpells,
+  type SpellPickGrant,
 } from '@/characters/spells';
 import {
   ABILITY_CODES,
@@ -73,6 +76,7 @@ import {
   type CharacterAbility,
   type CharacterBackgroundAsi,
   type CharacterBaseData,
+  type CharacterCantrip,
   type CharacterClass,
   type CharacterCondition,
   type CharacterCreationRules,
@@ -82,6 +86,7 @@ import {
   type CharacterLanguage,
   type CharacterOriginFeat,
   type CharacterSkill,
+  type CharacterSpell,
   type CharacterTool,
   type ClassChoice,
   type ClassOptions,
@@ -133,6 +138,10 @@ export class CharacterCreationPage implements OnInit {
   readonly creationRules = signal<CharacterCreationRules>(initialRules());
   readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
   readonly content = signal<CreationContent>(emptyContent());
+
+  /** The pack rows arrive asynchronously; until they do the page shows a
+   *  loading state, not "no content is installed". */
+  readonly contentLoading = signal(true);
   readonly classes = signal<ClassChoice[]>([]);
   readonly premades = signal<PremadeChoice[]>([]);
   /** Each selected class keeps its own feat, spell and weapon pools. */
@@ -220,9 +229,28 @@ export class CharacterCreationPage implements OnInit {
   );
 
   /** An empty background pool means "an Origin feat of your choice", so the
-   *  category list becomes the pool. */
-  readonly originFeatChoices = computed(() =>
-    originFeatPool(this.backgroundDetail(), this.content().originFeats),
+   *  category list becomes the pool. A feat the species trait already granted
+   *  is not offered again. */
+  readonly originFeatChoices = computed(() => {
+    const taken = new Set(this.speciesOriginFeatRefs());
+    const current = this.character().originFeats.find(
+      (entry) => entry.origin === 'background',
+    )?.feat;
+    return originFeatPool(this.backgroundDetail(), this.content().originFeats).filter(
+      (feat) => !taken.has(feat.ref) || feat.ref === current,
+    );
+  });
+
+  readonly backgroundOriginFeatRefs = computed(() =>
+    this.character()
+      .originFeats.filter((entry) => entry.origin === 'background')
+      .map((entry) => entry.feat),
+  );
+
+  readonly speciesOriginFeatRefs = computed(() =>
+    this.character()
+      .originFeats.filter((entry) => entry.origin === 'species')
+      .map((entry) => entry.feat),
   );
 
   readonly subclassChoices = computed(() =>
@@ -650,7 +678,7 @@ export class CharacterCreationPage implements OnInit {
         ]);
         return;
       }
-      this.character.set(result.character);
+      this.character.set(this.withFeatureProjections(result.character));
       this.creationRules.update((rules) => ({ ...rules, abilityMethod: 'standard' }));
       this.hasGenerated.set(true);
       this.quickBuildNotes.set(result.notes);
@@ -814,7 +842,9 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateSpells(selection: SpellSelection): void {
-    this.character.update((character) => ({ ...character, ...selection }));
+    this.character.update((character) =>
+      this.withFeatureProjections({ ...character, ...selection }),
+    );
   }
 
   updateBackgroundAsi(backgroundAsi: CharacterBackgroundAsi[]): void {
@@ -824,7 +854,13 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateOriginFeats(originFeats: CharacterOriginFeat[]): void {
-    this.character.update((character) => ({ ...character, originFeats }));
+    this.character.update((character) => ({
+      ...character,
+      originFeats: [
+        ...character.originFeats.filter((entry) => entry.origin !== 'background'),
+        ...originFeats,
+      ],
+    }));
   }
 
   updateFeatureChoices(featureChoices: CharacterFeatureChoice[]): void {
@@ -844,9 +880,10 @@ export class CharacterCreationPage implements OnInit {
     character: Character,
     previous: readonly CharacterFeatureChoice[] = character.featureChoices,
   ): Character {
+    const scopes = this.scopesFor(character);
     const projected = featureChoiceProjections(
       character.featureChoices,
-      this.scopesFor(character).map((scope) => scope.feature),
+      scopes.map((scope) => scope.feature),
     );
     const dropped = featureChoiceProjections(
       previous,
@@ -864,7 +901,62 @@ export class CharacterCreationPage implements OnInit {
     const languages = mergeLanguages(character.languages, projected.languages);
     const originFeats = mergeOriginFeats(character.originFeats, projected.originFeats);
     const invocations = mergeInvocations(character.invocations, projected.invocations);
-    return { ...character, skills, tools, languages, originFeats, invocations };
+    const spells = this.projectFeatureSpells(
+      projected.spellPicks,
+      scopes,
+      character,
+    );
+    return {
+      ...character,
+      skills,
+      tools,
+      languages,
+      originFeats,
+      invocations,
+      ...spells,
+    };
+  }
+
+  /** A spell pick belongs to the class that owns its feature. The spell's own
+   *  level decides whether it is a cantrip or a spell; the pick's kind decides
+   *  whether it is granted or a book row. */
+  private projectFeatureSpells(
+    picks: readonly FeatureSpellPick[],
+    scopes: readonly FeatureScope[],
+    character: Character,
+  ): { spells: CharacterSpell[]; cantrips: CharacterCantrip[] } {
+    const classOf = new Map<string, string>();
+    for (const scope of scopes) {
+      if (scope.classRef !== null && scope.classRef !== undefined) {
+        classOf.set(scope.feature.ref, scope.classRef);
+      }
+    }
+    const grants: SpellPickGrant[] = [];
+    for (const pick of picks) {
+      const classRef = classOf.get(pick.feature);
+      if (classRef === undefined) continue;
+      grants.push({ ...pick, class: classRef });
+    }
+    return projectSpellPicks(
+      grants,
+      character.spells,
+      character.cantrips,
+      (spell) => this.spellLevel(spell),
+    );
+  }
+
+  /** The installed spell lists are the only place a pick's level is known. A
+   *  subclass can add its own list, so it is searched too. */
+  private spellLevel(spell: string): number | undefined {
+    for (const options of Object.values(this.classOptions())) {
+      const choice = options.spells.find((entry) => entry.ref === spell);
+      if (choice !== undefined) return choice.level;
+    }
+    for (const subclass of this.subclassChoices()) {
+      const choice = subclass.spells.find((entry) => entry.ref === spell);
+      if (choice !== undefined) return choice.level;
+    }
+    return undefined;
   }
 
   updateSkills(skills: CharacterSkill[]): void {
@@ -941,7 +1033,7 @@ export class CharacterCreationPage implements OnInit {
       const features = [...(choice.features ?? []), ...(subclass?.features ?? [])]
         .filter((feature) => feature.level === null || feature.level <= entry.level);
       for (const feature of [...features, ...chosenOptions(features, picked)]) {
-        scopes.push({ feature, level: entry.level });
+        scopes.push({ feature, level: entry.level, classRef: entry.class });
       }
     }
     const species = this.speciesDetail();
@@ -952,7 +1044,7 @@ export class CharacterCreationPage implements OnInit {
       const features = [...species.features, ...(variant?.features ?? [])]
         .filter((feature) => feature.level === null || feature.level <= totalLevel);
       for (const feature of [...features, ...chosenOptions(features, picked)]) {
-        scopes.push({ feature, level: totalLevel });
+        scopes.push({ feature, level: totalLevel, classRef: null });
       }
     }
     const background = this.content().backgrounds.find(
@@ -962,7 +1054,7 @@ export class CharacterCreationPage implements OnInit {
       (feature) => feature.level === null || feature.level <= totalLevel,
     );
     for (const feature of [...features, ...chosenOptions(features, picked)]) {
-      scopes.push({ feature, level: totalLevel });
+      scopes.push({ feature, level: totalLevel, classRef: null });
     }
     return scopes;
   }
@@ -1128,6 +1220,8 @@ export class CharacterCreationPage implements OnInit {
       this.premades.set(premades);
     } catch (error) {
       this.problems.set([errorMessage(error)]);
+    } finally {
+      this.contentLoading.set(false);
     }
   }
 
@@ -1240,8 +1334,8 @@ function withRules(character: Character, rules: CharacterCreationRules): Charact
       abilityMethod: rules.abilityMethod,
       strictRules: rules.strictRules,
       allowCustomEquipment: rules.allowCustomEquipment,
-      armourClassOverride: character.rules.armourClassOverride,
-      speedOverride: character.rules.speedOverride,
+      armourClassOverride: rules.armourClassOverride ?? null,
+      speedOverride: rules.speedOverride ?? null,
     },
     experiencePoints: rules.levelingType === 'xp' ? (character.experiencePoints ?? 0) : null,
   };
@@ -1257,6 +1351,8 @@ function rulesOf(character: Character): CharacterCreationRules {
     abilityMethod: character.rules.abilityMethod,
     strictRules: character.rules.strictRules,
     allowCustomEquipment: character.rules.allowCustomEquipment,
+    armourClassOverride: character.rules.armourClassOverride ?? undefined,
+    speedOverride: character.rules.speedOverride ?? undefined,
   };
 }
 

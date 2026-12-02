@@ -66,4 +66,34 @@
       Allow custom purchases
     </mat-slide-toggle>
   </section>
+
+  @if (editing()) {
+    <section class="field">
+      <h3>Manual overrides</h3>
+      <p class="hint">
+        Only for a homebrew formula the sheet cannot derive. Leave a field empty
+        to use the derived value; the sheet marks a value the player typed.
+      </p>
+      <div class="override-row">
+        <label class="override">
+          <span>Armour class</span>
+          <input
+            type="number"
+            min="0"
+            [value]="rules().armourClassOverride ?? ''"
+            (change)="updateNumber('armourClassOverride', $any($event.target).value)"
+          />
+        </label>
+        <label class="override">
+          <span>Speed (ft)</span>
+          <input
+            type="number"
+            min="0"
+            [value]="rules().speedOverride ?? ''"
+            (change)="updateNumber('speedOverride', $any($event.target).value)"
+          />
+        </label>
+      </div>
+    </section>
+  }
 </div>

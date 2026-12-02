@@ -1,5 +1,6 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
 
+import { proseSections, type ProseSection } from '@/characters/prose';
 import type { FeatureDetail } from '@/models/Character';
 
 /** A class feature's rules text, including the prepared-spell change cadence
@@ -16,4 +17,24 @@ export class CharacterCreatorClassFeatures {
   readonly plainFeatures = computed(() =>
     this.features().filter((feature) => (feature.choices ?? []).length === 0),
   );
+
+  /** One feature's rules text is open at a time; a class page is otherwise a
+   *  wall of prose the player did not ask for. */
+  readonly expanded = signal<string | null>(null);
+
+  sections(description: string | null): ProseSection[] {
+    return proseSections(description);
+  }
+
+  toggle(ref: string): void {
+    if (this.expanded() === ref) {
+      this.expanded.set(null);
+      return;
+    }
+    this.expanded.set(ref);
+  }
+
+  isExpanded(ref: string): boolean {
+    return this.expanded() === ref;
+  }
 }

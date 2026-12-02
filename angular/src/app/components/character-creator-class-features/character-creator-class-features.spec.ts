@@ -40,6 +40,28 @@ describe('CharacterCreatorClassFeatures', () => {
     expect(text).toContain('when you finish a Long Rest');
   });
 
+  it('reveals the prose as labelled sections when opened', async () => {
+    const fixture = await create([
+      feature({ description: 'The first rule.\n\nAt Higher Levels. The rule grows.' }),
+    ]);
+    const element = fixture.nativeElement as HTMLElement;
+    const head = element.querySelector<HTMLButtonElement>('.feature-head');
+    const prose = element.querySelector<HTMLElement>('.prose');
+
+    expect(head?.getAttribute('aria-expanded')).toBe('false');
+    expect(prose?.hidden).toBe(true);
+
+    head?.click();
+    await fixture.whenStable();
+
+    expect(head?.getAttribute('aria-expanded')).toBe('true');
+    expect(prose?.hidden).toBe(false);
+    expect(element.querySelectorAll('.prose-section')).toHaveLength(2);
+    expect(element.querySelector('.prose-label')?.textContent).toContain(
+      'At Higher Levels',
+    );
+  });
+
   it('leaves a feature with choices to the picker', async () => {
     const fixture = await create([
       feature({

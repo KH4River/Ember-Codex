@@ -11,6 +11,7 @@ import type {
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
+  projectSpellPicks,
   spellContentProblems,
   spellPlanProblems,
   spellbookPicks,
@@ -67,6 +68,8 @@ const options: ClassOptions = {
       castingTime: '1 action',
       range: '30 feet',
       duration: '1 round',
+      components: 'V',
+      description: null,
     },
     {
       ref: 'pack/guiding-bolt',
@@ -78,6 +81,8 @@ const options: ClassOptions = {
       castingTime: '1 action',
       range: '120 feet',
       duration: '1 round',
+      components: 'V, S',
+      description: null,
     },
     {
       ref: 'pack/fireball',
@@ -89,6 +94,8 @@ const options: ClassOptions = {
       castingTime: '1 action',
       range: '150 feet',
       duration: 'Instantaneous',
+      components: 'V, S',
+      description: null,
     },
   ],
 };
@@ -157,6 +164,8 @@ const spellblade: SubclassChoice = {
       castingTime: '1 reaction',
       range: 'Self',
       duration: '1 round',
+      components: 'V, S',
+      description: null,
     },
   ],
   features: [],
@@ -300,6 +309,122 @@ describe('spell plan', () => {
     expect(synced.cantrips).toEqual([
       cantrip('pack/word-of-light', 'pack/other'),
       cantrip('pack/word-of-light'),
+    ]);
+  });
+});
+
+describe('feature spell picks', () => {
+  const levelOf = (spell: string): number | undefined => {
+    if (spell === 'pack/word-of-light') return 0;
+    if (spell === 'pack/guiding-bolt') return 1;
+    return undefined;
+  };
+
+  it('adds a granted cantrip by its level without raising the cantrip cap', () => {
+    const plan = buildSpellPlan(starPriest, 1);
+    const projected = projectSpellPicks(
+      [
+        {
+          feature: 'pack/divine-order',
+          spell: 'pack/word-of-light',
+          kind: 'spell',
+          class: 'pack/star-priest',
+        },
+      ],
+      [],
+      [],
+      levelOf,
+    );
+
+    expect(projected.cantrips).toEqual([
+      { spell: 'pack/word-of-light', class: 'pack/star-priest', granted: true },
+    ]);
+    expect(spellPlanProblems(plan, [], projected.cantrips, 'pack/star-priest')).toEqual([]);
+  });
+
+  it('does not count granted cantrips against the cap', () => {
+    const plan = buildSpellPlan(starPriest, 1);
+    const picks = plan.cantripCap + 1;
+    const projected = projectSpellPicks(
+      Array.from({ length: picks }, (_, index) => ({
+        feature: 'pack/divine-order',
+        spell: `pack/granted-${index}`,
+        kind: 'spell' as const,
+        class: 'pack/star-priest',
+      })),
+      [],
+      [],
+      () => 0,
+    );
+
+    expect(projected.cantrips).toHaveLength(picks);
+    expect(spellPlanProblems(plan, [], projected.cantrips, 'pack/star-priest')).toEqual(
+      [],
+    );
+  });
+
+  it('keeps a projected granted spell through syncSpells when the cap is full', () => {
+    const plan = buildSpellPlan(starPriest, 1);
+    const granted: CharacterSpell = {
+      spell: 'pack/granted-bolt',
+      class: 'pack/star-priest',
+      prepared: false,
+      inSpellbook: false,
+      granted: true,
+    };
+    const projected = projectSpellPicks(
+      [
+        {
+          feature: 'pack/divine-order',
+          spell: 'pack/granted-bolt',
+          kind: 'spell',
+          class: 'pack/star-priest',
+        },
+      ],
+      [],
+      [],
+      () => 1,
+    );
+    const prepared = Array.from({ length: plan.preparedCap }, () =>
+      spell('pack/guiding-bolt'),
+    );
+    const synced = syncSpells(
+      plan,
+      options,
+      [...projected.spells, ...prepared],
+      [],
+      'pack/star-priest',
+    );
+
+    expect(projected.spells).toEqual([granted]);
+    expect(synced.spells).toContainEqual(granted);
+    expect(
+      spellPlanProblems(plan, synced.spells, synced.cantrips, 'pack/star-priest'),
+    ).toEqual([]);
+  });
+
+  it('adds a book pick unprepared and leaves a held row alone', () => {
+    const projected = projectSpellPicks(
+      [
+        {
+          feature: 'pack/wizard-spellcasting',
+          spell: 'pack/guiding-bolt',
+          kind: 'spellbook',
+          class: 'pack/wizard',
+        },
+      ],
+      [spell('pack/guiding-bolt', false, 'pack/wizard')],
+      [],
+      levelOf,
+    );
+
+    expect(projected.spells).toEqual([
+      {
+        spell: 'pack/guiding-bolt',
+        class: 'pack/wizard',
+        prepared: false,
+        inSpellbook: true,
+      },
     ]);
   });
 });

@@ -84,11 +84,36 @@
   border-color: var(--mat-sys-primary);
 }
 
-.ability-card header {
+.ability-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.expand {
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.details {
+  display: grid;
+  gap: 0.35rem;
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.details .hint {
+  margin: 0;
+  line-height: 1.5;
 }
 
 .name {
@@ -194,4 +219,18 @@
 .error {
   color: var(--mat-sys-error);
   margin-block: 0.5rem;
+}
+
+// A phone gets one readable card per row; two 150px cards side by side force
+// the score controls and the breakdown to compete for the same line.
+@media (max-width: 640px) {
+  .ability-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+  }
+
+  .ability-card {
+    gap: 0.65rem;
+    padding: 1rem;
+  }
 }

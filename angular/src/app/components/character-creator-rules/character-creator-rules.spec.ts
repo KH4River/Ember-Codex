@@ -45,4 +45,27 @@ describe('CharacterCreatorRules', () => {
 
     expect(emitted).toEqual({ ...initialRules, hpType: 'rolled' });
   });
+
+  it('edits a manual override and clears it back to the derivation', () => {
+    let emitted: CharacterCreationRules | undefined;
+    component.ruleUpdated.subscribe((r) => (emitted = r));
+
+    component.updateNumber('armourClassOverride', '21');
+    expect(emitted).toEqual({ ...initialRules, armourClassOverride: 21 });
+
+    component.updateNumber('speedOverride', '');
+    expect(emitted).toEqual({ ...initialRules, speedOverride: undefined });
+  });
+
+  it('shows the overrides only while editing a stored character', async () => {
+    fixture.componentRef.setInput('editing', false);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Manual overrides');
+
+    fixture.componentRef.setInput('editing', true);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Manual overrides');
+  });
 });

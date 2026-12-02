@@ -15,6 +15,9 @@ import { CharacterCreationRules } from '@/models/Character';
 })
 export class CharacterCreatorRules {
   rules = input.required<CharacterCreationRules>();
+  /** The overrides exist only for a stored character, so a new one does not
+   *  show a field it has nothing to put in. */
+  editing = input(true);
   ruleUpdated = output<CharacterCreationRules>();
 
   updateRule(
@@ -25,5 +28,20 @@ export class CharacterCreatorRules {
       ...this.rules(),
       [field]: value,
     });
+  }
+
+  /** An empty field clears the override, so the sheet goes back to its own
+   *  derivation. A negative or non-numeric entry is ignored. */
+  updateNumber(
+    field: 'armourClassOverride' | 'speedOverride',
+    value: string
+  ) {
+    if (value.trim() === '') {
+      this.ruleUpdated.emit({ ...this.rules(), [field]: undefined });
+      return;
+    }
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0) return;
+    this.ruleUpdated.emit({ ...this.rules(), [field]: Math.floor(number) });
   }
 }

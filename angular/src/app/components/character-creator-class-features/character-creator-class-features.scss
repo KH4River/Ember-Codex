@@ -2,6 +2,57 @@
   margin-bottom: 1rem;
 }
 
-.feature p {
+.feature-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.feature-head h5 {
+  margin: 0;
+}
+
+.expand {
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-block-start: 0.4rem;
+}
+
+/* The author display rule would otherwise beat the hidden attribute. */
+.prose[hidden] {
+  display: none;
+}
+
+.prose-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.prose-label {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  letter-spacing: 0.04em;
+  text-transform: capitalize;
+}
+
+.prose-section p {
+  margin: 0;
   white-space: pre-line;
+  line-height: 1.5;
 }

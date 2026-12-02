@@ -25,7 +25,7 @@
     three. These bonuses cannot raise a score above 20.
   </p>
   @if (warning(); as message) {
-    <p class="warning">{{ message }}</p>
+    <p class="warning" role="alert">{{ message }}</p>
   }
   @if (hasLegacyDistribution()) {
     <div class="warning" role="status">
@@ -159,13 +159,32 @@
 
 <section class="step">
   <h3>Origin feat</h3>
-  <mat-form-field subscriptSizing="dynamic">
-    <mat-label>Origin feat</mat-label>
-    <mat-select [value]="originFeat()" (selectionChange)="choseOriginFeat($event.value)">
-      <mat-option [value]="null">No feat</mat-option>
-      @for (feat of originFeatChoices(); track feat.ref) {
-        <mat-option [value]="feat.ref">{{ feat.name }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
+  <div class="feat-line">
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Origin feat</mat-label>
+      <mat-select [value]="originFeat()" (selectionChange)="choseOriginFeat($event.value)">
+        <mat-option [value]="null">No feat</mat-option>
+        @for (feat of originFeatChoices(); track feat.ref) {
+          <mat-option [value]="feat.ref">{{ feat.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (selectedOriginFeat(); as feat) {
+      <button
+        type="button"
+        class="info-button"
+        [attr.aria-label]="'Explain ' + feat.name"
+        [attr.aria-expanded]="originFeatInfoOpen()"
+        (click)="toggleOriginFeatInfo()"
+      >
+        ?
+      </button>
+    }
+  </div>
+  @if (originFeatInfoOpen() && selectedOriginFeat(); as feat) {
+    <div class="info-popover" role="note">
+      <strong>{{ feat.name }}</strong>
+      <p>{{ feat.description ?? 'No description is installed for this feat.' }}</p>
+    </div>
+  }
 </section>

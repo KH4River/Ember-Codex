@@ -281,6 +281,50 @@ describe('Quick Build', () => {
     ).toEqual([]);
   });
 
+  it('routes a feat named after the class feature to the ASI branch', () => {
+    const asiFighter: ClassChoice = {
+      ...fighter,
+      grantSlots: [{ level: 1, kind: 'asi_or_feat', opens: 1 }],
+      features: [
+        {
+          ref: 'pack/fighter-asi',
+          name: 'Ability Score Improvement',
+          description: 'You gain the Ability Score Improvement feat or another feat.',
+          level: 1,
+          grantedSpells: [],
+          choices: [],
+        },
+      ],
+    };
+    const result = quickBuildCharacter(
+      {
+        uuid: '8b1f0000-0000-4000-8000-000000000005',
+        name: 'Thia',
+        classRef: 'pack/fighter',
+        speciesRef: 'pack/human',
+      },
+      {
+        classes: [asiFighter],
+        content,
+        options: {
+          ...options,
+          feats: [
+            {
+              ref: 'pack/ability-score-improvement',
+              name: 'Ability Score Improvement',
+              category: 'general',
+              prerequisites: [],
+            },
+          ],
+        },
+      },
+    );
+
+    expect(result).not.toBeNull();
+    expect(result!.character.grantPicks[0].feat).toBeNull();
+    expect(result!.character.asiBonuses).toHaveLength(2);
+  });
+
   it('leaves a slot open and says so when its content is missing', () => {
     const result = quickBuildCharacter(
       {

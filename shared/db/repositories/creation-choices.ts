@@ -528,7 +528,8 @@ async function readSubclassProgression(
   const spellRows = await port.all<SpellRow & { subclass_id: number }>(
     `SELECT s.slug, s.name, s.spell_level AS level, s.school, s.ritual,
             s.concentration, s.casting_time AS castingTime,
-            s.spell_range AS range, s.duration, o.slug AS owner,
+            s.spell_range AS range, s.duration, s.verbal, s.somatic,
+            s.material, s.description, o.slug AS owner,
             ss.subclass_id
        FROM subclass_spell ss
        JOIN spell s ON s.id = ss.spell_id
@@ -1001,8 +1002,8 @@ async function backgroundDetails(
        FROM background_ability ba JOIN ability a ON a.id = ba.ability_id
       ORDER BY a.id`,
   );
-  const featRows = await port.all<OwnedRow & { background_id: number }>(
-    `SELECT f.slug, f.name, bof.background_id, o.slug AS owner
+  const featRows = await port.all<OwnedRow & { background_id: number; description: string }>(
+    `SELECT f.slug, f.name, f.description, bof.background_id, o.slug AS owner
        FROM background_origin_feat bof
        JOIN feat f ON f.id = bof.feat_id
        LEFT JOIN source o ON o.id = f.source_id
@@ -1039,7 +1040,7 @@ async function backgroundDetails(
     const originFeats: ContentChoice[] = [];
     for (const feat of featRows) {
       if (feat.background_id !== row.id) continue;
-      originFeats.push(contentChoice(feat));
+      originFeats.push({ ...contentChoice(feat), description: feat.description });
     }
     const owned = features.filter((entry) => entry.backgroundId === row.id);
     return {
@@ -1166,9 +1167,14 @@ async function readWeapons(
 // ---- Feats ----
 
 async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
-  const rows = await port.all<OwnedRow & { category: FeatCategory; min_level: number | null; repeatable: number }>(
-    `SELECT f.id, f.slug, f.name, fc.code AS category, f.min_level, f.repeatable,
-            o.slug AS owner
+  const rows = await port.all<OwnedRow & {
+    category: FeatCategory;
+    description: string;
+    min_level: number | null;
+    repeatable: number;
+  }>(
+    `SELECT f.id, f.slug, f.name, f.description, fc.code AS category,
+            f.min_level, f.repeatable, o.slug AS owner
        FROM feat f
        JOIN feat_category fc ON fc.id = f.category_id
        LEFT JOIN source o ON o.id = f.source_id
@@ -1203,6 +1209,7 @@ async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
   return rows.map((row) => ({
     ref: reference(row.owner, row.slug),
     name: row.name,
+    description: row.description,
     category: row.category,
     prerequisites: prereqRows
       .filter((entry) => entry.feat_id === row.id)
@@ -1375,6 +1382,10 @@ interface SpellRow extends OwnedRow {
   castingTime: string;
   range: string;
   duration: string;
+  verbal: number;
+  somatic: number;
+  material: number;
+  description: string | null;
 }
 
 function spellChoice(row: SpellRow): SpellChoice {
@@ -1388,14 +1399,25 @@ function spellChoice(row: SpellRow): SpellChoice {
     castingTime: row.castingTime,
     range: row.range,
     duration: row.duration,
+    components: componentText(row),
+    description: row.description,
   };
+}
+
+function componentText(row: SpellRow): string {
+  const parts: string[] = [];
+  if (row.verbal === 1) parts.push('V');
+  if (row.somatic === 1) parts.push('S');
+  if (row.material === 1) parts.push('M');
+  return parts.join(', ');
 }
 
 async function readClassSpells(port: DatabasePort, classId: number): Promise<SpellChoice[]> {
   const rows = await port.all<SpellRow>(
     `SELECT s.slug, s.name, s.spell_level AS level, s.school, s.ritual,
             s.concentration, s.casting_time AS castingTime,
-            s.spell_range AS range, s.duration, o.slug AS owner
+            s.spell_range AS range, s.duration, s.verbal, s.somatic,
+            s.material, s.description, o.slug AS owner
        FROM class_spell cs
        JOIN spell s ON s.id = cs.spell_id
        LEFT JOIN source o ON o.id = s.source_id
@@ -1604,7 +1626,11 @@ export async function listCreationContent(port: DatabasePort): Promise<CreationC
     backgrounds: await backgroundDetails(port, read.features, read.languages),
     originFeats: feats
       .filter((feat) => feat.category === 'origin')
-      .map((feat) => ({ ref: feat.ref, name: feat.name })),
+      .map((feat) => ({
+        ref: feat.ref,
+        name: feat.name,
+        description: feat.description ?? null,
+      })),
     startingEquipment,
   };
 }
