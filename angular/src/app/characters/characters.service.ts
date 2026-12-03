@@ -17,6 +17,7 @@ import type { SheetCombatSave, SheetData } from '@/models/Sheet';
 
 import { DatabaseService } from '@/shell/database.service';
 import { JsonFilesService } from '@/shell/json-files.service';
+import { LocaleService } from '@/locale/locale.service';
 
 /** The character feature's entry point: the pages call this and nothing below
  *  it. The renderer never sees a port, a statement or a content id. */
@@ -24,6 +25,7 @@ import { JsonFilesService } from '@/shell/json-files.service';
 export class CharactersService {
   private readonly database = inject(DatabaseService);
   private readonly files = inject(JsonFilesService);
+  private readonly locale = inject(LocaleService);
 
   list(): Promise<CharacterSummary[]> {
     return this.database.listCharacters();
@@ -43,7 +45,7 @@ export class CharactersService {
 
   /** Returns the uuid that was written. */
   save(character: Character): Promise<string> {
-    return this.database.saveCharacter(character);
+    return this.database.saveCharacter(character, this.locale.locale());
   }
 
   remove(uuid: string): Promise<boolean> {
@@ -53,12 +55,15 @@ export class CharactersService {
   /** Writes the character file through the platform's save/share path. A
    *  dismissed picker is false, not a failure. */
   async export(uuid: string, name: string): Promise<boolean> {
-    const contents = await this.database.exportCharacter(uuid);
+    const contents = await this.database.exportCharacter(uuid, this.locale.locale());
     return this.files.saveJson(contents, characterFileName(name));
   }
 
   import(contents: string, options: CharacterImportTextOptions = {}): Promise<CharacterImportResult> {
-    return this.database.importCharacter(contents, options);
+    return this.database.importCharacter(contents, {
+      ...options,
+      locale: this.locale.locale(),
+    });
   }
 
   /** Null means the user cancelled the picker. */

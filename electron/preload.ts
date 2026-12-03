@@ -12,6 +12,10 @@ const api: ElectronApi = {
   database: {
     listAbilities: () => ipcRenderer.invoke('database:list-abilities'),
     listPacks: () => ipcRenderer.invoke('database:list-packs'),
+    getSettings: () => ipcRenderer.invoke('database:get-settings'),
+    setUiLocale: (locale) => ipcRenderer.invoke('database:set-ui-locale', locale),
+    setUiScheme: (scheme) => ipcRenderer.invoke('database:set-ui-scheme', scheme),
+    setUiAccent: (accent) => ipcRenderer.invoke('database:set-ui-accent', accent),
     importPack: (contents, options, onProgress) => {
       if (onProgress === undefined) {
         return ipcRenderer.invoke('database:import-pack', contents, options);
@@ -31,20 +35,27 @@ const api: ElectronApi = {
           ipcRenderer.removeListener('database:import-progress', listener);
         });
     },
-    exportPack: (slug) => ipcRenderer.invoke('database:export-pack', slug),
-    removePack: (slug) => ipcRenderer.invoke('database:remove-pack', slug),
+    exportPack: (slug, locale) => ipcRenderer.invoke('database:export-pack', slug, locale),
+    importTranslation: (contents, locale) =>
+      ipcRenderer.invoke('database:import-translation', contents, locale),
+    applyContentLanguage: (locale) =>
+      ipcRenderer.invoke('database:apply-content-language', locale),
+    removePack: (slug, locale) => ipcRenderer.invoke('database:remove-pack', slug, locale),
     listCharacters: () => ipcRenderer.invoke('database:list-characters'),
     loadCharacter: (uuid) => ipcRenderer.invoke('database:load-character', uuid),
     loadSheet: (uuid) => ipcRenderer.invoke('database:load-sheet', uuid),
     saveCombatState: (uuid, state) =>
       ipcRenderer.invoke('database:save-combat-state', uuid, state),
-    saveCharacter: (character) => ipcRenderer.invoke('database:save-character', character),
+    saveCharacter: (character, locale) =>
+      ipcRenderer.invoke('database:save-character', character, locale),
     deleteCharacter: (uuid) => ipcRenderer.invoke('database:delete-character', uuid),
-    exportCharacter: (uuid) => ipcRenderer.invoke('database:export-character', uuid),
+    exportCharacter: (uuid, locale) =>
+      ipcRenderer.invoke('database:export-character', uuid, locale),
     importCharacter: (contents, options) =>
       ipcRenderer.invoke('database:import-character', contents, options),
     exportBundle: () => ipcRenderer.invoke('database:export-bundle'),
-    restoreBundle: (contents) => ipcRenderer.invoke('database:restore-bundle', contents),
+    restoreBundle: (contents, locale) =>
+      ipcRenderer.invoke('database:restore-bundle', contents, locale),
     listOrigins: () => ipcRenderer.invoke('database:list-origins'),
     listClasses: () => ipcRenderer.invoke('database:list-classes'),
     listCreationContent: () => ipcRenderer.invoke('database:list-creation-content'),
@@ -56,9 +67,9 @@ const api: ElectronApi = {
     sqliteVersion: () => ipcRenderer.invoke('database:sqlite-version'),
   },
   jsonFiles: {
-    openJson: () => ipcRenderer.invoke('file:open'),
-    saveJson: (contents, suggestedName) =>
-      ipcRenderer.invoke('file:save', contents, suggestedName),
+    openJson: (locale) => ipcRenderer.invoke('file:open', locale),
+    saveJson: (contents, suggestedName, locale) =>
+      ipcRenderer.invoke('file:save', contents, suggestedName, locale),
   },
 };
 

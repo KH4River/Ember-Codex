@@ -6,6 +6,7 @@ import { CharacterCreationPage } from './pages/character-creation-page/character
 import { CharacterSheetPage } from './pages/character-sheet-page/character-sheet-page';
 import { CharacterLevelUpPage } from './pages/character-level-up-page/character-level-up-page';
 import { PacksPage } from './pages/packs-page/packs-page';
+import { SettingsPage } from './pages/settings-page/settings-page';
 
 export const routes: Routes = [
   {
@@ -19,6 +20,10 @@ export const routes: Routes = [
   {
     path: 'packs',
     component: PacksPage,
+  },
+  {
+    path: 'settings',
+    component: SettingsPage,
   },
   {
     path: 'character/new',

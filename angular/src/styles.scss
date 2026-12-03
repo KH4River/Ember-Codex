@@ -1,10 +1,214 @@
 // Include theming for Angular Material with `mat.theme()`. This Sass mixin
 // defines the `--mat-sys-*` variables the app's layout and components use.
+@use 'sass:map';
 @use '@angular/material' as mat;
+
+// Material's closest shipped palette is still a ripe orange. Ember is a
+// red-orange with burnt containers over a near-black, red-underlined neutral,
+// so it reads as a fire losing its heat rather than fruit.
+$ember-palette: map.merge(
+  mat.$orange-palette,
+  (
+    10: #3a0a05,
+    20: #5c150b,
+    25: #6b1c10,
+    30: #7b2416,
+    35: #8b2d1d,
+    40: #9c3624,
+    50: #bf4c31,
+    60: #df6546,
+    70: #ff8160,
+    80: #ffb4a1,
+    90: #ffdad0,
+    95: #ffede8,
+    98: #fff8f6,
+    99: #fffbff,
+    secondary: map.merge(
+      map.get(mat.$orange-palette, secondary),
+      (
+        10: #2b1512,
+        20: #432a25,
+        25: #4f352f,
+        30: #5b4039,
+        35: #684b44,
+        40: #75574f,
+        50: #906f66,
+        60: #ab887f,
+        70: #c8a29a,
+        80: #e5bdb4,
+        90: #ffdad0,
+        95: #ffede8,
+        98: #fff8f6,
+        99: #fffbff,
+      ),
+    ),
+    neutral: map.merge(
+      map.get(mat.$orange-palette, neutral),
+      (
+        4: #0f0b0a,
+        6: #140e0d,
+        10: #1a1110,
+        12: #1e1413,
+        17: #281c1a,
+        20: #2f2220,
+        22: #352725,
+        24: #3a2c29,
+        25: #3f302d,
+        30: #4b3c38,
+        35: #574742,
+        40: #63524d,
+        50: #7c6b65,
+        60: #97857f,
+        70: #b2a09a,
+        80: #cebab3,
+        87: #e0ccc5,
+        90: #ead8d1,
+        92: #f0ded7,
+        94: #f6e4dd,
+        95: #f9e7e0,
+        96: #fcebe4,
+        98: #fff8f6,
+        99: #fffbff,
+      ),
+    ),
+    neutral-variant: map.merge(
+      map.get(mat.$orange-palette, 'neutral-variant'),
+      (
+        10: #29120c,
+        20: #402b23,
+        25: #4c362e,
+        30: #584139,
+        35: #654c43,
+        40: #72584f,
+        50: #8c7066,
+        60: #a78a7f,
+        70: #c3a499,
+        80: #dfbfb3,
+        90: #fcdad0,
+        95: #ffede8,
+        98: #fff8f6,
+        99: #fffbff,
+      ),
+    ),
+  ),
+);
+
+// Material ships no brown palette, and Tome should not be a second Ember. The
+// primary tones are sepia; the secondary, neutral and error tones stay warm.
+$tome-palette: map.merge(
+  mat.$orange-palette,
+  (
+    10: #2a1a10,
+    20: #412c1e,
+    25: #4d3627,
+    30: #5a4030,
+    35: #664a3a,
+    40: #735545,
+    50: #8d6c5b,
+    60: #a88572,
+    70: #c49f8b,
+    80: #e1baa5,
+    90: #ffe0cd,
+    95: #ffede4,
+    98: #fff8f5,
+    99: #fffbff,
+  ),
+);
+
+// Material's yellow is chartreuse, not gold. Dawn is its own amber palette with
+// warm sand neutrals, so it stays golden instead of drifting green.
+$dawn-palette: map.merge(
+  mat.$orange-palette,
+  (
+    10: #2b1d00,
+    20: #463000,
+    25: #543a00,
+    30: #624500,
+    35: #715000,
+    40: #805b00,
+    50: #9f7300,
+    60: #bf8c00,
+    70: #e0a600,
+    80: #ffc247,
+    90: #ffdf9e,
+    95: #ffefd2,
+    98: #fff9ef,
+    99: #fffbff,
+    secondary: map.merge(
+      map.get(mat.$orange-palette, secondary),
+      (
+        10: #2b2110,
+        20: #423621,
+        25: #4d412b,
+        30: #594d36,
+        35: #665941,
+        40: #735f4b,
+        50: #8d7863,
+        60: #a8927c,
+        70: #c4ad96,
+        80: #e0c8b0,
+        90: #fde3c9,
+        95: #ffeeda,
+        98: #fff8f2,
+        99: #fffbff,
+      ),
+    ),
+    neutral: map.merge(
+      map.get(mat.$orange-palette, neutral),
+      (
+        4: #0f0d09,
+        6: #14110d,
+        10: #1a1713,
+        12: #1f1b16,
+        17: #29251f,
+        20: #302b24,
+        22: #363129,
+        24: #3b352d,
+        25: #403a32,
+        30: #4c453d,
+        35: #585149,
+        40: #645c53,
+        50: #7d756c,
+        60: #988f86,
+        70: #b3aaa0,
+        80: #cfc5bb,
+        87: #e1d7cc,
+        90: #eae0d6,
+        92: #f0e6dc,
+        94: #f6ece2,
+        95: #f9efe5,
+        96: #fcf2e9,
+        98: #fff8f2,
+        99: #fffbff,
+      ),
+    ),
+    neutral-variant: map.merge(
+      map.get(mat.$orange-palette, 'neutral-variant'),
+      (
+        10: #291e0c,
+        20: #403021,
+        25: #4c3b2b,
+        30: #584636,
+        35: #655341,
+        40: #725e4b,
+        50: #8c7661,
+        60: #a7907a,
+        70: #c3aa93,
+        80: #dfc5ad,
+        90: #fce0c6,
+        95: #ffeeda,
+        98: #fff8f2,
+        99: #fffbff,
+      ),
+    ),
+  ),
+);
 
 html {
   height: 100%;
-  color-scheme: dark light;
+  // Material's system tokens are `light-dark()` pairs. Dark is the shipped
+  // default; ThemeService switches this attribute before the app paints.
+  color-scheme: dark;
   // The html canvas shows through when the page rubber-bands on a phone. It
   // must carry the theme surface, not the webview's default white, and the
   // overscroll itself is a phone gesture that reveals nothing here.
@@ -13,14 +217,79 @@ html {
   // A page never scrolls sideways. A surface that genuinely needs it (tabs,
   // a wide table) owns its own overflow container.
   overflow-x: clip;
+  // Ember is the base theme: every other accent overrides only its colour
+  // tokens, so typography and density are defined once.
   @include mat.theme(
     (
       color: (
-        primary: mat.$azure-palette,
-        tertiary: mat.$blue-palette,
+        primary: $ember-palette,
       ),
       typography: Roboto,
       density: 0,
+    )
+  );
+}
+
+html[data-scheme='light'] {
+  color-scheme: light;
+}
+
+html[data-accent='rose'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$rose-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='arcane'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$violet-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='grove'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$green-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='storm'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$cyan-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='dawn'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: $dawn-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='tome'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: $tome-palette,
+      ),
     )
   );
 }
@@ -38,6 +307,9 @@ html {
   --surface-raised: var(--mat-sys-surface-container-high);
   --line: var(--mat-sys-outline-variant);
   --muted: var(--mat-sys-on-surface-variant);
+  // State colours keep their meaning under every accent and mode.
+  --heal: light-dark(#1b6b32, #7bd88c);
+  --damage: var(--mat-sys-error);
 }
 
 *,
@@ -47,7 +319,6 @@ html {
 }
 
 body {
-  color-scheme: dark light;
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
@@ -183,4 +454,70 @@ a {
   border: 1px dashed var(--line);
   border-radius: var(--radius-md);
   color: var(--muted);
+}
+
+// ---- Dice ----
+// A die carries its silhouette as a class (`die-d8`), because the roll that
+// prints it knows the size only at run time. These live here rather than in
+// the sheet so the shape is a primitive, not sheet furniture.
+
+.die {
+  display: grid;
+  place-items: center;
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 4px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: var(--mat-sys-title-large);
+  font-variant-numeric: tabular-nums;
+  clip-path: polygon(8% 0, 92% 0, 100% 50%, 92% 100%, 8% 100%, 0 50%);
+}
+
+.die-d4 {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  padding-block-start: 0.5rem;
+}
+
+.die-d6 {
+  border-radius: 6px;
+  clip-path: none;
+}
+
+.die-d8 {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.die-d10 {
+  clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%);
+}
+
+.die-d12 {
+  clip-path: polygon(50% 0, 95% 26%, 95% 74%, 50% 100%, 5% 74%, 5% 26%);
+}
+
+.die-d20 {
+  clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+}
+
+.roll-layer.rolling .die {
+  animation: tumble 140ms linear infinite;
+}
+
+@keyframes tumble {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(12deg) scale(0.94);
+  }
+  100% {
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-layer.rolling .die {
+    animation: none;
+  }
 }

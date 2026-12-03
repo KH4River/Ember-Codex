@@ -6,6 +6,8 @@ import { openDatabase } from '@/db/openDatabase';
 import { ensureSrdContent } from '@/srd/ensureSrdContent';
 import type { Character } from '@/models/Character';
 import type { SheetCombatSave } from '@/models/Sheet';
+import type { Locale } from '@/i18n/messages';
+import type { Accent, Scheme } from '@/models/Theme';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { ImportTextOptions } from '@/packs/importPackText';
 
@@ -138,6 +140,14 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.listAbilities();
     case 'listPacks':
       return api.listPacks();
+    case 'getSettings':
+      return api.getSettings();
+    case 'setUiLocale':
+      return api.setUiLocale(request.args[0] as Locale);
+    case 'setUiScheme':
+      return api.setUiScheme(request.args[0] as Scheme);
+    case 'setUiAccent':
+      return api.setUiAccent(request.args[0] as Accent);
     case 'importPack': {
       const [contents, options] = request.args as [string, ImportTextOptions | undefined];
       return api.importPack(contents, options, (progress) => {
@@ -150,9 +160,16 @@ function call(request: ApiRequest): Promise<unknown> {
       });
     }
     case 'exportPack':
-      return api.exportPack(request.args[0] as string);
+      return api.exportPack(request.args[0] as string, request.args[1] as Locale | undefined);
+    case 'importTranslation':
+      return api.importTranslation(
+        request.args[0] as string,
+        request.args[1] as Locale | undefined,
+      );
+    case 'applyContentLanguage':
+      return api.applyContentLanguage(request.args[0] as Locale);
     case 'removePack':
-      return api.removePack(request.args[0] as string);
+      return api.removePack(request.args[0] as string, request.args[1] as Locale | undefined);
     case 'listCharacters':
       return api.listCharacters();
     case 'loadCharacter':
@@ -165,11 +182,17 @@ function call(request: ApiRequest): Promise<unknown> {
         request.args[1] as SheetCombatSave,
       );
     case 'saveCharacter':
-      return api.saveCharacter(request.args[0] as Character);
+      return api.saveCharacter(
+        request.args[0] as Character,
+        request.args[1] as Locale | undefined,
+      );
     case 'deleteCharacter':
       return api.deleteCharacter(request.args[0] as string);
     case 'exportCharacter':
-      return api.exportCharacter(request.args[0] as string);
+      return api.exportCharacter(
+        request.args[0] as string,
+        request.args[1] as Locale | undefined,
+      );
     case 'importCharacter': {
       const [contents, options] = request.args as [
         string,
@@ -180,7 +203,10 @@ function call(request: ApiRequest): Promise<unknown> {
     case 'exportBundle':
       return api.exportBundle();
     case 'restoreBundle':
-      return api.restoreBundle(request.args[0] as string);
+      return api.restoreBundle(
+        request.args[0] as string,
+        request.args[1] as Locale | undefined,
+      );
     case 'listOrigins':
       return api.listOrigins();
     case 'listClasses':

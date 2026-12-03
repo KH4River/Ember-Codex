@@ -1,0 +1,56 @@
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-sm);
+  max-width: 34rem;
+}
+
+.settings-card + .settings-card {
+  margin-block-start: var(--gap-lg);
+}
+
+.settings-card mat-form-field {
+  min-width: 16rem;
+}
+
+.settings-card .muted {
+  max-width: 58ch;
+}
+
+// Theme and mode are one classification, but each is its own choice. The
+// wider card and two columns give them room without becoming separate cards.
+.settings-card--appearance {
+  max-width: 46rem;
+}
+
+.appearance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-lg);
+  width: 100%;
+  margin-block-start: var(--gap-md);
+}
+
+.appearance-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  min-width: 0;
+}
+
+.appearance-item mat-form-field {
+  width: 100%;
+  min-width: 0;
+}
+
+.appearance-item .hint {
+  max-width: 32ch;
+}
+
+@media (max-width: 40rem) {
+  .appearance-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-lg);
+  }
+}

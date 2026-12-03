@@ -23,4 +23,11 @@ describe('Navbar', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('links to settings and keeps the language selector off the bar', () => {
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('a[href="/settings"]')?.textContent).toContain('Settings');
+    expect(element.querySelector('mat-select')).toBeNull();
+  });
 });

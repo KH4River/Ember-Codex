@@ -2,14 +2,19 @@ import type { Ability } from '../models/Ability';
 import type { Character, CharacterSummary, ClassChoice, ClassOptions, CreationContent, OriginChoices, PremadeChoice, SpeciesDetail } from '../models/Character';
 import type { SheetCombatSave, SheetData } from '../models/Sheet';
 import type { Ref } from '../models/ContentPack';
+import type { Locale } from '../i18n/messages';
+import type { Accent, Scheme } from '../models/Theme';
 import type {
   CharacterImportOutcome,
   CharacterImportTextOptions,
 } from '../characters/importCharacterText';
 import type { PackSummary } from '../models/PackSummary';
+import type { AppSettings } from '../models/AppSettings';
 import type { ImportProgressHandler } from '../packs/importPack';
 import type { ImportTextOptions, PackImportOutcome } from '../packs/importPackText';
 import type { PackRemoval } from '../packs/removePack';
+import type { TranslationResult } from '../packs/translation';
+import type { ContentLanguageResult } from '../srd/contentLanguage';
 import type { BundleRestoreResult } from './backupBundle';
 
 /**
@@ -18,14 +23,32 @@ import type { BundleRestoreResult } from './backupBundle';
  */
 export interface DatabaseApi {
   listAbilities(): Promise<Ability[]>;
+  /** The settings the database stores, so another device and a backup can
+   *  carry them. */
+  getSettings(): Promise<AppSettings>;
+  /** Records the UI language the renderer chose. The renderer's own storage is
+   *  the fast path; this is the copy that travels. */
+  setUiLocale(locale: Locale): Promise<void>;
+  /** Records the page brightness the renderer chose, for the same reason. */
+  setUiScheme(scheme: Scheme): Promise<void>;
+  /** Records the accent the renderer chose, for the same reason. */
+  setUiAccent(accent: Accent): Promise<void>;
   listPacks(): Promise<PackSummary[]>;
   importPack(
     contents: string,
     options?: ImportTextOptions,
     onProgress?: ImportProgressHandler,
   ): Promise<PackImportResult>;
-  exportPack(slug: string): Promise<string>;
-  removePack(slug: string): Promise<PackRemoval>;
+  exportPack(slug: string, locale?: Locale): Promise<string>;
+  /** Installs a translation file over the rows of the pack it names. `locale`
+   *  only chooses the language of a refusal. */
+  importTranslation(contents: string, locale?: Locale): Promise<TranslationResult>;
+  /** Puts the bundled SRD in `locale`'s edition. Matches `app_setting.ui_locale`
+   *  at boot and follows a language switch in the running app. */
+  applyContentLanguage(locale: Locale): Promise<ContentLanguageResult>;
+  /** `locale` only chooses the language of a refusal, like
+   *  `saveCharacter`; the import's own diagnostics ride in `options.locale`. */
+  removePack(slug: string, locale?: Locale): Promise<PackRemoval>;
   listCharacters(): Promise<CharacterSummary[]>;
   /** Null when no character has that uuid. */
   loadCharacter(uuid: string): Promise<Character | null>;
@@ -33,11 +56,13 @@ export interface DatabaseApi {
   loadSheet(uuid: string): Promise<SheetData | null>;
   /** Writes the mutable sheet state in one transaction. */
   saveCombatState(uuid: string, state: SheetCombatSave): Promise<void>;
-  /** Writes the character and returns its uuid. */
-  saveCharacter(character: Character): Promise<string>;
+  /** Writes the character and returns its uuid. `locale` only chooses the
+   *  language of a refusal. */
+  saveCharacter(character: Character, locale?: Locale): Promise<string>;
   deleteCharacter(uuid: string): Promise<boolean>;
-  /** The character file as text. */
-  exportCharacter(uuid: string): Promise<string>;
+  /** The character file as text. `locale` only chooses the language of a
+   *  refusal. */
+  exportCharacter(uuid: string, locale?: Locale): Promise<string>;
   importCharacter(
     contents: string,
     options?: CharacterImportTextOptions,
@@ -45,7 +70,7 @@ export interface DatabaseApi {
   /** Every character and every installed pack as one JSON bundle. */
   exportBundle(): Promise<string>;
   /** Restores a bundle through the same importers the single-item files use. */
-  restoreBundle(contents: string): Promise<BundleRestoreResult>;
+  restoreBundle(contents: string, locale?: Locale): Promise<BundleRestoreResult>;
   listOrigins(): Promise<OriginChoices>;
   listClasses(): Promise<ClassChoice[]>;
   listCreationContent(): Promise<CreationContent>;

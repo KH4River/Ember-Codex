@@ -3,6 +3,15 @@ import type { CharacterFile } from '../characters/exportCharacter';
 import type { DatabasePort } from '../db/DatabasePort';
 import { listCharacters, loadCharacter } from '../db/repositories/characters';
 import { listPacks } from '../db/repositories/sources';
+import {
+  readSettings,
+  writeUiAccent,
+  writeUiLocale,
+  writeUiScheme,
+} from '../db/repositories/settings';
+import { isLocale, type Locale } from '../i18n/messages';
+import { isAccent, isScheme, type Accent, type Scheme } from '../models/Theme';
+import { serverTranslator } from '../i18n/server';
 import { exportPack } from '../packs/exportPack';
 import { importPackResult } from '../packs/importPackResult';
 import { importCharacterResult } from '../characters/importCharacterResult';
@@ -12,10 +21,20 @@ import { importCharacterResult } from '../characters/importCharacterResult';
  *  arrays hold the same files the single-item export writes, so a bundle
  *  restores through the same importers a user's file does. */
 
+export interface BackupSettings {
+  /** Each field is optional so a bundle written before a setting travelled, or
+   *  one that only knows some of them, leaves the others installed. */
+  uiLocale?: Locale;
+  uiScheme?: Scheme;
+  uiAccent?: Accent;
+}
+
 export interface BackupBundle {
   format: 'ember-codex.bundle';
   formatVersion: 1;
   exportedAt: string;
+  /** Optional so a bundle written before settings travelled still restores. */
+  settings?: BackupSettings;
   characters: CharacterFile[];
   packs: PackFile[];
 }
@@ -59,10 +78,16 @@ export async function exportBundle(port: DatabasePort): Promise<string> {
     }
   }
 
+  const settings = await readSettings(port);
   const bundle: BackupBundle = {
     format: 'ember-codex.bundle',
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
+    settings: {
+      uiLocale: settings.uiLocale,
+      uiScheme: settings.uiScheme,
+      uiAccent: settings.uiAccent,
+    },
     characters,
     packs,
   };
@@ -74,18 +99,38 @@ export async function exportBundle(port: DatabasePort): Promise<string> {
 export async function restoreBundle(
   port: DatabasePort,
   contents: string,
+  locale: Locale = 'en',
 ): Promise<BundleRestoreResult> {
-  const parsed = parseBundle(contents);
+  let resolved: Locale = 'en';
+  if (isLocale(locale)) resolved = locale;
+  const t = serverTranslator(resolved);
+  const parsed = parseBundle(contents, t);
   if ('problems' in parsed) {
     return { status: 'invalid', problems: parsed.problems };
   }
 
-  const packs = await restorePacks(port, parsed.bundle.packs);
-  const characters = await restoreCharacters(port, parsed.bundle.characters);
+  const packs = await restorePacks(port, parsed.bundle.packs, resolved);
+  // A cosmetic setting is written only after the pack phase, and only when the
+  // bundle carried one this build understands.
+  const settings = parsed.bundle.settings;
+  if (settings?.uiLocale !== undefined) {
+    await writeUiLocale(port, settings.uiLocale);
+  }
+  if (settings?.uiScheme !== undefined) {
+    await writeUiScheme(port, settings.uiScheme);
+  }
+  if (settings?.uiAccent !== undefined) {
+    await writeUiAccent(port, settings.uiAccent);
+  }
+  const characters = await restoreCharacters(port, parsed.bundle.characters, resolved);
   return { status: 'ok', report: { characters, packs } };
 }
 
-async function restorePacks(port: DatabasePort, entries: unknown[]): Promise<BundleRestoreGroup> {
+async function restorePacks(
+  port: DatabasePort,
+  entries: unknown[],
+  locale: Locale,
+): Promise<BundleRestoreGroup> {
   const group: BundleRestoreGroup = { added: [], refused: [] };
   let pending: { entry: unknown; name: string }[] = entries.map((entry) => ({
     entry,
@@ -98,7 +143,7 @@ async function restorePacks(port: DatabasePort, entries: unknown[]): Promise<Bun
   while (pending.length > 0) {
     const retry: { entry: unknown; name: string; reason: string }[] = [];
     for (const item of pending) {
-      const failure = await installPack(port, item.entry);
+      const failure = await installPack(port, item.entry, locale);
       if (failure === null) {
         group.added.push(item.name);
         continue;
@@ -117,9 +162,16 @@ async function restorePacks(port: DatabasePort, entries: unknown[]): Promise<Bun
 }
 
 /** Null means the pack was installed; the string is the importer's reason. */
-async function installPack(port: DatabasePort, entry: unknown): Promise<string | null> {
+async function installPack(
+  port: DatabasePort,
+  entry: unknown,
+  locale: Locale,
+): Promise<string | null> {
   try {
-    const result = await importPackResult(port, JSON.stringify(entry), { mode: 'replace' });
+    const result = await importPackResult(port, JSON.stringify(entry), {
+      mode: 'replace',
+      locale,
+    });
     if (result.status === 'ok') {
       return null;
     }
@@ -132,6 +184,7 @@ async function installPack(port: DatabasePort, entry: unknown): Promise<string |
 async function restoreCharacters(
   port: DatabasePort,
   entries: unknown[],
+  locale: Locale,
 ): Promise<BundleRestoreGroup> {
   const group: BundleRestoreGroup = { added: [], refused: [] };
   for (const entry of entries) {
@@ -139,6 +192,7 @@ async function restoreCharacters(
     try {
       const result = await importCharacterResult(port, JSON.stringify(entry), {
         mode: 'replace',
+        locale,
       });
       if (result.status === 'ok') {
         group.added.push(name);
@@ -154,31 +208,83 @@ async function restoreCharacters(
 
 function parseBundle(
   contents: string,
+  t: ReturnType<typeof serverTranslator>,
 ): { bundle: BackupBundle } | { problems: string[] } {
   let input: unknown;
   try {
     input = JSON.parse(contents);
   } catch (error) {
-    return { problems: [`a backup file must be valid JSON: ${describeError(error)}`] };
+    return {
+      problems: [t({ key: 'bundle.badJson', values: { detail: describeError(error) } })],
+    };
   }
   if (typeof input !== 'object' || input === null) {
-    return { problems: ['a backup file must be a JSON object'] };
+    return { problems: [t({ key: 'bundle.notObject' })] };
   }
 
   const record = input as Record<string, unknown>;
   if (record['format'] !== 'ember-codex.bundle') {
-    return { problems: ['this file is not an Ember Codex backup bundle'] };
+    return { problems: [t({ key: 'bundle.foreign' })] };
   }
   if (record['formatVersion'] !== 1) {
-    return { problems: [`backup version ${String(record['formatVersion'])} is not supported`] };
+    return {
+      problems: [
+        t({
+          key: 'bundle.version',
+          values: { version: String(record['formatVersion']) },
+        }),
+      ],
+    };
   }
   if (!Array.isArray(record['characters'])) {
-    return { problems: ['a backup bundle must list its characters'] };
+    return { problems: [t({ key: 'bundle.noCharacters' })] };
   }
   if (!Array.isArray(record['packs'])) {
-    return { problems: ['a backup bundle must list its packs'] };
+    return { problems: [t({ key: 'bundle.noPacks' })] };
   }
-  return { bundle: record as unknown as BackupBundle };
+  const bundle = record as unknown as BackupBundle;
+  const settings = bundleSettings(record['settings']);
+  if (settings !== undefined) {
+    bundle.settings = settings;
+  } else {
+    delete bundle.settings;
+  }
+  return { bundle };
+}
+
+/** A cosmetic setting never refuses the whole bundle: an unknown or malformed
+ *  value is ignored and the installed value stays. Each understood field
+ *  travels independently, so a bundle may carry a language, a scheme, an
+ *  accent, or any combination. */
+function bundleSettings(value: unknown): BackupSettings | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const record = value as {
+    uiLocale?: unknown;
+    uiScheme?: unknown;
+    uiAccent?: unknown;
+    /** The first theme build put brightness here. */
+    uiTheme?: unknown;
+  };
+  const settings: BackupSettings = {};
+  if (isLocale(record.uiLocale)) {
+    settings.uiLocale = record.uiLocale;
+  }
+  if (isScheme(record.uiScheme)) {
+    settings.uiScheme = record.uiScheme;
+  } else if (isScheme(record.uiTheme)) {
+    settings.uiScheme = record.uiTheme;
+  }
+  if (isAccent(record.uiAccent)) {
+    settings.uiAccent = record.uiAccent;
+  }
+  if (
+    settings.uiLocale === undefined &&
+    settings.uiScheme === undefined &&
+    settings.uiAccent === undefined
+  ) {
+    return undefined;
+  }
+  return settings;
 }
 
 /** A pack names itself under `source.key`, a character file under

@@ -14,6 +14,7 @@ import {
   type LevelUpSelection,
 } from '@/characters/levelUp';
 
+import { LocaleService } from '../locale/locale.service';
 import { CharactersService } from './characters.service';
 
 /** What the level-up page needs once: the stored character, every class the
@@ -29,6 +30,7 @@ export interface LevelUpContext {
 @Injectable({ providedIn: 'root' })
 export class LevelUpService {
   private readonly characters = inject(CharactersService);
+  private readonly locale = inject(LocaleService);
 
   async load(uuid: string): Promise<LevelUpContext | null> {
     const character = await this.characters.load(uuid);
@@ -55,7 +57,14 @@ export class LevelUpService {
     const chosen = subclassRef ?? entry?.subclass ?? null;
     const subclass = subclassFor(classChoice, chosen);
     const options = context.options[classRef] ?? emptyClassOptions();
-    return planLevelUp(context.character, classChoice, subclass, options, context.classes);
+    return planLevelUp(
+      context.character,
+      classChoice,
+      subclass,
+      options,
+      context.classes,
+      (message) => this.locale.t(message),
+    );
   }
 
   /** The shared rules build the character; the service only writes it. */
@@ -64,7 +73,9 @@ export class LevelUpService {
     plan: LevelUpPlan,
     selection: LevelUpSelection,
   ): Promise<string> {
-    return this.characters.save(applyLevelUp(context.character, plan, selection));
+    return this.characters.save(
+      applyLevelUp(context.character, plan, selection, (message) => this.locale.t(message)),
+    );
   }
 
   /** The snapshot is a whole character file, so the ordinary replace path

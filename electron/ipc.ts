@@ -3,10 +3,13 @@ import { basename, join } from 'node:path';
 
 import type { DatabaseApi } from '../shared/api/DatabaseApi';
 import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
+import { isLocale, type Locale } from '../shared/i18n/messages';
+import { isAccent, isScheme, type Accent, type Scheme } from '../shared/models/Theme';
 import type { Character } from '../shared/models/Character';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 
 import { readJsonFile, writeJsonFile } from './files';
+import { mainTranslate } from './messages';
 
 function assertJsonText(contents: unknown): asserts contents is string {
   if (typeof contents !== 'string') {
@@ -25,6 +28,24 @@ function assertJsonName(name: unknown): asserts name is string {
 function assertSlug(slug: unknown): asserts slug is string {
   if (typeof slug !== 'string' || slug.length === 0) {
     throw new TypeError('database: the pack slug must be a non-empty string');
+  }
+}
+
+function assertLocale(value: unknown): asserts value is Locale {
+  if (value !== undefined && !isLocale(value)) {
+    throw new TypeError('database: the locale must be "en" or "es"');
+  }
+}
+
+function assertScheme(value: unknown): asserts value is Scheme {
+  if (!isScheme(value)) {
+    throw new TypeError('database: the scheme must be "dark" or "light"');
+  }
+}
+
+function assertAccent(value: unknown): asserts value is Accent {
+  if (!isAccent(value)) {
+    throw new TypeError('database: the accent is not one this build ships');
   }
 }
 
@@ -60,6 +81,10 @@ function assertCharacterImportOptions(
   if (mode !== undefined && mode !== 'replace' && mode !== 'keep-both') {
     throw new TypeError('database: character import mode must be replace or keep-both');
   }
+  const locale = (options as { locale?: unknown }).locale;
+  if (locale !== undefined && !isLocale(locale)) {
+    throw new TypeError('database: character import locale must be "en" or "es"');
+  }
 }
 
 function assertImportOptions(options: unknown): asserts options is ImportTextOptions | undefined {
@@ -77,9 +102,12 @@ function assertImportOptions(options: unknown): asserts options is ImportTextOpt
   if (newSlug !== undefined && typeof newSlug !== 'string') {
     throw new TypeError('database: newSlug must be a string');
   }
+  assertLocale((options as { locale?: unknown }).locale);
 }
 
-const JSON_FILTERS = [{ name: 'JSON files', extensions: ['json'] }];
+const jsonFilters = (): { name: string; extensions: string[] }[] => [
+  { name: mainTranslate()({ key: 'file.filter.json' }), extensions: ['json'] },
+];
 
 /**
  * The renderer sees these operations only. The SQL and the schema stay in this
@@ -89,6 +117,19 @@ const JSON_FILTERS = [{ name: 'JSON files', extensions: ['json'] }];
 export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:list-abilities', () => api.listAbilities());
   ipcMain.handle('database:list-packs', () => api.listPacks());
+  ipcMain.handle('database:get-settings', () => api.getSettings());
+  ipcMain.handle('database:set-ui-locale', (_event, locale: unknown) => {
+    assertLocale(locale);
+    return api.setUiLocale(locale);
+  });
+  ipcMain.handle('database:set-ui-scheme', (_event, scheme: unknown) => {
+    assertScheme(scheme);
+    return api.setUiScheme(scheme);
+  });
+  ipcMain.handle('database:set-ui-accent', (_event, accent: unknown) => {
+    assertAccent(accent);
+    return api.setUiAccent(accent);
+  });
   ipcMain.handle(
     'database:import-pack',
     (event, contents: unknown, options: unknown, requestId: unknown) => {
@@ -104,13 +145,25 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
       });
     },
   );
-  ipcMain.handle('database:export-pack', (_event, slug: unknown) => {
+  ipcMain.handle('database:export-pack', (_event, slug: unknown, locale: unknown) => {
     assertSlug(slug);
-    return api.exportPack(slug);
+    assertLocale(locale);
+    return api.exportPack(slug, locale);
   });
-  ipcMain.handle('database:remove-pack', (_event, slug: unknown) => {
+  ipcMain.handle('database:import-translation', (_event, contents: unknown, locale: unknown) => {
+    assertJsonText(contents);
+    assertLocale(locale);
+    return api.importTranslation(contents, locale);
+  });
+  ipcMain.handle('database:apply-content-language', (_event, locale: unknown) => {
+    assertLocale(locale);
+    if (locale === undefined) throw new TypeError('database: a content language is required');
+    return api.applyContentLanguage(locale);
+  });
+  ipcMain.handle('database:remove-pack', (_event, slug: unknown, locale: unknown) => {
     assertSlug(slug);
-    return api.removePack(slug);
+    assertLocale(locale);
+    return api.removePack(slug, locale);
   });
   ipcMain.handle('database:list-characters', () => api.listCharacters());
   ipcMain.handle('database:load-character', (_event, uuid: unknown) => {
@@ -128,17 +181,19 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
     }
     return api.saveCombatState(uuid, state as never);
   });
-  ipcMain.handle('database:save-character', (_event, character: unknown) => {
+  ipcMain.handle('database:save-character', (_event, character: unknown, locale: unknown) => {
     assertCharacter(character);
-    return api.saveCharacter(character);
+    assertLocale(locale);
+    return api.saveCharacter(character, locale);
   });
   ipcMain.handle('database:delete-character', (_event, uuid: unknown) => {
     assertUuid(uuid);
     return api.deleteCharacter(uuid);
   });
-  ipcMain.handle('database:export-character', (_event, uuid: unknown) => {
+  ipcMain.handle('database:export-character', (_event, uuid: unknown, locale: unknown) => {
     assertUuid(uuid);
-    return api.exportCharacter(uuid);
+    assertLocale(locale);
+    return api.exportCharacter(uuid, locale);
   });
   ipcMain.handle('database:import-character', (_event, contents: unknown, options: unknown) => {
     assertJsonText(contents);
@@ -146,9 +201,10 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
     return api.importCharacter(contents, options);
   });
   ipcMain.handle('database:export-bundle', () => api.exportBundle());
-  ipcMain.handle('database:restore-bundle', (_event, contents: unknown) => {
+  ipcMain.handle('database:restore-bundle', (_event, contents: unknown, locale: unknown) => {
     assertJsonText(contents);
-    return api.restoreBundle(contents);
+    assertLocale(locale);
+    return api.restoreBundle(contents, locale);
   });
   ipcMain.handle('database:list-origins', () => api.listOrigins());
   ipcMain.handle('database:list-classes', () => api.listClasses());
@@ -167,29 +223,34 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
 
 /** JSON files are read and written here, so the renderer never sees a path. */
 export function registerFileIpc(): void {
-  ipcMain.handle('file:open', async () => {
+  ipcMain.handle('file:open', async (_event, locale: unknown) => {
+    assertLocale(locale);
     const result = await dialog.showOpenDialog({
       properties: ['openFile'],
-      filters: JSON_FILTERS,
+      filters: jsonFilters(),
     });
     if (result.canceled || result.filePaths.length === 0) {
       return null;
     }
     const path = result.filePaths[0];
-    return { name: basename(path), contents: readJsonFile(path) };
+    return { name: basename(path), contents: readJsonFile(path, locale) };
   });
 
-  ipcMain.handle('file:save', async (_event, contents: unknown, suggestedName: unknown) => {
-    assertJsonText(contents);
-    assertJsonName(suggestedName);
-    const result = await dialog.showSaveDialog({
-      defaultPath: join(app.getPath('documents'), suggestedName),
-      filters: JSON_FILTERS,
-    });
-    if (result.canceled || !result.filePath) {
-      return false;
-    }
-    writeJsonFile(result.filePath, contents);
-    return true;
-  });
+  ipcMain.handle(
+    'file:save',
+    async (_event, contents: unknown, suggestedName: unknown, locale: unknown) => {
+      assertJsonText(contents);
+      assertJsonName(suggestedName);
+      assertLocale(locale);
+      const result = await dialog.showSaveDialog({
+        defaultPath: join(app.getPath('documents'), suggestedName),
+        filters: jsonFilters(),
+      });
+      if (result.canceled || !result.filePath) {
+        return false;
+      }
+      writeJsonFile(result.filePath, contents, locale);
+      return true;
+    },
+  );
 }

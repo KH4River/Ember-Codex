@@ -45,6 +45,7 @@ describe('MainDatabaseApi', () => {
         slug: 'my-homebrew',
         name: 'My Homebrew',
         version: '1.0.0',
+        locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
       },

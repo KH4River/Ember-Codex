@@ -15,11 +15,16 @@ import type {
   SpeciesDetail,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
+import type { Locale } from '@/i18n/messages';
+import type { Accent, Scheme } from '@/models/Theme';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { PackSummary } from '@/models/PackSummary';
+import type { AppSettings } from '@/models/AppSettings';
 import type { ImportProgressHandler } from '@/packs/importPack';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
+import type { TranslationResult } from '@/packs/translation';
+import type { ContentLanguageResult } from '@/srd/contentLanguage';
 import type { BundleRestoreResult } from '@/api/backupBundle';
 
 import type { WorkerDatabaseClient } from './database.worker.client';
@@ -51,6 +56,22 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.listPacks());
   }
 
+  getSettings(): Promise<AppSettings> {
+    return this.call((api) => api.getSettings());
+  }
+
+  setUiLocale(locale: Locale): Promise<void> {
+    return this.call((api) => api.setUiLocale(locale));
+  }
+
+  setUiScheme(scheme: Scheme): Promise<void> {
+    return this.call((api) => api.setUiScheme(scheme));
+  }
+
+  setUiAccent(accent: Accent): Promise<void> {
+    return this.call((api) => api.setUiAccent(accent));
+  }
+
   importPack(
     contents: string,
     options?: ImportTextOptions,
@@ -59,12 +80,20 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.importPack(contents, options, onProgress));
   }
 
-  exportPack(slug: string): Promise<string> {
-    return this.call((api) => api.exportPack(slug));
+  exportPack(slug: string, locale?: Locale): Promise<string> {
+    return this.call((api) => api.exportPack(slug, locale));
   }
 
-  removePack(slug: string): Promise<PackRemoval> {
-    return this.call((api) => api.removePack(slug));
+  importTranslation(contents: string, locale?: Locale): Promise<TranslationResult> {
+    return this.call((api) => api.importTranslation(contents, locale));
+  }
+
+  applyContentLanguage(locale: Locale): Promise<ContentLanguageResult> {
+    return this.call((api) => api.applyContentLanguage(locale));
+  }
+
+  removePack(slug: string, locale?: Locale): Promise<PackRemoval> {
+    return this.call((api) => api.removePack(slug, locale));
   }
 
   listCharacters(): Promise<CharacterSummary[]> {
@@ -83,16 +112,16 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.saveCombatState(uuid, state));
   }
 
-  saveCharacter(character: Character): Promise<string> {
-    return this.call((api) => api.saveCharacter(character));
+  saveCharacter(character: Character, locale?: Locale): Promise<string> {
+    return this.call((api) => api.saveCharacter(character, locale));
   }
 
   deleteCharacter(uuid: string): Promise<boolean> {
     return this.call((api) => api.deleteCharacter(uuid));
   }
 
-  exportCharacter(uuid: string): Promise<string> {
-    return this.call((api) => api.exportCharacter(uuid));
+  exportCharacter(uuid: string, locale?: Locale): Promise<string> {
+    return this.call((api) => api.exportCharacter(uuid, locale));
   }
 
   importCharacter(
@@ -106,8 +135,8 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.exportBundle());
   }
 
-  restoreBundle(contents: string): Promise<BundleRestoreResult> {
-    return this.call((api) => api.restoreBundle(contents));
+  restoreBundle(contents: string, locale?: Locale): Promise<BundleRestoreResult> {
+    return this.call((api) => api.restoreBundle(contents, locale));
   }
 
   listOrigins(): Promise<OriginChoices> {

@@ -1,0 +1,68 @@
+<div class="page settings-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">{{ locale.t({ key: 'settings.title' }) }}</h1>
+      <p class="page-subtitle">
+        {{ locale.t({ key: 'settings.subtitle' }) }}
+      </p>
+    </div>
+  </header>
+
+  <section class="card settings-card">
+    <h2 class="card-title">{{ locale.t({ key: 'settings.language' }) }}</h2>
+
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ locale.t({ key: 'settings.languageField' }) }}</mat-label>
+      <mat-select
+        [value]="locale.locale()"
+        (selectionChange)="selectLocale($event.value)"
+      >
+        <mat-option value="en">{{ locale.t({ key: 'locale.en' }) }}</mat-option>
+        <mat-option value="es">{{ locale.t({ key: 'locale.es' }) }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <p class="muted">
+      {{ locale.t({ key: 'settings.languageHint' }) }}
+    </p>
+  </section>
+
+  <section class="card settings-card settings-card--appearance">
+    <h2 class="card-title">{{ locale.t({ key: 'settings.appearance' }) }}</h2>
+
+    <div class="appearance-grid">
+      <div class="appearance-item">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{ locale.t({ key: 'settings.themeField' }) }}</mat-label>
+          <mat-select [value]="theme.accent()" (selectionChange)="selectAccent($event.value)">
+            <mat-option value="ember">{{ locale.t({ key: 'theme.ember' }) }}</mat-option>
+            <mat-option value="rose">{{ locale.t({ key: 'theme.rose' }) }}</mat-option>
+            <mat-option value="arcane">{{ locale.t({ key: 'theme.arcane' }) }}</mat-option>
+            <mat-option value="grove">{{ locale.t({ key: 'theme.grove' }) }}</mat-option>
+            <mat-option value="storm">{{ locale.t({ key: 'theme.storm' }) }}</mat-option>
+            <mat-option value="dawn">{{ locale.t({ key: 'theme.dawn' }) }}</mat-option>
+            <mat-option value="tome">{{ locale.t({ key: 'theme.tome' }) }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <p class="hint">{{ locale.t({ key: 'settings.themeHint' }) }}</p>
+      </div>
+
+      <div class="appearance-item">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{ locale.t({ key: 'settings.schemeField' }) }}</mat-label>
+          <mat-select [value]="theme.scheme()" (selectionChange)="selectScheme($event.value)">
+            <mat-option value="dark">{{ locale.t({ key: 'scheme.dark' }) }}</mat-option>
+            <mat-option value="light">{{ locale.t({ key: 'scheme.light' }) }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <p class="hint">{{ locale.t({ key: 'settings.modeHint' }) }}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card settings-card">
+    <h2 class="card-title">{{ locale.t({ key: 'settings.credits' }) }}</h2>
+    <p class="muted">{{ locale.t({ key: 'settings.creditsSrd' }) }}</p>
+    <p class="muted">{{ locale.t({ key: 'settings.creditsTranslation' }) }}</p>
+  </section>
+</div>

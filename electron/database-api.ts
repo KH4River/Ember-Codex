@@ -4,13 +4,18 @@ import { createDatabaseApi } from '../shared/api/createDatabaseApi';
 import type { DatabasePort } from '../shared/db/DatabasePort';
 import type { Ability } from '../shared/models/Ability';
 import type { Character, CharacterSummary, ClassChoice, ClassOptions, CreationContent, OriginChoices, PremadeChoice, SpeciesDetail } from '../shared/models/Character';
+import type { AppSettings } from '../shared/models/AppSettings';
 import type { Ref } from '../shared/models/ContentPack';
 import type { SheetCombatSave, SheetData } from '../shared/models/Sheet';
 import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
+import type { Locale } from '../shared/i18n/messages';
+import type { Accent, Scheme } from '../shared/models/Theme';
 import type { PackSummary } from '../shared/models/PackSummary';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 import type { ImportProgressHandler } from '../shared/packs/importPack';
 import type { PackRemoval } from '../shared/packs/removePack';
+import type { TranslationResult } from '../shared/packs/translation';
+import type { ContentLanguageResult } from '../shared/srd/contentLanguage';
 import type { BundleRestoreResult } from '../shared/api/backupBundle';
 
 /** The desktop implementation of the renderer contract. It runs in main, so
@@ -26,6 +31,22 @@ export class MainDatabaseApi implements DatabaseApi {
     return this.api.listAbilities();
   }
 
+  getSettings(): Promise<AppSettings> {
+    return this.api.getSettings();
+  }
+
+  setUiLocale(locale: Locale): Promise<void> {
+    return this.api.setUiLocale(locale);
+  }
+
+  setUiScheme(scheme: Scheme): Promise<void> {
+    return this.api.setUiScheme(scheme);
+  }
+
+  setUiAccent(accent: Accent): Promise<void> {
+    return this.api.setUiAccent(accent);
+  }
+
   listPacks(): Promise<PackSummary[]> {
     return this.api.listPacks();
   }
@@ -34,12 +55,20 @@ export class MainDatabaseApi implements DatabaseApi {
     return this.api.importPack(contents, options, onProgress);
   }
 
-  exportPack(slug: string): Promise<string> {
-    return this.api.exportPack(slug);
+  exportPack(slug: string, locale?: Locale): Promise<string> {
+    return this.api.exportPack(slug, locale);
   }
 
-  removePack(slug: string): Promise<PackRemoval> {
-    return this.api.removePack(slug);
+  importTranslation(contents: string, locale?: Locale): Promise<TranslationResult> {
+    return this.api.importTranslation(contents, locale);
+  }
+
+  applyContentLanguage(locale: Locale): Promise<ContentLanguageResult> {
+    return this.api.applyContentLanguage(locale);
+  }
+
+  removePack(slug: string, locale?: Locale): Promise<PackRemoval> {
+    return this.api.removePack(slug, locale);
   }
 
   listCharacters(): Promise<CharacterSummary[]> {
@@ -58,8 +87,8 @@ export class MainDatabaseApi implements DatabaseApi {
     return this.api.saveCombatState(uuid, state);
   }
 
-  saveCharacter(character: Character): Promise<string> {
-    return this.api.saveCharacter(character);
+  saveCharacter(character: Character, locale?: Locale): Promise<string> {
+    return this.api.saveCharacter(character, locale);
   }
 
   deleteCharacter(uuid: string): Promise<boolean> {
