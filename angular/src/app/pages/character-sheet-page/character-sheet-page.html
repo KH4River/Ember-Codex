@@ -1,4 +1,46 @@
-<div class="page sheet">
+<div class="page sheet-shell">
+  <div class="sheet">
+  @if (restPrompt(); as prompt) {
+    <section class="card rest-prompt" role="status">
+      @if (prompt === 'short') {
+        <h2 class="card-title">{{ locale.t({ key: 'sheet.shortRest' }) }}</h2>
+        <p class="hint">{{ locale.t({ key: 'sheet.rest.shortHint' }) }}</p>
+        <label class="field">
+          <span>{{ locale.t({ key: 'sheet.rest.hitDice' }) }}</span>
+          <input
+            type="number"
+            min="0"
+            [attr.max]="maxHitDice()"
+            [value]="hitDice()"
+            (input)="setHitDice($any($event.target).value)"
+          />
+        </label>
+        <p class="hint">
+          {{ locale.t({ key: 'sheet.rest.poolHint', values: { max: maxHitDice() } }) }}
+        </p>
+        <div class="actions">
+          <button matButton="filled" type="button" (click)="confirmShortRest()">
+            {{ locale.t({ key: 'sheet.rest.confirmShort' }) }}
+          </button>
+          <button mat-button type="button" (click)="cancelRest()">
+            {{ locale.t({ key: 'sheet.cancel' }) }}
+          </button>
+        </div>
+      } @else {
+        <h2 class="card-title">{{ locale.t({ key: 'sheet.longRest' }) }}</h2>
+        <p class="hint">{{ locale.t({ key: 'sheet.rest.longHint' }) }}</p>
+        <div class="actions">
+          <button matButton="filled" type="button" (click)="confirmLongRest()">
+            {{ locale.t({ key: 'sheet.rest.confirmLong' }) }}
+          </button>
+          <button mat-button type="button" (click)="cancelRest()">
+            {{ locale.t({ key: 'sheet.cancel' }) }}
+          </button>
+        </div>
+      }
+    </section>
+  }
+
   <header class="sheet-header">
     <div class="sheet-head">
       <div class="sheet-identity">
@@ -6,23 +48,31 @@
           <img class="portrait" [src]="src" [alt]="character()?.image?.altText ?? ''" />
         }
         <div class="identity-copy">
-          <h1 class="page-title">{{ character()?.name ?? 'Character sheet' }}</h1>
+          <h1 class="page-title">{{ character()?.name ?? locale.t({ key: 'sheet.untitled' }) }}</h1>
           @if (classLine(); as line) {
             <p class="page-subtitle">{{ line }}</p>
           }
         </div>
         @if (totalLevel() > 0) {
-          <span class="pill level-pill">Level {{ totalLevel() }}</span>
+          <span class="pill level-pill">{{ locale.t({ key: 'sheet.level', values: { level: totalLevel() } }) }}</span>
         }
       </div>
       <div class="actions sheet-links">
+        <div class="actions">
+          <button matButton="outlined" type="button" (click)="openShortRest()">
+            {{ locale.t({ key: 'sheet.shortRest' }) }}
+          </button>
+          <button matButton="outlined" type="button" (click)="openLongRest()">
+            {{ locale.t({ key: 'sheet.longRest' }) }}
+          </button>
+        </div>
         @if (totalLevel() > 0 && totalLevel() < 20) {
           <a
             matButton="outlined"
             [routerLink]="['/characters', uuid(), 'level-up']"
             queryParamsHandling="preserve"
           >
-            Level up
+            {{ locale.t({ key: 'sheet.levelUp' }) }}
           </a>
         }
         <a
@@ -30,76 +80,191 @@
           [routerLink]="['/character', uuid()]"
           queryParamsHandling="preserve"
         >
-          Edit
+          {{ locale.t({ key: 'sheet.edit' }) }}
         </a>
-        <a matButton="text" routerLink="/characters">Characters</a>
+        <a matButton="text" routerLink="/characters">{{ locale.t({ key: 'nav.characters' }) }}</a>
       </div>
     </div>
 
     @if (derived(); as computed) {
-      <div class="vitals-strip" aria-label="At a glance">
-        <div class="mini-vital">
-          <span class="vital-label">AC</span>
-          <strong class="vital-value">{{ computed.armourClass }}</strong>
+      <div class="vitals-strip" [attr.aria-label]="locale.t({ key: 'sheet.glance' })">
+        <div
+          class="stat stat-ac"
+          [attr.title]="acOverridden() ? locale.t({ key: 'sheet.manualAc', values: { value: computed.armourClassBase } }) : null"
+        >
+          <span class="vital-label">{{ locale.t({ key: 'sheet.ac' }) }}</span>
+          <strong class="stat-value">{{ computed.armourClass }}</strong>
+          <span class="vital-label">{{ locale.t({ key: 'sheet.armourClass' }) }}</span>
           @if (acOverridden()) {
-            <span class="vital-note">manual</span>
+            <span class="vital-note">{{ locale.t({ key: 'sheet.manual' }) }}</span>
           }
         </div>
         @if (character(); as current) {
-          <div class="mini-vital mini-hp" [class.low]="hpPercent() <= 25">
-            <span class="vital-label">HP</span>
-            <strong class="vital-value">
-              {{ current.hp.current }}<span class="vital-max">/ {{ current.hp.max }}</span>
-            </strong>
-            @if (current.hp.temp > 0) {
-              <span class="vital-note">+{{ current.hp.temp }} temp</span>
-            }
-            <div class="mini-hp-controls">
+          <div class="stat stat-hp" [class.bloodied]="hpStatus() === 'bloodied'">
+            <div class="hp-buttons">
+              <button
+                type="button"
+                class="hp-button heal"
+                [attr.aria-label]="locale.t({ key: 'sheet.heal' })"
+                (click)="heal()"
+              >
+                {{ locale.t({ key: 'sheet.heal' }) }}
+              </button>
               <input
                 type="number"
                 min="0"
-                aria-label="Damage or healing amount"
+                class="hp-amount"
+                [attr.aria-label]="locale.t({ key: 'sheet.damageAmount' })"
                 [value]="damageAmount()"
                 (input)="setDamage($any($event.target).value)"
               />
-              <button type="button" class="mini-button" (click)="takeDamage()">
-                Damage
+              <button
+                type="button"
+                class="hp-button damage"
+                [attr.aria-label]="locale.t({ key: 'sheet.takeDamage' })"
+                (click)="takeDamage()"
+              >
+                {{ locale.t({ key: 'sheet.damage' }) }}
               </button>
-              <button type="button" class="mini-button" (click)="heal()">Heal</button>
+            </div>
+            <div class="hp-numbers">
+              <div class="hp-head">
+                <span class="vital-label">{{ locale.t({ key: 'sheet.hpCurrent' }) }}</span>
+                <span class="vital-label">{{ locale.t({ key: 'sheet.hpMax' }) }}</span>
+                <span class="vital-label">{{ locale.t({ key: 'sheet.hpTemp' }) }}</span>
+              </div>
+              <div class="hp-values">
+                <strong class="hp-value">{{ current.hp.current }}</strong>
+                <strong class="hp-value hp-max"
+                  ><span class="hp-sep">/</span>{{ current.hp.max }}</strong
+                >
+                <input
+                  type="number"
+                  min="0"
+                  class="hp-temp"
+                  [attr.aria-label]="locale.t({ key: 'sheet.tempHpLabel' })"
+                  [value]="current.hp.temp"
+                  (change)="setTempHp($any($event.target).value)"
+                />
+              </div>
+              <div class="hp-caption">
+                <span>{{ locale.t({ key: 'sheet.hp' }) }}</span>
+                @if (hpStatus() === 'bloodied') {
+                  <span class="badge hp-status">{{ locale.t({ key: 'sheet.bloodied' }) }}</span>
+                }
+              </div>
             </div>
           </div>
         }
-        <div class="mini-vital">
-          <span class="vital-label">Initiative</span>
-          <strong class="vital-value">{{ signed(computed.initiative) }}</strong>
+        <button
+          type="button"
+          class="stat stat-action"
+          [attr.aria-label]="locale.t({ key: 'sheet.rollInitiative' })"
+          (click)="rollInitiative()"
+        >
+          <span class="vital-label">{{ locale.t({ key: 'sheet.initiative' }) }}</span>
+          <strong class="stat-value">{{ signed(computed.initiative) }}</strong>
+        </button>
+        <div class="stat">
+          <span class="vital-label">{{ locale.t({ key: 'sheet.proficiency' }) }}</span>
+          <strong class="stat-value">{{ signed(computed.proficiencyBonus) }}</strong>
         </div>
         @if (computed.speed !== null) {
-          <div class="mini-vital">
-            <span class="vital-label">Speed</span>
-            <strong class="vital-value">{{ computed.speed }} ft</strong>
+          <div class="stat">
+            <span class="vital-label">{{ locale.t({ key: 'sheet.speed' }) }}</span>
+            <strong class="stat-value">{{ locale.t({ key: 'sheet.speedFeet', values: { value: computed.speed } }) }}</strong>
             @if (speedOverridden()) {
-              <span class="vital-note">manual</span>
+              <span class="vital-note">{{ locale.t({ key: 'sheet.manual' }) }}</span>
             }
           </div>
         }
-        <div class="mini-vital">
-          <span class="vital-label">Proficiency</span>
-          <strong class="vital-value">{{ signed(computed.proficiencyBonus) }}</strong>
-        </div>
+        @if (character()?.inspiration) {
+          <span class="badge">{{ locale.t({ key: 'sheet.inspired' }) }}</span>
+        }
       </div>
     }
 
-    @if (sheet()?.concentration; as concentration) {
-      <p class="concentration-flag" role="status">
-        Concentrating: <strong>{{ concentration.name }}</strong>
-        @if (concentration.remaining !== null) {
-          <span class="vital-note">{{ roundsText(concentration.remaining) }} left</span>
-        }
-      </p>
+    @if (isDown()) {
+      <section class="card">
+        <div
+          class="death-saves"
+          role="group"
+          [attr.aria-label]="locale.t({
+            key: 'sheet.deathSaveGroup',
+            values: {
+              successes: deathSaves().successes,
+              failures: deathSaves().failures,
+            },
+          })"
+        >
+          <div class="card-head">
+            <h3 class="subheading">{{ locale.t({ key: 'sheet.deathSaves' }) }}</h3>
+            <span class="pill" [class.dead]="deathState() === 'Dead'">
+              {{ deathState() }}
+            </span>
+          </div>
+          <div class="death-row">
+            <span class="vital-label">{{ locale.t({ key: 'sheet.successes' }) }}</span>
+            <span class="pips" aria-hidden="true">
+              @for (slot of deathSavePips; track slot) {
+                <span class="pip" [class.filled]="deathSaves().successes >= slot"></span>
+              }
+            </span>
+            <button
+              type="button"
+              class="step"
+              [attr.aria-label]="locale.t({ key: 'sheet.removeSuccess' })"
+              (click)="adjustDeathSave('success', -1)"
+            >
+              âˆ’
+            </button>
+            <button
+              type="button"
+              class="step"
+              [attr.aria-label]="locale.t({ key: 'sheet.addSuccess' })"
+              (click)="adjustDeathSave('success', 1)"
+            >
+              +
+            </button>
+          </div>
+          <div class="death-row">
+            <span class="vital-label">{{ locale.t({ key: 'sheet.failures' }) }}</span>
+            <span class="pips" aria-hidden="true">
+              @for (slot of deathSavePips; track slot) {
+                <span class="pip" [class.filled]="deathSaves().failures >= slot"></span>
+              }
+            </span>
+            <button
+              type="button"
+              class="step"
+              [attr.aria-label]="locale.t({ key: 'sheet.removeFailure' })"
+              (click)="adjustDeathSave('failure', -1)"
+            >
+              âˆ’
+            </button>
+            <button
+              type="button"
+              class="step"
+              [attr.aria-label]="locale.t({ key: 'sheet.addFailure' })"
+              (click)="adjustDeathSave('failure', 1)"
+            >
+              +
+            </button>
+          </div>
+          <div class="actions">
+            <button matButton="filled" type="button" (click)="rollDeathSave()">
+              {{ locale.t({ key: 'sheet.rollDeathSave' }) }}
+            </button>
+          </div>
+          <p class="hint">
+            {{ locale.t({ key: 'sheet.deathNote' }) }}
+          </p>
+        </div>
+      </section>
     }
 
-    <nav class="view-switch" aria-label="Sheet views">
-      @for (tab of views; track tab.view) {
+    <nav class="view-switch" [attr.aria-label]="locale.t({ key: 'sheet.views' })">
+      @for (tab of views(); track tab.view) {
         <button
           type="button"
           class="view-tab"
@@ -107,50 +272,129 @@
           [attr.aria-pressed]="activeView() === tab.view"
           (click)="selectView(tab.view)"
         >
-          {{ tab.label }}
+          {{ locale.t({ key: tab.label }) }}
         </button>
       }
     </nav>
   </header>
 
   @if (rollDisplay(); as rolled) {
-    <aside
-      class="roll-banner"
-      [class.rolling]="rolling()"
-      role="status"
-      aria-live="polite"
-    >
-      <div class="roll-dice" aria-hidden="true">
-        @for (die of shownDice(); track $index) {
-          <span [class]="'die die-d' + die.sides">{{ die.value }}</span>
-        }
-      </div>
-      <div class="roll-copy">
-        <span class="roll-label">{{ rolled.label }}</span>
-        <strong class="roll-total">{{ rolled.total }}</strong>
-      </div>
-      <button
-        type="button"
-        class="roll-close"
-        aria-label="Dismiss roll"
-        (click)="clearRoll()"
+    <div class="roll-layer" [class.rolling]="rolling()" (click)="clearRoll()">
+      <div
+        class="roll-card"
+        role="status"
+        aria-live="polite"
+        (click)="$event.stopPropagation()"
       >
-        ×
-      </button>
-    </aside>
+        <div class="roll-dice" aria-hidden="true">
+          @for (die of shownDice(); track $index) {
+            <span [class]="'die die-d' + die.sides">{{ die.value }}</span>
+          }
+        </div>
+        <span class="roll-label">{{ rolled.label }}</span>
+        @if (!rolling()) {
+          <div class="roll-math">
+            <span class="roll-faces">{{ shownTotal() }}</span>
+            @if (rolled.modifier !== 0) {
+              <span class="roll-modifier">{{ signed(rolled.modifier) }}</span>
+            }
+            <span class="roll-op">=</span>
+            <strong class="roll-total">{{ rolled.total }}</strong>
+          </div>
+        }
+        @for (line of shownExtra(); track $index) {
+          <div class="roll-extra">
+            <div class="roll-dice" aria-hidden="true">
+              @for (die of line.dice; track $index) {
+                <span [class]="'die die-small die-d' + die.sides">{{ die.value }}</span>
+              }
+            </div>
+            <span class="roll-label">{{ line.label }}</span>
+            @if (!rolling()) {
+              <div class="roll-math">
+                <span class="roll-faces">{{ lineFaces(line) }}</span>
+                @if (line.modifier !== 0) {
+                  <span class="roll-modifier">{{ signed(line.modifier) }}</span>
+                }
+                <span class="roll-op">=</span>
+                <strong class="roll-total">{{ line.total }}</strong>
+              </div>
+            }
+          </div>
+        }
+        <button
+          type="button"
+          class="roll-close"
+          [attr.aria-label]="locale.t({ key: 'sheet.dismissRoll' })"
+          (click)="clearRoll()"
+        >
+          Ã—
+        </button>
+      </div>
+    </div>
+  }
+
+  @if (conditionInfo(); as info) {
+    <div class="info-layer" (click)="closeCondition()">
+      <div class="card info-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <h2 class="card-title">{{ info.name }}</h2>
+        @if (info.sections !== undefined && info.sections.length > 0) {
+          <div class="prose">
+            @for (section of info.sections; track $index) {
+              <div class="prose-section">
+                @if (section.label !== null) {
+                  <span class="prose-label">{{ section.label }}</span>
+                }
+                <p>{{ section.body }}</p>
+              </div>
+            }
+          </div>
+        } @else if (info.description !== '') {
+          <p>{{ info.description }}</p>
+        } @else {
+          <p class="hint">{{ locale.t({ key: 'sheet.noText' }) }}</p>
+        }
+        <div class="actions">
+          <button mat-button type="button" (click)="closeCondition()">
+            {{ locale.t({ key: 'sheet.close' }) }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (pendingConcentrationSave(); as save) {
+    <div class="replace" role="alert">
+      <p class="hint">
+        {{ locale.t({ key: 'sheet.concentrationSavePrompt', values: { dc: save.dc } }) }}
+      </p>
+      <div class="actions">
+        <button matButton="filled" type="button" (click)="rollConcentrationSave()">
+          {{ locale.t({ key: 'sheet.rollConcentrationSave' }) }}
+        </button>
+        <button mat-button type="button" (click)="dismissConcentrationSave()">
+          {{ locale.t({ key: 'sheet.cancel' }) }}
+        </button>
+      </div>
+    </div>
   }
 
   @if (pendingReplace(); as pending) {
     <div class="replace" role="alert">
       <p class="hint">
-        "{{ pending.action.name }}" would replace the concentration on
-        "{{ sheet()?.concentration?.name }}".
+        {{ locale.t({
+          key: 'sheet.replaceConcentration',
+          values: {
+            action: display(pending.action.name),
+            name: sheet()?.concentration?.name ?? '',
+          },
+        }) }}
       </p>
       <div class="actions">
         <button matButton="filled" type="button" (click)="confirmReplace()">
-          Replace
+          {{ locale.t({ key: 'sheet.replace' }) }}
         </button>
-        <button mat-button type="button" (click)="cancelReplace()">Cancel</button>
+        <button mat-button type="button" (click)="cancelReplace()">{{ locale.t({ key: 'sheet.cancel' }) }}</button>
       </div>
     </div>
   }
@@ -168,9 +412,9 @@
 
   @if (sheet(); as data) {
     @if (derived(); as computed) {
-      @if (activeView() === 'overview') {
+      @if (activeView() === 'overview' || (activeView() === 'spells' && !canCast())) {
         <section class="card">
-          <h2 class="card-title">Abilities</h2>
+          <h2 class="card-title">{{ locale.t({ key: 'sheet.abilities' }) }}</h2>
           @for (section of abilitySections(); track section.label) {
             <h3 class="group-title">{{ section.label }}</h3>
             <div class="ability-grid">
@@ -178,31 +422,54 @@
                 <article class="ability">
                   <header class="ability-head">
                     <span class="ability-name">{{ group.name }}</span>
-                    <span class="tag-ability">{{ group.ability }}</span>
+                    <span class="tag-ability">{{ abilityShort(group.ability) }}</span>
                   </header>
-                  <div class="ability-score">
+                  <button
+                    type="button"
+                    class="ability-check"
+                    [attr.aria-label]="locale.t({ key: 'sheet.rollCheck', values: { ability: group.name } })"
+                    (click)="rollAbilityCheck(group.ability)"
+                  >
                     <strong class="ability-score-value">{{ group.score }}</strong>
                     <span class="ability-mod">{{ signed(group.modifier) }}</span>
-                  </div>
-                  <div class="ability-save" [class.proficient]="group.proficient">
-                    <span class="tag-ability">Save</span>
-                    @if (group.proficient) {
-                      <span class="badge">Proficient</span>
-                    }
+                  </button>
+                  <button
+                    type="button"
+                    class="ability-save"
+                    [class.proficient]="group.proficient"
+                    [attr.aria-label]="locale.t({ key: 'sheet.rollSave', values: { ability: group.name } })"
+                    (click)="rollSavingThrow(group.ability)"
+                  >
+                    <span class="tag-ability">{{ locale.t({ key: 'sheet.save' }) }}</span>
+                    <span
+                      class="prof-dot"
+                      [class.filled]="group.proficient"
+                      [attr.title]="locale.t({ key: 'sheet.proficientHint' })"
+                      aria-hidden="true"
+                    ></span>
                     <strong class="ability-save-value">{{ signed(group.save) }}</strong>
-                  </div>
+                  </button>
                   <ul class="ability-skills">
                     @for (skill of group.skills; track skill.ref) {
                       <li class="skill" [class.proficient]="skill.proficient">
-                        <span class="skill-name">{{ skill.name }}</span>
-                        <span class="skill-tags">
-                          @if (skill.expertise) {
-                            <span class="badge">Expertise</span>
-                          } @else if (skill.proficient) {
-                            <span class="badge">Proficient</span>
-                          }
-                        </span>
-                        <strong class="skill-value">{{ signed(skill.modifier) }}</strong>
+                        <button
+                          type="button"
+                          class="skill-roll"
+                          [attr.aria-label]="locale.t({ key: 'sheet.rollSkill', values: { skill: skillName(skill) } })"
+                          (click)="rollSkill(skill)"
+                        >
+                          <span class="skill-name">{{ skillName(skill) }}</span>
+                          <strong class="skill-value">{{ signed(skill.modifier) }}</strong>
+                          <span class="skill-tags">
+                            <span
+                              class="prof-dot"
+                              [class.filled]="skill.proficient"
+                              [class.expertise]="skill.expertise"
+                              [attr.title]="skillProficiencyTitle(skill)"
+                              aria-hidden="true"
+                            ></span>
+                          </span>
+                        </button>
                       </li>
                     }
                   </ul>
@@ -212,147 +479,18 @@
           }
         </section>
 
-        <section class="card hp-card" [class.low]="hpPercent() <= 25" [class.down]="isDown()">
-          <div class="card-head">
-            <h2 class="card-title">Hit points &amp; armour</h2>
-            <span class="pill">AC {{ computed.armourClass }}</span>
-            @if (data.character.inspiration) {
-              <span class="badge">Inspired</span>
-            }
-          </div>
-          <div class="hp-readout">
-            <span class="hp-current">{{ data.character.hp.current }}</span>
-            <span class="hp-max">/ {{ data.character.hp.max }}</span>
-            @if (data.character.hp.temp > 0) {
-              <span class="pill hp-temp">+{{ data.character.hp.temp }} temporary</span>
-            }
-          </div>
-          <div
-            class="hp-bar"
-            role="progressbar"
-            aria-label="Hit points"
-            aria-valuemin="0"
-            [attr.aria-valuenow]="data.character.hp.current"
-            [attr.aria-valuemax]="data.character.hp.max"
-            [attr.aria-valuetext]="data.character.hp.current + ' of ' + data.character.hp.max"
-          >
-            <span class="hp-fill" [style.width.%]="hpPercent()"></span>
-          </div>
-          @if (acOverridden()) {
-            <p class="hint">Manual AC override; the derivation gives {{ computed.armourClassBase }}.</p>
-          }
-          <div class="hp-controls">
-            <label class="field">
-              <span>Amount</span>
-              <input
-                type="number"
-                min="0"
-                aria-label="Damage or healing amount"
-                [value]="damageAmount()"
-                (input)="setDamage($any($event.target).value)"
-              />
-            </label>
-            <div class="actions">
-              <button matButton="filled" type="button" (click)="takeDamage()">
-                Take damage
-              </button>
-              <button matButton="outlined" type="button" (click)="heal()">Heal</button>
-            </div>
-            <label class="field">
-              <span>Temp HP</span>
-              <input
-                type="number"
-                min="0"
-                aria-label="Temporary hit points"
-                [value]="data.character.hp.temp"
-                (change)="setTempHp($any($event.target).value)"
-              />
-            </label>
-          </div>
 
-          @if (isDown()) {
-            <div
-              class="death-saves"
-              role="group"
-              [attr.aria-label]="'Death saves: ' + data.combat.deathSaveSuccesses + ' successes, ' + data.combat.deathSaveFailures + ' failures'"
-            >
-              <div class="card-head">
-                <h3 class="subheading">Death saves</h3>
-                <span class="pill" [class.dead]="deathState() === 'Dead'">
-                  {{ deathState() }}
-                </span>
-              </div>
-              <div class="death-row">
-                <span class="vital-label">Successes</span>
-                <span class="pips" aria-hidden="true">
-                  @for (slot of deathSavePips; track slot) {
-                    <span class="pip" [class.filled]="data.combat.deathSaveSuccesses >= slot"></span>
-                  }
-                </span>
-                <button
-                  type="button"
-                  class="step"
-                  aria-label="Remove a death save success"
-                  (click)="adjustDeathSave('success', -1)"
-                >
-                  −
-                </button>
-                <button
-                  type="button"
-                  class="step"
-                  aria-label="Record a death save success"
-                  (click)="adjustDeathSave('success', 1)"
-                >
-                  +
-                </button>
-              </div>
-              <div class="death-row">
-                <span class="vital-label">Failures</span>
-                <span class="pips" aria-hidden="true">
-                  @for (slot of deathSavePips; track slot) {
-                    <span class="pip" [class.filled]="data.combat.deathSaveFailures >= slot"></span>
-                  }
-                </span>
-                <button
-                  type="button"
-                  class="step"
-                  aria-label="Remove a death save failure"
-                  (click)="adjustDeathSave('failure', -1)"
-                >
-                  −
-                </button>
-                <button
-                  type="button"
-                  class="step"
-                  aria-label="Record a death save failure"
-                  (click)="adjustDeathSave('failure', 1)"
-                >
-                  +
-                </button>
-              </div>
-              <div class="actions">
-                <button matButton="filled" type="button" (click)="rollDeathSave()">
-                  Roll death save
-                </button>
-              </div>
-              <p class="hint">
-                A natural 20 returns 1 hit point; a natural 1 counts as two failures.
-                Healing above 0 ends the saves.
-              </p>
-            </div>
-          }
-        </section>
-
+        <div class="split-grid">
         <section class="card">
-          <h2 class="card-title">Passives</h2>
-          @if (computed.passives.length === 0) {
-            <p class="empty">No passive score.</p>
+          <h2 class="card-title">{{ locale.t({ key: 'sheet.passives' }) }}</h2>
+          @if (passiveRows().length === 0) {
+            <p class="empty">{{ locale.t({ key: 'sheet.noPassive' }) }}</p>
           } @else {
-            <ul class="tag-list">
-              @for (passive of computed.passives; track passive.ref) {
-                <li class="tag">
-                  <span class="tag-name">{{ passive.name }}</span>
-                  <span class="tag-note">{{ passive.value }}</span>
+            <ul class="passive-list">
+              @for (passive of passiveRows(); track passive.ref) {
+                <li class="passive-row" [class.spotlight]="isSpotlightPassive(passive)">
+                  <strong class="passive-value">{{ passive.value }}</strong>
+                  <span class="passive-name">{{ passiveName(passive) }}</span>
                 </li>
               }
             </ul>
@@ -361,97 +499,61 @@
 
         <section class="card">
           <div class="card-head">
-            <h2 class="card-title">Roll log</h2>
-            @if (data.rollLog.length > 0) {
-              <span class="badge">{{ data.rollLog.length }}</span>
-            }
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.rollLog' }) }}</h2>
+            <div class="card-head-actions">
+              @if (recentLog().length > 0) {
+                <span class="badge">{{ recentLog().length }}</span>
+              }
+              <button
+                matButton="text"
+                type="button"
+                class="log-clear"
+                [disabled]="recentLog().length === 0"
+                (click)="clearLog()"
+              >
+                {{ locale.t({ key: 'sheet.clearLog' }) }}
+              </button>
+            </div>
           </div>
-          @if (data.rollLog.length === 0) {
-            <p class="empty">No roll yet.</p>
+          @if (recentLog().length === 0) {
+            <p class="empty">{{ locale.t({ key: 'sheet.noRoll' }) }}</p>
           } @else {
             <ol class="log">
               @for (entry of recentLog(); track $index) {
                 <li class="log-entry">
                   <span class="log-time">{{ logTime(entry) }}</span>
-                  @if (entry.kind !== 'other') {
-                    <span class="log-kind">{{ entry.kind }}</span>
-                  }
-                  <span class="log-label">{{ entry.label }}</span>
+                  <span class="log-label">{{ logLabel(entry) }}</span>
                   @if (entry.total !== null) {
                     <strong class="log-total">{{ entry.total }}</strong>
                   }
-                  @if (entry.detail !== null) {
-                    <span class="log-detail">{{ entry.detail }}</span>
+                  @if (logDetail(entry); as detail) {
+                    <span class="log-detail">{{ detail }}</span>
                   }
                 </li>
               }
             </ol>
           }
         </section>
+        </div>
       }
 
-      @if (activeView() === 'combat') {
-        <section class="card">
-          <div class="card-head">
-            <h2 class="card-title">Turn</h2>
-            <span class="pill">Round {{ data.combat.round }} · Turn {{ data.combat.turn }}</span>
-          </div>
-          <p class="hint">
-            End turn ticks the effects declared to end now. The app never decides
-            whose turn it is.
-          </p>
-          <div class="actions">
-            <button matButton="filled" type="button" (click)="endTurn()">End turn</button>
-            <button matButton="outlined" type="button" (click)="startTurn()">Start turn</button>
-            <button matButton="outlined" type="button" (click)="newRound()">New round</button>
-          </div>
-          <div class="rests">
-            <h3 class="subheading">Rests</h3>
-            <div class="actions">
-              <button matButton="outlined" type="button" (click)="shortRest()">
-                Short rest
-              </button>
-              <button matButton="outlined" type="button" (click)="longRest()">
-                Long rest
-              </button>
-            </div>
-            <p class="hint">
-              {{ data.character.rests.short }} short and
-              {{ data.character.rests.long }} long so far.
-            </p>
-          </div>
-        </section>
-
+      @if (activeView() === 'overview') {
         <div class="state-grid">
-          <section class="card concentration" [class.active]="data.concentration !== null">
-            <h2 class="card-title">Concentration</h2>
-            @if (data.concentration === null) {
-              <p class="empty">Not concentrating.</p>
-            } @else {
-              <div class="card-head">
-                <strong>{{ data.concentration.name }}</strong>
-                @if (data.concentration.remaining !== null) {
-                  <span class="pill">{{ roundsText(data.concentration.remaining) }} left</span>
-                }
-              </div>
-              @if (data.concentration.note !== null) {
-                <p class="hint">{{ data.concentration.note }}</p>
-              }
-              <button matButton="outlined" type="button" (click)="endConcentration()">
-                End concentration
-              </button>
-            }
-          </section>
-
           <section class="card">
-            <h2 class="card-title">Conditions</h2>
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.conditions' }) }}</h2>
             @if (data.conditions.length === 0) {
-              <p class="empty">No condition.</p>
+              <p class="empty">{{ locale.t({ key: 'sheet.noCondition' }) }}</p>
             } @else {
               <ul class="tag-list">
                 @for (condition of data.conditions; track condition.condition) {
                   <li class="tag">
-                    <span class="tag-name">{{ refName(condition.condition) }}</span>
+                    <button
+                      type="button"
+                      class="condition-name"
+                      (click)="showCondition(condition.condition)"
+                    >
+                      {{ conditionName(condition.condition) }}
+                    </button>
                     <span class="tag-note">{{ conditionTiming(condition) }}</span>
                   </li>
                 }
@@ -461,13 +563,13 @@
 
           <section class="card">
             <div class="card-head">
-              <h2 class="card-title">Active effects</h2>
+              <h2 class="card-title">{{ locale.t({ key: 'sheet.activeEffects' }) }}</h2>
               @if (data.activeEffects.length > 0) {
                 <span class="badge">{{ data.activeEffects.length }}</span>
               }
             </div>
             @if (data.activeEffects.length === 0) {
-              <p class="empty">No active effect.</p>
+              <p class="empty">{{ locale.t({ key: 'sheet.noActiveEffect' }) }}</p>
             } @else {
               <ul class="effect-list">
                 @for (effect of data.activeEffects; track effect.id) {
@@ -475,7 +577,7 @@
                     <div class="effect-head">
                       <strong>{{ effect.name }}</strong>
                       @if (effect.concentration) {
-                        <span class="badge">Concentration</span>
+                        <span class="badge">{{ locale.t({ key: 'sheet.concentration' }) }}</span>
                       }
                     </div>
                     <span class="hint">{{ effectTiming(effect) }}</span>
@@ -491,345 +593,263 @@
       }
 
       @if (activeView() === 'actions') {
-        <div class="tracker-grid">
-          <section class="card">
-            <h2 class="card-title">Resources</h2>
-            @if (data.resources.length === 0) {
-              <p class="empty">No resource pool is installed for this character.</p>
-            } @else {
-              <ul class="pool-list">
-                @for (resource of data.resources; track resource.ref) {
-                  <li class="pool" [class.over]="isOverMax(resource)">
-                    <div class="pool-copy">
-                      <strong>{{ resource.name }}</strong>
-                      <span class="hint">{{ recoveryText(resource) }}</span>
-                      @if (isManualMax(resource)) {
-                        <span class="hint">Type the maximum below.</span>
-                      }
-                      @if (isOverMax(resource)) {
-                        <span class="over-max">Over maximum</span>
-                      }
-                    </div>
-                    <div class="pool-actions">
-                      <button
-                        type="button"
-                        class="step"
-                        [attr.aria-label]="'Spend one ' + resource.name"
-                        (click)="spend(resource, 1)"
-                      >
-                        −
-                      </button>
-                      <span class="pool-value">{{ resourceRemaining(resource) }}</span>
-                      <button
-                        type="button"
-                        class="step"
-                        [attr.aria-label]="'Regain one ' + resource.name"
-                        (click)="regain(resource, 1)"
-                      >
-                        +
-                      </button>
-                    </div>
-                    <label class="field max-field">
-                      <span>Max override</span>
-                      <input
-                        type="number"
-                        min="0"
-                        [attr.aria-label]="'Maximum for ' + resource.name"
-                        [value]="resource.maxOverride ?? ''"
-                        (change)="setResourceMax(resource, $any($event.target).value)"
-                      />
-                    </label>
-                  </li>
-                }
-              </ul>
-            }
-          </section>
-
-          <section class="card">
-            <h2 class="card-title">Uses</h2>
-            @if (data.uses.length === 0) {
-              <p class="empty">No limited-use feature.</p>
-            } @else {
-              <ul class="pool-list">
-                @for (use of data.uses; track use.effect) {
-                  <li class="pool">
-                    <div class="pool-copy">
-                      <strong>{{ useName(use) }}</strong>
-                    </div>
-                    <div class="pool-actions">
-                      <button
-                        type="button"
-                        class="step"
-                        [attr.aria-label]="'Spend one use of ' + useName(use)"
-                        (click)="spendUse(use, 1)"
-                      >
-                        −
-                      </button>
-                      <span class="pool-value">{{ useMax(use) - use.usesSpent }}/{{ useMax(use) }}</span>
-                      <button
-                        type="button"
-                        class="step"
-                        [attr.aria-label]="'Regain one use of ' + useName(use)"
-                        (click)="spendUse(use, -1)"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </li>
-                }
-              </ul>
-            }
-          </section>
-
-          <section class="card">
-            <h2 class="card-title">Spell slots</h2>
-            @if (slotRows().length === 0) {
-              <p class="empty">No spell slots.</p>
-            } @else {
-              <ul class="pool-list">
-                @for (slot of slotRows(); track slot.pool + slot.level) {
-                  <li class="pool">
-                    <div class="pool-copy">
-                      @if (slot.pool === 'pact') {
-                        <strong>Pact slot</strong>
-                      } @else {
-                        <strong>Level {{ slot.level }}</strong>
-                      }
-                    </div>
-                    <div class="pool-actions">
-                      <button
-                        type="button"
-                        class="step"
-                        [attr.aria-label]="'Spend a slot of ' + slotLabel(slot)"
-                        (click)="spendSlot(slot, 1)"
-                      >
-                        −
-                      </button>
-                      <span class="pool-value">{{ slot.max - slot.spent }}/{{ slot.max }}</span>
-                      <button
-                        type="button"
-                        class="step"
-                        [attr.aria-label]="'Regain a slot of ' + slotLabel(slot)"
-                        (click)="spendSlot(slot, -1)"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </li>
-                }
-              </ul>
-            }
-          </section>
-        </div>
-      }
-
-      @if (activeView() === 'actions' || activeView() === 'combat') {
         <section class="card">
           <div class="card-head">
-            <h2 class="card-title">{{ activeView() === 'combat' ? 'Attacks' : 'Actions' }}</h2>
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.tab.actions' }) }}</h2>
             @if (rowCount() > 0) {
               <span class="badge">{{ rowCount() }}</span>
             }
           </div>
-          @if (actionGroups().length === 0) {
-            <p class="empty">
-              @if (activeView() === 'combat') {
-                No equipped weapon or unarmed strike.
-              } @else {
-                This content declares no action.
+          <div class="action-filters" role="group">
+            @for (chip of actionFilters; track chip.filter) {
+              <button
+                type="button"
+                class="filter-chip"
+                [class.active]="actionFilter() === chip.filter"
+                [attr.aria-pressed]="actionFilter() === chip.filter"
+                (click)="setActionFilter(chip.filter)"
+              >
+                {{ locale.t({ key: chip.label }) }}
+              </button>
+            }
+          </div>
+
+          @if (visibleActions().length === 0) {
+            <p class="empty">{{ locale.t({ key: 'sheet.noActions' }) }}</p>
+          } @else {
+            @for (section of actionSections(); track section.label) {
+              <h3 class="group-title">{{ locale.t({ key: section.label }) }}</h3>
+              <div class="table-scroll">
+              <table class="action-table">
+              <thead>
+                <tr>
+                  <th scope="col">{{ locale.t({ key: 'sheet.column.attack' }) }}</th>
+                  <th scope="col">{{ locale.t({ key: 'sheet.column.range' }) }}</th>
+                  <th scope="col">{{ locale.t({ key: 'sheet.column.hit' }) }}</th>
+                  <th scope="col">{{ locale.t({ key: 'sheet.column.damage' }) }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (action of section.rows; track action.ref) {
+                  <tr class="action-row">
+                    <th scope="row" class="attack-cell">
+                      <span class="attack-title">
+                        @if (resourceForAction(action); as resource) {
+                          <button
+                            type="button"
+                            class="condition-name"
+                            (click)="showResourceInfo(resource)"
+                          >
+                            <strong>{{ display(action.name) }}</strong>
+                          </button>
+                          @if (actionUsePips(action).length > 0) {
+                            <span
+                              class="use-pips"
+                              role="group"
+                              [attr.aria-label]="locale.t({ key: 'sheet.resource.pool', values: { name: resource.name } })"
+                            >
+                              @for (pip of actionUsePips(action); track pip.index) {
+                                <button
+                                  type="button"
+                                  class="use-pip"
+                                  [class.filled]="pip.filled"
+                                  [attr.aria-label]="actionUsePipLabel(action, pip.filled)"
+                                  (click)="spendActionUse(action, pip.index)"
+                                ></button>
+                              }
+                            </span>
+                          } @else if (actionUses(action); as uses) {
+                            <span class="badge">{{ uses }}</span>
+                          }
+                        } @else {
+                          <strong>{{ display(action.name) }}</strong>
+                        }
+                        <span class="attack-sub">{{ actionSubtitle(action) }}</span>
+                      </span>
+                    </th>
+                    <td class="range-cell">{{ rangeLabel(action) }}</td>
+                    <td class="hit-cell">
+                      @if (hitLabel(action); as hit) {
+                        <button type="button" class="roll-box" (click)="rollPrimary(action)">
+                          {{ hit }}
+                        </button>
+                      } @else {
+                        <span class="empty-cell">—</span>
+                      }
+                    </td>
+                    <td class="damage-cell">
+                      @for (step of damageSteps(action); track $index) {
+                        <button
+                          type="button"
+                          class="roll-box"
+                          (click)="rollDamage(action, step)"
+                        >
+                          {{ damageForStep(step) }}
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+              </table>
+              </div>
+            }
+          }
+
+          @if (actionMentions().length > 0) {
+            <p class="mention">
+              {{ locale.t({ key: 'sheet.alsoAvailableLabel' }) }}
+              @for (action of actionMentions(); track action.ref) {
+                <button type="button" class="condition-name" (click)="showActionInfo(action)">
+                  {{ display(action.name) }}
+                </button>
               }
             </p>
-          } @else {
-            @for (group of actionGroups(); track group.group) {
-              <section class="action-group">
-                <h3 class="group-title">{{ group.label }}</h3>
-                @if (group.rows.length > 0) {
-                  <ul class="action-list">
-                    @for (action of group.rows; track action.ref) {
-                      <li class="action">
-                        <div class="action-head">
-                          <h3>{{ action.name }}</h3>
-                          <span class="badge">{{ activationLabel(action) }}</span>
-                          @if (action.note !== null) {
-                            <button
-                              type="button"
-                              class="expand"
-                              [attr.aria-expanded]="isActionExpanded(action)"
-                              (click)="toggleAction(action)"
-                            >
-                              {{ isActionExpanded(action) ? 'Hide' : 'Details' }}
-                            </button>
-                          }
-                        </div>
-                        @if (action.costs.length > 0) {
-                          <div class="costs">
-                            @for (cost of action.costs; track $index) {
-                              <span class="pill">{{ cost.label }}</span>
-                            }
-                          </div>
-                        }
-                        @if (slotLevels(action); as levels) {
-                          @if (levels.length > 1) {
-                            <label class="field slot-choice">
-                              <span>Slot level</span>
-                              <select
-                                [value]="castLevel(action)"
-                                (change)="setCastLevel(action, $any($event.target).value)"
-                              >
-                                @for (level of levels; track level) {
-                                  <option [value]="level">{{ level }}</option>
-                                }
-                              </select>
-                            </label>
-                          }
-                        }
-                        @if (action.steps.length > 0) {
-                          <div class="actions">
-                            @for (step of action.steps; track $index) {
-                              <button
-                                mat-button
-                                type="button"
-                                (click)="rollStep(action, step, castLevel(action))"
-                              >
-                                {{ stepLabel(step) }}
-                              </button>
-                              @if ((action.attacks ?? 1) > 1) {
-                                <button
-                                  mat-button
-                                  type="button"
-                                  (click)="rollAll(action, step, castLevel(action))"
-                                >
-                                  Roll all {{ action.attacks }}
-                                </button>
-                              }
-                            }
-                          </div>
-                        }
-                        @if (isActionExpanded(action) && action.note !== null) {
-                          <p class="hint">{{ action.note }}</p>
-                        }
-                      </li>
-                    }
-                  </ul>
-                }
-                @if (group.mentions.length > 0) {
-                  <p class="mention">Also available: {{ mentionText(group.mentions) }}.</p>
-                }
-              </section>
-            }
           }
         </section>
       }
 
-      @if (activeView() === 'spells') {
-        @if (computed.spellcasting.length > 0) {
-          <section class="card spellcasting-card">
-            <h2 class="card-title">Spellcasting</h2>
-            <ul class="casting-list">
-              @for (casting of computed.spellcasting; track casting.class) {
-                <li class="casting">
-                  <div class="casting-head">
-                    <strong>{{ casting.className }}</strong>
-                    <span class="badge">{{ casting.ability }}</span>
-                  </div>
-                  <div class="casting-stats">
-                    <span class="pill">Save DC {{ casting.saveDc }}</span>
-                    <span class="pill">Attack {{ signed(casting.attackBonus) }}</span>
-                  </div>
-                </li>
-              }
-            </ul>
-          </section>
-        }
 
+      @if (activeView() === 'spells' && canCast()) {
         <section class="card">
           <div class="card-head">
-            <h2 class="card-title">Spells</h2>
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.spells' }) }}</h2>
             @if (data.spells.length > 0) {
               <span class="badge">{{ data.spells.length }}</span>
             }
           </div>
+          @if (computed.spellcasting.length > 0) {
+            <div class="casting-strip">
+              @for (casting of computed.spellcasting; track casting.class) {
+                <div class="casting-inline">
+                  <strong>{{ casting.className }}</strong>
+                  <span class="tag-ability">{{ abilityShort(casting.ability) }}</span>
+                  <span class="pill">{{ locale.t({ key: 'sheet.saveDc', values: { dc: casting.saveDc } }) }}</span>
+                  <span class="pill">{{ locale.t({ key: 'sheet.attack', values: { bonus: signed(casting.attackBonus) } }) }}</span>
+                </div>
+              }
+            </div>
+          }
           @if (data.spells.length === 0) {
-            <p class="empty">No spell is held.</p>
+            <p class="empty">{{ locale.t({ key: 'sheet.noSpell' }) }}</p>
           } @else {
-            @for (group of spellGroups(); track group.label) {
-              <h3 class="group-title">{{ group.label }}</h3>
-              <ul class="spell-list">
-                @for (spell of group.rows; track spellRowKey(spell)) {
-                  <li class="spell">
-                    <button
-                      type="button"
-                      class="spell-head"
-                      [attr.aria-expanded]="isSpellExpanded(spell)"
-                      (click)="toggleSpellRow(spell)"
-                    >
-                      <span class="spell-level">{{ spellLevel(spell) }}</span>
-                      <strong class="spell-name">{{ spell.name }}</strong>
-                      @if (spell.concentration) {
-                        <span class="spell-tag">Concentration</span>
-                      }
-                      @if (spell.ritual) {
-                        <span class="spell-tag">Ritual</span>
-                      }
-                      @if (spell.components !== '') {
-                        <span class="spell-tag">{{ spell.components }}</span>
-                      }
-                      <span class="expand" aria-hidden="true">
-                        {{ isSpellExpanded(spell) ? '−' : '+' }}
-                      </span>
-                    </button>
-                    @if (isSpellExpanded(spell)) {
-                      <div class="spell-detail">
-                        <span class="pill">{{ spellSource(spell) }}</span>
-                        <span class="hint">{{ spellMeta(spell) }}</span>
-                        @if (spellActionFor(spell); as cast) {
-                          <div class="spell-cast">
-                            @if (slotLevels(cast); as levels) {
-                              @if (levels.length > 1) {
-                                <label class="field slot-choice">
-                                  <span>Slot level</span>
-                                  <select
-                                    [value]="castLevel(cast)"
-                                    (change)="setCastLevel(cast, $any($event.target).value)"
-                                  >
-                                    @for (level of levels; track level) {
-                                      <option [value]="level">{{ level }}</option>
-                                    }
-                                  </select>
-                                </label>
-                              }
-                            }
-                            <div class="actions">
-                              @for (step of cast.steps; track $index) {
-                                <button
-                                  mat-button
-                                  type="button"
-                                  (click)="rollStep(cast, step, castLevel(cast))"
-                                >
-                                  {{ castLabel(step) }}
-                                </button>
-                              }
-                            </div>
-                            @if (cast.note !== null) {
-                              <p class="hint">{{ cast.note }}</p>
-                            }
-                          </div>
-                        }
-                        <div class="prose">
-                          @for (section of spellSections(spell); track $index) {
-                            <div class="prose-section">
-                              @if (section.label !== null) {
-                                <span class="prose-label">{{ section.label }}</span>
-                              }
-                              <p>{{ section.body }}</p>
-                            </div>
-                          }
-                        </div>
-                      </div>
+            <div class="action-filters" role="group">
+              <button
+                type="button"
+                class="filter-chip"
+                [class.active]="spellFilter() === null"
+                [attr.aria-pressed]="spellFilter() === null"
+                (click)="setSpellFilter(null)"
+              >
+                {{ locale.t({ key: 'sheet.filter.all' }) }}
+              </button>
+              @for (level of spellLevels(); track level) {
+                <button
+                  type="button"
+                  class="filter-chip"
+                  [class.active]="spellFilter() === level"
+                  [attr.aria-pressed]="spellFilter() === level"
+                  (click)="setSpellFilter(level)"
+                >
+                  {{ spellLevelChip(level) }}
+                </button>
+              }
+            </div>
+
+            @for (group of spellGroupsByLevel(); track group.level) {
+              <div class="spell-level-head">
+                <h3 class="group-title">{{ group.label }}</h3>
+                @for (slot of slotsForLevel(group.level); track slot.pool) {
+                  <div class="slot-track">
+                    <span class="vital-label">
+                      {{ locale.t({ key: slot.pool === 'pact' ? 'sheet.pactSlot' : 'sheet.slots' }) }}
+                    </span>
+                    @for (index of slotPips(slot); track index) {
+                      <button
+                        type="button"
+                        class="slot-pip"
+                        [class.filled]="index < slot.max - slot.spent"
+                        [attr.aria-label]="locale.t({ key: 'sheet.slotPip', values: { index: index + 1, max: slot.max } })"
+                        (click)="spendSlotPip(slot, index)"
+                      ></button>
                     }
-                  </li>
+                    <span class="slot-count">{{ slot.max - slot.spent }}/{{ slot.max }}</span>
+                  </div>
                 }
-              </ul>
+              </div>
+              <div class="table-scroll">
+                <table class="action-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ locale.t({ key: 'sheet.column.name' }) }}</th>
+                      <th scope="col">{{ locale.t({ key: 'sheet.column.time' }) }}</th>
+                      <th scope="col">{{ locale.t({ key: 'sheet.column.range' }) }}</th>
+                      <th scope="col">{{ locale.t({ key: 'sheet.column.hit' }) }}</th>
+                      <th scope="col">{{ locale.t({ key: 'sheet.column.damage' }) }}</th>
+                      <th scope="col">{{ locale.t({ key: 'sheet.column.notes' }) }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of group.rows; track row.key) {
+                      <tr class="action-row">
+                        <th scope="row" class="attack-cell">
+                          <button
+                            type="button"
+                            class="filter-chip cast-chip"
+                            (click)="castSpell(row.spell, row.level)"
+                          >
+                            {{ locale.t({ key: 'sheet.cast' }) }}
+                          </button>
+                          <span class="attack-title">
+                            <button
+                              type="button"
+                              class="condition-name"
+                              (click)="showSpell(row.spell)"
+                            >
+                              <strong>{{ row.spell.name }}</strong>
+                            </button>
+                            @if (row.level > row.spell.level) {
+                              <span class="badge">
+                                {{ locale.t({ key: 'sheet.spellLevelShort', values: { level: row.level } }) }}
+                              </span>
+                            }
+                            <span class="attack-sub">
+                              {{ spellSource(row.spell) }}
+                              @if (row.spell.concentration) {
+                                Â· {{ locale.t({ key: 'sheet.concentration' }) }}
+                              }
+                              @if (row.spell.ritual) {
+                                Â· {{ locale.t({ key: 'sheet.ritual' }) }}
+                              }
+                            </span>
+                          </span>
+                        </th>
+                        <td class="range-cell">{{ row.spell.castingTime }}</td>
+                        <td class="range-cell">{{ row.spell.range }}</td>
+                        <td class="hit-cell">
+                          @if (spellHit(row.spell); as hit) {
+                            <span class="roll-box">{{ hit }}</span>
+                          } @else {
+                            <span class="empty-cell">—</span>
+                          }
+                        </td>
+                        <td class="damage-cell">
+                          @if (spellHasDamage(row.spell, row.level)) {
+                            <button
+                              type="button"
+                              class="roll-box"
+                              (click)="rollSpellDamage(row.spell, row.level)"
+                            >
+                              {{ spellDamageText(row.spell, row.level) }}
+                            </button>
+                          }
+                        </td>
+                        <td class="range-cell">{{ spellNotes(row.spell) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
             }
           }
         </section>
@@ -838,54 +858,60 @@
       @if (activeView() === 'inventory') {
         <section class="card">
           <div class="card-head">
-            <h2 class="card-title">Inventory</h2>
-            <span class="pill">{{ carriedWeight() }} lb</span>
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.inventory' }) }}</h2>
+            <span class="pill">{{ locale.t({ key: 'sheet.pounds', values: { value: carriedWeight() } }) }}</span>
             <span class="pill">{{ goldText(data.character.goldCp) }}</span>
           </div>
           @if (inventoryRows().length === 0) {
-            <p class="empty">Nothing is carried.</p>
+            <p class="empty">{{ locale.t({ key: 'sheet.nothingCarried' }) }}</p>
           } @else {
             <ul class="inventory-list">
+              <li class="inventory">
+                <strong class="inventory-name">{{ locale.t({ key: 'sheet.currency' }) }}</strong>
+                <span class="inventory-meta">{{ goldText(data.character.goldCp) }}</span>
+              </li>
               @for (row of inventoryRows(); track row.ref) {
                 <li class="inventory">
-                  <div class="inventory-head">
-                    <strong>{{ row.name }}</strong>
-                    @if (row.isMagicalItem) {
-                      <span class="badge magic">Magic</span>
-                    }
-                    @if (row.healing) {
-                      <span class="badge">Healing</span>
-                    }
-                    <span class="hint">{{ row.quantity }} × {{ row.weight }} lb</span>
-                    @if (row.costCp > 0) {
-                      <span class="hint">{{ goldText(row.costCp) }}</span>
-                    }
-                    @if (row.equipped) {
-                      <span class="badge">Equipped</span>
-                    }
-                    @if (row.attuned) {
-                      <span class="badge">Attuned</span>
-                    }
-                  </div>
-                  <div class="actions">
+                  <strong class="inventory-name">{{ row.name }}</strong>
+                  @if (row.isMagicalItem) {
+                    <span class="badge magic">{{ locale.t({ key: 'sheet.magic' }) }}</span>
+                  }
+                  @if (row.healing) {
+                    <span class="badge">{{ locale.t({ key: 'sheet.healing' }) }}</span>
+                  }
+                  @if (row.equipped) {
+                    <span class="badge">{{ locale.t({ key: 'sheet.equipped' }) }}</span>
+                  }
+                  @if (row.attuned) {
+                    <span class="badge">{{ locale.t({ key: 'sheet.attuned' }) }}</span>
+                  }
+                  <span class="inventory-meta">
+                    {{ locale.t({
+                      key: 'sheet.quantityWeight',
+                      values: { quantity: row.quantity, weight: row.weight },
+                    }) }}
+                  </span>
+                  @if (row.costCp > 0) {
+                    <span class="inventory-meta">{{ goldText(row.costCp) }}</span>
+                  }
+                  <span class="actions">
                     <button mat-button type="button" (click)="toggleEquipped(row)">
-                      {{ row.equipped ? 'Unequip' : 'Equip' }}
+                      {{ locale.t({ key: row.equipped ? 'sheet.unequip' : 'sheet.equip' }) }}
                     </button>
                     @if (row.requiresAttunement) {
                       <button mat-button type="button" (click)="toggleAttuned(row)">
-                        {{ row.attuned ? 'Unattune' : 'Attune' }}
+                        {{ locale.t({ key: row.attuned ? 'sheet.unattune' : 'sheet.attune' }) }}
                       </button>
                     }
-                    <label class="field">
-                      <span>Quantity</span>
-                      <input
-                        type="number"
-                        min="1"
-                        [value]="row.quantity"
-                        (change)="setQuantity(row, $any($event.target).value)"
-                      />
-                    </label>
-                  </div>
+                    <input
+                      type="number"
+                      min="1"
+                      class="inventory-qty"
+                      [attr.aria-label]="locale.t({ key: 'sheet.quantity' })"
+                      [value]="row.quantity"
+                      (change)="setQuantity(row, $any($event.target).value)"
+                    />
+                  </span>
                 </li>
               }
             </ul>
@@ -896,13 +922,13 @@
       @if (activeView() === 'features') {
         <section class="card">
           <div class="card-head">
-            <h2 class="card-title">Features</h2>
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.features' }) }}</h2>
             @if (data.features.length > 0) {
               <span class="badge">{{ data.features.length }}</span>
             }
           </div>
           @if (data.features.length === 0) {
-            <p class="empty">No feature is unlocked.</p>
+            <p class="empty">{{ locale.t({ key: 'sheet.noFeature' }) }}</p>
           } @else {
             @for (group of featureGroups(); track group.label) {
               <section class="feature-group" [attr.data-kind]="group.kind">
@@ -924,10 +950,10 @@
                       >
                         <strong>{{ feature.name }}</strong>
                         @if (feature.level !== null) {
-                          <span class="badge">Level {{ feature.level }}</span>
+                          <span class="badge">{{ locale.t({ key: 'sheet.level', values: { level: feature.level } }) }}</span>
                         }
                         <span class="expand" aria-hidden="true">
-                          {{ isFeatureExpanded(feature) ? '−' : '+' }}
+                          {{ isFeatureExpanded(feature) ? 'âˆ’' : '+' }}
                         </span>
                       </button>
                       @if (isFeatureExpanded(feature)) {
@@ -951,9 +977,9 @@
         </section>
 
         <section class="card">
-          <h2 class="card-title">Proficiencies</h2>
+          <h2 class="card-title">{{ locale.t({ key: 'sheet.proficiencies' }) }}</h2>
           @if (trainingRows().length === 0) {
-            <p class="empty">No training is recorded.</p>
+            <p class="empty">{{ locale.t({ key: 'sheet.noTraining' }) }}</p>
           } @else {
             @for (group of trainingRows(); track group.label) {
               <h3 class="group-title">{{ group.label }}</h3>
@@ -968,15 +994,15 @@
           }
           @if (untrainedArmour().length > 0) {
             <p class="hint" role="status">
-              Worn armour is untrained: Disadvantage on STR and DEX tests, and no spellcasting.
+              {{ locale.t({ key: 'sheet.untrainedArmour' }) }}
             </p>
           }
         </section>
 
         <section class="card">
-          <h2 class="card-title">Identity</h2>
+          <h2 class="card-title">{{ locale.t({ key: 'sheet.identity' }) }}</h2>
           @if (identityRows().length === 0) {
-            <p class="empty">No identity is recorded.</p>
+            <p class="empty">{{ locale.t({ key: 'sheet.noIdentity' }) }}</p>
           } @else {
             <dl class="identity-list">
               @for (row of identityRows(); track row.label) {
@@ -990,7 +1016,7 @@
         </section>
 
         <section class="card">
-          <h2 class="card-title">Experience</h2>
+          <h2 class="card-title">{{ locale.t({ key: 'sheet.experience' }) }}</h2>
           <div class="tag-list">
             <span class="pill">{{ experienceText() }}</span>
             @for (entry of data.classes; track entry.ref) {
@@ -1001,4 +1027,51 @@
       }
     }
   }
+  </div>
+
+  <aside class="sheet-rail" [attr.aria-label]="locale.t({ key: 'sheet.trackers' })">
+    @if (sheet(); as data) {
+      <section class="rail-card rail-turn">
+        <h2 class="rail-title">{{ locale.t({ key: 'sheet.turn' }) }}</h2>
+        <strong class="rail-value">{{ data.combat.turn }}</strong>
+        <div class="rail-actions">
+          <button matButton="filled" type="button" (click)="endTurn()">
+            {{ locale.t({ key: 'sheet.endTurn' }) }}
+          </button>
+          <button type="button" class="reset-turn" (click)="resetTurns()">
+            {{ locale.t({ key: 'sheet.resetTurn' }) }}
+          </button>
+        </div>
+      </section>
+
+      @if (data.concentration; as concentration) {
+        <section class="rail-card rail-concentration">
+          <h2 class="rail-title">{{ locale.t({ key: 'sheet.concentration' }) }}</h2>
+          <strong class="rail-name">{{ concentration.name }}</strong>
+          @if (concentrationRounds(); as rounds) {
+            <span class="pill">
+              {{ locale.t({ key: 'sheet.turnsLeft', values: { value: rounds.remaining } }) }}
+            </span>
+            @if (roundMarks(rounds.total).length > 0) {
+              <span class="round-marks" aria-hidden="true">
+                @for (mark of roundMarks(rounds.total); track $index) {
+                  <span class="round-mark" [class.spent]="$index >= rounds.remaining"></span>
+                }
+              </span>
+            }
+          } @else if (concentration.remaining !== null) {
+            <span class="pill">
+              {{ locale.t({ key: 'sheet.turnsLeft', values: { value: roundsText(concentration.remaining) } }) }}
+            </span>
+          }
+          @if (concentration.note !== null) {
+            <p class="hint">{{ concentration.note }}</p>
+          }
+          <button matButton="outlined" type="button" (click)="endConcentration()">
+            {{ locale.t({ key: 'sheet.endConcentration' }) }}
+          </button>
+        </section>
+      }
+    }
+  </aside>
 </div>

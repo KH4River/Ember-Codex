@@ -1,8 +1,85 @@
+/* The trackers sit in the page's side gutter, fixed and out of flow. The
+   shell keeps the same centred width; the rail never pushes it aside. */
+.sheet-shell {
+  --rail-width: 10rem;
+  --rail-gap: 0.75rem;
+  width: min(
+    var(--page-width),
+    calc(
+      100% - 2 * max(
+        var(--page-gutter),
+        calc(var(--rail-width) + 2 * var(--rail-gap))
+      )
+    )
+  );
+}
+
 .sheet {
   display: flex;
   flex-direction: column;
   gap: var(--gap-md);
   padding-block-end: 2rem;
+}
+
+.sheet-rail {
+  position: fixed;
+  top: 96px;
+  right: var(--rail-gap);
+  z-index: 16;
+  display: flex;
+  width: var(--rail-width);
+  max-height: calc(100vh - 112px);
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow-y: auto;
+}
+
+.rail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  text-align: center;
+}
+
+.rail-title {
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+  text-transform: uppercase;
+}
+
+.rail-value {
+  font: var(--mat-sys-display-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.rail-name {
+  font: var(--mat-sys-title-small);
+}
+
+.rail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.rail-actions .reset-turn {
+  align-self: center;
+}
+
+.rail-concentration {
+  border-color: var(--mat-sys-primary);
+}
+
+.split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  align-items: start;
+  gap: var(--gap-md);
 }
 
 /* The navbar is sticky at top: 0 with z-index 20; this header parks below it
@@ -14,8 +91,8 @@
   z-index: 15;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  padding-block: 0.75rem;
+  gap: 0.9rem;
+  padding-block: 1rem 0.85rem;
   border-block-end: 1px solid var(--line);
   background: var(--mat-sys-surface);
 }
@@ -39,10 +116,6 @@
   min-width: 0;
 }
 
-.level-pill {
-  white-space: nowrap;
-}
-
 .portrait {
   width: 72px;
   height: 72px;
@@ -62,27 +135,9 @@
 
 /* ---- Overview ---- */
 
-.vitals {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 1rem;
-  padding: 1rem 1.25rem;
-}
-
-.vital {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-
 .vital-label {
   color: var(--muted);
   font: var(--mat-sys-label-medium);
-}
-
-.vital-value {
-  font: var(--mat-sys-headline-small);
-  font-variant-numeric: tabular-nums;
 }
 
 .vital-note {
@@ -90,90 +145,261 @@
   font: var(--mat-sys-label-small);
 }
 
-/* ---- Sticky vitals ---- */
+/* ---- Sticky vitals: the numbers a player reads before anything else ---- */
 
 .vitals-strip {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.9rem;
+  gap: 0.6rem;
 }
 
-.mini-vital {
+.stat {
   display: flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  min-width: 0;
-}
-
-.mini-vital .vital-value {
-  font: var(--mat-sys-title-medium);
-  white-space: nowrap;
-}
-
-.mini-vital .vital-label {
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.vital-max {
-  margin-inline-start: 0.2rem;
-  color: var(--muted);
-  font: var(--mat-sys-body-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.mini-hp {
-  flex-wrap: wrap;
-}
-
-.mini-hp.low .vital-value {
-  color: var(--mat-sys-error);
-}
-
-.mini-hp-controls {
-  display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.3rem;
+  justify-content: center;
+  gap: 0.1rem;
+  min-width: 6.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: inherit;
+  font: inherit;
+  text-align: center;
 }
 
-.mini-hp-controls input {
-  width: 3.4rem;
+.stat-value {
+  font: var(--mat-sys-headline-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+/* Hit points take two columns of the strip: the controls that change the pool
+   and the three numbers it is read as. */
+.stat-hp {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0.9rem;
+  min-width: 26rem;
+  padding: 0.5rem 0.9rem;
+  text-align: start;
+}
+
+/* Bloodied paints the whole health block, not just its badge: the pool's
+   surface, border and numbers carry the state against any theme accent. */
+.stat-hp.bloodied {
+  border-color: var(--mat-sys-error);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+.stat-hp.bloodied .vital-label,
+.stat-hp.bloodied .hp-sep {
+  color: var(--mat-sys-on-error-container);
+  opacity: 0.8;
+}
+
+.stat-hp.bloodied .hp-caption {
+  color: var(--mat-sys-on-error-container);
+}
+
+.stat-hp.bloodied .hp-value,
+.stat-hp.bloodied .hp-temp,
+.stat-hp.bloodied .hp-amount {
+  color: var(--mat-sys-on-error-container);
+}
+
+.hp-buttons {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.hp-button,
+.hp-amount {
+  width: 5.5rem;
   padding: 0.25rem 0.4rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: var(--mat-sys-surface);
+  background: none;
+  font: var(--mat-sys-label-large);
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.hp-button.heal {
+  color: var(--heal);
+}
+
+.hp-button.damage {
+  color: var(--damage);
+}
+
+.hp-button:hover,
+.hp-button:focus-visible {
+  border-color: currentColor;
+}
+
+.hp-amount {
   color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-body-small);
+  font: var(--mat-sys-title-small);
+  cursor: text;
+}
+
+.hp-numbers {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.15rem;
+}
+
+.hp-head,
+.hp-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(3.6rem, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: 0.4rem;
+}
+
+.hp-value {
+  font: var(--mat-sys-display-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.hp-max {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.hp-sep {
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8em;
+  font-weight: 300;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+.hp-temp {
+  width: 3.6rem;
+  padding: 0.1rem 0.2rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-display-small);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.hp-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font: var(--mat-sys-label-large);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* One mark per round: a minute of concentration is ten marks. */
+.round-marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+
+.round-mark {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--mat-sys-primary);
+}
+
+.round-mark.spent {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.spell-level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: 0.9rem;
+}
+
+.slot-count {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
   font-variant-numeric: tabular-nums;
 }
 
-.mini-button {
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-raised);
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-label-small);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.mini-button:hover {
-  border-color: var(--mat-sys-primary);
-}
-
-.concentration-flag {
+.slot-track {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4rem;
-  padding: 0.35rem 0.65rem;
-  border-inline-start: 3px solid var(--mat-sys-primary);
-  border-radius: var(--radius-sm);
-  background: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
-  font: var(--mat-sys-body-small);
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.slot-pip {
+  width: 1.15rem;
+  height: 1.15rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+
+.slot-pip.filled {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary);
+}
+
+/* Bloodied is a filled error badge so it stays legible on a themed surface
+   and on the error-tinted health block. */
+.hp-status {
+  border: 1px solid var(--mat-sys-on-error);
+  background: var(--mat-sys-error);
+  color: var(--mat-sys-on-error);
+  font-weight: 600;
+}
+
+.stat .vital-label {
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Armour class is the number a player is asked for most, so it leads the row
+   and carries the accent. */
+.stat-ac {
+  border-color: var(--mat-sys-primary);
+  box-shadow: inset 0 0 0 1px var(--mat-sys-primary);
+}
+
+.stat-ac .stat-value {
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-display-small);
+  line-height: 1;
+}
+
+.stat-action {
+  cursor: pointer;
+}
+
+.stat-action:hover .stat-value,
+.stat-action:focus-visible .stat-value {
+  color: var(--mat-sys-primary);
 }
 
 /* ---- View switch ---- */
@@ -222,81 +448,18 @@
   margin: 0;
 }
 
+.card-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 /* ---- Layout grids ---- */
-
-.glance-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--gap-md);
-}
-
-.combat-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: var(--gap-md);
-}
-
-.tracker-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--gap-md);
-}
 
 .state-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: var(--gap-md);
-}
-
-/* ---- Hit points ---- */
-
-.hp-readout {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  margin-block: 0.35rem 0.6rem;
-}
-
-.hp-current {
-  font: var(--mat-sys-display-small);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.hp-max {
-  color: var(--muted);
-  font: var(--mat-sys-title-large);
-  font-variant-numeric: tabular-nums;
-}
-
-.hp-temp {
-  margin-inline-start: auto;
-}
-
-.hp-bar {
-  height: 0.55rem;
-  margin-block-end: 0.9rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--surface-raised);
-}
-
-.hp-fill {
-  display: block;
-  height: 100%;
-  background: var(--mat-sys-primary);
-  transition: width 150ms ease;
-}
-
-.hp-card.low .hp-fill {
-  background: var(--mat-sys-error);
-}
-
-.hp-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
 }
 
 .field {
@@ -363,12 +526,106 @@
   background: var(--mat-sys-primary);
 }
 
+/* A passive score is a number the DM asks for by name, so the row is edged and
+   the value leads; the three sit in one list, not scattered among skills. */
+.passive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.passive-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+}
+
+/* Perception, Investigation and Insight are the three a table asks for; the
+   accent and the raised value are what makes them findable in the list. */
+.passive-row.spotlight {
+  background: var(--surface-raised);
+  color: var(--mat-sys-on-surface);
+  border-color: var(--mat-sys-primary);
+}
+
+.passive-row.spotlight .passive-value {
+  font: var(--mat-sys-headline-small);
+  color: var(--mat-sys-primary);
+}
+
+.passive-value {
+  min-width: 2.2rem;
+  font: var(--mat-sys-title-medium);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.passive-name {
+  font: var(--mat-sys-label-large);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* A condition's name is the way into what it does. */
+.condition-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.condition-name:hover,
+.condition-name:focus-visible {
+  color: var(--mat-sys-primary);
+}
+
+.info-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.info-card {
+  max-width: 32rem;
+}
+
+/* The rest panel's buttons need air under the sentence they confirm. */
+.rest-prompt .actions {
+  margin-block-start: 0.75rem;
+}
+
 /* ---- Turn ---- */
 
-.rests {
-  margin-block-start: 1rem;
-  padding-block-start: 0.75rem;
-  border-block-start: 1px solid var(--line);
+/* Quiet by design: the counter is a convenience, and resetting it is rare. */
+.reset-turn {
+  padding: 0.1rem 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.reset-turn:hover,
+.reset-turn:focus-visible {
+  color: var(--mat-sys-primary);
 }
 
 .subheading {
@@ -421,67 +678,6 @@
   margin: 0;
 }
 
-/* ---- Resource and use rows ---- */
-
-.pool-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pool {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  padding-block: 0.6rem;
-}
-
-.pool + .pool {
-  border-block-start: 1px solid var(--line);
-}
-
-.pool.over .pool-value {
-  color: var(--mat-sys-error);
-}
-
-.pool-copy {
-  display: flex;
-  flex: 1 1 10rem;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-}
-
-.pool-copy .hint {
-  margin: 0;
-}
-
-.pool-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-inline-start: auto;
-}
-
-.pool-value {
-  min-width: 3.5rem;
-  text-align: center;
-  font: var(--mat-sys-title-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.max-field input {
-  width: 4.5rem;
-}
-
-.over-max {
-  color: var(--mat-sys-error);
-  font: var(--mat-sys-label-small);
-}
-
 .step {
   display: inline-flex;
   align-items: center;
@@ -504,78 +700,152 @@
 
 /* ---- Actions ---- */
 
-.action-list {
+.action-filters {
   display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-block-end: 0.5rem;
 }
 
-.action-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.action-group + .action-group {
-  padding-block-start: 0.75rem;
-  border-block-start: 1px solid var(--line);
-}
-
-.action {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding-block: 0.85rem;
-}
-
-.action:first-child {
-  padding-block-start: 0.25rem;
-}
-
-.action + .action {
-  border-block-start: 1px solid var(--line);
-}
-
-.action-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.action-head h3 {
-  font: var(--mat-sys-title-small);
-}
-
-.action-head .expand {
-  padding: 0.1rem 0.4rem;
+.filter-chip {
+  padding: 0.2rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: none;
   color: var(--muted);
   font: var(--mat-sys-label-small);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   cursor: pointer;
 }
 
+.filter-chip.active {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+/* A phone cannot hold five columns, so the table scrolls sideways inside the
+   card instead of squeezing every cell. */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.action-table {
+  width: 100%;
+  min-width: 38rem;
+  border-collapse: collapse;
+}
+
+.action-table th,
+.action-table td {
+  padding: 0.45rem 0.5rem;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.action-table thead th {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.action-row:last-child th,
+.action-row:last-child td {
+  border-block-end: 0;
+}
+
+.attack-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: normal;
+}
+
+.attack-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+}
+
+.attack-title strong {
+  font: var(--mat-sys-title-small);
+}
+
+.attack-sub {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+}
+
+.range-cell {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* The row's roll: the box prints the bonus, the DC or the dice, and pressing
+   it is the roll. */
+.roll-box {
+  display: inline-block;
+  min-width: 3.4rem;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-title-small);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: pointer;
+}
+
+button.roll-box:hover,
+button.roll-box:focus-visible {
+  border-color: var(--mat-sys-primary);
+  color: var(--mat-sys-primary);
+}
+
+.damage-cell .roll-box + .roll-box {
+  margin-inline-start: 0.25rem;
+}
+
+/* A pool's uses read as pips, the same marks a spell's slots use. */
+.use-pips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+
+.use-pip {
+  width: 0.7rem;
+  height: 0.7rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.use-pip.filled {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary);
+}
+
+.empty-cell {
+  color: var(--muted);
+}
+
 .mention {
-  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
   color: var(--muted);
   font: var(--mat-sys-body-small);
 }
 
-.costs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
 /* ---- Effects and conditions ---- */
-
-.concentration.active {
-  border-color: var(--mat-sys-primary);
-}
 
 .effect-list {
   display: flex;
@@ -596,75 +866,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
-}
-
-.spell-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.spell + .spell {
-  padding-block-start: 0.6rem;
-  border-block-start: 1px solid var(--line);
-}
-
-.spell-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.2rem 0.4rem;
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.spell-level {
-  flex: 0 0 4.75rem;
-  color: var(--muted);
-  font: var(--mat-sys-label-medium);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.spell-name {
-  overflow-wrap: anywhere;
-}
-
-.spell-tag {
-  padding: 0.05rem 0.45rem;
-  border-radius: 999px;
-  background: var(--surface-raised);
-  color: var(--muted);
-  font: var(--mat-sys-label-small);
-  white-space: nowrap;
-}
-
-.expand {
-  margin-inline-start: auto;
-  color: var(--muted);
-  font: var(--mat-sys-label-medium);
-}
-
-.spell-detail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.6rem;
-  margin-block-start: 0.4rem;
-}
-
-.spell-detail .prose {
-  flex-basis: 100%;
 }
 
 .prose {
@@ -695,22 +896,44 @@
 .inventory-list {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.inventory + .inventory {
-  padding-block-start: 0.6rem;
-  border-block-start: 1px solid var(--line);
-}
-
-.inventory-head {
+/* One item is one row: the name leads and the controls sit at its end. */
+.inventory {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.3rem 0.5rem;
+  padding: 0.3rem 0;
+  border-block-end: 1px solid var(--line);
+}
+
+.inventory:last-child {
+  border-block-end: 0;
+}
+
+.inventory-name {
+  margin-inline-end: auto;
+  font: var(--mat-sys-title-small);
+}
+
+.inventory-meta {
+  color: var(--muted);
+  font: var(--mat-sys-body-small);
+  white-space: nowrap;
+}
+
+.inventory-qty {
+  width: 3rem;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-small);
 }
 
 .feature-list {
@@ -804,15 +1027,15 @@
 
 .ability-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.55rem;
 }
 
 .ability {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.85rem 1rem;
+  gap: 0.25rem;
+  padding: 0.5rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
@@ -822,17 +1045,30 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .ability-name {
   font: var(--mat-sys-title-small);
 }
 
-.ability-score {
+/* The score and its modifier are the roll button: a check is one click. */
+.ability-check {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ability-check:hover .ability-score-value,
+.ability-check:focus-visible .ability-score-value {
+  color: var(--mat-sys-primary);
 }
 
 .ability-score-value {
@@ -849,9 +1085,16 @@
 .ability-save {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  padding-block: 0.35rem;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0.2rem 0;
+  border: 0;
   border-block: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
 .ability-save.proficient {
@@ -872,58 +1115,52 @@
   list-style: none;
 }
 
-.casting-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* The class, its ability and the numbers it casts with lead the spell list,
+   in the same card as the spells themselves. */
+.casting-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-block: 0.5rem;
+  padding-block-end: 0.55rem;
+  border-block-end: 1px solid var(--line);
 }
 
-.casting {
+.casting-inline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding-block: 0.5rem;
-}
-
-.casting + .casting {
-  border-block-start: 1px solid var(--line);
-}
-
-.casting-head {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.casting-stats {
-  display: flex;
-  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
-.spell-cast {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.5rem;
-  margin-block: 0.5rem;
-  padding-block: 0.5rem;
-  border-block: 1px solid var(--line);
-}
-
 .skill {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 0.5rem;
-  padding-block: 0.35rem;
   border-block-end: 1px solid var(--line);
 }
 
 .skill:last-child {
   border-block-end: 0;
+}
+
+/* A skill row rolls its own check, so the row is the button. */
+.skill-roll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.15rem 0.25rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.skill-roll:hover,
+.skill-roll:focus-visible {
+  background: var(--surface);
 }
 
 .skill-name {
@@ -939,6 +1176,27 @@
   gap: 0.35rem;
 }
 
+/* A filled dot is proficiency. Expertise adds a separated outer ring, so the
+   two ranks read differently without a letter that could mean Concentration. */
+.prof-dot {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: none;
+}
+
+.prof-dot.filled {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary);
+}
+
+.prof-dot.expertise {
+  outline: 1.5px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
 .skill.proficient .skill-value {
   color: var(--mat-sys-primary);
 }
@@ -950,8 +1208,10 @@
 }
 
 .skill-value {
+  min-width: 2.4rem;
   font: var(--mat-sys-title-small);
   font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 /* ---- Roll log ---- */
@@ -963,6 +1223,7 @@
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   list-style: none;
 }
 
@@ -984,20 +1245,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.log-kind {
-  color: var(--muted);
-  font: var(--mat-sys-label-small);
-  text-transform: capitalize;
-}
-
 .log-label {
   flex: 1 1 12rem;
   min-width: 0;
 }
 
+/* The total sits in one column, so the numbers line up down the log. */
 .log-total {
+  min-width: 3rem;
   font: var(--mat-sys-title-small);
   font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 .log-detail {
@@ -1006,111 +1264,99 @@
   font: var(--mat-sys-body-small);
 }
 
-/* ---- The roll banner ---- */
+/* ---- The roll overlay: a roll is the moment, so it takes the screen ---- */
 
-.roll-banner {
+.roll-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.roll-card {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.9rem;
-  padding: 0.6rem 0.9rem;
+  gap: 0.45rem;
+  min-width: 16rem;
+  padding: 1.4rem 2.4rem 1.2rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.35);
 }
 
 .roll-dice {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.die {
-  display: grid;
-  place-items: center;
-  width: 2.1rem;
-  height: 2.1rem;
-  border-radius: 4px;
-  background: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
-  font: var(--mat-sys-title-small);
-  font-variant-numeric: tabular-nums;
-  clip-path: polygon(8% 0, 92% 0, 100% 50%, 92% 100%, 8% 100%, 0 50%);
-}
-
-.die-d4 {
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  padding-block-start: 0.5rem;
-}
-
-.die-d6 {
-  border-radius: 6px;
-  clip-path: none;
-}
-
-.die-d8 {
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
-
-.die-d10 {
-  clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%);
-}
-
-.die-d12 {
-  clip-path: polygon(50% 0, 95% 26%, 95% 74%, 50% 100%, 5% 74%, 5% 26%);
-}
-
-.die-d20 {
-  clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
-}
-
-.roll-banner.rolling .die {
-  animation: tumble 140ms linear infinite;
-}
-
-@keyframes tumble {
-  0% {
-    transform: rotate(0deg) scale(1);
-  }
-  50% {
-    transform: rotate(12deg) scale(0.94);
-  }
-  100% {
-    transform: rotate(-8deg) scale(1);
-  }
-}
-
-.roll-copy {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: baseline;
+  justify-content: center;
   gap: 0.5rem;
-  min-width: 0;
 }
 
 .roll-label {
   color: var(--muted);
   font: var(--mat-sys-label-medium);
+  text-align: center;
+}
+
+/* An attack's damage rides under the d20 in the same card. */
+.roll-extra {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  margin-block-start: 0.35rem;
+  padding-block-start: 0.35rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.die-small {
+  width: 2.2rem;
+  height: 2.2rem;
+  font: var(--mat-sys-title-small);
+}
+
+.roll-math {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.roll-faces {
+  color: var(--muted);
+  font: var(--mat-sys-title-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.roll-modifier {
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-title-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.roll-op {
+  color: var(--muted);
 }
 
 .roll-total {
-  font: var(--mat-sys-headline-small);
+  font: var(--mat-sys-headline-medium);
   font-variant-numeric: tabular-nums;
 }
 
 .roll-close {
+  position: absolute;
+  inset-block-start: 0.2rem;
+  inset-inline-end: 0.4rem;
   padding: 0.2rem 0.5rem;
   border: 0;
   background: none;
   color: var(--muted);
   font: var(--mat-sys-title-medium);
   cursor: pointer;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .roll-banner.rolling .die {
-    animation: none;
-  }
 }
 
 /* ---- Shared bits ---- */
@@ -1139,9 +1385,53 @@
   color: var(--muted);
 }
 
+@media (max-width: 1100px) {
+  /* The gutter is too narrow for a rail: the trackers become a bar along the
+     bottom, where a phone can reach them, and the sheet keeps the page width. */
+  .sheet-shell {
+    width: min(var(--page-width), calc(100% - 2 * var(--page-gutter)));
+    padding-block-end: 6rem;
+  }
+
+  .sheet-rail {
+    top: auto;
+    right: var(--rail-gap);
+    bottom: var(--rail-gap);
+    left: var(--rail-gap);
+    width: auto;
+    max-height: none;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .rail-card {
+    flex: 1 1 8rem;
+    min-width: 0;
+    padding: 0.45rem 0.6rem;
+    gap: 0.2rem;
+  }
+
+  .rail-value {
+    font: var(--mat-sys-headline-small);
+  }
+
+  .rail-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* The countdown is the pill; the marks would make the bar too tall. */
+  .rail-concentration .round-marks {
+    display: none;
+  }
+}
+
 @media (max-width: 900px) {
-  .combat-row {
-    grid-template-columns: minmax(0, 1fr);
+  /* Three scores across stays readable at tablet width; a score is two digits. */
+  .ability-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1149,12 +1439,18 @@
   /* The phone navbar wraps to two rows and measures 108px. */
   .sheet-header {
     top: 108px;
-    padding-block: 0.6rem;
+    padding-block: 0.9rem 0.7rem;
   }
 
   /* Three scores across stays readable at phone width; a score is two digits. */
   .ability-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.4rem;
+  }
+
+  .stat-hp {
+    width: 100%;
+    min-width: 0;
   }
 
   .ability {
@@ -1164,17 +1460,5 @@
   .portrait {
     width: 56px;
     height: 56px;
-  }
-
-  .pool-actions {
-    margin-inline-start: 0;
-  }
-
-  .max-field {
-    width: 100%;
-  }
-
-  .max-field input {
-    width: 100%;
   }
 }

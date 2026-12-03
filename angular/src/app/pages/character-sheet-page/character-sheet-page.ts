@@ -6,11 +6,12 @@ import { skip } from 'rxjs';
 import { CharactersService } from '@/characters/characters.service';
 import { proseSections, type ProseSection } from '@/characters/prose';
 import { actionNeedsRow, spellCastAt } from '@/characters/actions';
+import { rollLogIsFresh } from '@/characters/rollLog';
 import {
   abilityModifier,
   concentrationSaveDc,
+  durationFromProse,
   durationToRounds,
-  nextRound,
   nextTurn,
   recordDeathSave,
   resetDeathSaves,
@@ -20,6 +21,7 @@ import {
   resourceTotal,
   tickConditions,
   tickEffects,
+  type DeathSaveCode,
   type DeathSaveCounts,
 } from '@/characters/combat';
 import {
@@ -27,8 +29,12 @@ import {
   deriveSheet,
   effectRollBonus,
   effectiveAbilityScore,
+  proficiencyBonusFor,
 } from '@/characters/derive';
 import { healingItemRefs, itemAffects, orderInventory } from '@/characters/inventory';
+import type { MessageKey } from '@/i18n/en';
+import type { DisplayText, MessageRef } from '@/i18n/messages';
+import { LocaleService } from '@/locale/locale.service';
 import type {
   ActionDetail,
   ActionGroup,
@@ -47,6 +53,7 @@ import type {
 } from '@/models/Sheet';
 import type { CharacterItem, CharacterRollLogEntry } from '@/models/Character';
 import type { AbilityCode, ArmourType, Ref, WeaponCategory } from '@/models/ContentPack';
+import { abilityShortLabel, languageLabel, skillLabel, toolLabel } from '@/locale/vocabulary';
 
 /** The local sheet. It rolls what the content declares and tracks the state a
  *  player would otherwise keep on paper; it never decides whether an attack
@@ -102,12 +109,26 @@ interface RollDie {
   value: number;
 }
 
-/** What the roll banner shows: the dice as rolled and the number they add
- *  up to. The animation only changes the faces on screen. */
+/** A second roll the same click produced: an attack's damage, one line per
+ *  damage type. */
+interface RollLine {
+  label: string;
+  dice: RollDie[];
+  modifier: number;
+  total: number;
+}
+
+/** What the roll banner shows: the dice as rolled, everything the sheet adds
+ *  to them, and the number they add up to. The animation only changes the
+ *  faces on screen. */
 interface RollDisplay {
   label: string;
   dice: RollDie[];
+  /** The total minus the faces: the character's bonus, an effect's bonus and
+   *  any dice a rider contributed, in one number that keeps the sum honest. */
+  modifier: number;
   total: number;
+  extra: RollLine[];
 }
 
 const OWNER_ORDER: FeatureOwnerKind[] = [
@@ -118,12 +139,12 @@ const OWNER_ORDER: FeatureOwnerKind[] = [
   'background',
 ];
 
-const OWNER_LABELS: Record<FeatureOwnerKind, string> = {
-  class: 'Class',
-  subclass: 'Subclass',
-  species: 'Species',
-  variant: 'Variant',
-  background: 'Background',
+const OWNER_LABELS: Record<FeatureOwnerKind, MessageKey> = {
+  class: 'owner.class',
+  subclass: 'owner.subclass',
+  species: 'owner.species',
+  variant: 'owner.variant',
+  background: 'owner.background',
 };
 
 const ACTION_GROUP_ORDER: ActionGroup[] = [
@@ -134,30 +155,40 @@ const ACTION_GROUP_ORDER: ActionGroup[] = [
   'item',
 ];
 
-const GROUP_LABELS: Record<ActionGroup, string> = {
-  standard: 'Standard actions',
-  attack: 'Attack',
-  magic: 'Magic',
-  feature: 'Feature actions',
-  item: 'Item actions',
+const GROUP_LABELS: Record<ActionGroup, MessageKey> = {
+  standard: 'actionGroup.standard',
+  attack: 'actionGroup.attack',
+  magic: 'actionGroup.magic',
+  feature: 'actionGroup.feature',
+  item: 'actionGroup.item',
 };
 
 /** The sheet is one page with one section on screen; the URL names the
  *  section so a reload or the Edit link lands on the same one. */
-export type SheetView = 'overview' | 'combat' | 'actions' | 'spells' | 'inventory' | 'features';
+export type SheetView = 'overview' | 'actions' | 'spells' | 'inventory' | 'features';
+
+/** The action table's chips. `attack` filters on the row's group; `limited`
+ *  on a row that spends something; the rest on the activation itself. */
+export type ActionFilter =
+  | 'all'
+  | 'attack'
+  | 'action'
+  | 'bonus_action'
+  | 'reaction'
+  | 'other'
+  | 'limited';
 
 interface ViewTab {
   view: SheetView;
-  label: string;
+  label: MessageKey;
 }
 
 const VIEW_TABS: ViewTab[] = [
-  { view: 'overview', label: 'Overview' },
-  { view: 'combat', label: 'Combat' },
-  { view: 'actions', label: 'Actions' },
-  { view: 'spells', label: 'Spells' },
-  { view: 'inventory', label: 'Inventory' },
-  { view: 'features', label: 'Features' },
+  { view: 'overview', label: 'sheet.tab.overview' },
+  { view: 'actions', label: 'sheet.tab.actions' },
+  { view: 'spells', label: 'sheet.tab.spells' },
+  { view: 'inventory', label: 'sheet.tab.inventory' },
+  { view: 'features', label: 'sheet.tab.features' },
 ];
 
 const DEFAULT_VIEW: SheetView = 'overview';
@@ -176,18 +207,50 @@ function viewOf(value: string | null): SheetView {
 })
 export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly characters = inject(CharactersService);
+  protected readonly locale = inject(LocaleService);
+  /** The catalogue bound to this component; the label helpers take a
+   *  `Translate` so the same rule serves the view and the log builders. */
+  private readonly t: Translate = (message) => this.locale.t(message);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private rollTimer: ReturnType<typeof setInterval> | null = null;
+  private logClockTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly uuid = input.required<string>();
   readonly sheet = signal<SheetData | null>(null);
+  /** A minute tick lets the roll log's five-hour window close without a new
+   *  roll; the log itself is not a signal of the wall clock. */
+  private readonly logClock = signal(Date.now());
   readonly problems = signal<string[]>([]);
   readonly notice = signal<string | null>(null);
   readonly damageAmount = signal(0);
+  /** A rest is confirmed before it runs: a short rest asks for hit dice, a
+   *  long rest states what it restores. */
+  readonly restPrompt = signal<'short' | 'long' | null>(null);
+  readonly hitDice = signal(0);
+  /** Damage while concentrating asks the player for the save the sheet used to
+   *  roll for them. */
+  readonly pendingConcentrationSave = signal<{ dc: number; amount: number } | null>(null);
+  /** A condition's or a spell's name opens the text behind it; a spell keeps
+   *  its sections ("At Higher Levels") instead of one flat paragraph. */
+  readonly conditionInfo = signal<{
+    name: string;
+    description: string;
+    sections?: ProseSection[];
+  } | null>(null);
   readonly deathSavePips = [1, 2, 3];
-  readonly views = VIEW_TABS;
+  /** A character with no spellcasting class, cantrip or spell has no spell
+   *  list to open, so the tab is not offered. */
+  readonly canCast = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return false;
+    if (sheet.spells.length > 0) return true;
+    return (this.derived()?.spellcasting.length ?? 0) > 0;
+  });
+  readonly views = computed(() =>
+    VIEW_TABS.filter((tab) => tab.view !== 'spells' || this.canCast()),
+  );
   readonly activeView = signal<SheetView>(
     viewOf(this.route.snapshot.queryParamMap.get('view')),
   );
@@ -198,17 +261,31 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** An action whose effect would replace a live concentration waits here for
    *  the player's answer instead of replacing it silently. */
   readonly pendingReplace = signal<{ action: ActionDetail; step: ActionStep } | null>(null);
-  /** One spell's rules text is open at a time; the card is a reference, not a
-   *  wall of prose. */
-  readonly expandedSpell = signal<string | null>(null);
+
   /** The last roll, shown above every view so a cast on the Spells tab is as
    *  visible as an attack on the Combat tab. */
   readonly rollDisplay = signal<RollDisplay | null>(null);
   /** The faces currently on screen; the animation changes only these. */
   readonly shownDice = signal<RollDie[]>([]);
+  /** The damage lines under the main roll, tumbling with it. */
+  readonly shownExtra = signal<RollLine[]>([]);
   readonly rolling = signal(false);
-  /** One action's explanation is open at a time. */
-  readonly expandedAction = signal<string | null>(null);
+  /** The faces as they read, so the arithmetic on screen matches the dice
+   *  during the tumble and not only after it settles. */
+  readonly shownTotal = computed(() =>
+    this.shownDice().reduce((sum, die) => sum + die.value, 0),
+  );
+  /** The action table's filter chip; `all` keeps every row. */
+  readonly actionFilter = signal<ActionFilter>('all');
+  readonly actionFilters: readonly { filter: ActionFilter; label: MessageKey }[] = [
+    { filter: 'all', label: 'sheet.filter.all' },
+    { filter: 'attack', label: 'sheet.filter.attack' },
+    { filter: 'action', label: 'sheet.activation.action' },
+    { filter: 'bonus_action', label: 'sheet.activation.bonus' },
+    { filter: 'reaction', label: 'sheet.activation.reaction' },
+    { filter: 'other', label: 'sheet.filter.other' },
+    { filter: 'limited', label: 'sheet.filter.limited' },
+  ];
 
   readonly character = computed(() => this.sheet()?.character ?? null);
 
@@ -222,22 +299,49 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return classes.map((entry) => `${entry.name} ${entry.level}`).join(' / ');
   });
 
-  readonly hpPercent = computed(() => {
+  /** Bloodied starts at half, the half included: 5 of 10 is bloodied. A
+   *  character at 0 is down, not bloodied — the death saves are that state. */
+  readonly hpStatus = computed<'bloodied' | null>(() => {
     const hp = this.character()?.hp;
-    if (hp === undefined || hp.max <= 0) return 0;
-    return Math.max(0, Math.min(100, Math.round((hp.current / hp.max) * 100)));
+    if (hp === undefined || hp.max <= 0 || hp.current <= 0) return null;
+    if (hp.current * 2 <= hp.max) return 'bloodied';
+    return null;
   });
 
-  /** At 0 hit points the card becomes the death-save card. The tracker never
-   *  hides the heal control: a nat 20 or an ally's spell ends the state. */
+  /** The hit-dice pool is the character level; a multiclass spends the largest
+   *  die it has and adds CON to each one. */
+  readonly maxHitDice = computed(() => this.totalLevel());
+  readonly hitDieSize = computed(() => {
+    const dice = (this.sheet()?.classes ?? []).map((entry) => entry.hitDie);
+    return dice.length === 0 ? 6 : Math.max(...dice);
+  });
+  private readonly conModifier = computed(() => {
+    const character = this.character();
+    if (character === null) return 0;
+    return abilityModifier(
+      effectiveAbilityScore(character, 'CON', this.sheet()?.effects ?? []),
+    );
+  });
+
+  /** At 0 hit points the death saves live in the header, so they are visible
+   *  from every tab rather than only the overview. */
   readonly isDown = computed(() => (this.character()?.hp.current ?? 1) === 0);
+  readonly deathSaves = computed(() => {
+    const combat = this.sheet()?.combat;
+    return {
+      successes: combat?.deathSaveSuccesses ?? 0,
+      failures: combat?.deathSaveFailures ?? 0,
+    };
+  });
 
   readonly deathState = computed(() => {
     const combat = this.sheet()?.combat;
-    if (combat === undefined) return 'Rolling';
-    if (combat.deathSaveFailures >= 3) return 'Dead';
-    if (combat.deathSaveSuccesses >= 3) return 'Stable';
-    return 'Rolling';
+    if (combat === undefined) return this.locale.t({ key: 'sheet.death.rolling' });
+    if (combat.deathSaveFailures >= 3) return this.locale.t({ key: 'sheet.death.dead' });
+    if (combat.deathSaveSuccesses >= 3) {
+      return this.locale.t({ key: 'sheet.death.stable' });
+    }
+    return this.locale.t({ key: 'sheet.death.rolling' });
   });
 
   readonly acOverridden = computed(
@@ -250,7 +354,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       && this.character()?.rules.speedOverride !== undefined,
   );
 
-  readonly recentLog = computed(() => [...(this.sheet()?.rollLog ?? [])].reverse());
+  readonly recentLog = computed(() => {
+    const now = this.logClock();
+    return [...(this.sheet()?.rollLog ?? [])]
+      .filter((entry) => rollLogIsFresh(entry, now))
+      .reverse();
+  });
 
   /** One row per carried item: content for the name, weight and price, the
    *  character for how many and whether they are equipped. The order is the
@@ -292,15 +401,22 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (training === undefined) return [];
     return [
       {
-        label: 'Armour',
-        values: training.armourTypes.map((type) => ARMOUR_LABELS[type]),
+        label: this.locale.t({ key: 'sheet.training.armour' }),
+        values: training.armourTypes.map((type) =>
+          this.locale.t({ key: ARMOUR_LABELS[type] }),
+        ),
       },
       {
-        label: 'Weapons',
-        values: training.weaponCategories.map((code) => WEAPON_LABELS[code]),
+        label: this.locale.t({ key: 'sheet.training.weapons' }),
+        values: training.weaponCategories.map((code) =>
+          this.locale.t({ key: WEAPON_LABELS[code] }),
+        ),
       },
-      { label: 'Tools', values: training.tools },
-      { label: 'Languages', values: training.languages },
+      { label: this.locale.t({ key: 'sheet.training.tools' }), values: training.tools.map((entry) => toolLabel(entry.ref, entry.name, this.t)) },
+      {
+        label: this.locale.t({ key: 'sheet.training.languages' }),
+        values: training.languages.map((entry) => languageLabel(entry.ref, entry.name, this.t)),
+      },
     ].filter((row) => row.values.length > 0);
   });
 
@@ -321,20 +437,25 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const identity = this.sheet()?.character.identity;
     if (identity === undefined) return [];
     return [
-      { label: 'Alignment', value: identity.alignment },
-      { label: 'Appearance', value: identity.appearance },
-      { label: 'Personality', value: identity.personalityTraits },
-      { label: 'Ideals', value: identity.ideals },
-      { label: 'Bonds', value: identity.bonds },
-      { label: 'Flaws', value: identity.flaws },
-      { label: 'Backstory', value: identity.backstory },
+      { label: this.locale.t({ key: 'details.identity.alignment' }), value: identity.alignment },
+      { label: this.locale.t({ key: 'details.identity.appearance' }), value: identity.appearance },
+      {
+        label: this.locale.t({ key: 'details.identity.personality' }),
+        value: identity.personalityTraits,
+      },
+      { label: this.locale.t({ key: 'details.identity.ideals' }), value: identity.ideals },
+      { label: this.locale.t({ key: 'details.identity.bonds' }), value: identity.bonds },
+      { label: this.locale.t({ key: 'details.identity.flaws' }), value: identity.flaws },
+      { label: this.locale.t({ key: 'details.identity.backstory' }), value: identity.backstory },
     ].filter((row) => (row.value ?? '').trim() !== '');
   });
 
   readonly experienceText = computed(() => {
     const xp = this.character()?.experiencePoints;
-    if (xp === null || xp === undefined) return 'Milestone levelling';
-    return `${xp} XP`;
+    if (xp === null || xp === undefined) {
+      return this.locale.t({ key: 'sheet.milestone' });
+    }
+    return this.locale.t({ key: 'sheet.experienceValue', values: { xp } });
   });
 
   /** One group per owner, in class -> origin order, with the class's own
@@ -348,7 +469,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       if (group === undefined) {
         byOwner.set(key, {
           kind: feature.ownerKind,
-          kindLabel: OWNER_LABELS[feature.ownerKind],
+          kindLabel: this.locale.t({ key: OWNER_LABELS[feature.ownerKind] }),
           label: feature.ownerName === '' ? shortRef(feature.owner) : feature.ownerName,
           rows: [feature],
         });
@@ -373,12 +494,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   });
 
   /** One card per class of action. A row is kept only when it rolls or spends
-   *  something; the log-only standard actions become a mention. The Combat tab
-   *  carries the attacks alone, because that is what a turn opens with. */
+   *  something; the log-only standard actions become a mention. */
   readonly actionGroups = computed<ActionRowGroup[]>(() => {
     const actions = this.sheet()?.actions ?? [];
-    const onlyAttacks = this.activeView() === 'combat';
-    return ACTION_GROUP_ORDER.filter((group) => !onlyAttacks || group === 'attack')
+    return ACTION_GROUP_ORDER
       .map((group) => {
         const visible = actions
           .filter((action) => action.group === group)
@@ -388,7 +507,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
           );
         return {
           group,
-          label: GROUP_LABELS[group],
+          label: this.locale.t({ key: GROUP_LABELS[group] }),
           rows: visible.filter((action) => actionNeedsRow(action)),
           mentions: visible.filter((action) => !actionNeedsRow(action)),
         };
@@ -400,32 +519,104 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.actionGroups().reduce((sum, group) => sum + group.rows.length, 0),
   );
 
+  /** The table reads one flat list: every row already names its activation, so
+   *  the group headings only order the old list. */
+  readonly actionRows = computed(() => this.actionGroups().flatMap((group) => group.rows));
+  readonly actionMentions = computed(() =>
+    this.actionGroups().flatMap((group) => group.mentions),
+  );
+  /** One table per activation, in the order a turn spends them: a bonus action
+   *  and a reaction sit under the actions, never mixed into them. A pool row
+   *  keeps its prose cost on its subtitle but waits under Other: it is a
+   *  tracker, not an attack. */
+  readonly actionSections = computed(() => {
+    const rows = this.visibleActions();
+    const sections: { label: MessageKey; rows: ActionDetail[] }[] = [
+      {
+        label: 'sheet.actionsSection',
+        rows: rows.filter((row) => !this.isTracker(row) && row.activation === 'action'),
+      },
+      {
+        label: 'sheet.bonusActionsSection',
+        rows: rows.filter((row) => !this.isTracker(row) && row.activation === 'bonus_action'),
+      },
+      {
+        label: 'sheet.reactionsSection',
+        rows: rows.filter((row) => !this.isTracker(row) && row.activation === 'reaction'),
+      },
+      {
+        label: 'sheet.otherActionsSection',
+        rows: rows.filter((row) => this.isTracker(row)),
+      },
+    ];
+    return sections.filter((section) => section.rows.length > 0);
+  });
+
+  readonly visibleActions = computed(() => {
+    const filter = this.actionFilter();
+    const rows = this.actionRows();
+    if (filter === 'all') return rows;
+    if (filter === 'attack') return rows.filter((row) => row.group === 'attack');
+    if (filter === 'limited') return rows.filter((row) => row.costs.length > 0);
+    if (filter === 'other') return rows.filter((row) => this.isTracker(row));
+    if (filter === 'action') {
+      return rows.filter((row) => !this.isTracker(row) && row.activation === 'action');
+    }
+    if (filter === 'bonus_action') {
+      return rows.filter((row) => !this.isTracker(row) && row.activation === 'bonus_action');
+    }
+    return rows.filter((row) => !this.isTracker(row) && row.activation === filter);
+  });
+
+  /** A pool row spends a tracker: it belongs with the other trackers. */
+  private isTracker(action: ActionDetail): boolean {
+    if (action.activation === 'free' || action.activation === 'manual') return true;
+    return this.resourceForAction(action) !== null;
+  }
+
   readonly abilitySections = computed<AbilitySection[]>(() => {
     const rows = this.abilityGroups();
     return [
-      { label: 'Physical', rows: rows.slice(0, 3) },
-      { label: 'Mental', rows: rows.slice(3) },
+      { label: this.locale.t({ key: 'sheet.physical' }), rows: rows.slice(0, 3) },
+      { label: this.locale.t({ key: 'sheet.mental' }), rows: rows.slice(3) },
     ].filter((section) => section.rows.length > 0);
   });
 
-  /** The plan groups a prepared spell once, so a book spell that is prepared
-   *  does not also appear under the book. */
-  readonly spellGroups = computed(() => {
-    const spells = this.sheet()?.spells ?? [];
-    const groups = [
-      { label: 'Prepared', rows: spells.filter((spell) => spell.prepared) },
-      {
-        label: 'Cantrips',
-        rows: spells.filter((spell) => spell.level === 0 && !spell.granted),
-      },
-      {
-        label: 'Spellbook',
-        rows: spells.filter((spell) => spell.inSpellbook && !spell.prepared),
-      },
-      { label: 'Granted', rows: spells.filter((spell) => spell.granted) },
-    ];
-    return groups.filter((group) => group.rows.length > 0);
+  /** The Spells tab is one table per level; the chips choose which levels are
+   *  open. Null means every level. */
+  readonly spellFilter = signal<number | null>(null);
+  readonly spellLevels = computed(() => {
+    const levels = (this.sheet()?.spells ?? []).map((spell) => spell.level);
+    return [...new Set(levels)].sort((a, b) => a - b);
   });
+  readonly spellGroupsByLevel = computed(() => {
+    const spells = this.sheet()?.spells ?? [];
+    const filter = this.spellFilter();
+    return this.spellLevels()
+      .filter((level) => filter === null || level === filter)
+      .map((level) => ({
+        level,
+        label: this.spellGroupLabel(level),
+        rows: spells
+          .filter((spell) => spell.level === level)
+          .flatMap((spell) => this.spellRows(spell)),
+      }));
+  });
+
+  /** One row per cast level: a spell that scales is printed at each level it
+   *  changes, not offered through a dropdown. */
+  spellRows(
+    spell: SheetSpellContent,
+  ): { spell: SheetSpellContent; level: number; key: string }[] {
+    const levels = (spell.scaling ?? [])
+      .map((row) => row.level)
+      .filter((level) => level > spell.level);
+    return [spell.level, ...levels].map((level) => ({
+      spell,
+      level,
+      key: `${this.spellRowKey(spell)}|${level}`,
+    }));
+  }
 
   readonly derived = computed(() => {
     const sheet = this.sheet();
@@ -433,12 +624,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return deriveSheet(sheet);
   });
 
-  readonly passivePerception = computed(
-    () =>
-      this.derived()?.passives.find(
-        (passive) => passive.name.toLowerCase() === 'perception',
-      ) ?? null,
-  );
+  /** Every skill has a passive score. The three a table asks for by name lead
+   *  the list and carry the accent; the rest follow in one alphabetical run
+   *  rather than scattered through the skills. */
+  readonly passiveRows = computed(() => {
+    const passives = this.derived()?.passives ?? [];
+    return [...passives].sort(
+      (a, b) =>
+        this.passiveRank(a.ref) - this.passiveRank(b.ref) ||
+        a.name.localeCompare(b.name),
+    );
+  });
 
   readonly abilityGroups = computed(() => {
     const character = this.character();
@@ -448,7 +644,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       const score = this.abilityScore(save.ability);
       return {
         ability: save.ability,
-        name: ABILITY_NAMES[save.ability],
+        name: this.abilityName(save.ability),
         score,
         modifier: abilityModifier(score),
         save: save.modifier,
@@ -463,8 +659,130 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return `${value}`;
   }
 
-  refName(ref: string): string {
-    return shortRef(ref);
+  lineFaces(line: RollLine): number {
+    return line.dice.reduce((sum, die) => sum + die.value, 0);
+  }
+
+  /** A condition is a global row whose slug is language-neutral, so the
+   *  catalogue names it. A pack's own condition falls back to its slug. */
+  conditionName(ref: string): string {
+    return conditionLabel(ref, this.t);
+  }
+
+  /** The installed text for a condition, shown when its name is pressed. */
+  showCondition(ref: string): void {
+    const content = this.sheet()?.conditionContent.find((entry) => entry.ref === ref);
+    this.conditionInfo.set({
+      name: this.conditionName(ref),
+      description:
+        content?.description ?? this.locale.t({ key: 'sheet.noText' }),
+    });
+  }
+
+  closeCondition(): void {
+    this.conditionInfo.set(null);
+  }
+
+  /** A spell's name opens its rules text, the way a condition's does. */
+  showSpell(spell: SheetSpellContent): void {
+    const sections = this.spellSections(spell);
+    this.conditionInfo.set({
+      name: spell.name,
+      description: spell.description ?? '',
+      sections,
+    });
+  }
+
+  spellSections(spell: SheetSpellContent): ProseSection[] {
+    return proseSections(spell.description);
+  }
+
+  /** A skill is rules vocabulary: the catalogue names the standard ones and a
+   *  pack's own skill keeps the name the pack gave it. */
+  skillName(skill: SkillSummary): string {
+    return skillLabel(skill.ref, skill.name, this.t);
+  }
+
+  /** The circle says at a glance whether the skill is trained; its title says
+   *  which of the two ranks the ring stands for. */
+  skillProficiencyTitle(skill: SkillSummary): string {
+    if (skill.expertise) return this.locale.t({ key: 'sheet.expertiseHint' });
+    return this.locale.t({ key: 'sheet.proficientHint' });
+  }
+
+  abilityName(ability: AbilityCode): string {
+    return this.locale.t({ key: ABILITY_NAMES[ability] });
+  }
+
+  /** 0, 1, 2 for the three passives a table uses most; 3 for the rest. */
+  private passiveRank(ref: string): number {
+    const slug = ref.split('/').pop() ?? '';
+    const index = PASSIVE_SPOTLIGHT.indexOf(slug);
+    return index === -1 ? PASSIVE_SPOTLIGHT.length : index;
+  }
+
+  isSpotlightPassive(passive: { ref: string }): boolean {
+    return this.passiveRank(passive.ref) < PASSIVE_SPOTLIGHT.length;
+  }
+
+  /** The spell slots of one level, so the Spells tab can show the row the
+   *  level spends from. */
+  slotsForLevel(
+    level: number,
+  ): { pool: 'spellcasting' | 'pact'; level: number; max: number; spent: number }[] {
+    return this.slotRows().filter((slot) => slot.level === level);
+  }
+
+  slotPips(slot: { max: number }): number[] {
+    return Array.from({ length: slot.max }, (_, index) => index);
+  }
+
+  /** A pip is a slot: pressing an available one spends it, an empty one gives
+   *  it back. */
+  spendSlotPip(slot: { pool: 'spellcasting' | 'pact'; level: number; max: number; spent: number }, index: number): void {
+    const available = slot.max - slot.spent;
+    if (index < available) {
+      this.spendSlot(slot, 1);
+      return;
+    }
+    this.spendSlot(slot, -1);
+  }
+
+  /** The rounds a concentration has, and how many are left: the effect keeps
+   *  the original duration, the state keeps the countdown. */
+  readonly concentrationRounds = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return null;
+    const concentration = sheet.concentration;
+    if (concentration === null) return null;
+    const effect = sheet.activeEffects.find(
+      (entry) => entry.concentration && entry.name === concentration.name,
+    );
+    const total =
+      effect === undefined
+        ? concentration.remaining
+        : durationToRounds({
+            kind: effect.durationKind,
+            amount: effect.durationAmount ?? 0,
+          }) ?? concentration.remaining;
+    if (total === null || total === undefined || total <= 0) return null;
+    const remaining = concentration.remaining ?? total;
+    return { total, remaining: Math.max(0, remaining) };
+  });
+
+  /** Marks for the concentration countdown. An hour of concentration would be
+   *  600 marks, so only a countable duration is drawn as marks. */
+  roundMarks(total: number): number[] {
+    if (total <= 0 || total > 20) return [];
+    return Array.from({ length: total }, (_, index) => index);
+  }
+
+  abilityShort(ability: string): string {
+    return abilityShortLabel(ability, ability, this.t);
+  }
+
+  passiveName(passive: { ref: string; name: string }): string {
+    return skillLabel(passive.ref, passive.name, this.t);
   }
 
   // ---- views ----
@@ -485,19 +803,39 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   roundsText(rounds: number): string {
-    if (rounds === 1) return '1 round';
-    return `${rounds} rounds`;
+    if (rounds === 1) return this.locale.t({ key: 'sheet.roundsOne' });
+    return this.locale.t({ key: 'sheet.roundsMany', values: { count: rounds } });
   }
 
   recoveryText(resource: SheetData['resources'][number]): string {
-    if (resource.recovery.length === 0) return 'Manual reset';
+    if (resource.recovery.length === 0) {
+      return this.locale.t({ key: 'sheet.manualReset' });
+    }
     return resource.recovery
       .map((recovery) => {
-        const label = RECOVERY_LABELS[recovery.event];
-        if (recovery.amount === undefined) return `${label}: all`;
-        return `${label}: ${recovery.amount}`;
+        const label = this.locale.t({ key: RECOVERY_LABELS[recovery.event] });
+        if (recovery.amount === undefined) {
+          return this.locale.t({ key: 'sheet.recoveryAll', values: { label } });
+        }
+        return this.locale.t({
+          key: 'sheet.recoveryAmount',
+          values: { label, count: recovery.amount },
+        });
       })
       .join(' · ');
+  }
+
+  /** The prose that explains a pool: the feature that grants it when the pack
+   *  names one, otherwise the feature sharing its name, which is how the SRD
+   *  writes Ki, Rage or Channel Divinity. */
+  resourceText(resource: SheetData['resources'][number]): string | null {
+    const features = this.sheet()?.features ?? [];
+    if (resource.featureRef !== null) {
+      const owner = features.find((feature) => feature.ref === resource.featureRef);
+      if (owner !== undefined) return owner.description;
+    }
+    const named = features.find((feature) => feature.name === resource.name);
+    return named?.description ?? null;
   }
 
   isManualMax(resource: SheetData['resources'][number]): boolean {
@@ -514,17 +852,206 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   effectTiming(effect: ActiveEffect): string {
-    if (effect.remaining === null) return DURATION_LABELS[effect.durationKind];
-    return `${this.roundsText(effect.remaining)} · ends at ${EXPIRY_LABELS[effect.expiresOn]}`;
+    if (effect.remaining === null) {
+      return this.locale.t({ key: DURATION_LABELS[effect.durationKind] });
+    }
+    return `${this.roundsText(effect.remaining)} · ${this.locale.t({
+      key: 'sheet.endsAt',
+      values: { when: this.locale.t({ key: EXPIRY_LABELS[effect.expiresOn] }) },
+    })}`;
   }
 
   conditionTiming(condition: SheetData['conditions'][number]): string {
-    if (condition.remainingRounds === null) return 'No duration';
-    return `${this.roundsText(condition.remainingRounds)} left`;
+    if (condition.remainingRounds === null) {
+      return this.locale.t({ key: 'sheet.noDuration' });
+    }
+    return this.locale.t({
+      key: 'sheet.turnsLeft',
+      values: { value: this.roundsText(condition.remainingRounds) },
+    });
   }
 
   activationLabel(action: ActionDetail): string {
-    return ACTIVATION_LABELS[action.activation];
+    return this.locale.t({ key: ACTIVATION_LABELS[action.activation] });
+  }
+
+  setActionFilter(filter: ActionFilter): void {
+    this.actionFilter.set(filter);
+  }
+
+  sourceLabel(action: ActionDetail): string {
+    return this.locale.t({ key: SOURCE_LABELS[action.source] });
+  }
+
+  /** The line under the row's name: what the row is, how it is activated, and
+   *  how many attacks it grants. */
+  actionSubtitle(action: ActionDetail): string {
+    const parts = [this.sourceLabel(action), this.activationLabel(action)];
+    if ((action.attacks ?? 1) > 1) {
+      parts.push(
+        this.locale.t({
+          key: 'sheet.attacksPerAction',
+          values: { count: action.attacks ?? 1 },
+        }),
+      );
+    }
+    return parts.join(' · ');
+  }
+
+  /** The row's one roll: its attack when it has one, otherwise the first step
+   *  the sheet can roll, so a row never loses its way in. */
+  rollPrimary(action: ActionDetail): void {
+    const step =
+      action.steps.find((entry) => entry.kind === 'attack') ??
+      action.steps.find((entry) => entry.kind === 'save' || entry.kind === 'check') ??
+      action.steps[0];
+    if (step === undefined) return;
+    this.rollStep(action, step, this.castLevel(action));
+  }
+
+  /** Any step that deals damage, the attack step included: damage is rolled
+   *  on its own, never bundled into the attack. */
+  damageSteps(action: ActionDetail): ActionStep[] {
+    return action.steps.filter((step) => step.damage.length > 0);
+  }
+
+  /** The uses left in the pool an action spends: a Rage row prints 2/3, the
+   *  way a spell prints its slots. Null when the action spends no pool. */
+  actionUses(action: ActionDetail): string | null {
+    const resource = this.resourceForAction(action);
+    if (resource === null) return null;
+    const max = this.resourceMax(resource);
+    if (max === null) return null;
+    return `${max - resource.spent}/${max}`;
+  }
+
+  /** The pool an action spends, when it spends one. A resource row is the
+   *  tracker the player presses; its description is the popup behind the name. */
+  resourceForAction(action: ActionDetail): SheetData['resources'][number] | null {
+    const cost = action.costs.find(
+      (entry) => entry.kind === 'resource' && entry.resource !== null,
+    );
+    if (cost === undefined || cost.resource === null) return null;
+    return this.sheet()?.resources.find((entry) => entry.ref === cost.resource) ?? null;
+  }
+
+  /** One pip per use, filled while the pool still has it: the same reading as
+   *  a spell's slot pips, so a resource and a slot are spent the same way. */
+  actionUsePips(action: ActionDetail): { index: number; filled: boolean }[] {
+    const resource = this.resourceForAction(action);
+    if (resource === null) return [];
+    const max = this.resourceMax(resource) ?? 0;
+    if (max <= 0) return [];
+    const available = Math.max(0, max - resource.spent);
+    return Array.from({ length: max }, (_, index) => ({
+      index,
+      filled: index < available,
+    }));
+  }
+
+  actionUsePipLabel(action: ActionDetail, filled: boolean): string {
+    const resource = this.resourceForAction(action);
+    const name = resource?.name ?? '';
+    if (filled) {
+      return this.locale.t({ key: 'sheet.resource.spendOne', values: { name } });
+    }
+    return this.locale.t({ key: 'sheet.resource.regainOne', values: { name } });
+  }
+
+  /** Pressing an available pip spends it; an empty one gives it back. */
+  spendActionUse(action: ActionDetail, index: number): void {
+    const resource = this.resourceForAction(action);
+    if (resource === null) return;
+    const max = this.resourceMax(resource) ?? 0;
+    const available = max - resource.spent;
+    if (index < available) {
+      this.spend(resource, 1);
+      return;
+    }
+    this.spend(resource, -1);
+  }
+
+  /** A pool has no roll of its own, so its name opens the feature that grants
+   *  it instead of a log-only step. */
+  showResourceInfo(resource: SheetData['resources'][number]): void {
+    this.conditionInfo.set({
+      name: resource.name,
+      description:
+        this.resourceText(resource) ?? this.locale.t({ key: 'sheet.noText' }),
+    });
+  }
+
+  /** Damage on its own. An attack roll decides whether a hit lands; the dice
+   *  come after it, so the two are separate presses and separate entries. */
+  rollDamage(action: ActionDetail, step: ActionStep): void {
+    const damage = this.damageRolls(action, step);
+    const head = damage.lines[0];
+    if (head === undefined) return;
+    this.showRoll(
+      this.rollCard(
+        { key: 'sheet.log.actionDamage', values: { action: this.display(action.name) } },
+        head.dice,
+        head.total,
+        damage.lines.slice(1),
+      ),
+    );
+    this.update((current) => ({
+      ...current,
+      rollLog: this.appendLogs(current.rollLog, damage.entries),
+    }));
+  }
+
+  damageForStep(step: ActionStep): string {
+    return step.damage
+      .map((damage) => {
+        if (step.damageBonus === 0) return damage.dice;
+        if (step.damageBonus > 0) return `${damage.dice}+${step.damageBonus}`;
+        return `${damage.dice}${step.damageBonus}`;
+      })
+      .join(' + ');
+  }
+
+  /** The number the row rolls: an attack's bonus, or a save's DC. Effect
+   *  bonuses are applied when the dice roll, not in this static figure. */
+  hitLabel(action: ActionDetail): string | null {
+    const character = this.character();
+    const effects = this.sheet()?.effects ?? [];
+    const attack = action.steps.find((step) => step.kind === 'attack');
+    if (attack !== undefined && character !== null) {
+      return this.signed(this.attackModifier(character, attack, effects));
+    }
+    const save = action.steps.find(
+      (step) => (step.kind === 'save' || step.kind === 'check') && step.dc !== null,
+    );
+    if (save === undefined || save.dc === null) return null;
+    if (save.ability === null) return String(save.dc);
+    return this.locale.t({
+      key: 'sheet.dcWithAbility',
+      values: { dc: save.dc, ability: save.ability },
+    });
+  }
+
+  /** Feet as the weapon prints them, or the spell's own words. */
+  rangeLabel(action: ActionDetail): string {
+    if (action.rangeText !== undefined && action.rangeText !== null && action.rangeText !== '') {
+      return action.rangeText;
+    }
+    const range = action.range ?? null;
+    if (range === null) return '—';
+    if (range.long === null) {
+      return this.locale.t({ key: 'sheet.rangeFeet', values: { value: range.normal } });
+    }
+    return this.locale.t({
+      key: 'sheet.rangePair',
+      values: { normal: range.normal, long: range.long },
+    });
+  }
+
+  /** The damage each step deals, as the DMG column prints it. */
+  damageLines(action: ActionDetail): string[] {
+    return action.steps
+      .filter((step) => step.damage.length > 0)
+      .map((step) => this.damageForStep(step));
   }
 
   /** Only an attack roll earns a spell a place in the Actions card; a save or
@@ -548,39 +1075,104 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     );
   }
 
-  mentionText(actions: readonly ActionDetail[]): string {
-    return actions.map((action) => action.name).join(', ');
+  display(value: DisplayText): string {
+    return value
+      .map((part) => (part.kind === 'text' ? part.text : this.locale.t(part.message)))
+      .join(' ');
   }
 
-  toggleAction(action: ActionDetail): void {
-    if (this.expandedAction() === action.ref) {
-      this.expandedAction.set(null);
-      return;
+  /** A standard action's name opens its rule text; the sentence lives on the
+   *  action's note, or on the note step that makes it a mention. */
+  showActionInfo(action: ActionDetail): void {
+    const step = action.steps.find((entry) => entry.kind === 'note');
+    let description = '';
+    if (action.note !== null) {
+      description = this.display(action.note);
+    } else if (step !== undefined) {
+      description = this.display(step.label);
     }
-    this.expandedAction.set(action.ref);
+    this.conditionInfo.set({ name: this.display(action.name), description });
   }
 
-  isActionExpanded(action: ActionDetail): boolean {
-    return this.expandedAction() === action.ref;
+  setSpellFilter(level: number | null): void {
+    this.spellFilter.set(level);
   }
 
-  /** A utility spell has one note step; its button is the Cast itself. */
-  castLabel(step: ActionStep): string {
-    if (step.kind === 'note') return 'Cast';
-    return this.stepLabel(step);
+  spellLevelChip(level: number): string {
+    return String(level);
   }
 
-  spellMeta(spell: SheetSpellContent): string {
-    return join(
-      titleCase(spell.school),
-      spell.castingTime,
-      spell.range,
-      spell.duration,
+  spellGroupLabel(level: number): string {
+    if (level === 0) return this.locale.t({ key: 'spells.cantripLabel' });
+    return this.locale.t({ key: 'sheet.spellLevelGroup', values: { level } });
+  }
+
+  /** The row's one cast: an attack roll when the spell has one, otherwise the
+   *  effect or damage it produces. The slot cost rides the same step, so a cast
+   *  from this table always spends what it should. */
+  castSpell(spell: SheetSpellContent, level: number): void {
+    const action = this.spellActionFor(spell);
+    if (action === null) return;
+    const cast = level > spell.level ? spellCastAt(action, level) : action;
+    const step =
+      cast.steps.find((entry) => entry.kind === 'attack') ??
+      cast.steps.find((entry) => entry.damage.length > 0) ??
+      cast.steps.find((entry) => entry.kind === 'heal') ??
+      cast.steps.find((entry) => entry.kind === 'apply_effect') ??
+      cast.steps[0];
+    if (step === undefined) return;
+    this.rollStep(cast, step, level);
+  }
+
+  /** The damage half of a spell, rolled from its EFFECT cell. */
+  rollSpellDamage(spell: SheetSpellContent, level: number): void {
+    const action = this.spellActionFor(spell);
+    if (action === null) return;
+    const cast = level > spell.level ? spellCastAt(action, level) : action;
+    const step = cast.steps.find((entry) => entry.damage.length > 0);
+    if (step === undefined) return;
+    this.rollDamage(cast, step);
+  }
+
+  /** The number the spell forces: its attack bonus when it attacks, otherwise
+   *  the caster's save DC, because a save spell's DC is the class's, not the
+   *  step's. */
+  spellHit(spell: SheetSpellContent): string | null {
+    const action = this.spellActionFor(spell);
+    if (action !== null) {
+      const hit = this.hitLabel(action);
+      if (hit !== null) return hit;
+    }
+    if (spell.attack !== null) return this.signed(spell.attack.bonus);
+    if (spell.save === null) return null;
+    const casting = this.derived()?.spellcasting.find(
+      (row) => row.class === spell.classRef,
     );
+    const dc = casting?.saveDc ?? this.derived()?.spellcasting[0]?.saveDc;
+    if (dc === undefined) return null;
+    return this.locale.t({
+      key: 'sheet.dcWithAbility',
+      values: { dc, ability: this.abilityShort(spell.save.ability) },
+    });
   }
 
-  spellSections(spell: SheetSpellContent): ProseSection[] {
-    return proseSections(spell.description);
+  /** The dice a spell rolls, at the level the row was printed for. */
+  spellDamageText(spell: SheetSpellContent, level: number): string {
+    const action = this.spellActionFor(spell);
+    if (action === null) return '';
+    const cast = level > spell.level ? spellCastAt(action, level) : action;
+    return this.damageLines(cast).join(' + ');
+  }
+
+  spellHasDamage(spell: SheetSpellContent, level: number): boolean {
+    const action = this.spellActionFor(spell);
+    if (action === null) return false;
+    const cast = level > spell.level ? spellCastAt(action, level) : action;
+    return cast.steps.some((step) => step.damage.length > 0);
+  }
+
+  spellNotes(spell: SheetSpellContent): string {
+    return join(spell.duration, spell.components);
   }
 
   featureSections(feature: SheetFeatureContent): ProseSection[] {
@@ -599,30 +1191,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.expandedFeature() === feature.ref;
   }
 
-  spellLevel(spell: SheetSpellContent): string {
-    if (spell.level === 0) return 'Cantrip';
-    return String(spell.level);
-  }
-
-  toggleSpellRow(spell: SheetSpellContent): void {
-    const key = this.spellRowKey(spell);
-    if (this.expandedSpell() === key) {
-      this.expandedSpell.set(null);
-      return;
-    }
-    this.expandedSpell.set(key);
-  }
-
-  isSpellExpanded(spell: SheetSpellContent): boolean {
-    return this.expandedSpell() === this.spellRowKey(spell);
-  }
-
   spellSource(spell: SheetSpellContent): string {
-    if (spell.granted) return 'Granted';
+    if (spell.granted) return this.locale.t({ key: 'sheet.group.granted' });
     const className = this.sheet()?.classes.find(
       (entry) => entry.ref === spell.classRef,
     )?.name;
-    if (className === undefined) return 'No class';
+    if (className === undefined) return this.locale.t({ key: 'sheet.noClass' });
     return className;
   }
 
@@ -665,29 +1239,90 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** A short sentence a player can read at the table. */
   effectSummary(effect: SheetEffect): string {
     const parts: string[] = [];
-    if (effect.speedDelta !== 0) parts.push(`${this.signed(effect.speedDelta)} ft speed`);
-    if (effect.darkvision !== null) parts.push(`Darkvision ${effect.darkvision} ft`);
+    if (effect.speedDelta !== 0) {
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.speed',
+          values: { amount: this.signed(effect.speedDelta) },
+        }),
+      );
+    }
+    if (effect.darkvision !== null) {
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.darkvision',
+          values: { range: effect.darkvision },
+        }),
+      );
+    }
     for (const modifier of effect.abilityModifiers) {
       if (modifier.amount === 0) continue;
-      parts.push(`${modifier.ability} modifier ${this.signed(modifier.amount)}`);
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.abilityModifier',
+          values: {
+            ability: this.locale.t({ key: ABILITY_NAMES[modifier.ability] }),
+            amount: this.signed(modifier.amount),
+          },
+        }),
+      );
     }
     for (const roll of effect.rollModifiers) {
-      parts.push(rollText(roll));
+      parts.push(this.rollText(roll));
     }
     if (effect.critThreshold !== null) {
-      parts.push(`Critical on ${effect.critThreshold}-20`);
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.critical',
+          values: { threshold: effect.critThreshold },
+        }),
+      );
     }
     if (effect.weaponProperties.length > 0) {
-      parts.push(`Weapon properties: ${effect.weaponProperties.join(', ')}`);
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.weaponProperties',
+          values: {
+            list: effect.weaponProperties
+              .map((code) => weaponPropertyLabel(code, this.t))
+              .join(', '),
+          },
+        }),
+      );
     }
     for (const modifier of effect.conditionModifiers) {
-      parts.push(`${modifier.relation} to ${shortRef(modifier.condition)}`);
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.condition',
+          values: {
+            relation: this.locale.t({ key: RELATION_LABELS[modifier.relation] }),
+            condition: this.conditionName(modifier.condition),
+          },
+        }),
+      );
     }
     if (effect.recharge !== null) {
-      parts.push(`${effect.recharge.max} uses per ${effect.recharge.interval.replace('_', ' ')}`);
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.recharge',
+          values: {
+            max: effect.recharge.max,
+            interval: this.locale.t({ key: INTERVAL_LABELS[effect.recharge.interval] }),
+          },
+        }),
+      );
     }
-    if (parts.length === 0) return 'No numeric effect.';
+    if (parts.length === 0) return this.locale.t({ key: 'sheet.noNumericEffect' });
     return parts.join(' · ');
+  }
+
+  private rollText(roll: SheetEffectRollModifier): string {
+    const label = this.locale.t({ key: SCOPE_LABELS[roll.scope] });
+    if (roll.kind === 'flat') return `${label} ${this.signed(roll.amount)}`;
+    if (roll.kind === 'dice') {
+      return `${label} ${roll.dice ?? this.locale.t({ key: 'sheet.rollKind.dice' })}`;
+    }
+    return `${label} ${this.locale.t({ key: ROLL_KIND_LABELS[roll.kind] })}`;
   }
 
   goldText(cp: number): string {
@@ -695,10 +1330,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sp = Math.floor((cp % 100) / 10);
     const copper = cp % 10;
     const parts: string[] = [];
-    if (gp > 0) parts.push(`${gp} gp`);
-    if (sp > 0) parts.push(`${sp} sp`);
-    if (copper > 0) parts.push(`${copper} cp`);
-    if (parts.length === 0) return '0 gp';
+    if (gp > 0) parts.push(this.locale.t({ key: 'sheet.coins.gp', values: { count: gp } }));
+    if (sp > 0) parts.push(this.locale.t({ key: 'sheet.coins.sp', values: { count: sp } }));
+    if (copper > 0) {
+      parts.push(this.locale.t({ key: 'sheet.coins.cp', values: { count: copper } }));
+    }
+    if (parts.length === 0) return this.locale.t({ key: 'sheet.coins.none' });
     return parts.join(' ');
   }
 
@@ -733,14 +1370,18 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   stepLabel(step: ActionStep): string {
-    if (step.kind === 'spend') return this.resourceStepLabel('Spend', step);
-    if (step.kind === 'regain') return this.resourceStepLabel('Regain', step);
-    return STEP_LABELS[step.kind](step);
+    if (step.kind === 'spend') return this.resourceStepLabel('sheet.step.spend', step);
+    if (step.kind === 'regain') return this.resourceStepLabel('sheet.step.regain', step);
+    return STEP_LABELS[step.kind](
+      step,
+      (message) => this.locale.t(message),
+      (value) => this.display(value),
+    );
   }
 
   slotLabel(slot: { pool: 'spellcasting' | 'pact'; level: number }): string {
-    if (slot.pool === 'pact') return 'pact magic';
-    return `level ${slot.level}`;
+    if (slot.pool === 'pact') return this.locale.t({ key: 'sheet.pactMagic' });
+    return this.locale.t({ key: 'sheet.slotLevelText', values: { level: slot.level } });
   }
 
   logTime(entry: CharacterRollLogEntry): string {
@@ -749,12 +1390,25 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  private resourceStepLabel(verb: 'Spend' | 'Regain', step: ActionStep): string {
+  /** Clearing is authoritative: the empty list is saved over the stored rows. */
+  clearLog(): void {
+    this.update((sheet) => ({ ...sheet, rollLog: [] }));
+  }
+
+  /** A stored message wins; a row written before 027, or one whose key this
+   *  build no longer has, shows the words it was written with. */
+  logLabel(entry: CharacterRollLogEntry): string {
+    if (entry.messageKey === null) return entry.label;
+    return this.locale.tStored(entry.messageKey, entry.values) ?? entry.label;
+  }
+
+  private resourceStepLabel(verb: MessageKey, step: ActionStep): string {
     const name = this.resourceName(step.resource);
     let amount = '';
     if (step.amount !== null) amount = `${step.amount} `;
-    if (name === null) return `${verb} ${amount}`.trim();
-    return `${verb} ${amount}${name}`;
+    const label = this.locale.t({ key: verb });
+    if (name === null) return `${label} ${amount}`.trim();
+    return `${label} ${amount}${name}`;
   }
 
   private resourceName(ref: string | null): string | null {
@@ -772,6 +1426,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.route.queryParamMap.pipe(skip(1)).subscribe((params) => {
       this.activeView.set(viewOf(params.get('view')));
     });
+    this.logClockTimer = setInterval(() => this.logClock.set(Date.now()), 60_000);
     void this.load();
   }
 
@@ -779,12 +1434,18 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     try {
       const sheet = await this.characters.loadSheet(this.uuid());
       if (sheet === null) {
-        this.problems.set([`no character with uuid "${this.uuid()}" is stored`]);
+        this.problems.set([
+          this.locale.t({ key: 'sheet.noCharacter', values: { uuid: this.uuid() } }),
+        ]);
         return;
       }
-      this.sheet.set(sheet);
+      const repaired = this.withConcentrationDuration(sheet);
+      this.sheet.set(repaired);
+      if (repaired !== sheet) this.scheduleSave(repaired);
     } catch (error) {
-      this.problems.set([messageOf(error)]);
+      this.problems.set([
+        messageOf(error, this.locale.t({ key: 'error.saveSheet' })),
+      ]);
     }
   }
 
@@ -871,7 +1532,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   resourceRemaining(resource: SheetData['resources'][number]): string {
     const max = this.resourceMax(resource);
-    if (max === null) return `${resource.spent} spent`;
+    if (max === null) {
+      return this.locale.t({
+        key: 'sheet.resource.spent',
+        values: { spent: resource.spent },
+      });
+    }
     return `${max - resource.spent}/${max}`;
   }
 
@@ -902,45 +1568,62 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   // ---- turn and rest ----
 
+  /** A fight that ended outside the app leaves the counter where it stopped;
+   *  this starts it again without touching anything else. */
+  resetTurns(): void {
+    this.update((sheet) => ({
+      ...sheet,
+      combat: { ...sheet.combat, round: 0, turn: 0 },
+    }));
+  }
+
+  /** One boundary, one button: ending the turn starts the next, so both
+   *  expiry kinds tick in the same press. There is no party list to advance,
+   *  so the counter is the player's own turn number. */
   endTurn(): void {
     this.update((sheet) => {
-      const ticked = tickEffects(sheet.activeEffects, 'turn_end');
+      const ended = tickEffects(sheet.activeEffects, 'turn_end');
+      const started = tickEffects(ended.remaining, 'turn_start');
+      const expired = [...ended.expired, ...started.expired];
       const expiredConditions = tickConditions(sheet.conditions);
-      const endedConcentration = this.endsConcentration(ticked.expired, sheet);
+      const endedConcentration = this.endsConcentration(expired, sheet);
       return {
         ...sheet,
-        activeEffects: ticked.remaining,
-        concentration: endedConcentration ? null : sheet.concentration,
+        activeEffects: started.remaining,
+        concentration: endedConcentration
+          ? null
+          : this.tickedConcentration(sheet, started.remaining),
         conditions: expiredConditions.remaining,
         combat: nextTurn(sheet.combat),
         rollLog: this.appendLogs(sheet.rollLog, [
-          ...ticked.expired.map((effect) => logEntry(`Ended: ${effect.name}`, 'other')),
+          ...expired.map((effect) =>
+            this.logMessage({ key: 'sheet.log.ended', values: { name: effect.name } }, 'other'),
+          ),
           ...expiredConditions.expired.map((condition) =>
-            logEntry(`Ended: ${shortRef(condition.condition)}`, 'other'),
+            this.logMessage(
+              { key: 'sheet.log.ended', values: { name: this.conditionName(condition.condition) } },
+              'other',
+            ),
           ),
         ]),
       };
     });
   }
 
-  startTurn(): void {
-    this.update((sheet) => {
-      const ticked = tickEffects(sheet.activeEffects, 'turn_start');
-      const endedConcentration = this.endsConcentration(ticked.expired, sheet);
-      return {
-        ...sheet,
-        activeEffects: ticked.remaining,
-        concentration: endedConcentration ? null : sheet.concentration,
-        rollLog: this.appendLogs(
-          sheet.rollLog,
-          ticked.expired.map((effect) => logEntry(`Ended: ${effect.name}`, 'other')),
-        ),
-      };
-    });
-  }
-
-  newRound(): void {
-    this.update((sheet) => ({ ...sheet, combat: nextRound(sheet.combat) }));
+  /** The card's "left" is the effect's remaining count, which the turn tick
+   *  decrements; the state and the effect cannot drift apart, and a state with
+   *  no effect row still counts itself down. */
+  private tickedConcentration(sheet: SheetData, effects: readonly ActiveEffect[]): SheetData['concentration'] {
+    const concentration = sheet.concentration;
+    if (concentration === null) return null;
+    const effect = effects.find(
+      (entry) => entry.concentration && entry.name === concentration.name,
+    );
+    if (effect !== undefined) return { ...concentration, remaining: effect.remaining };
+    if (concentration.remaining === null) return concentration;
+    const remaining = concentration.remaining - 1;
+    if (remaining <= 0) return null;
+    return { ...concentration, remaining };
   }
 
   private endsConcentration(
@@ -951,6 +1634,72 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return expired.some(
       (effect) => effect.concentration && effect.name === sheet.concentration?.name,
     );
+  }
+
+  // ---- rests ----
+
+  openShortRest(): void {
+    this.hitDice.set(0);
+    this.restPrompt.set('short');
+  }
+
+  openLongRest(): void {
+    this.restPrompt.set('long');
+  }
+
+  cancelRest(): void {
+    this.restPrompt.set(null);
+  }
+
+  setHitDice(value: string): void {
+    const amount = Number(value);
+    if (!Number.isFinite(amount)) return;
+    this.hitDice.set(Math.max(0, Math.min(this.maxHitDice(), Math.floor(amount))));
+  }
+
+  /** The player named the dice before the rest; the rest still recovers every
+   *  resource a short rest recovers, and the dice heal on top of that. */
+  confirmShortRest(): void {
+    const count = Math.max(0, Math.min(this.maxHitDice(), this.hitDice()));
+    this.restPrompt.set(null);
+    this.shortRest();
+    if (count > 0) this.spendHitDice(count);
+    this.notice.set(
+      this.locale.t({ key: 'sheet.rest.shortDone', values: { count } }),
+    );
+  }
+
+  confirmLongRest(): void {
+    this.restPrompt.set(null);
+    this.longRest();
+    this.notice.set(this.locale.t({ key: 'sheet.rest.longDone' }));
+  }
+
+  /** A hit die heals its roll plus CON, never below zero. */
+  private spendHitDice(count: number): void {
+    const sides = this.hitDieSize();
+    const constitution = this.conModifier();
+    const dice: RollDie[] = [];
+    let healed = 0;
+    for (let index = 0; index < count; index += 1) {
+      const value = randomFace(sides);
+      dice.push({ sides, value });
+      healed += Math.max(0, value + constitution);
+    }
+    this.showRoll(this.rollCard({ key: 'sheet.log.hitDice', values: { count } }, dice, healed));
+    this.update((sheet) => ({
+      ...sheet,
+      character: {
+        ...sheet.character,
+        hp: {
+          ...sheet.character.hp,
+          current: Math.min(sheet.character.hp.max, sheet.character.hp.current + healed),
+        },
+      },
+      rollLog: this.appendLogs(sheet.rollLog, [
+        this.logMessage({ key: 'sheet.log.hitDice', values: { count } }, 'other'),
+      ]),
+    }));
   }
 
   shortRest(): void {
@@ -1019,7 +1768,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         ),
         sheet.concentration,
       ),
-      rollLog: this.appendLogs(sheet.rollLog, [logEntry('Long rest', 'other')]),
+      rollLog: this.appendLogs(sheet.rollLog, [
+        this.logMessage({ key: 'sheet.log.longRest' }, 'other'),
+      ]),
     }));
   }
 
@@ -1034,9 +1785,52 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         sheet.rollLog,
         sheet.concentration === null
           ? []
-          : [logEntry(`Ended concentration: ${sheet.concentration.name}`, 'other')],
+          : [
+              this.logMessage(
+                {
+                  key: 'sheet.log.endedConcentration',
+                  values: { name: sheet.concentration.name },
+                },
+                'other',
+              ),
+            ],
       ),
     }));
+  }
+
+  /** A concentration saved before the spell's prose duration was read has no
+   *  round count, so the turn counter can never end it. Give it the count the
+   *  spell prints, once, when the sheet loads. */
+  private withConcentrationDuration(sheet: SheetData): SheetData {
+    const concentration = sheet.concentration;
+    if (concentration === null) return sheet;
+    if (concentration.remaining !== null) return sheet;
+    if (concentration.spell === null) return sheet;
+    const spell = sheet.spells.find((entry) => entry.ref === concentration.spell);
+    if (spell === undefined) return sheet;
+    const duration = durationFromProse(spell.duration);
+    if (duration === null) return sheet;
+    const remaining = durationToRounds(duration);
+    if (remaining === null) return sheet;
+    return {
+      ...sheet,
+      concentration: {
+        ...concentration,
+        durationKind: duration.kind,
+        remaining,
+      },
+      activeEffects: sheet.activeEffects.map((effect) => {
+        if (!effect.concentration || effect.name !== concentration.name) {
+          return effect;
+        }
+        return {
+          ...effect,
+          durationKind: duration.kind,
+          durationAmount: duration.amount ?? null,
+          remaining,
+        };
+      }),
+    };
   }
 
   // ---- hit points ----
@@ -1049,7 +1843,71 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   takeDamage(): void {
     const amount = this.damageAmount();
     if (amount <= 0) return;
+    if (this.sheet()?.concentration != null) {
+      this.pendingConcentrationSave.set({ dc: concentrationSaveDc(amount), amount });
+    }
     this.update((sheet) => this.applyDamage(sheet, amount));
+  }
+
+  /** The player rolls the save; a failure drops the concentration and the
+   *  effect that carried it. */
+  rollConcentrationSave(): void {
+    const pending = this.pendingConcentrationSave();
+    const sheet = this.sheet();
+    if (pending === null || sheet === null) return;
+    this.pendingConcentrationSave.set(null);
+    const character = sheet.character;
+    const ability: AbilityCode = 'CON';
+    const bonus = effectRollBonus(sheet.effects, ['save'], ability);
+    const modifier = this.saveModifier(character, ability, sheet.effects) + bonus.modifier;
+    const roll = rollD20(modifier, bonus.mode);
+    const failed = roll.total < pending.dc;
+    this.showRoll(
+      this.rollCard(
+        { key: 'sheet.log.concentrationSave', values: { dc: pending.dc } },
+        roll.dice.map((value) => ({ sides: 20, value })),
+        roll.total,
+      ),
+    );
+    this.update((current) => {
+      const concentration = current.concentration;
+      return {
+        ...current,
+        concentration: failed ? null : concentration,
+        activeEffects:
+          failed && concentration !== null
+            ? withoutConcentration(current.activeEffects, concentration)
+            : current.activeEffects,
+        rollLog: this.appendLogs(current.rollLog, [
+          {
+            ...this.logMessage(
+              { key: 'sheet.log.concentrationSave', values: { dc: pending.dc } },
+              'save',
+            ),
+            formula: d20Formula(roll.dice.length),
+            total: roll.total,
+            detailKey: failed
+              ? 'sheet.log.concentrationFailed'
+              : 'sheet.log.concentrationPassed',
+          },
+          ...(failed && concentration !== null
+            ? [
+                this.logMessage(
+                  {
+                    key: 'sheet.log.concentrationBroken',
+                    values: { name: concentration.name },
+                  },
+                  'other',
+                ),
+              ]
+            : []),
+        ]),
+      };
+    });
+  }
+
+  dismissConcentrationSave(): void {
+    this.pendingConcentrationSave.set(null);
   }
 
   heal(): void {
@@ -1100,11 +1958,13 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       },
       roll,
     );
-    this.showRoll({
-      label: 'Death save',
-      dice: [{ sides: 20, value: roll.natural }],
-      total: roll.total,
-    });
+    this.showRoll(
+      this.rollCard(
+        { key: 'sheet.log.deathSave' },
+        [{ sides: 20, value: roll.natural }],
+        roll.total,
+      ),
+    );
     this.update((current) => {
       let character = current.character;
       if (outcome.hitPoints > 0) {
@@ -1119,10 +1979,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         combat: this.withDeathSaves(current.combat, outcome),
         rollLog: this.appendLogs(current.rollLog, [
           {
-            ...logEntry('Death save', 'save'),
+            ...this.logMessage({ key: 'sheet.log.deathSave' }, 'save'),
             formula: d20Formula(roll.dice.length),
             total: roll.total,
-            detail: outcome.label,
+            detailKey: DEATH_SAVE_KEYS[outcome.code],
           },
         ]),
       };
@@ -1159,10 +2019,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const overflow = Math.max(0, amount - hp.temp);
     const current = Math.max(0, hp.current - overflow);
     const character = sheet.character;
-    let concentration = sheet.concentration;
-    let activeEffects = sheet.activeEffects;
+    const concentration = sheet.concentration;
+    const activeEffects = sheet.activeEffects;
     let combat = sheet.combat;
-    const logs: CharacterRollLogEntry[] = [logEntry(`Damage: ${amount}`, 'other')];
+    const logs: CharacterRollLogEntry[] = [
+      this.logMessage({ key: 'sheet.log.damage', values: { amount } }, 'other'),
+    ];
 
     if (wasDown && overflow > 0) {
       const counts = recordDeathSave(
@@ -1177,26 +2039,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         deathSaveSuccesses: counts.successes,
         deathSaveFailures: counts.failures,
       };
-      logs.push(logEntry('Death save failure: damage at 0 hit points', 'other'));
+      logs.push(this.logMessage({ key: 'sheet.log.deathSaveFailure' }, 'other'));
     } else if (current === 0) {
       combat = this.withDeathSaves(combat, resetDeathSaves());
-    }
-
-    if (concentration !== null) {
-      const dc = concentrationSaveDc(amount);
-      const ability: AbilityCode = 'CON';
-      const save = rollD20(this.saveModifier(character, ability, sheet.effects));
-      logs.push({
-        ...logEntry(`Concentration save (DC ${dc})`, 'save'),
-        formula: 'd20',
-        total: save.total,
-        detail: `CON ${save.total >= dc ? 'success' : 'failure'}`,
-      });
-      if (save.total < dc) {
-        logs.push(logEntry(`Concentration broken: ${concentration.name}`, 'other'));
-        activeEffects = withoutConcentration(activeEffects, concentration);
-        concentration = null;
-      }
     }
 
     return {
@@ -1226,9 +2071,86 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return effectiveAbilityScore(character, ability, this.sheet()?.effects ?? []);
   }
 
+  /** One formula for the whole sheet: the same one `deriveSheet` uses, so a
+   *  roll and the tile that shows the bonus cannot disagree. */
   proficiencyBonus(character: SheetData['character']): number {
     const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
-    return 2 + Math.floor((level - 1) / 4);
+    return proficiencyBonusFor(level);
+  }
+
+  // ---- ability checks, saves and initiative ----
+
+  /** A plain ability check is the modifier and nothing else: proficiency
+   *  belongs to a save, and a skill carries its own. */
+  rollAbilityCheck(ability: AbilityCode): void {
+    this.rollAgainst(
+      { key: 'sheet.log.check', values: { action: this.abilityName(ability) } },
+      abilityModifier(this.abilityScore(ability)),
+      'check',
+      ability,
+    );
+  }
+
+  rollSavingThrow(ability: AbilityCode): void {
+    const character = this.character();
+    const sheet = this.sheet();
+    if (character === null || sheet === null) return;
+    this.rollAgainst(
+      { key: 'sheet.log.save', values: { action: this.abilityName(ability) } },
+      this.saveModifier(character, ability, sheet.effects),
+      'save',
+      ability,
+    );
+  }
+
+  rollSkill(skill: SkillSummary): void {
+    this.rollAgainst(
+      { key: 'sheet.log.check', values: { action: this.skillName(skill) } },
+      skill.modifier,
+      'check',
+      skill.ability,
+    );
+  }
+
+  rollInitiative(): void {
+    const computed = this.derived();
+    if (computed === null) return;
+    this.rollAgainst({ key: 'sheet.log.initiative' }, computed.initiative, 'initiative', null);
+  }
+
+  /** `modifier` is already the character's own bonus; an effect adds to it and
+   *  may turn the roll into advantage. The banner and the log take the same
+   *  result, so they cannot disagree. */
+  private rollAgainst(
+    message: MessageRef,
+    modifier: number,
+    kind: 'check' | 'save' | 'initiative',
+    ability: AbilityCode | null,
+  ): void {
+    const sheet = this.sheet();
+    if (sheet === null) return;
+    const bonus = effectRollBonus(sheet.effects, rollScopes(kind), ability);
+    const roll = rollD20(modifier + bonus.modifier, bonus.mode);
+    const riders = this.rollEffectDice(bonus.dice);
+    const total = roll.total + riders.total;
+    this.showRoll(
+      this.rollCard(
+        message,
+        roll.dice.map((value) => ({ sides: 20, value })),
+        total,
+      ),
+    );
+    this.update((current) => ({
+      ...current,
+      rollLog: this.appendLogs(current.rollLog, [
+        {
+          ...this.logMessage(message, kind),
+          formula: d20Formula(roll.dice.length),
+          total,
+          detail: this.rollDetail(roll, bonus, riders, sheet.effects, false),
+        },
+      ]),
+    }));
   }
 
   // ---- actions and rolls ----
@@ -1237,7 +2159,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sheet = this.sheet();
     if (sheet === null) return;
     const cast = this.castAt(action, step, slotLevel);
-    const name = effectName(cast.action, cast.step);
+    const name = effectName(cast.action, cast.step, (value) => this.display(value));
     if (
       cast.step.kind === 'apply_effect' &&
       cast.step.concentration &&
@@ -1383,14 +2305,13 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     action: ActionDetail,
     step: ActionStep,
   ): SheetData {
-    const name = effectName(action, step);
+    const name = effectName(action, step, (value) => this.display(value));
+    const owner = effectOwner(action);
     const id = sheet.activeEffects.reduce((max, effect) => Math.max(max, effect.id), 0) + 1;
     const remaining = step.duration === null ? null : durationToRounds(step.duration);
     const effect = {
       id,
-      spell: null,
-      feature: null,
-      item: null,
+      ...owner,
       name,
       durationKind: step.duration?.kind ?? 'manual',
       durationAmount: step.duration?.amount ?? null,
@@ -1405,9 +2326,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (step.concentration) {
       activeEffects = withoutConcentration(activeEffects, sheet.concentration);
       concentration = {
-        spell: null,
-        feature: null,
-        item: null,
+        ...owner,
         name,
         startedRound: sheet.combat.round,
         durationKind: effect.durationKind,
@@ -1419,7 +2338,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       ...sheet,
       activeEffects: [...activeEffects, effect],
       concentration,
-      rollLog: this.appendLogs(sheet.rollLog, [logEntry(`Applied: ${name}`, 'other')]),
+      rollLog: this.appendLogs(sheet.rollLog, [
+        this.logMessage({ key: 'sheet.log.applied', values: { name } }, 'other'),
+      ]),
     };
   }
 
@@ -1433,28 +2354,42 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   ): { entries: CharacterRollLogEntry[]; display: RollDisplay | null } {
     const character = sheet.character;
     if (step.kind === 'note') {
-      return { entries: [logEntry(`${action.name}: ${step.label}`, 'other')], display: null };
+      return {
+        entries: [
+          this.logMessage(
+            {
+              key: 'sheet.log.note',
+              values: { action: this.display(action.name), note: this.display(step.label) },
+            },
+            'other',
+          ),
+        ],
+        display: null,
+      };
     }
     if (step.kind === 'attack') {
       const bonus = effectRollBonus(sheet.effects, attackScopes(step), step.ability);
       const modifier = this.attackModifier(character, step, sheet.effects) + bonus.modifier;
       const roll = rollD20(modifier, bonus.mode);
       const riders = this.rollEffectDice(bonus.dice);
+      const message: MessageRef = {
+        key: 'sheet.log.attack',
+        values: { action: this.display(action.name) },
+      };
       return {
         entries: [
           {
-            ...logEntry(`${action.name} attack`, 'attack'),
+            ...this.logMessage(message, 'attack'),
             formula: d20Formula(roll.dice.length),
             total: roll.total + riders.total,
             detail: this.rollDetail(roll, bonus, riders, sheet.effects, true),
           },
-          ...this.damageEntries(action, step),
         ],
-        display: {
-          label: `${action.name} attack`,
-          dice: roll.dice.map((value) => ({ sides: 20, value })),
-          total: roll.total + riders.total,
-        },
+        display: this.rollCard(
+          message,
+          roll.dice.map((value) => ({ sides: 20, value })),
+          roll.total + riders.total,
+        ),
       };
     }
     if (step.kind === 'save' || step.kind === 'check') {
@@ -1467,20 +2402,24 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       const roll = rollD20(base + bonus.modifier, bonus.mode);
       const riders = this.rollEffectDice(bonus.dice);
       const detail = this.rollDetail(roll, bonus, riders, sheet.effects, false);
+      const message: MessageRef =
+        step.kind === 'save'
+          ? { key: 'sheet.log.save', values: { action: this.display(action.name) } }
+          : { key: 'sheet.log.check', values: { action: this.display(action.name) } };
       return {
         entries: [
           {
-            ...logEntry(`${action.name} ${step.kind}`, step.kind === 'save' ? 'save' : 'check'),
+            ...this.logMessage(message, step.kind === 'save' ? 'save' : 'check'),
             formula: d20Formula(roll.dice.length),
             total: roll.total + riders.total,
-            detail: withDc(step.dc, detail),
+            detail: withDc(step.dc, detail, (message) => this.locale.t(message)),
           },
         ],
-        display: {
-          label: `${action.name} ${step.kind}`,
-          dice: roll.dice.map((value) => ({ sides: 20, value })),
-          total: roll.total + riders.total,
-        },
+        display: this.rollCard(
+          message,
+          roll.dice.map((value) => ({ sides: 20, value })),
+          roll.total + riders.total,
+        ),
       };
     }
     if (step.kind === 'damage' || step.kind === 'heal') {
@@ -1488,24 +2427,39 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       const dice = step.dice;
       const roll = rollDice(dice);
       if (roll === null) return { entries: [], display: null };
+      const message: MessageRef =
+        step.kind === 'damage'
+          ? { key: 'sheet.log.actionDamage', values: { action: this.display(action.name) } }
+          : { key: 'sheet.log.actionHeal', values: { action: this.display(action.name) } };
       return {
         entries: [
           {
-            ...logEntry(`${action.name} ${step.kind}`, 'damage'),
+            ...this.logMessage(message, 'damage'),
             formula: dice,
             total: roll.total,
             detail: roll.dice.join(', '),
           },
         ],
-        display: {
-          label: `${action.name} ${step.kind}`,
-          dice: roll.dice.map((value) => ({ sides: diceSides(dice), value })),
-          total: roll.total,
-        },
+        display: this.rollCard(
+          message,
+          roll.dice.map((value) => ({ sides: diceSides(dice), value })),
+          roll.total,
+        ),
       };
     }
     if (step.kind === 'spend' || step.kind === 'regain') {
-      return { entries: [logEntry(`${action.name}: ${step.label}`, 'other')], display: null };
+      return {
+        entries: [
+          this.logMessage(
+            {
+              key: 'sheet.log.note',
+              values: { action: this.display(action.name), note: this.display(step.label) },
+            },
+            'other',
+          ),
+        ],
+        display: null,
+      };
     }
     return { entries: [], display: null };
   }
@@ -1539,7 +2493,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         notes.push(rider.dice);
         continue;
       }
-      notes.push(`${rider.dice} ${shortRef(rider.damageType)}`);
+      notes.push(`${rider.dice} ${damageLabel(rider.damageType, this.t)}`);
     }
     return { total, notes };
   }
@@ -1558,33 +2512,49 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (attack) {
       const threshold = criticalThreshold(effects);
       if (roll.natural >= threshold) {
-        parts.push(`critical (${threshold}-20)`);
+        parts.push(
+          this.locale.t({ key: 'sheet.log.critical', values: { threshold } }),
+        );
       } else if (roll.natural === 1) {
-        parts.push('natural 1');
+        parts.push(this.locale.t({ key: 'sheet.log.naturalOne' }));
       }
     }
-    for (const note of bonus.notes) parts.push(note);
+    for (const note of bonus.notes) parts.push(this.locale.t(note));
     for (const note of riders.notes) parts.push(note);
     if (parts.length === 0) return null;
     return parts.join(' · ');
   }
 
-  private damageEntries(
+  /** The damage a hit deals: one log row and one banner line per damage type,
+   *  both built from the same roll so the two cannot drift. */
+  private damageRolls(
     action: ActionDetail,
     step: ActionStep,
-  ): CharacterRollLogEntry[] {
+  ): { entries: CharacterRollLogEntry[]; lines: RollLine[] } {
     const entries: CharacterRollLogEntry[] = [];
+    const lines: RollLine[] = [];
     for (const damage of step.damage) {
       const roll = rollDice(damage.dice);
       if (roll === null) continue;
+      const total = roll.total + step.damageBonus;
+      const label = damageLabel(damage.type, this.t);
       entries.push({
-        ...logEntry(`${action.name} damage`, 'damage'),
+        ...this.logMessage(
+          { key: 'sheet.log.actionDamage', values: { action: this.display(action.name) } },
+          'damage',
+        ),
         formula: damage.dice,
-        total: roll.total + step.damageBonus,
-        detail: shortRef(damage.type),
+        total,
+        detail: label,
+      });
+      lines.push({
+        label,
+        dice: roll.dice.map((value) => ({ sides: diceSides(damage.dice), value })),
+        modifier: step.damageBonus,
+        total,
       });
     }
-    return entries;
+    return { entries, lines };
   }
 
   /** The Attack action grants one roll per weapon attack; log each. */
@@ -1593,43 +2563,67 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     for (let index = 0; index < count; index += 1) this.rollStep(action, step, slotLevel);
   }
 
-  /** The dice banner: the faces tumble for a moment, then settle on what the
-   *  roll already produced. The animation never changes the result. */
+  /** The faces plus what the sheet adds to them must equal the total on
+   *  screen, so the banner shows the arithmetic as well as the answer. */
+  private rollCard(
+    label: MessageRef,
+    dice: RollDie[],
+    total: number,
+    extra: RollLine[] = [],
+  ): RollDisplay {
+    return {
+      label: this.locale.t(label),
+      dice,
+      modifier: total - dice.reduce((sum, die) => sum + die.value, 0),
+      total,
+      extra,
+    };
+  }
+
+  /** The dice banner: the faces tumble for two seconds, then settle on what
+   *  the roll already produced. The animation never changes the result. */
   private showRoll(display: RollDisplay): void {
     if (this.rollTimer !== null) clearInterval(this.rollTimer);
     this.rollDisplay.set(display);
     this.shownDice.set(display.dice);
+    this.shownExtra.set(display.extra);
     this.rolling.set(true);
     let ticks = 0;
     this.rollTimer = setInterval(() => {
       ticks += 1;
-      if (ticks >= 8) {
+      if (ticks >= 20) {
         this.stopRoll();
         return;
       }
       this.shownDice.set(
         display.dice.map((die) => ({ ...die, value: randomFace(die.sides) })),
       );
-    }, 70);
+      this.shownExtra.set(display.extra.map((line) => tumbles(line)));
+    }, 100);
   }
 
   clearRoll(): void {
     this.stopRoll();
     this.rollDisplay.set(null);
     this.shownDice.set([]);
+    this.shownExtra.set([]);
   }
 
   private stopRoll(): void {
     if (this.rollTimer !== null) clearInterval(this.rollTimer);
     this.rollTimer = null;
     const display = this.rollDisplay();
-    if (display !== null) this.shownDice.set(display.dice);
+    if (display !== null) {
+      this.shownDice.set(display.dice);
+      this.shownExtra.set(display.extra);
+    }
     this.rolling.set(false);
   }
 
   ngOnDestroy(): void {
     this.stopRoll();
     if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    if (this.logClockTimer !== null) clearInterval(this.logClockTimer);
   }
 
   // ---- save ----
@@ -1669,88 +2663,276 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
           armourClassOverride: sheet.character.rules.armourClassOverride,
           speedOverride: sheet.character.rules.speedOverride,
         })
-        .catch((error) => this.problems.set([messageOf(error)]));
+        .catch((error) =>
+          this.problems.set([
+            messageOf(error, this.locale.t({ key: 'error.saveSheet' })),
+          ]),
+        );
     }, 400);
+  }
+
+  /** A new row keeps the words it was written with and the message behind
+   *  them, so a later language switch changes the row rather than the past. */
+  private logMessage(
+    message: MessageRef,
+    kind: CharacterRollLogEntry['kind'],
+  ): CharacterRollLogEntry {
+    return {
+      ...logEntry(this.locale.t(message), kind),
+      messageKey: message.key,
+      values: message.values ?? null,
+    };
+  }
+
+  logDetail(entry: CharacterRollLogEntry): string | null {
+    if (entry.detailKey !== null) {
+      const rendered = this.locale.tStored(entry.detailKey, null);
+      if (rendered !== null) return rendered;
+    }
+    return entry.detail;
   }
 
   private appendLogs(
     log: readonly CharacterRollLogEntry[],
     entries: readonly CharacterRollLogEntry[],
   ): CharacterRollLogEntry[] {
-    return [...log, ...entries].slice(-200);
+    const now = Date.now();
+    return [...log.filter((entry) => rollLogIsFresh(entry, now)), ...entries].slice(-200);
   }
 }
 
-const ABILITY_NAMES: Record<AbilityCode, string> = {
-  STR: 'Strength',
-  DEX: 'Dexterity',
-  CON: 'Constitution',
-  INT: 'Intelligence',
-  WIS: 'Wisdom',
-  CHA: 'Charisma',
+const ABILITY_NAMES: Record<AbilityCode, MessageKey> = {
+  STR: 'ability.STR',
+  DEX: 'ability.DEX',
+  CON: 'ability.CON',
+  INT: 'ability.INT',
+  WIS: 'ability.WIS',
+  CHA: 'ability.CHA',
 };
 
-const RECOVERY_LABELS: Record<ResourceRecoveryEvent, string> = {
-  short_rest: 'Short rest',
-  long_rest: 'Long rest',
-  turn_start: 'Start of turn',
-  initiative: 'Initiative',
-  manual: 'Manual',
+/** Closed vocabulary and global seed rows travel as codes, never as words, so
+ *  the catalogue names them. A code it does not know keeps its own slug: a
+ *  homebrew damage type or condition still reads as something. */
+const DAMAGE_NAMES: Readonly<Record<string, MessageKey | undefined>> = {
+  acid: 'damage.acid',
+  bludgeoning: 'damage.bludgeoning',
+  cold: 'damage.cold',
+  fire: 'damage.fire',
+  force: 'damage.force',
+  lightning: 'damage.lightning',
+  necrotic: 'damage.necrotic',
+  piercing: 'damage.piercing',
+  poison: 'damage.poison',
+  psychic: 'damage.psychic',
+  radiant: 'damage.radiant',
+  slashing: 'damage.slashing',
+  thunder: 'damage.thunder',
 };
 
-const ARMOUR_LABELS: Record<ArmourType, string> = {
-  light: 'Light armour',
-  medium: 'Medium armour',
-  heavy: 'Heavy armour',
-  shield: 'Shields',
+const CONDITION_NAMES: Readonly<Record<string, MessageKey | undefined>> = {
+  blinded: 'condition.blinded',
+  charmed: 'condition.charmed',
+  deafened: 'condition.deafened',
+  exhaustion: 'condition.exhaustion',
+  frightened: 'condition.frightened',
+  grappled: 'condition.grappled',
+  incapacitated: 'condition.incapacitated',
+  invisible: 'condition.invisible',
+  paralyzed: 'condition.paralyzed',
+  petrified: 'condition.petrified',
+  poisoned: 'condition.poisoned',
+  prone: 'condition.prone',
+  restrained: 'condition.restrained',
+  stunned: 'condition.stunned',
+  unconscious: 'condition.unconscious',
 };
 
-const WEAPON_LABELS: Record<WeaponCategory, string> = {
-  simple_melee: 'Simple melee',
-  simple_ranged: 'Simple ranged',
-  martial_melee: 'Martial melee',
-  martial_ranged: 'Martial ranged',
+const WEAPON_PROPERTY_NAMES: Readonly<Record<string, MessageKey | undefined>> = {
+  finesse: 'weaponProperty.finesse',
+  versatile: 'weaponProperty.versatile',
+  heavy: 'weaponProperty.heavy',
+  light: 'weaponProperty.light',
+  loading: 'weaponProperty.loading',
+  reach: 'weaponProperty.reach',
+  thrown: 'weaponProperty.thrown',
+  two_handed: 'weaponProperty.two_handed',
+  ammunition: 'weaponProperty.ammunition',
+  improvised: 'weaponProperty.improvised',
 };
 
-const ACTIVATION_LABELS: Record<ActionDetail['activation'], string> = {
-  action: 'Action',
-  bonus_action: 'Bonus action',
-  reaction: 'Reaction',
-  free: 'Free',
-  manual: 'Manual',
+function damageLabel(type: string, t: Translate): string {
+  const key = DAMAGE_NAMES[type];
+  if (key === undefined) return shortRef(type);
+  return t({ key });
+}
+
+function conditionLabel(ref: string, t: Translate): string {
+  const key = CONDITION_NAMES[codeOf(ref)];
+  if (key === undefined) return shortRef(ref);
+  return t({ key });
+}
+
+function weaponPropertyLabel(code: string, t: Translate): string {
+  const key = WEAPON_PROPERTY_NAMES[code];
+  if (key === undefined) return shortRef(code);
+  return t({ key });
+}
+
+const RECOVERY_LABELS: Record<ResourceRecoveryEvent, MessageKey> = {
+  short_rest: 'sheet.recovery.shortRest',
+  long_rest: 'sheet.recovery.longRest',
+  turn_start: 'sheet.recovery.turnStart',
+  initiative: 'sheet.recovery.initiative',
+  manual: 'sheet.recovery.manual',
 };
 
-const DURATION_LABELS: Record<ActiveEffect['durationKind'], string> = {
-  rounds: 'Rounds',
-  minutes: 'Minutes',
-  hours: 'Hours',
-  until_rest: 'Until a rest',
-  until_save: 'Until a save',
-  until_dispelled: 'Until dispelled',
-  permanent: 'Permanent',
-  manual: 'Manual',
+const ARMOUR_LABELS: Record<ArmourType, MessageKey> = {
+  light: 'armour.light',
+  medium: 'armour.medium',
+  heavy: 'armour.heavy',
+  shield: 'armour.shield',
 };
 
-const EXPIRY_LABELS: Record<ActiveEffect['expiresOn'], string> = {
-  turn_start: 'start of turn',
-  turn_end: 'end of turn',
+const WEAPON_LABELS: Record<WeaponCategory, MessageKey> = {
+  simple_melee: 'weapon.simpleMelee',
+  simple_ranged: 'weapon.simpleRanged',
+  martial_melee: 'weapon.martialMelee',
+  martial_ranged: 'weapon.martialRanged',
 };
 
-const STEP_LABELS: Record<ActionStep['kind'], (step: ActionStep) => string> = {
-  attack: (step) =>
-    join('Attack', step.label, damageText(step.damage) + bonusText(step.damageBonus)),
-  damage: (step) => join('Damage', step.label, step.dice || damageText(step.damage)),
-  heal: (step) => join('Heal', step.label, step.dice),
-  save: (step) => join('Save', step.ability, step.label) + dcSuffix(step.dc),
-  check: (step) => join('Check', step.ability, step.label) + dcSuffix(step.dc),
-  apply_effect: (step) => join('Apply', step.label || 'effect'),
-  spend: () => 'Spend',
-  regain: () => 'Regain',
-  note: () => 'Log note',
+/** The passive scores a table asks for by name, in that order. */
+const PASSIVE_SPOTLIGHT = ['perception', 'investigation', 'insight'];
+
+const SOURCE_LABELS: Record<ActionDetail['source'], MessageKey> = {
+  core: 'sheet.source.core',
+  weapon: 'sheet.source.weapon',
+  unarmed: 'sheet.source.unarmed',
+  spell: 'sheet.source.spell',
+  content: 'sheet.source.content',
 };
 
-function damageText(damage: ActionStep['damage']): string {
-  return damage.map((entry) => `${entry.dice} ${shortRef(entry.type)}`).join(' + ');
+const ACTIVATION_LABELS: Record<ActionDetail['activation'], MessageKey> = {
+  action: 'sheet.activation.action',
+  bonus_action: 'sheet.activation.bonus',
+  reaction: 'sheet.activation.reaction',
+  free: 'sheet.activation.free',
+  manual: 'sheet.activation.manual',
+};
+
+/** A closed outcome code, named here so the rules code holds no English. */
+const DEATH_SAVE_KEYS: Record<DeathSaveCode, MessageKey> = {
+  natural20: 'sheet.deathSave.natural20',
+  natural1: 'sheet.deathSave.natural1',
+  success: 'sheet.deathSave.success',
+  stable: 'sheet.deathSave.stable',
+  failure: 'sheet.deathSave.failure',
+  dead: 'sheet.deathSave.dead',
+};
+
+const DURATION_LABELS: Record<ActiveEffect['durationKind'], MessageKey> = {
+  rounds: 'sheet.duration.rounds',
+  minutes: 'sheet.duration.minutes',
+  hours: 'sheet.duration.hours',
+  until_rest: 'sheet.duration.untilRest',
+  until_save: 'sheet.duration.untilSave',
+  until_dispelled: 'sheet.duration.untilDispelled',
+  permanent: 'sheet.duration.permanent',
+  manual: 'sheet.duration.manual',
+};
+
+const EXPIRY_LABELS: Record<ActiveEffect['expiresOn'], MessageKey> = {
+  turn_start: 'sheet.expiry.turnStart',
+  turn_end: 'sheet.expiry.turnEnd',
+};
+
+const RELATION_LABELS: Record<
+  SheetEffect['conditionModifiers'][number]['relation'],
+  MessageKey
+> = {
+  immune: 'sheet.relation.immune',
+  resistant: 'sheet.relation.resistant',
+  vulnerable: 'sheet.relation.vulnerable',
+};
+
+const INTERVAL_LABELS: Record<
+  NonNullable<SheetEffect['recharge']>['interval'],
+  MessageKey
+> = {
+  short_rest: 'sheet.interval.shortRest',
+  long_rest: 'sheet.interval.longRest',
+  permanent: 'sheet.interval.permanent',
+};
+
+const SCOPE_LABELS: Record<SheetEffectRollModifier['scope'], MessageKey> = {
+  initiative: 'sheet.scope.initiative',
+  ability_check: 'sheet.scope.abilityCheck',
+  save: 'sheet.scope.save',
+  attack_roll: 'sheet.scope.attackRoll',
+  weapon_attack: 'sheet.scope.weaponAttack',
+  spell_attack: 'sheet.scope.spellAttack',
+  weapon_damage: 'sheet.scope.weaponDamage',
+  spell_damage: 'sheet.scope.spellDamage',
+  spell_save_dc: 'sheet.scope.spellSaveDc',
+  damage_taken: 'sheet.scope.damageTaken',
+  death_save: 'sheet.scope.deathSave',
+  all_attacks: 'sheet.scope.allAttacks',
+  exhaustion_save: 'sheet.scope.exhaustionSave',
+};
+
+const ROLL_KIND_LABELS: Record<SheetEffectRollModifier['kind'], MessageKey> = {
+  advantage: 'sheet.rollKind.advantage',
+  disadvantage: 'sheet.rollKind.disadvantage',
+  flat: 'sheet.rollKind.flat',
+  dice: 'sheet.rollKind.dice',
+  reroll_higher: 'sheet.rollKind.rerollHigher',
+  reroll_lower: 'sheet.rollKind.rerollLower',
+};
+
+type Translate = (message: MessageRef) => string;
+type RenderText = (value: DisplayText) => string;
+
+const STEP_LABELS: Record<
+  ActionStep['kind'],
+  (step: ActionStep, t: Translate, render: RenderText) => string
+> = {
+  attack: (step, t, render) =>
+    join(
+      t({ key: 'sheet.step.attack' }),
+      render(step.label),
+      damageText(step.damage, t) + bonusText(step.damageBonus),
+    ),
+  damage: (step, t, render) =>
+    join(t({ key: 'sheet.step.damage' }), render(step.label), step.dice || damageText(step.damage, t)),
+  heal: (step, t, render) => join(t({ key: 'sheet.step.heal' }), render(step.label), step.dice),
+  save: (step, t, render) =>
+    withDcLine(
+      join(t({ key: 'sheet.step.save' }), abilityText(step.ability, t), render(step.label)),
+      step.dc,
+      t,
+    ),
+  check: (step, t, render) =>
+    withDcLine(
+      join(t({ key: 'sheet.step.check' }), abilityText(step.ability, t), render(step.label)),
+      step.dc,
+      t,
+    ),
+  apply_effect: (step, t, render) =>
+    join(
+      t({ key: 'sheet.step.apply' }),
+      step.label.length > 0 ? render(step.label) : t({ key: 'sheet.step.effect' }),
+    ),
+  spend: (_step, t) => t({ key: 'sheet.step.spend' }),
+  regain: (_step, t) => t({ key: 'sheet.step.regain' }),
+  note: (_step, t) => t({ key: 'sheet.step.note' }),
+};
+
+function abilityText(ability: AbilityCode | null, t: Translate): string | null {
+  if (ability === null) return null;
+  return t({ key: ABILITY_NAMES[ability] });
+}
+
+function damageText(damage: ActionStep['damage'], t: Translate): string {
+  return damage.map((entry) => `${entry.dice} ${damageLabel(entry.type, t)}`).join(' + ');
 }
 
 function bonusText(bonus: number): string {
@@ -1759,9 +2941,9 @@ function bonusText(bonus: number): string {
   return ` ${bonus}`;
 }
 
-function dcSuffix(dc: number | null): string {
-  if (dc === null) return '';
-  return ` · DC ${dc}`;
+function withDcLine(line: string, dc: number | null, t: Translate): string {
+  if (dc === null) return line;
+  return t({ key: 'sheet.step.withDc', values: { line, dc } });
 }
 
 function titleCase(value: string): string {
@@ -1769,10 +2951,15 @@ function titleCase(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-function shortRef(ref: string): string {
+/** The last path segment of a ref: `srd-5.2.1/poisoned` -> `poisoned`. */
+function codeOf(ref: string): string {
   const slash = ref.lastIndexOf('/');
-  if (slash === -1) return ref.replaceAll('-', ' ');
-  return ref.slice(slash + 1).replaceAll('-', ' ');
+  if (slash === -1) return ref;
+  return ref.slice(slash + 1);
+}
+
+function shortRef(ref: string): string {
+  return codeOf(ref).replaceAll('-', ' ');
 }
 
 function join(...parts: (string | null | undefined)[]): string {
@@ -1781,9 +2968,33 @@ function join(...parts: (string | null | undefined)[]): string {
     .join(' · ');
 }
 
-function effectName(action: ActionDetail, step: ActionStep): string {
-  if (step.label === '') return action.name;
-  return step.label;
+function effectName(
+  action: ActionDetail,
+  step: ActionStep,
+  render: RenderText,
+): string {
+  if (step.label.length === 0) return render(action.name);
+  return render(step.label);
+}
+
+/** The action's owner is the effect's provenance: an effect a spell started
+ *  follows the spell's name when a pack is rewritten, while a core action
+ *  owns nothing and keeps the text it was given. */
+function effectOwner(action: ActionDetail): {
+  spell: Ref | null;
+  feature: Ref | null;
+  item: Ref | null;
+} {
+  if (action.ownerKind === 'spell') {
+    return { spell: action.owner, feature: null, item: null };
+  }
+  if (action.ownerKind === 'feature') {
+    return { spell: null, feature: action.owner, item: null };
+  }
+  if (action.ownerKind === 'item') {
+    return { spell: null, feature: null, item: action.owner };
+  }
+  return { spell: null, feature: null, item: null };
 }
 
 function attackScopes(step: ActionStep): EffectRollScope[] {
@@ -1796,8 +3007,9 @@ function attackScopes(step: ActionStep): EffectRollScope[] {
   return ['attack_roll', 'all_attacks'];
 }
 
-function rollScopes(kind: 'save' | 'check'): EffectRollScope[] {
+function rollScopes(kind: 'save' | 'check' | 'initiative'): EffectRollScope[] {
   if (kind === 'save') return ['save'];
+  if (kind === 'initiative') return ['initiative'];
   return ['ability_check'];
 }
 
@@ -1816,21 +3028,21 @@ function randomFace(sides: number): number {
   return 1 + Math.floor(Math.random() * sides);
 }
 
-function withDc(dc: number | null, detail: string | null): string | null {
+/** A damage line mid-tumble: same dice, new faces. */
+function tumbles(line: RollLine): RollLine {
+  return {
+    ...line,
+    dice: line.dice.map((die) => ({ ...die, value: randomFace(die.sides) })),
+  };
+}
+
+function withDc(
+  dc: number | null,
+  detail: string | null,
+  t: Translate,
+): string | null {
   if (dc === null) return detail;
-  return join(`DC ${dc}`, detail);
-}
-
-function rollText(roll: SheetEffectRollModifier): string {
-  const label = roll.scope.replaceAll('_', ' ');
-  if (roll.kind === 'flat') return `${label} ${signedText(roll.amount)}`;
-  if (roll.kind === 'dice') return `${label} ${roll.dice ?? 'dice'}`;
-  return `${label} ${roll.kind}`;
-}
-
-function signedText(value: number): string {
-  if (value > 0) return `+${value}`;
-  return `${value}`;
+  return join(t({ key: 'sheet.dcOnly', values: { dc } }), detail);
 }
 
 /** An effect that needed concentration ends with it. */
@@ -1864,20 +3076,24 @@ function optionalNumber(value: string): number | null {
 function logEntry(
   label: string,
   kind: CharacterRollLogEntry['kind'],
-): CharacterRollLogEntry {  return {
+): CharacterRollLogEntry {
+  return {
     id: 0,
     createdAt: new Date().toISOString(),
     label,
+    messageKey: null,
+    values: null,
     kind,
     formula: null,
     total: null,
     detail: null,
+    detailKey: null,
     seed: null,
     sourceName: null,
   };
 }
 
-function messageOf(error: unknown): string {
+function messageOf(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message;
-  return 'the sheet could not be saved';
+  return fallback;
 }

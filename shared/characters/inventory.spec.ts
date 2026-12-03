@@ -1,3 +1,4 @@
+import { text } from '../i18n/messages';
 import type { ActionDetail, SheetItemContent } from '../models/Sheet';
 import { healingItemRefs, itemAffects, orderInventory } from './inventory';
 import type { OrderableItem } from './inventory';
@@ -31,7 +32,7 @@ const item = (overrides: Partial<SheetItemContent> = {}): SheetItemContent => ({
 const action = (overrides: Partial<ActionDetail> = {}): ActionDetail => ({
   ref: 'test/action',
   key: 'action',
-  name: 'Action',
+  name: text('Action'),
   source: 'content',
   group: 'item',
   activation: 'action',
@@ -45,7 +46,7 @@ const action = (overrides: Partial<ActionDetail> = {}): ActionDetail => ({
 
 const healStep = {
   kind: 'heal' as const,
-  label: '',
+  label: [],
   ability: null,
   proficiency: 'none' as const,
   bonus: 0,

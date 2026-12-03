@@ -1,3 +1,5 @@
+import type { DisplayText } from '../i18n/messages';
+
 import type {
   AbilityCode,
   ArmourType,
@@ -185,7 +187,7 @@ export interface SheetResource extends ResourceDetail {
 
 export interface ActionCost {
   kind: PackAbilityCost['kind'];
-  label: string;
+  label: DisplayText;
   resource: Ref | null;
   level: number | null;
   amount: number;
@@ -200,7 +202,7 @@ export type ActionGroup = 'standard' | 'attack' | 'magic' | 'feature' | 'item';
 
 export interface ActionStep {
   kind: PackAbilityStep['kind'];
-  label: string;
+  label: DisplayText;
   ability: AbilityCode | null;
   /** What adds the proficiency bonus: weapon training, the spellcasting class
    *  or nothing. A weapon the character is untrained with reads 'none'. */
@@ -223,15 +225,20 @@ export interface ActionStep {
 export interface ActionDetail {
   ref: Ref;
   key: string;
-  name: string;
+  name: DisplayText;
   source: ActionSource;
   group: ActionGroup;
   activation: PackAbilityAction['activation'];
-  note: string | null;
+  note: DisplayText | null;
   ownerKind: 'feature' | 'spell' | 'item' | 'character';
   owner: Ref;
   costs: ActionCost[];
   steps: ActionStep[];
+  /** Weapon and unarmed rows: the reach or the normal/long pair, in feet. */
+  range?: ActionRange | null;
+  /** Spell rows: the pack's own words ("120 feet", "Self"), because a spell's
+   *  range is prose rather than a pair of numbers. */
+  rangeText?: string | null;
   /** Weapon attacks only: attacks the Attack action grants. */
   attacks?: number;
   /** Spells only: the slot level the cast uses, 0 for a cantrip. */
@@ -321,6 +328,14 @@ export interface SheetEffect {
   recharge: SheetEffectRecharge | null;
 }
 
+/** A condition row as the sheet reads it: the name to show and the text that
+ *  explains what it does. Pack-owned conditions carry their own. */
+export interface SheetConditionInfo {
+  ref: Ref;
+  name: string;
+  description: string | null;
+}
+
 export interface SheetData {
   character: Character;
   resources: SheetResource[];
@@ -329,6 +344,8 @@ export interface SheetData {
   concentration: ConcentrationState | null;
   combat: CombatState;
   conditions: CharacterCondition[];
+  /** The text behind each condition name, for the sheet's explanation. */
+  conditionContent: SheetConditionInfo[];
   uses: CharacterEffectUses[];
   spellSlots: CharacterSpellSlotSpend[];
   rollLog: CharacterRollLogEntry[];
@@ -359,6 +376,13 @@ export interface SheetSlotMax {
   max: number;
 }
 
+/** Feet. The reach of a melee weapon, or the normal and long range of a ranged
+ *  one; `long` is null when the weapon prints only one number. */
+export interface ActionRange {
+  normal: number;
+  long: number | null;
+}
+
 /** The weapon half of an item, as the sheet reads it. */
 export interface SheetWeaponContent {
   category: WeaponCategory;
@@ -371,7 +395,9 @@ export interface SheetWeaponContent {
   damageBonus: number;
   /** The ammunition item this weapon fires, when the pack names one. */
   ammunition: Ref | null;
-  thrownRange: number | null;
+  /** The thrown use's ranges; null when the weapon cannot be thrown. */
+  thrownRange: ActionRange | null;
+  range: ActionRange | null;
 }
 
 export interface SheetItemContent {
@@ -452,9 +478,11 @@ export interface SheetFeatureContent {
 export interface SheetTraining {
   armourTypes: ArmourType[];
   weaponCategories: WeaponCategory[];
-  /** Tool and language names the character is trained in. */
-  tools: string[];
-  languages: string[];
+  /** The tools and languages the character is trained in. They travel as refs
+   *  as well as names so the view can name the standard ones in its own
+   *  language and keep a pack's own wording otherwise. */
+  tools: ContentChoice[];
+  languages: ContentChoice[];
 }
 
 export interface SheetSkillContent {
@@ -467,6 +495,8 @@ export interface SheetClassContent {
   ref: Ref;
   name: string;
   level: number;
+  /** The die a short rest spends for this class. */
+  hitDie: number;
   spellcastingAbility: AbilityCode | null;
   castingProgression: CastingProgression;
 }

@@ -294,11 +294,22 @@ export interface CharacterPurchase {
 export interface CharacterRollLogEntry {
   id: number;
   createdAt: string;
+  /** The wording the row was written with. A row without a `messageKey` shows
+   *  this as-is; otherwise it is the fallback for a key the catalogue has
+   *  since dropped. */
   label: string;
+  /** The catalogue key the row was written with, kept as a plain string
+   *  because a stored row outlives the catalogue that wrote it. */
+  messageKey: string | null;
+  /** The key's placeholders. */
+  values: Record<string, string | number> | null;
   kind: 'attack' | 'damage' | 'save' | 'check' | 'initiative' | 'other';
   formula: string | null;
   total: number | null;
+  /** Legacy fallback and compound data (dice, DC, rider notes). */
   detail: string | null;
+  /** A single-sentence detail rendered by the view; preferred over `detail`. */
+  detailKey: string | null;
   seed: string | null;
   sourceName: string | null;
 }

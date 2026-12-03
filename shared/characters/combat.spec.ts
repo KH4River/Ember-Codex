@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   concentrationSaveDc,
+  durationFromProse,
   durationToRounds,
+  isInstantaneous,
   nextRound,
   nextTurn,
   recordDeathSave,
@@ -41,6 +43,34 @@ describe('combat engine', () => {
     expect(durationToRounds({ kind: 'hours', amount: 1 })).toBe(600);
     expect(durationToRounds({ kind: 'rounds', amount: 3 })).toBe(3);
     expect(durationToRounds({ kind: 'until_rest' })).toBeNull();
+  });
+
+  it('reads the duration a spell prints as prose', () => {
+    expect(durationFromProse('Concentration, up to 1 minute')).toEqual({
+      kind: 'minutes',
+      amount: 1,
+      expiresOn: 'turn_end',
+    });
+    expect(durationFromProse('10 minutes')).toEqual({
+      kind: 'minutes',
+      amount: 10,
+      expiresOn: 'turn_end',
+    });
+    expect(durationFromProse('1 round')).toEqual({
+      kind: 'rounds',
+      amount: 1,
+      expiresOn: 'turn_end',
+    });
+    expect(durationFromProse('8 hours')).toEqual({
+      kind: 'hours',
+      amount: 8,
+      expiresOn: 'turn_end',
+    });
+    expect(durationFromProse('Until dispelled')).toEqual({ kind: 'until_dispelled' });
+    expect(durationFromProse('Permanent')).toEqual({ kind: 'permanent' });
+    expect(durationFromProse('Instantaneous')).toBeNull();
+    expect(isInstantaneous('Instantaneous')).toBe(true);
+    expect(isInstantaneous('Concentration, up to 1 minute')).toBe(false);
   });
 
   it('ticks only the boundary the effect names', () => {
@@ -181,19 +211,19 @@ describe('death saves', () => {
     expect(resolveDeathSave({ successes: 0, failures: 0 }, d20(10))).toMatchObject({
       successes: 1,
       failures: 0,
-      label: 'Success',
+      code: 'success',
     });
     expect(resolveDeathSave({ successes: 0, failures: 0 }, d20(9))).toMatchObject({
       successes: 0,
       failures: 1,
-      label: 'Failure',
+      code: 'failure',
     });
   });
 
   it('counts a natural 1 as two failures', () => {
     expect(resolveDeathSave({ successes: 0, failures: 1 }, d20(1))).toMatchObject({
       failures: 3,
-      label: 'Natural 1: two failures',
+      code: 'natural1',
     });
   });
 
@@ -201,13 +231,13 @@ describe('death saves', () => {
     expect(resolveDeathSave({ successes: 2, failures: 2 }, d20(20))).toMatchObject({
       successes: 0,
       hitPoints: 1,
-      label: 'Natural 20: back at 1 hit point',
+      code: 'natural20',
     });
   });
 
   it('names the third success Stable and the third failure Dead', () => {
-    expect(resolveDeathSave({ successes: 2, failures: 0 }, d20(12)).label).toBe('Stable');
-    expect(resolveDeathSave({ successes: 0, failures: 2 }, d20(4)).label).toBe('Dead');
+    expect(resolveDeathSave({ successes: 2, failures: 0 }, d20(12)).code).toBe('stable');
+    expect(resolveDeathSave({ successes: 0, failures: 2 }, d20(4)).code).toBe('dead');
   });
 
   it('restarts the saves when damage breaks a stable character', () => {

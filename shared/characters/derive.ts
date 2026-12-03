@@ -1,3 +1,4 @@
+import type { MessageRef } from '../i18n/messages';
 import type { AbilityCode } from '../models/ContentPack';
 import type {
   Character,
@@ -195,8 +196,8 @@ export interface EffectRollBonus {
   mode: EffectRollMode;
   /** Dice riders, rolled by the caller so the sheet owns randomness. */
   dice: SheetEffectRollModifier[];
-  /** Named contributions, for the log detail. */
-  notes: string[];
+  /** Named contributions, for the log detail. The view renders them. */
+  notes: MessageRef[];
 }
 
 /** The effect modifiers that match a roll's scopes and ability. An advantage
@@ -211,32 +212,44 @@ export function effectRollBonus(
   let advantage = false;
   let disadvantage = false;
   const dice: SheetEffectRollModifier[] = [];
-  const notes: string[] = [];
+  const notes: MessageRef[] = [];
   for (const effect of effects) {
     for (const roll of effect.rollModifiers) {
       if (!scopes.includes(roll.scope)) continue;
       if (roll.ability !== null && ability !== null && roll.ability !== ability) continue;
       if (roll.kind === 'flat') {
         modifier += roll.amount;
-        notes.push(`${effect.name}: ${signed(roll.amount)}`);
+        notes.push({
+          key: 'sheet.roll.effect.flat',
+          values: { effect: effect.name, amount: signed(roll.amount) },
+        });
         continue;
       }
       if (roll.kind === 'dice' && roll.dice !== null) {
         dice.push(roll);
-        notes.push(`${effect.name}: ${roll.dice}`);
+        notes.push({
+          key: 'sheet.roll.effect.dice',
+          values: { effect: effect.name, dice: roll.dice },
+        });
         continue;
       }
       if (roll.kind === 'advantage') {
         advantage = true;
-        notes.push(`${effect.name}: advantage`);
+        notes.push({ key: 'sheet.roll.effect.advantage', values: { effect: effect.name } });
         continue;
       }
       if (roll.kind === 'disadvantage') {
         disadvantage = true;
-        notes.push(`${effect.name}: disadvantage`);
+        notes.push({
+          key: 'sheet.roll.effect.disadvantage',
+          values: { effect: effect.name },
+        });
         continue;
       }
-      notes.push(`${effect.name}: ${roll.kind}`);
+      notes.push({
+        key: 'sheet.roll.effect.other',
+        values: { effect: effect.name, kind: roll.kind },
+      });
     }
   }
   let mode: EffectRollMode = 'normal';

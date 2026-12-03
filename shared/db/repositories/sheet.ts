@@ -1,3 +1,4 @@
+import { message, text, type DisplayText } from '../../i18n/messages';
 import type { DatabasePort } from '../DatabasePort';
 import type {
   ActionCost,
@@ -10,6 +11,7 @@ import type {
   ResourceDetail,
   SheetClassContent,
   SheetCombatSave,
+  SheetConditionInfo,
   SheetData,
   SheetEffect,
   SheetFeatureContent,
@@ -23,12 +25,13 @@ import type {
   SheetWeaponContent,
 } from '../../models/Sheet';
 import type { PackAbilityAction, PackResourceRecovery, PackResourceTerm } from '../../models/Sheet';
-import type { ArmourChoice, CharacterRollLogEntry, CharacterCondition, CharacterEffectUses, CharacterSpellSlotSpend } from '../../models/Character';
+import type { ArmourChoice, CharacterRollLogEntry, CharacterCondition, CharacterEffectUses, CharacterSpellSlotSpend, ContentChoice } from '../../models/Character';
 import type { AbilityCode, ArmourType, CastingProgression, MasteryProperty, PackDuration, Ref, WeaponCategory, WeaponProperty } from '../../models/ContentPack';
 import { loadCharacter, findCharacterId } from './characters';
 import { deriveActions } from '../../characters/actions';
 import type { ClassAttackCount } from '../../characters/actions';
 import { proficiencyBonusFor } from '../../characters/derive';
+import { ROLL_LOG_TTL_MS, rollLogIsFresh } from '../../characters/rollLog';
 
 /** The sheet reads content and state through this file. No component sees a
  *  database id. */
@@ -62,6 +65,7 @@ export async function loadSheet(
   const training = await readSheetTraining(port, character, owned.levels);
   const effects = await readSheetEffects(port, id, character, owned.levels);
   const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
+  const resources = await readResources(port, id, character, owned.levels);
   const derived = deriveActions({
     character,
     items,
@@ -71,16 +75,19 @@ export async function loadSheet(
     attackCounts: await readClassAttackCounts(port, character),
     proficiencyBonus: proficiencyBonusFor(level),
     effects,
+    resources,
+    features: owned.contents,
   });
 
   return {
     character,
-    resources: await readResources(port, id, character, owned.levels),
+    resources,
     actions: [...(await readActions(port, character, owned.levels)), ...derived],
     activeEffects: await readActiveEffects(port, id),
     concentration: await readConcentration(port, id),
     combat: await readCombat(port, id),
     conditions: character.conditions,
+    conditionContent: await readSheetConditions(port),
     uses: character.effects,
     spellSlots: character.spellSlotSpends,
     rollLog: await readRollLog(port, id),
@@ -800,6 +807,27 @@ async function readResourceDetails(
   });
 }
 
+/** Every condition the installed content knows, with the text that explains
+ *  it. The sheet is where a player asks "what does prone do?". */
+async function readSheetConditions(port: DatabasePort): Promise<SheetConditionInfo[]> {
+  const rows = await port.all<{
+    slug: string;
+    name: string;
+    owner: string | null;
+    description: string | null;
+  }>(
+    `SELECT c.slug, c.name, o.slug AS owner, c.description
+       FROM condition c
+       LEFT JOIN source o ON o.id = c.source_id
+      ORDER BY o.slug, c.slug`,
+  );
+  return rows.map((row) => ({
+    ref: reference(row.owner, row.slug),
+    name: row.name,
+    description: row.description,
+  }));
+}
+
 async function readSheetSkills(port: DatabasePort): Promise<SheetSkillContent[]> {
   const rows = await port.all<{
     slug: string;
@@ -821,7 +849,8 @@ async function readSheetSkills(port: DatabasePort): Promise<SheetSkillContent[]>
 }
 
 /** Only the character's own classes are needed; the level and casting ability
- *  are what spell save DC and attack bonus read. */
+ *  are what spell save DC and attack bonus read, and the hit die is what a
+ *  short rest spends. */
 async function readSheetClasses(
   port: DatabasePort,
   character: SheetData['character'],
@@ -830,10 +859,11 @@ async function readSheetClasses(
     slug: string;
     name: string;
     owner: string | null;
+    hit_die: number;
     ability: AbilityCode | null;
     progression: CastingProgression;
   }>(
-    `SELECT c.slug, c.name, o.slug AS owner, a.code AS ability,
+    `SELECT c.slug, c.name, o.slug AS owner, c.hit_die, a.code AS ability,
             c.casting_progression AS progression
        FROM class c
        LEFT JOIN source o ON o.id = c.source_id
@@ -848,6 +878,7 @@ async function readSheetClasses(
       ref: entry.class,
       name: row.name,
       level: entry.level,
+      hitDie: row.hit_die,
       spellcastingAbility: row.ability,
       castingProgression: row.progression,
     });
@@ -889,7 +920,9 @@ async function readSheetItems(
   const weapons = await port.all<WeaponRow>(
     `SELECT i.slug, i.name, o.slug AS owner, wc.code AS category,
             w.damage_dice, dt.slug AS damage_type, w.versatile_dice,
-            mp.code AS mastery, w.attack_bonus, w.damage_bonus, w.thrown_range,
+            mp.code AS mastery, w.attack_bonus, w.damage_bonus,
+            w.thrown_range, w.thrown_range_long,
+            w.range_normal, w.range_long,
             am.slug AS ammo_slug, amo.slug AS ammo_owner
        FROM weapon w
        JOIN item i ON i.id = w.item_id
@@ -943,6 +976,9 @@ interface WeaponRow {
   attack_bonus: number;
   damage_bonus: number;
   thrown_range: number | null;
+  thrown_range_long: number | null;
+  range_normal: number | null;
+  range_long: number | null;
   ammo_slug: string | null;
   ammo_owner: string | null;
 }
@@ -965,7 +1001,14 @@ function weaponOf(
     damageBonus: row.damage_bonus,
     ammunition:
       row.ammo_slug === null ? null : reference(row.ammo_owner, row.ammo_slug),
-    thrownRange: row.thrown_range,
+    thrownRange:
+      row.thrown_range === null
+        ? null
+        : { normal: row.thrown_range, long: row.thrown_range_long },
+    range:
+      row.range_normal === null
+        ? null
+        : { normal: row.range_normal, long: row.range_long },
   };
 }
 
@@ -1274,11 +1317,11 @@ async function readSheetTraining(
       ...collectTraining(classWeapons, ownsClass),
       ...collectTraining(featureWeapons, ownsFeature),
     ]),
-    tools: collectNames(
+    tools: collectChoices(
       toolRows,
       character.tools.filter((entry) => entry.proficient).map((entry) => entry.tool),
     ),
-    languages: collectNames(
+    languages: collectChoices(
       languageRows,
       character.languages.map((entry) => entry.language),
     ),
@@ -1297,16 +1340,27 @@ function collectTraining<T>(
   return unique(values);
 }
 
-function collectNames(
-  rows: readonly { ref: string; name: string }[],
+function collectChoices(
+  rows: readonly ContentChoice[],
   wanted: readonly Ref[],
-): string[] {
+): ContentChoice[] {
   const refs = new Set(wanted);
-  const names: string[] = [];
+  const choices: ContentChoice[] = [];
   for (const row of rows) {
-    if (refs.has(row.ref)) names.push(row.name);
+    if (refs.has(row.ref)) choices.push({ ref: row.ref, name: row.name });
   }
-  return unique(names);
+  return uniqueChoices(choices);
+}
+
+function uniqueChoices(choices: readonly ContentChoice[]): ContentChoice[] {
+  const seen = new Set<string>();
+  const unique: ContentChoice[] = [];
+  for (const choice of choices) {
+    if (seen.has(choice.ref)) continue;
+    seen.add(choice.ref);
+    unique.push(choice);
+  }
+  return unique;
 }
 
 function unique<T>(values: readonly T[]): T[] {
@@ -1450,11 +1504,11 @@ async function readActions(
       return {
         ref: reference(row.owner, row.slug),
         key: row.slug,
-        name: row.name,
+        name: text(row.name),
         source: 'content',
         group: OWNER_GROUPS[ownerKind.kind],
         activation: row.activation,
-        note: row.note,
+        note: row.note === null ? null : text(row.note),
         ownerKind: ownerKind.kind,
         owner: ownerKind.owner,
         costs: costs
@@ -1474,7 +1528,7 @@ async function readActions(
           .filter((step) => step.action_id === row.id)
           .map((step) => ({
             kind: step.kind,
-            label: step.label ?? step.text ?? '',
+            label: text(step.label ?? step.text ?? ''),
             ability: step.ability,
             proficiency: step.proficient === 1 ? 'weapon' : 'none',
             bonus: step.bonus,
@@ -1531,10 +1585,17 @@ function costLabel(
   resourceName: string | null,
   slotLevel: number | null,
   amount: number,
-): string {
-  if (kind === 'resource') return `${amount} ${resourceName ?? 'resource'}`;
-  if (kind === 'spell_slot') return `Spell slot ${slotLevel ?? '?'}`;
-  return `${amount} use`;
+): DisplayText {
+  if (kind === 'resource') {
+    return message('action.cost.resource', {
+      amount,
+      name: resourceName ?? 'resource',
+    });
+  }
+  if (kind === 'spell_slot') {
+    return message('action.cost.slot', { level: slotLevel ?? '?' });
+  }
+  return message('action.cost.uses', { amount });
 }
 
 async function readActiveEffects(
@@ -1543,9 +1604,9 @@ async function readActiveEffects(
 ): Promise<ActiveEffect[]> {
   const rows = await port.all<ActiveEffectRow>(
     `SELECT e.id,
-            sp.slug AS spell_slug, so.slug AS spell_owner,
-            f.slug AS feature_slug, fo.slug AS feature_owner,
-            i.slug AS item_slug, io.slug AS item_owner,
+            sp.slug AS spell_slug, so.slug AS spell_owner, sp.name AS spell_name,
+            f.slug AS feature_slug, fo.slug AS feature_owner, f.name AS feature_name,
+            i.slug AS item_slug, io.slug AS item_owner, i.name AS item_name,
             e.name, e.duration_kind, e.duration_amount, e.remaining,
             e.expires_on, e.concentration, e.note, e.started_round
        FROM character_active_effect e
@@ -1566,10 +1627,13 @@ interface ActiveEffectRow {
   id: number;
   spell_slug: string | null;
   spell_owner: string | null;
+  spell_name: string | null;
   feature_slug: string | null;
   feature_owner: string | null;
+  feature_name: string | null;
   item_slug: string | null;
   item_owner: string | null;
+  item_name: string | null;
   name: string;
   duration_kind: PackDuration['kind'];
   duration_amount: number | null;
@@ -1580,6 +1644,13 @@ interface ActiveEffectRow {
   started_round: number;
 }
 
+/** The content row is the name: a pack rewritten in another language renames
+ *  the spell, and the effect the player already started follows it. A manual
+ *  effect points at nothing and keeps the text it was given. */
+function effectName(row: ActiveEffectRow): string {
+  return row.spell_name ?? row.feature_name ?? row.item_name ?? row.name;
+}
+
 function effectFromRow(row: ActiveEffectRow): ActiveEffect {
   return {
     id: row.id,
@@ -1588,7 +1659,7 @@ function effectFromRow(row: ActiveEffectRow): ActiveEffect {
     feature:
       row.feature_slug === null ? null : reference(row.feature_owner, row.feature_slug),
     item: row.item_slug === null ? null : reference(row.item_owner, row.item_slug),
-    name: row.name,
+    name: effectName(row),
     durationKind: row.duration_kind,
     durationAmount: row.duration_amount,
     remaining: row.remaining,
@@ -1606,19 +1677,22 @@ async function readConcentration(
   const row = await port.get<{
     spell_slug: string | null;
     spell_owner: string | null;
+    spell_name: string | null;
     feature_slug: string | null;
     feature_owner: string | null;
+    feature_name: string | null;
     item_slug: string | null;
     item_owner: string | null;
+    item_name: string | null;
     name: string;
     started_round: number;
     duration_kind: PackDuration['kind'];
     remaining: number | null;
     note: string | null;
   }>(
-    `SELECT sp.slug AS spell_slug, so.slug AS spell_owner,
-            f.slug AS feature_slug, fo.slug AS feature_owner,
-            i.slug AS item_slug, io.slug AS item_owner,
+    `SELECT sp.slug AS spell_slug, so.slug AS spell_owner, sp.name AS spell_name,
+            f.slug AS feature_slug, fo.slug AS feature_owner, f.name AS feature_name,
+            i.slug AS item_slug, io.slug AS item_owner, i.name AS item_name,
             c.name, c.started_round, c.duration_kind, c.remaining, c.note
        FROM character_concentration c
        LEFT JOIN spell sp ON sp.id = c.spell_id
@@ -1636,7 +1710,7 @@ async function readConcentration(
     feature:
       row.feature_slug === null ? null : reference(row.feature_owner, row.feature_slug),
     item: row.item_slug === null ? null : reference(row.item_owner, row.item_slug),
-    name: row.name,
+    name: row.spell_name ?? row.feature_name ?? row.item_name ?? row.name,
     startedRound: row.started_round,
     durationKind: row.duration_kind,
     remaining: row.remaining,
@@ -1678,13 +1752,69 @@ async function readRollLog(
   port: DatabasePort,
   characterId: number,
 ): Promise<CharacterRollLogEntry[]> {
-  return port.all<CharacterRollLogEntry>(
-    `SELECT id, created_at AS createdAt, label, kind, formula, total, detail,
-            seed, source_name AS sourceName
-       FROM character_roll_log WHERE character_id = ?
-      ORDER BY id`,
-    [characterId],
+  // Expired rows are session history with no owner left; drop them when the
+  // sheet opens so a long-lived database does not accumulate them.
+  const cutoff = new Date(Date.now() - ROLL_LOG_TTL_MS).toISOString();
+  await port.run(
+    `DELETE FROM character_roll_log
+      WHERE character_id = ? AND julianday(created_at) < julianday(?)`,
+    [characterId, cutoff],
   );
+  const rows = await port.all<{
+    id: number;
+    createdAt: string;
+    label: string;
+    message_key: string | null;
+    values_json: string | null;
+    kind: CharacterRollLogEntry['kind'];
+    formula: string | null;
+    total: number | null;
+    detail: string | null;
+    detail_key: string | null;
+    seed: string | null;
+    sourceName: string | null;
+  }>(
+    `SELECT id, created_at AS createdAt, label, message_key, values_json, kind,
+            formula, total, detail, detail_key, seed,
+            source_name AS sourceName
+       FROM character_roll_log
+      WHERE character_id = ? AND julianday(created_at) >= julianday(?)
+      ORDER BY id`,
+    [characterId, cutoff],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    createdAt: row.createdAt,
+    label: row.label,
+    messageKey: row.message_key,
+    values: storedValues(row.values_json),
+    kind: row.kind,
+    formula: row.formula,
+    total: row.total,
+    detail: row.detail,
+    detailKey: row.detail_key,
+    seed: row.seed,
+    sourceName: row.sourceName,
+  }));
+}
+
+/** `values_json` is CHECK-guarded on write, but a hand-edited or older
+ *  database must still open: anything that is not an object of scalars
+ *  degrades to null and the row falls back to its label. */
+function storedValues(json: string | null): Record<string, string | number> | null {
+  if (json === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const values: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (typeof value === 'string' || typeof value === 'number') values[key] = value;
+  }
+  return values;
 }
 
 /** Writes the mutable sheet state in one transaction. The combat clock and log
@@ -1936,19 +2066,40 @@ async function writeRollLog(
   characterId: number,
   entries: readonly CharacterRollLogEntry[],
 ): Promise<void> {
-  for (const entry of entries) {
+  // The saved list is authoritative: a cleared log deletes its rows, and an
+  // expired row is not written back. Keeping `created_at` on replace is what
+  // lets the five-hour window close while the sheet is still saving.
+  const fresh = entries.filter((entry) => rollLogIsFresh(entry));
+  const ids = fresh.flatMap((entry) => (entry.id === 0 ? [] : [entry.id]));
+  if (ids.length === 0) {
+    await port.run('DELETE FROM character_roll_log WHERE character_id = ?', [characterId]);
+  } else {
+    const placeholders = ids.map(() => '?').join(', ');
+    await port.run(
+      `DELETE FROM character_roll_log
+        WHERE character_id = ? AND id NOT IN (${placeholders})`,
+      [characterId, ...ids],
+    );
+  }
+
+  for (const entry of fresh) {
     await port.run(
       `INSERT OR REPLACE INTO character_roll_log
-         (id, character_id, label, kind, formula, total, detail, seed, source_name)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, character_id, created_at, label, message_key, values_json, kind,
+          formula, total, detail, detail_key, seed, source_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         entry.id === 0 ? null : entry.id,
         characterId,
+        entry.createdAt === '' ? new Date().toISOString() : entry.createdAt,
         entry.label,
+        entry.messageKey,
+        entry.values === null ? null : JSON.stringify(entry.values),
         entry.kind,
         entry.formula,
         entry.total,
         entry.detail,
+        entry.detailKey,
         entry.seed,
         entry.sourceName,
       ],

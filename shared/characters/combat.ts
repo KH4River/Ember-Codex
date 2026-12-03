@@ -99,6 +99,30 @@ export function durationToRounds(duration: PackDuration): number | null {
   return null;
 }
 
+/** A spell prints its duration as prose ("Concentration, up to 1 minute"),
+ *  while the state counts rounds. A countable unit becomes a countdown; the
+ *  two open-ended shorthands keep their own kind, so they stay until the
+ *  player ends them. Instantaneous has no duration at all. */
+export function durationFromProse(text: string): PackDuration | null {
+  const prose = text.toLowerCase();
+  if (prose.includes('until dispelled')) return { kind: 'until_dispelled' };
+  if (prose.includes('permanent')) return { kind: 'permanent' };
+  const match = /(\d+)\s*(round|minute|hour)s?/i.exec(prose);
+  if (match === null) return null;
+  const amount = Number(match[1]);
+  if (amount <= 0) return null;
+  const unit = match[2];
+  if (unit === 'round') return { kind: 'rounds', amount, expiresOn: 'turn_end' };
+  if (unit === 'minute') return { kind: 'minutes', amount, expiresOn: 'turn_end' };
+  return { kind: 'hours', amount, expiresOn: 'turn_end' };
+}
+
+/** An instantaneous spell resolves and is gone: nothing should be left on the
+ *  sheet to count down or to end later. */
+export function isInstantaneous(text: string): boolean {
+  return /instantaneous/i.test(text);
+}
+
 export interface TickResult {
   remaining: ActiveEffect[];
   expired: ActiveEffect[];
@@ -256,11 +280,20 @@ export interface DeathSaveCounts {
   failures: number;
 }
 
+/** What a death save came to, as a closed vocabulary: the view names it, so
+ *  the rules code holds no English. */
+export type DeathSaveCode =
+  | 'natural20'
+  | 'natural1'
+  | 'success'
+  | 'stable'
+  | 'failure'
+  | 'dead';
+
 export interface DeathSaveOutcome extends DeathSaveCounts {
   /** Hit points regained by a natural 20; 0 otherwise. */
   hitPoints: number;
-  /** What the log says happened. */
-  label: string;
+  code: DeathSaveCode;
 }
 
 /** The DC is always 10 and no ability applies. Three successes stabilise, three
@@ -275,7 +308,7 @@ export function resolveDeathSave(
       successes: 0,
       failures: 0,
       hitPoints: 1,
-      label: 'Natural 20: back at 1 hit point',
+      code: 'natural20',
     };
   }
   if (roll.natural === 1) {
@@ -283,28 +316,28 @@ export function resolveDeathSave(
       successes: counts.successes,
       failures: cappedSaves(counts.failures + 2),
       hitPoints: 0,
-      label: 'Natural 1: two failures',
+      code: 'natural1',
     };
   }
   if (roll.total >= 10) {
     const successes = cappedSaves(counts.successes + 1);
-    let label = 'Success';
-    if (successes >= 3) label = 'Stable';
+    let code: DeathSaveCode = 'success';
+    if (successes >= 3) code = 'stable';
     return {
       successes,
       failures: counts.failures,
       hitPoints: 0,
-      label,
+      code,
     };
   }
   const failures = cappedSaves(counts.failures + 1);
-  let label = 'Failure';
-  if (failures >= 3) label = 'Dead';
+  let code: DeathSaveCode = 'failure';
+  if (failures >= 3) code = 'dead';
   return {
     successes: counts.successes,
     failures,
     hitPoints: 0,
-    label,
+    code,
   };
 }
 

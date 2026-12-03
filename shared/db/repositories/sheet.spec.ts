@@ -1,6 +1,8 @@
+import { EN } from '../../i18n/en';
+import { plainText, renderDisplay } from '../../i18n/messages';
 import { runMigrations } from '../migrate';
 import { MIGRATIONS } from '../migrations.generated';
-import type { Character } from '../../models/Character';
+import type { Character, CharacterRollLogEntry } from '../../models/Character';
 import type {
   ActiveEffect,
   CharacterResource,
@@ -147,6 +149,26 @@ const secondWind: ActiveEffect = {
   note: null,
   startedRound: 1,
 };
+
+function logRow(
+  overrides: Partial<CharacterRollLogEntry> = {},
+): CharacterRollLogEntry {
+  return {
+    id: 0,
+    createdAt: '',
+    label: 'Attack',
+    messageKey: null,
+    values: null,
+    kind: 'attack',
+    formula: '1d20+3',
+    total: 17,
+    detail: null,
+    detailKey: null,
+    seed: null,
+    sourceName: null,
+    ...overrides,
+  };
+}
 
 describe('sheet repository', () => {
   let port: NodeSqlitePort;
@@ -373,8 +395,13 @@ describe('sheet repository', () => {
 
     expect(training?.armourTypes.sort()).toEqual(['heavy', 'light', 'medium', 'shield']);
     expect(training?.weaponCategories.sort()).toEqual(['martial_melee', 'simple_melee']);
-    expect(training?.tools).toEqual(["Smith's Tools", "Thieves' Tools"]);
-    expect(training?.languages).toEqual(['Old Tongue']);
+    expect(training?.tools).toEqual([
+      { ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" },
+      { ref: 'my-homebrew/thieves-tools', name: "Thieves' Tools" },
+    ]);
+    expect(training?.languages).toEqual([
+      { ref: 'my-homebrew/old-tongue', name: 'Old Tongue' },
+    ]);
   });
 
   it('derives a weapon attack and the class attack count from the tables', async () => {
@@ -405,7 +432,11 @@ describe('sheet repository', () => {
       damage: [{ dice: '1d8', type: 'slashing' }],
       damageBonus: 4,
     });
-    expect(longsword?.note).toContain('Sap');
+    expect(
+      longsword?.note === null || longsword?.note === undefined
+        ? ''
+        : renderDisplay(EN, longsword.note),
+    ).toContain('Sap');
     expect(sheet?.actions.map((entry) => entry.ref)).toContain('core/unarmed-strike');
   });
 
@@ -440,7 +471,7 @@ describe('sheet repository', () => {
 
     const sheet = await loadSheet(port, characterFixture.uuid);
     const guiding = sheet?.actions.find(
-      (entry) => entry.source === 'spell' && entry.name === 'Guiding Bolt',
+      (entry) => entry.source === 'spell' && plainText(entry.name) === 'Guiding Bolt',
     );
 
     expect(guiding).toMatchObject({ group: 'magic', slotLevel: 1 });
@@ -559,19 +590,7 @@ describe('sheet repository', () => {
           longRestGeneration: 1,
         },
       ],
-      rollLog: [
-        {
-          id: 0,
-          createdAt: '',
-          label: 'Attack',
-          kind: 'attack',
-          formula: '1d20+3',
-          total: 17,
-          detail: null,
-          seed: null,
-          sourceName: null,
-        },
-      ],
+      rollLog: [logRow()],
       armourClassOverride: 19,
       speedOverride: 20,
     });
@@ -585,6 +604,10 @@ describe('sheet repository', () => {
     expect(sheet.character.rests).toEqual({ short: 2, long: 1 });
     expect(sheet.combat).toEqual(state.combat);
     expect(sheet.conditions).toEqual(state.conditions);
+    // The sheet can name a condition and explain it from the same load.
+    expect(
+      sheet.conditionContent.find((entry) => entry.ref === 'frightened')?.description,
+    ).toContain('disadvantage');
     expect(sheet.uses).toEqual(state.uses);
     expect(sheet.spellSlots).toEqual(state.spellSlots);
     expect(sheet.character.rules.armourClassOverride).toBe(19);
@@ -593,6 +616,129 @@ describe('sheet repository', () => {
     expect(sheet.concentration?.name).toBe('Second Wind');
     expect(sheet.rollLog).toHaveLength(1);
     expect(sheet.rollLog[0]).toMatchObject({ label: 'Attack', total: 17 });
+  });
+
+  it('names an effect by its content row, and a manual one by its own text', async () => {
+    await saveCharacter(port, characterFixture);
+    const manual: ActiveEffect = {
+      id: 0,
+      spell: null,
+      feature: null,
+      item: null,
+      name: 'Rage',
+      durationKind: 'manual',
+      durationAmount: null,
+      remaining: null,
+      expiresOn: 'turn_end',
+      concentration: false,
+      note: null,
+      startedRound: 0,
+    };
+    await saveCombatState(
+      port,
+      characterFixture.uuid,
+      combatSave({ activeEffects: [{ ...secondWind, name: 'Second Wind (old wording)' }, manual] }),
+    );
+
+    // A pack rewritten in another language renames its rows; the effect the
+    // player already started follows the content, not its stored words.
+    await port.run(
+      `UPDATE feature SET name = 'Second Wind (new wording)' WHERE slug = 'second-wind'`,
+    );
+    const sheet = await loadSheet(port, characterFixture.uuid);
+
+    expect(sheet?.activeEffects.map((effect) => effect.name)).toEqual([
+      'Second Wind (new wording)',
+      'Rage',
+    ]);
+  });
+
+  it('reads a keyed log row as a message and a legacy row as its own words', async () => {
+    await saveCharacter(port, characterFixture);
+    await saveCombatState(
+      port,
+      characterFixture.uuid,
+      combatSave({
+        rollLog: [
+          logRow({
+            label: 'Damage: 3',
+            kind: 'other',
+            messageKey: 'sheet.log.damage',
+            values: { amount: 3 },
+          }),
+          logRow({ label: 'Ember Bolt attack' }),
+        ],
+      }),
+    );
+
+    const log = (await loadSheet(port, characterFixture.uuid))?.rollLog ?? [];
+
+    expect(log.map((row) => row.messageKey)).toEqual(['sheet.log.damage', null]);
+    expect(log[0].values).toEqual({ amount: 3 });
+    expect(log[1].values).toBeNull();
+    expect(log[1].label).toBe('Ember Bolt attack');
+  });
+
+  it('drops roll-log rows older than five hours', async () => {
+    await saveCharacter(port, characterFixture);
+    await saveCombatState(
+      port,
+      characterFixture.uuid,
+      combatSave({ rollLog: [logRow({ label: 'Fresh attack' })] }),
+    );
+    const character = await port.get<{ id: number }>(
+      'SELECT id FROM player_character WHERE uuid = ?',
+      [characterFixture.uuid],
+    );
+    if (character === undefined) throw new Error('the character did not save');
+    await port.run(
+      `INSERT INTO character_roll_log (character_id, created_at, label, kind)
+       VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-6 hours'), 'Old attack', 'attack')`,
+      [character.id],
+    );
+
+    const log = (await loadSheet(port, characterFixture.uuid))?.rollLog ?? [];
+
+    expect(log.map((row) => row.label)).toEqual(['Fresh attack']);
+  });
+
+  it('keeps the original time when a log row is saved again', async () => {
+    await saveCharacter(port, characterFixture);
+    await saveCombatState(
+      port,
+      characterFixture.uuid,
+      combatSave({ rollLog: [logRow({ label: 'Attack' })] }),
+    );
+    const first = (await loadSheet(port, characterFixture.uuid))?.rollLog ?? [];
+    await port.run(
+      `UPDATE character_roll_log
+          SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-4 hours')`,
+    );
+    const fourHoursOld = (await loadSheet(port, characterFixture.uuid))?.rollLog ?? [];
+
+    await saveCombatState(
+      port,
+      characterFixture.uuid,
+      combatSave({ rollLog: fourHoursOld }),
+    );
+    const savedAgain = (await loadSheet(port, characterFixture.uuid))?.rollLog ?? [];
+
+    expect(first).toHaveLength(1);
+    expect(savedAgain[0]?.createdAt).toBe(fourHoursOld[0]?.createdAt);
+  });
+
+  it('clears the roll log when the saved state carries none', async () => {
+    await saveCharacter(port, characterFixture);
+    await saveCombatState(
+      port,
+      characterFixture.uuid,
+      combatSave({ rollLog: [logRow({ label: 'Attack' })] }),
+    );
+    expect((await loadSheet(port, characterFixture.uuid))?.rollLog).toHaveLength(1);
+
+    await saveCombatState(port, characterFixture.uuid, combatSave({ rollLog: [] }));
+
+    expect((await loadSheet(port, characterFixture.uuid))?.rollLog).toEqual([]);
   });
 
   it('reads an invocation effect only when the invocation was picked', async () => {
@@ -692,19 +838,7 @@ describe('sheet repository', () => {
             longRestGeneration: 0,
           },
         ],
-        rollLog: [
-          {
-            id: 0,
-            createdAt: '',
-            label: 'Attack',
-            kind: 'attack',
-            formula: '1d20+3',
-            total: 17,
-            detail: null,
-            seed: null,
-            sourceName: null,
-          },
-        ],
+        rollLog: [logRow()],
       }),
     );
 

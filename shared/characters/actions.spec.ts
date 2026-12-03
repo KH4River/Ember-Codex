@@ -1,3 +1,5 @@
+import { EN } from '../i18n/en';
+import { text, translate, type DisplayText } from '../i18n/messages';
 import type { Character } from '../models/Character';
 import type { AbilityCode } from '../models/ContentPack';
 import type {
@@ -11,6 +13,12 @@ import type {
 import { actionNeedsRow, actionProducesRoll, deriveActions, spellCastAt } from './actions';
 import type { ActionInput } from './actions';
 import { emptyCharacter } from './emptyCharacter';
+
+function render(value: DisplayText): string {
+  return value
+    .map((part) => (part.kind === 'text' ? part.text : translate(EN, part.message)))
+    .join(' ');
+}
 
 /** The derived panel: standard actions, the unarmed strike and one attack per
  *  equipped weapon, read from the weapon's own fields. */
@@ -55,6 +63,7 @@ function weapon(overrides: Partial<SheetWeaponContent> = {}): SheetWeaponContent
     damageBonus: 0,
     ammunition: null,
     thrownRange: null,
+    range: { normal: 5, long: null },
     ...overrides,
   };
 }
@@ -109,6 +118,7 @@ function mage(overrides: Partial<SheetClassContent> = {}): SheetClassContent {
     ref: 'test/mage',
     name: 'Mage',
     level: 1,
+    hitDie: 6,
     spellcastingAbility: 'INT',
     castingProgression: 'full',
     ...overrides,
@@ -167,8 +177,8 @@ describe('derived actions', () => {
       damage: [{ dice: '1', type: 'bludgeoning' }],
       damageBonus: 3,
     });
-    expect(unarmed.steps[1].label).toContain('DC 13');
-    expect(unarmed.steps[2].label).toContain('DC 13');
+    expect(render(unarmed.steps[1].label)).toContain('DC 13');
+    expect(render(unarmed.steps[2].label)).toContain('DC 13');
   });
 
   it('derives a weapon attack with the ability, proficiency and damage the rules name', () => {
@@ -237,8 +247,8 @@ describe('derived actions', () => {
 
     const longsword = actionFor(derived, 'weapon:pack/longsword');
     expect(longsword.steps).toHaveLength(2);
+    expect(render(longsword.steps[1].label)).toBe('Two-handed');
     expect(longsword.steps[1]).toMatchObject({
-      label: 'Two-handed',
       damage: [{ dice: '1d10', type: 'slashing' }],
     });
   });
@@ -268,7 +278,38 @@ describe('derived actions', () => {
       'pack/longsword',
     );
     const derived = deriveActions(input({ character: picked, items }));
-    expect(actionFor(derived, 'weapon:pack/longsword').note).toContain('Sap');
+    const pickedNote = actionFor(derived, 'weapon:pack/longsword').note;
+    expect(pickedNote === null ? '' : render(pickedNote)).toContain('Sap');
+  });
+
+  it('notes a thrown range beside the melee reach', () => {
+    const thrown = weapon({
+      properties: ['thrown'],
+      range: { normal: 5, long: null },
+      thrownRange: { normal: 20, long: 60 },
+    });
+    const items = [item('pack/dagger', 'Dagger', { weapon: thrown })];
+    const derived = deriveActions(
+      input({ character: carrying(character(), 'pack/dagger'), items }),
+    );
+    const note = actionFor(derived, 'weapon:pack/dagger').note;
+    expect(note === null ? '' : render(note)).toContain('20/60');
+  });
+
+  it('uses the thrown range when the pack declares no range', () => {
+    const onlyThrown = weapon({
+      properties: ['thrown'],
+      range: null,
+      thrownRange: { normal: 20, long: 60 },
+    });
+    const items = [item('pack/dagger', 'Dagger', { weapon: onlyThrown })];
+    const derived = deriveActions(
+      input({ character: carrying(character(), 'pack/dagger'), items }),
+    );
+    expect(actionFor(derived, 'weapon:pack/dagger').range).toEqual({
+      normal: 20,
+      long: 60,
+    });
   });
 
   it('gives a second light weapon the off-hand action without the ability modifier', () => {
@@ -350,6 +391,40 @@ describe('derived actions', () => {
     });
   });
 
+  it('gives a concentration spell the duration its text prints', () => {
+    const derived = deriveActions(
+      input({
+        classes: [mage()],
+        spells: [
+          spell({
+            concentration: true,
+            duration: 'Concentration, up to 1 minute',
+          }),
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/spell:test/mage');
+    const effect = cast.steps.find((step) => step.concentration);
+    expect(effect?.duration).toEqual({
+      kind: 'minutes',
+      amount: 1,
+      expiresOn: 'turn_end',
+    });
+  });
+
+  it('leaves nothing to concentrate on for an instantaneous spell', () => {
+    const derived = deriveActions(
+      input({
+        classes: [mage()],
+        spells: [spell({ concentration: true, duration: 'Instantaneous' })],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/spell:test/mage');
+    expect(cast.steps.some((step) => step.concentration)).toBe(false);
+  });
+
   it('logs the save DC a spell produces instead of rolling the character’s save', () => {
     const derived = deriveActions(
       input({
@@ -359,7 +434,7 @@ describe('derived actions', () => {
     );
 
     const cast = actionFor(derived, 'spell:test/spell:test/mage');
-    expect(cast.steps[0].label).toContain('DEX save against DC 10');
+    expect(render(cast.steps[0].label)).toContain('DEX save against DC 10');
     expect(cast.costs).toHaveLength(1);
   });
 
@@ -371,10 +446,9 @@ describe('derived actions', () => {
       }),
     );
 
-    expect(actionFor(derived, 'spell:test/spell:test/warlock').costs[0]).toMatchObject({
-      pool: 'pact',
-      label: 'Pact slot 1',
-    });
+    const pactCost = actionFor(derived, 'spell:test/spell:test/warlock').costs[0];
+    expect(pactCost).toMatchObject({ pool: 'pact' });
+    expect(render(pactCost.label)).toBe('Pact slot 1');
   });
 
   it('casts a leveled spell from the chosen slot row and names the level', () => {
@@ -395,8 +469,9 @@ describe('derived actions', () => {
 
     const upcast = spellCastAt(base, 2);
 
-    expect(upcast.name).toBe('Spell (slot level 2)');
-    expect(upcast.costs[0]).toMatchObject({ level: 2, label: 'Level 2 slot' });
+    expect(render(upcast.name)).toBe('Spell (slot level 2)');
+    expect(upcast.costs[0]).toMatchObject({ level: 2 });
+    expect(render(upcast.costs[0].label)).toBe('Level 2 slot');
     expect(upcast.steps[0].damage).toEqual([{ dice: '2d10', type: 'fire' }]);
   });
 
@@ -483,10 +558,9 @@ describe('derived actions', () => {
       input({ classes: [mage()], spells: [spell({ name: 'Light', level: 0 })] }),
     );
 
-    expect(actionFor(derived, 'spell:test/spell:test/mage').steps[0]).toMatchObject({
-      kind: 'note',
-      label: 'Cast Light.',
-    });
+    const cast = actionFor(derived, 'spell:test/spell:test/mage').steps[0];
+    expect(cast.kind).toBe('note');
+    expect(render(cast.label)).toBe('Cast Light.');
   });
 
   it('notes loading and ammunition from the weapon fields', () => {
@@ -510,9 +584,10 @@ describe('derived actions', () => {
       }),
     );
 
-    const note = actionFor(derived, 'weapon:pack/bow').note ?? '';
-    expect(note).toContain('Loading');
-    expect(note).toContain('Ammunition: 7 left');
+    const note = actionFor(derived, 'weapon:pack/bow').note;
+    const rendered = note === null ? '' : render(note);
+    expect(rendered).toContain('Loading');
+    expect(rendered).toContain('Ammunition: 7 left');
     expect(actionFor(derived, 'weapon:pack/bow').ammunition).toBe('pack/arrow');
   });
 });
@@ -520,7 +595,7 @@ describe('derived actions', () => {
 describe('which actions get a row', () => {
   const note: ActionStep = {
     kind: 'note',
-    label: 'Gain extra movement equal to your Speed.',
+    label: text('Gain extra movement equal to your Speed.'),
     ability: null,
     proficiency: 'none',
     bonus: 0,
@@ -539,7 +614,7 @@ describe('which actions get a row', () => {
   const action = (overrides: Partial<ActionDetail> = {}): ActionDetail => ({
     ref: 'core/dash',
     key: 'dash',
-    name: 'Dash',
+    name: text('Dash'),
     source: 'core',
     group: 'standard',
     activation: 'action',
@@ -566,7 +641,7 @@ describe('which actions get a row', () => {
   it('keeps a note-only action that spends a resource', () => {
     const secondWind = action({
       costs: [
-        { kind: 'resource', label: 'Second Wind', resource: 'pack/second-wind', level: null, amount: 1, pool: null },
+        { kind: 'resource', label: text('Second Wind'), resource: 'pack/second-wind', level: null, amount: 1, pool: null },
       ],
     });
 

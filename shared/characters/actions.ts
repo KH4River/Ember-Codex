@@ -1,5 +1,13 @@
+import type { MessageKey } from '../i18n/en';
+import type { DisplayText } from '../i18n/messages';
+import { message, plainText, text } from '../i18n/messages';
 import type { Character } from '../models/Character';
-import type { AbilityCode, MasteryProperty, Ref } from '../models/ContentPack';
+import type {
+  AbilityCode,
+  MasteryProperty,
+  PackDuration,
+  Ref,
+} from '../models/ContentPack';
 import type {
   ActionCost,
   ActionDetail,
@@ -7,13 +15,16 @@ import type {
   AttackProficiency,
   SheetClassContent,
   SheetEffect,
+  SheetFeatureContent,
   SheetItemContent,
+  SheetResource,
   SheetSpellContent,
   SheetSpellDamage,
   SheetSpellScaling,
   SheetTraining,
   SheetWeaponContent,
 } from '../models/Sheet';
+import { durationFromProse, isInstantaneous } from './combat';
 import { abilityModifier, effectiveAbilityScore } from './derive';
 
 /** What every character can do, derived from the rules and the equip list.
@@ -41,6 +52,10 @@ export interface ActionInput {
   proficiencyBonus: number;
   /** The owned effects, so an ability modifier reaches the attack ability. */
   effects?: readonly SheetEffect[];
+  /** The pools the character owns; each one becomes a row that spends it. */
+  resources?: readonly SheetResource[];
+  /** The owned features, whose prose says what action a pool costs. */
+  features?: readonly SheetFeatureContent[];
 }
 
 /** The character owns the core actions, not a pack. */
@@ -48,100 +63,89 @@ const CORE: Ref = 'core';
 
 interface StandardDefinition {
   key: string;
-  name: string;
+  nameKey: MessageKey;
   activation: ActionDetail['activation'];
-  note: string;
+  noteKey: MessageKey;
 }
 
 const STANDARD_ACTIONS: readonly StandardDefinition[] = [
   {
     key: 'dash',
-    name: 'Dash',
+    nameKey: 'action.standard.dash.name',
     activation: 'action',
-    note: 'Gain extra movement equal to your Speed for this turn.',
+    noteKey: 'action.standard.dash.note',
   },
   {
     key: 'disengage',
-    name: 'Disengage',
+    nameKey: 'action.standard.disengage.name',
     activation: 'action',
-    note: 'Your movement does not provoke Opportunity Attacks this turn.',
+    noteKey: 'action.standard.disengage.note',
   },
   {
     key: 'dodge',
-    name: 'Dodge',
+    nameKey: 'action.standard.dodge.name',
     activation: 'action',
-    note: 'Attacks against you have Disadvantage; you have Advantage on DEX saves.',
+    noteKey: 'action.standard.dodge.note',
   },
   {
     key: 'help',
-    name: 'Help',
+    nameKey: 'action.standard.help.name',
     activation: 'action',
-    note: 'Give an ally Advantage on a check or an attack roll.',
+    noteKey: 'action.standard.help.note',
   },
   {
     key: 'hide',
-    name: 'Hide',
+    nameKey: 'action.standard.hide.name',
     activation: 'action',
-    note: 'Make a DC 15 DEX (Stealth) check to become Invisible.',
+    noteKey: 'action.standard.hide.note',
   },
   {
     key: 'influence',
-    name: 'Influence',
+    nameKey: 'action.standard.influence.name',
     activation: 'action',
-    note: 'Make a CHA check to change a creature’s attitude.',
+    noteKey: 'action.standard.influence.note',
   },
   {
     key: 'ready',
-    name: 'Ready',
+    nameKey: 'action.standard.ready.name',
     activation: 'action',
-    note: 'Prepare an action for a trigger; it costs your Reaction.',
+    noteKey: 'action.standard.ready.note',
   },
   {
     key: 'search',
-    name: 'Search',
+    nameKey: 'action.standard.search.name',
     activation: 'action',
-    note: 'Make a WIS check to find something hidden.',
+    noteKey: 'action.standard.search.note',
   },
   {
     key: 'study',
-    name: 'Study',
+    nameKey: 'action.standard.study.name',
     activation: 'action',
-    note: 'Make an INT check to recall or deduce something.',
+    noteKey: 'action.standard.study.note',
   },
   {
     key: 'utilize',
-    name: 'Utilize',
+    nameKey: 'action.standard.utilize.name',
     activation: 'action',
-    note: 'Use an object; make a check if the outcome is uncertain.',
+    noteKey: 'action.standard.utilize.note',
   },
   {
     key: 'opportunity',
-    name: 'Opportunity Attack',
+    nameKey: 'action.standard.opportunity.name',
     activation: 'reaction',
-    note: 'Make one melee attack when a creature leaves your reach.',
+    noteKey: 'action.standard.opportunity.note',
   },
 ];
 
-const MASTERY_NAMES: Record<MasteryProperty, string> = {
-  cleave: 'Cleave',
-  graze: 'Graze',
-  nick: 'Nick',
-  push: 'Push',
-  sap: 'Sap',
-  slow: 'Slow',
-  topple: 'Topple',
-  vex: 'Vex',
-};
-
-const MASTERY_NOTES: Record<MasteryProperty, string> = {
-  cleave: 'On a hit, a second creature within 5 feet takes the damage roll’s damage.',
-  graze: 'On a miss, deal damage equal to your ability modifier.',
-  nick: 'The extra Light attack is part of the Attack action, not a Bonus Action.',
-  push: 'On a hit, push the target up to 10 feet away.',
-  sap: 'On a hit, the target has Disadvantage on its next attack roll.',
-  slow: 'On a hit, reduce the target’s Speed by 10 feet until your next turn.',
-  topple: 'On a hit, the target saves (CON) or falls Prone.',
-  vex: 'On a hit, your next attack against that target has Advantage.',
+const MASTERY_LINES: Record<MasteryProperty, MessageKey> = {
+  cleave: 'action.mastery.cleave.line',
+  graze: 'action.mastery.graze.line',
+  nick: 'action.mastery.nick.line',
+  push: 'action.mastery.push.line',
+  sap: 'action.mastery.sap.line',
+  slow: 'action.mastery.slow.line',
+  topple: 'action.mastery.topple.line',
+  vex: 'action.mastery.vex.line',
 };
 
 export function deriveActions(input: ActionInput): ActionDetail[] {
@@ -150,7 +154,55 @@ export function deriveActions(input: ActionInput): ActionDetail[] {
     ...unarmedActions(input),
     ...weaponActions(input),
     ...spellActions(input),
+    ...resourceActions(input),
   ];
+}
+
+/** A pool is used by spending it, so each one is a row. What it costs is the
+ *  action economy the feature writes down: the prose is the source, because a
+ *  pack resource row carries no activation of its own. "Bonus Action" before
+ *  "Reaction" before the plain "as an action", and a pool whose text names
+ *  none stays manual rather than claiming a cost it does not pay. */
+function resourceActions(input: ActionInput): ActionDetail[] {
+  const features = input.features ?? [];
+  const rows: ActionDetail[] = [];
+  for (const resource of input.resources ?? []) {
+    const owner =
+      features.find((feature) => feature.ref === resource.featureRef) ??
+      features.find((feature) => feature.name === resource.name);
+    const activation = activationOfProse(owner?.description ?? '');
+    rows.push({
+      ref: `resource:${resource.ref}`,
+      key: resource.ref,
+      name: text(resource.name),
+      source: 'content',
+      group: 'feature',
+      activation,
+      note: null,
+      ownerKind: 'feature',
+      owner: owner?.ref ?? resource.ref,
+      costs: [
+        {
+          kind: 'resource',
+          label: text(resource.name),
+          resource: resource.ref,
+          level: null,
+          amount: 1,
+          pool: null,
+        },
+      ],
+      steps: [noteStep(message('action.use'))],
+    });
+  }
+  return rows;
+}
+
+function activationOfProse(description: string): ActionDetail['activation'] {
+  const prose = description.toLowerCase();
+  if (prose.includes('bonus action')) return 'bonus_action';
+  if (prose.includes('reaction')) return 'reaction';
+  if (prose.includes('as an action') || prose.includes('use your action')) return 'action';
+  return 'manual';
 }
 
 /** Steps that roll dice or put something on the table. A note is the only
@@ -181,7 +233,7 @@ function standardActions(): ActionDetail[] {
   return STANDARD_ACTIONS.map((entry) => ({
     ref: `${CORE}/${entry.key}`,
     key: entry.key,
-    name: entry.name,
+    name: message(entry.nameKey),
     source: 'core',
     group: 'standard',
     activation: entry.activation,
@@ -189,7 +241,7 @@ function standardActions(): ActionDetail[] {
     ownerKind: 'character',
     owner: CORE,
     costs: [],
-    steps: [noteStep(entry.note)],
+    steps: [noteStep(message(entry.noteKey))],
   }));
 }
 
@@ -201,7 +253,7 @@ function unarmedActions(input: ActionInput): ActionDetail[] {
     {
       ref: `${CORE}/unarmed-strike`,
       key: 'unarmed-strike',
-      name: 'Unarmed Strike',
+      name: message('action.unarmed.name'),
       source: 'unarmed',
       group: 'attack',
       activation: 'action',
@@ -210,6 +262,7 @@ function unarmedActions(input: ActionInput): ActionDetail[] {
       owner: CORE,
       costs: [],
       attacks: attacksPerAction(input),
+      range: { normal: 5, long: null },
       steps: [
         attackStep({
           ability: 'STR',
@@ -217,10 +270,10 @@ function unarmedActions(input: ActionInput): ActionDetail[] {
           damageDice: '1',
           damageType: 'bludgeoning',
           damageBonus: strength,
-          label: 'Damage',
+          label: message('action.unarmed.damage'),
         }),
-        noteStep(`Grapple: the target makes a STR or DEX save against DC ${dc}.`),
-        noteStep(`Shove: the target makes a STR or DEX save against DC ${dc}.`),
+        noteStep(message('action.unarmed.grapple', { dc })),
+        noteStep(message('action.unarmed.shove', { dc })),
       ],
     },
   ];
@@ -258,7 +311,7 @@ function weaponAction(
       damageDice: weapon.damageDice,
       damageType: weapon.damageType,
       damageBonus: modifier + weapon.damageBonus,
-      label: 'Attack',
+      label: message('action.weapon.attack'),
     }),
   ];
   if (weapon.versatileDice !== null) {
@@ -270,14 +323,14 @@ function weaponAction(
         damageDice: weapon.versatileDice,
         damageType: weapon.damageType,
         damageBonus: modifier + weapon.damageBonus,
-        label: 'Two-handed',
+        label: message('action.weapon.twoHanded'),
       }),
     );
   }
   return {
     ref: `weapon:${item.ref}`,
     key: item.ref,
-    name: item.name,
+    name: text(item.name),
     source: 'weapon',
     group: 'attack',
     activation: 'action',
@@ -287,6 +340,7 @@ function weaponAction(
     costs: [],
     attacks: attacksPerAction(input),
     ammunition: weapon.ammunition,
+    range: weapon.range ?? weapon.thrownRange,
     steps,
   };
 }
@@ -304,14 +358,15 @@ function offHandAction(
   return {
     ref: `offhand:${item.ref}`,
     key: item.ref,
-    name: `${item.name} (off-hand)`,
+    name: message('action.weapon.offHandName', { name: item.name }),
     source: 'weapon',
     group: 'attack',
     activation: 'bonus_action',
-    note: 'The off-hand attack adds no ability modifier to damage unless it is negative.',
+    note: message('action.weapon.offHandNote'),
     ownerKind: 'item',
     owner: item.ref,
     costs: [],
+    range: weapon.range ?? weapon.thrownRange,
     steps: [
       attackStep({
         ability,
@@ -320,7 +375,7 @@ function offHandAction(
         damageDice: weapon.damageDice,
         damageType: weapon.damageType,
         damageBonus: Math.min(0, modifier) + weapon.damageBonus,
-        label: 'Off-hand',
+        label: message('action.weapon.offHandStep'),
       }),
     ],
   };
@@ -358,24 +413,43 @@ function weaponNote(
   item: SheetItemContent,
   weapon: SheetWeaponContent,
   ability: AbilityCode,
-): string | null {
-  const notes: string[] = [];
+): DisplayText | null {
+  const notes: DisplayText = [];
   if (
     weapon.properties.includes('heavy') &&
     effectiveAbilityScore(input.character, ability) < 13
   ) {
-    notes.push('Heavy: Disadvantage while your score is below 13.');
+    notes.push(...message('action.weapon.heavy'));
   }
   if (weapon.properties.includes('loading')) {
-    notes.push('Loading: one shot per action.');
+    notes.push(...message('action.weapon.loading'));
   }
   if (weapon.ammunition !== null) {
     const ammo = input.character.items.find((entry) => entry.item === weapon.ammunition);
-    if (ammo !== undefined) notes.push(`Ammunition: ${ammo.quantity} left.`);
+    if (ammo !== undefined) {
+      notes.push(...message('action.weapon.ammunition', { count: ammo.quantity }));
+    }
+  }
+  const thrown = weapon.properties.includes('thrown') ? weapon.thrownRange : null;
+  if (
+    thrown !== null &&
+    weapon.range !== null &&
+    (weapon.range.normal !== thrown.normal || weapon.range.long !== thrown.long)
+  ) {
+    if (thrown.long === null) {
+      notes.push(...message('action.weapon.thrown', { normal: thrown.normal }));
+    } else {
+      notes.push(
+        ...message('action.weapon.thrownLong', {
+          normal: thrown.normal,
+          long: thrown.long,
+        }),
+      );
+    }
   }
   const mastery = masteryNote(input, item, weapon);
-  if (mastery !== null) notes.push(mastery);
-  return notes.length === 0 ? null : notes.join(' ');
+  if (mastery !== null) notes.push(...mastery);
+  return notes.length === 0 ? null : notes;
 }
 
 /** The mastery property applies only when the character picked this weapon in a
@@ -384,13 +458,13 @@ function masteryNote(
   input: ActionInput,
   item: SheetItemContent,
   weapon: SheetWeaponContent,
-): string | null {
+): DisplayText | null {
   if (weapon.masteryProperty === null) return null;
   const chosen = input.character.grantPicks.some(
     (pick) => pick.kind === 'weapon_mastery' && pick.item === item.ref,
   );
   if (!chosen) return null;
-  return `${MASTERY_NAMES[weapon.masteryProperty]}: ${MASTERY_NOTES[weapon.masteryProperty]}`;
+  return message(MASTERY_LINES[weapon.masteryProperty]);
 }
 
 /** Extra Attack does not stack across classes: the highest single-class value
@@ -414,7 +488,7 @@ interface AttackSpec {
   damageDice: string;
   damageType: Ref;
   damageBonus: number;
-  label: string;
+  label: DisplayText;
 }
 
 /** A spell cast is derived from its own rows: the attack and damage roll
@@ -438,7 +512,7 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     const scaling = cantripScaling(spell, characterLevel(input.character));
     steps.push({
       kind: 'attack',
-      label: 'Spell attack',
+      label: message('action.spell.attack'),
       ability,
       proficiency: 'spell',
       bonus: spell.attack.bonus,
@@ -455,7 +529,11 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     });
   }
   if (spell.save !== null && ability !== null) {
-    steps.push(noteStep(`Target’s ${spell.save.ability} save against DC ${dc}.`));
+    steps.push(
+      noteStep(
+        message('action.spell.save', { ability: spell.save.ability, dc }),
+      ),
+    );
   }
   if (spell.attack === null) {
     for (const damage of spell.damage) {
@@ -463,14 +541,16 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     }
   }
   if (spell.heal !== null) steps.push(healStep(spell.heal));
-  if (spell.concentration) steps.push(concentrationStep(spell.name));
-  if (steps.length === 0) steps.push(noteStep(`Cast ${spell.name}.`));
+  if (spell.concentration && !isInstantaneous(spell.duration)) {
+    steps.push(concentrationStep(spell.name, durationFromProse(spell.duration)));
+  }
+  if (steps.length === 0) steps.push(noteStep(message('action.spell.cast', { name: spell.name })));
 
   const costs = spellCosts(spell, caster);
   return {
     ref: `spell:${spell.ref}:${spell.classRef ?? 'granted'}`,
     key: spell.ref,
-    name: spell.name,
+    name: text(spell.name),
     source: 'spell',
     group: 'magic',
     activation: activationOf(spell.castingTime),
@@ -478,6 +558,7 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     ownerKind: 'spell',
     owner: spell.ref,
     costs,
+    rangeText: spell.range,
     steps,
     slotLevel: spell.level,
     slotPool: slotPoolOf(costs),
@@ -508,17 +589,28 @@ export function spellCastAt(action: ActionDetail, slotLevel: number): ActionDeta
   };
 }
 
-function castName(action: ActionDetail, slotLevel: number): string {
+function castName(action: ActionDetail, slotLevel: number): DisplayText {
   if (slotLevel === action.slotLevel) return action.name;
-  return `${action.name} (slot level ${slotLevel})`;
+  return message('action.spell.upcast', {
+    name: plainText(action.name) ?? '',
+    level: slotLevel,
+  });
 }
 
 function slotCostAt(cost: ActionCost, slotLevel: number): ActionCost {
   if (cost.kind !== 'spell_slot') return cost;
   if (cost.pool === 'pact') {
-    return { ...cost, level: slotLevel, label: `Pact slot ${slotLevel}` };
+    return {
+      ...cost,
+      level: slotLevel,
+      label: message('action.spell.pactSlot', { level: slotLevel }),
+    };
   }
-  return { ...cost, level: slotLevel, label: `Level ${slotLevel} slot` };
+  return {
+    ...cost,
+    level: slotLevel,
+    label: message('action.spell.levelSlot', { level: slotLevel }),
+  };
 }
 
 function scaledSteps(
@@ -527,7 +619,7 @@ function scaledSteps(
 ): ActionStep[] {
   let scaled = replaceDamage(steps, row.damage);
   scaled = replaceHeal(scaled, row.heal);
-  if (row.note !== null) scaled.push(noteStep(row.note));
+  if (row.note !== null) scaled.push(noteStep(text(row.note)));
   return scaled;
 }
 
@@ -578,7 +670,10 @@ function spellCosts(
   if (spell.level === 0) return [];
   if (spell.granted || spell.ritual) return [];
   const pool = caster?.castingProgression === 'pact' ? 'pact' : 'spellcasting';
-  const label = pool === 'pact' ? `Pact slot ${spell.level}` : `Level ${spell.level} slot`;
+  const label =
+    pool === 'pact'
+      ? message('action.spell.pactSlot', { level: spell.level })
+      : message('action.spell.levelSlot', { level: spell.level });
   return [
     {
       kind: 'spell_slot',
@@ -595,12 +690,14 @@ function spellNote(
   spell: SheetSpellContent,
   caster: SheetClassContent | undefined,
   ability: AbilityCode | null,
-): string | null {
-  const notes: string[] = [];
-  if (spell.granted) notes.push('Granted: no slot is spent.');
-  if (spell.ritual) notes.push('Ritual: 10 minutes, no slot.');
-  if (caster === undefined && ability !== null) notes.push(`Cast with ${ability}.`);
-  return notes.length === 0 ? null : notes.join(' ');
+): DisplayText | null {
+  const notes: DisplayText = [];
+  if (spell.granted) notes.push(...message('action.spell.granted'));
+  if (spell.ritual) notes.push(...message('action.spell.ritual'));
+  if (caster === undefined && ability !== null) {
+    notes.push(...message('action.spell.castWith', { ability }));
+  }
+  return notes.length === 0 ? null : notes;
 }
 
 /** A cantrip's scaling is keyed by character level; take the highest row the
@@ -648,7 +745,7 @@ function activationOf(castingTime: string): ActionDetail['activation'] {
 function damageStep(damage: SheetSpellDamage): ActionStep {
   return {
     kind: 'damage',
-    label: '',
+    label: [],
     ability: null,
     proficiency: 'none',
     bonus: 0,
@@ -668,7 +765,7 @@ function damageStep(damage: SheetSpellDamage): ActionStep {
 function healStep(dice: string): ActionStep {
   return {
     kind: 'heal',
-    label: '',
+    label: [],
     ability: null,
     proficiency: 'none',
     bonus: 0,
@@ -685,10 +782,13 @@ function healStep(dice: string): ActionStep {
   };
 }
 
-function concentrationStep(name: string): ActionStep {
+function concentrationStep(
+  name: string,
+  duration: PackDuration | null,
+): ActionStep {
   return {
     kind: 'apply_effect',
-    label: name,
+    label: text(name),
     ability: null,
     proficiency: 'none',
     bonus: 0,
@@ -696,8 +796,8 @@ function concentrationStep(name: string): ActionStep {
     dc: null,
     damage: [],
     dice: null,
-    note: 'Concentration',
-    duration: null,
+    note: null,
+    duration,
     condition: null,
     concentration: true,
     resource: null,
@@ -725,10 +825,10 @@ function attackStep(spec: AttackSpec): ActionStep {
   };
 }
 
-function noteStep(text: string): ActionStep {
+function noteStep(value: DisplayText): ActionStep {
   return {
     kind: 'note',
-    label: text,
+    label: value,
     ability: null,
     proficiency: 'none',
     bonus: 0,
