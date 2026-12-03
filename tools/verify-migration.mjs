@@ -621,6 +621,21 @@ const slashing = idOf('damage_type', 'slashing');
 accepts('2024 longsword stored with its Sap mastery property', () =>
   ins(`INSERT INTO weapon (item_id, category_id, damage_dice, damage_type_id, mastery_property_id) VALUES (?, ?, '1d8', ?, ?)`, sword, cat, slashing, sap));
 
+// The action table prints a range on every row, so a weapon keeps its reach
+// and, for a ranged weapon, the long range beside it.
+ins(`UPDATE weapon SET range_normal = 20, range_long = 60 WHERE item_id = ?`, sword);
+expect('a weapon keeps its normal and long range',
+  q(`SELECT range_normal || '/' || range_long AS range FROM weapon WHERE item_id = ?`, sword).range,
+  '20/60');
+expectFail('a zero range is refused', () =>
+  ins(`UPDATE weapon SET range_normal = 0 WHERE item_id = ?`, sword));
+ins(`UPDATE weapon SET thrown_range = 20, thrown_range_long = 60 WHERE item_id = ?`, sword);
+expect('a thrown weapon keeps its normal and long range',
+  q(`SELECT thrown_range || '/' || thrown_range_long AS range FROM weapon WHERE item_id = ?`, sword).range,
+  '20/60');
+expectFail('a zero thrown long range is refused', () =>
+  ins(`UPDATE weapon SET thrown_range_long = 0 WHERE item_id = ?`, sword));
+
 expectFail('weapon_mastery rejects a non-weapon item', () =>
   ins(`INSERT INTO character_grant_pick (character_id, class_id, class_level, grant_kind, pick_no, item_id) VALUES (?, ?, 1, 'weapon_mastery', 1, ?)`, pc, fighter, torch));
 ins(`INSERT INTO character_grant_pick (character_id, class_id, class_level, grant_kind, pick_no, item_id) VALUES (?, ?, 1, 'weapon_mastery', 1, ?)`, pc, fighter, sword);
@@ -634,6 +649,11 @@ expectFail('medium rejected as a weapon property', () =>
 
 expect('improvised is seeded as a weapon property',
   count('weapon_property', 'code = ?', 'improvised'), 1);
+
+// A sheet can name a condition; the app has to be able to explain it too.
+expect('every global condition explains itself',
+  count('condition', "source_id IS NULL AND description IS NOT NULL AND description <> ''"),
+  count('condition', 'source_id IS NULL'));
 
 // ---- Species-granted spells are derived, so class_id can stay NOT NULL ----
 ins(`INSERT INTO species_variant (source_id, slug, species_id, variant_kind, name) VALUES (?, 'high-elf', ?, 'lineage', 'High Elf')`, src, elf);
@@ -1007,6 +1027,78 @@ expect('a declared magic item reads back as magic',
   q(`SELECT is_magical_item FROM item WHERE slug = 'magic-rope'`).is_magical_item, 1);
 expectFail('the magic flag is a boolean, not a number', () =>
   ins(`INSERT INTO item (source_id, slug, name, is_magical_item) VALUES (?, 'cursed-rope', 'Cursed Rope', 2)`, src));
+
+// ---- 027: the log stores what it means, not only its wording ----
+// A row is written once, so a language switch afterwards must still change it:
+// the key and its placeholders travel with the fallback label. A row from
+// before 027 has neither and keeps its label. values_json is checked by SQLite
+// so no reader has to sniff it.
+expect('character_roll_log carries the message columns',
+  columnsOf('character_roll_log').filter((c) => c === 'message_key' || c === 'values_json').sort(),
+  ['message_key', 'values_json']);
+ins(`INSERT INTO character_roll_log (character_id, label, kind) VALUES (?, 'Attack', 'attack')`, pc);
+const legacyLog = q(`SELECT label, message_key, values_json FROM character_roll_log
+                      WHERE character_id = ? ORDER BY id DESC LIMIT 1`, pc);
+expect('a legacy row keeps its label and no message',
+  `${legacyLog.label} / ${legacyLog.message_key} / ${legacyLog.values_json}`,
+  'Attack / null / null');
+ins(`INSERT INTO character_roll_log (character_id, label, kind, message_key, values_json)
+     VALUES (?, 'Damage: 3', 'other', 'sheet.log.damage', '{"amount":3}')`, pc);
+const keyedLog = q(`SELECT message_key, values_json FROM character_roll_log
+                     WHERE character_id = ? ORDER BY id DESC LIMIT 1`, pc);
+expect('a keyed row reads back its placeholders as data, not a string',
+  [keyedLog.message_key, JSON.parse(keyedLog.values_json)],
+  ['sheet.log.damage', { amount: 3 }]);
+expectFail('values_json rejects anything that is not JSON', () =>
+  ins(`INSERT INTO character_roll_log (character_id, label, kind, values_json)
+       VALUES (?, 'x', 'other', 'not json')`, pc));
+expect('a rejected values_json leaves the log alone',
+  count('character_roll_log', 'character_id = ?', pc), 2);
+
+// ---- 028: the log detail follows the language too ----
+// The label has carried a key since 027. The detail line now does the same for
+// a single-sentence outcome; compound detail (dice, DC, rider notes) stays
+// words in `detail`, and a pre-028 row keeps that text. A detail is words or
+// a key, never both, so there is no placeholder column to keep in step.
+expect('character_roll_log carries the detail key',
+  columnsOf('character_roll_log').includes('detail_key'), true);
+ins(`INSERT INTO character_roll_log (character_id, label, kind, detail)
+     VALUES (?, 'Concentration save', 'save', 'CON save failed')`, pc);
+const legacyDetail = q(`SELECT detail, detail_key FROM character_roll_log
+                          WHERE character_id = ? ORDER BY id DESC LIMIT 1`, pc);
+expect('a legacy detail row keeps its text and no key',
+  `${legacyDetail.detail} / ${legacyDetail.detail_key}`,
+  'CON save failed / null');
+ins(`INSERT INTO character_roll_log (character_id, label, kind, detail_key)
+     VALUES (?, 'Attack', 'attack', 'sheet.log.critical')`, pc);
+const keyedDetail = q(`SELECT detail, detail_key FROM character_roll_log
+                         WHERE character_id = ? ORDER BY id DESC LIMIT 1`, pc);
+expect('a keyed detail stores no words of its own',
+  `${keyedDetail.detail} / ${keyedDetail.detail_key}`,
+  'null / sheet.log.critical');
+
+// ---- 029: the UI language is a setting, the edition is on the pack ----
+// A player may want Spanish chrome while only English content exists, so the
+// UI language lives in `app_setting` and the installed edition is
+// `source.locale`. Every pack installed before this migration was English,
+// which is what the column default backfills.
+expect('source rows default to the English edition',
+  columnsOf('source').includes('locale'), true);
+ins(`INSERT INTO source (slug, name, version) VALUES ('pre-locale', 'Pre-locale', '1.0')`);
+expect('a row written without a locale is the English edition',
+  q(`SELECT locale FROM source WHERE slug = 'pre-locale'`).locale, 'en');
+ins(`DELETE FROM source WHERE slug = 'pre-locale'`);
+
+expect('the settings table starts on the UI language alone',
+  db.prepare('SELECT setting_key FROM app_setting ORDER BY setting_key').all().map((row) => row.setting_key),
+  ['ui_locale']);
+
+expectFail('a setting cannot be written without a value', () =>
+  ins(`INSERT INTO app_setting (setting_key, value) VALUES ('broken', NULL)`));
+
+ins(`UPDATE app_setting SET value = 'es' WHERE setting_key = 'ui_locale'`);
+expect('a setting round-trips as text',
+  q(`SELECT value FROM app_setting WHERE setting_key = 'ui_locale'`).value, 'es');
 
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 8, 'asi_or_feat', 1)`, fighter);
 ins(`DELETE FROM player_character WHERE id = ?`, pc);

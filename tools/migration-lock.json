@@ -24,5 +24,10 @@
   "023_spell_rolls.sql": "0b35e42f54bf3436e658aa650fd0587d9503a5f7ff8011ed1dc0a4f9c6d2ecec",
   "024_item_quantity.sql": "8c2f3fa99ecbed25093b6b9c2981e39c05ea9e09de22f6346f9a50f8a5f015c6",
   "025_level_history.sql": "2a49c61321b2f3a0fe11329beebb909a2a7eb87bef68505cdd1f10b4ed33f845",
-  "026_magical_items.sql": "a014ac7e2dc41328af077aa7327bc657fa50d513dbc0354d3e4fcaa457e6c331"
+  "026_magical_items.sql": "a014ac7e2dc41328af077aa7327bc657fa50d513dbc0354d3e4fcaa457e6c331",
+  "027_roll_log_message.sql": "9e7bd316c3600dc5574bd19fa17cb9a767fed527a6009c6ee605941f0c2f7eaa",
+  "028_roll_log_detail.sql": "b878d4c6b49040f818424a5e407a9cf33aaa9f7d8273b05fd06ba9c1c85fb4f2",
+  "029_content_locale.sql": "0f1226c161254e8ce1801c492b53308fd1dee74af52f67ddab0908f3ed582000",
+  "030_weapon_range.sql": "4701cf670b934de065409ef0838cfe2d87cbc8c92d458541009eab418fcd3bf4",
+  "031_condition_text.sql": "99b1fccac1c1b0e602d11c00aee276c3db9975237bdbb6d5a3df7428bba4ccb4"
 }
