@@ -1,7 +1,10 @@
 import type { DatabasePort } from '../db/DatabasePort';
 import { getPack } from '../db/repositories/sources';
+import { isLocale, type Locale } from '../i18n/messages';
+import { serverTranslator } from '../i18n/server';
 import type { PackFile } from '../models/ContentPack';
 import type { PackSummary } from '../models/PackSummary';
+import type { Translate } from './diagnostics';
 import {
   importPack,
   type ImportMode,
@@ -19,6 +22,8 @@ export interface ImportTextOptions {
    *  itself defaults to `replace`. */
   mode?: ImportMode;
   newSlug?: string;
+  /** The catalogue the returned diagnostics speak. */
+  locale?: Locale;
 }
 
 export type PackImportOutcome =
@@ -31,7 +36,10 @@ export async function importPackText(
   options: ImportTextOptions = {},
   onProgress?: ImportProgressHandler,
 ): Promise<PackImportOutcome> {
-  const { file } = parsePack(contents);
+  let locale: Locale = 'en';
+  if (isLocale(options.locale)) locale = options.locale;
+  const t = serverTranslator(locale);
+  const { file } = parsePack(contents, t);
 
   if (options.mode === undefined) {
     const installed = await getPack(port, file.source.key);
@@ -40,18 +48,20 @@ export async function importPackText(
     }
   }
 
-  const result = await importPack(port, file, options, onProgress);
+  const result = await importPack(port, file, options, onProgress, t);
   return { status: 'imported', file, result };
 }
 
-function parsePack(contents: string): PackStructureResult {
+function parsePack(contents: string, t: Translate): PackStructureResult {
   let input: unknown;
   try {
     input = JSON.parse(contents);
   } catch (error) {
-    throw new PackValidationError([`a pack file must be valid JSON: ${describeError(error)}`]);
+    throw new PackValidationError([
+      t({ key: 'pack.structure.badJson', values: { detail: describeError(error) } }),
+    ]);
   }
-  return validateStructure(input);
+  return validateStructure(input, t);
 }
 
 function describeError(error: unknown): string {

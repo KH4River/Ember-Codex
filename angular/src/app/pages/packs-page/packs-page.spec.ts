@@ -14,6 +14,7 @@ describe('PacksPage', () => {
     list: vi.fn(),
     import: vi.fn(),
     importPicked: vi.fn(),
+    importTranslation: vi.fn(),
     export: vi.fn(),
     remove: vi.fn(),
   };
@@ -22,6 +23,7 @@ describe('PacksPage', () => {
     slug: 'my-homebrew',
     name: 'My Homebrew',
     version: '1.0.0',
+    locale: 'en',
     importedAt: '2026-11-10T18:00:00Z',
     supersededBy: null,
   };
@@ -324,5 +326,36 @@ describe('PacksPage', () => {
 
     expect(text(fixture)).toContain('needs the desktop or mobile app');
     expect(packsService.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports what a translation file changed, and what it could not find', async () => {
+    packsService.importTranslation.mockResolvedValue({
+      status: 'ok',
+      report: {
+        source: 'my-homebrew',
+        locale: 'es',
+        translated: 3,
+        missing: ['spell/fireball'],
+      },
+    });
+
+    const fixture = await open();
+    await click(fixture, 'Import translation');
+
+    expect(text(fixture)).toContain('Translated 3 entries of "my-homebrew".');
+    expect(text(fixture)).toContain('1 entries matched no installed row.');
+    expect(packsService.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders a refused translation instead of a count', async () => {
+    packsService.importTranslation.mockResolvedValue({
+      status: 'invalid',
+      problems: ['this file is not an Ember Codex translation'],
+    });
+
+    const fixture = await open();
+    await click(fixture, 'Import translation');
+
+    expect(text(fixture)).toContain('not an Ember Codex translation');
   });
 });

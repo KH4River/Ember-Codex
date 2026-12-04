@@ -1,3 +1,5 @@
+import { EN } from '../i18n/en';
+import { renderDisplay } from '../i18n/messages';
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
 import type { Character } from '../models/Character';
@@ -171,7 +173,9 @@ describe('a pack the app has no code for', () => {
 
     const bolt = sheet.actions.find((entry) => entry.ref === 'oracle/fate-bolt');
     if (bolt === undefined) throw new Error('the attack did not import');
-    expect(bolt.costs.map((cost) => cost.label)).toEqual(['1 Fate Cards']);
+    expect(bolt.costs.map((cost) => renderDisplay(EN, cost.label))).toEqual([
+      '1 Fate Cards',
+    ]);
     expect(bolt.steps).toEqual([
       expect.objectContaining({
         kind: 'attack',
@@ -220,6 +224,8 @@ describe('a pack the app has no code for', () => {
 
     expect(whisper.activation).toBe('manual');
     expect(whisper.steps).toEqual([]);
-    expect(whisper.note).toContain('The app cannot resolve it.');
+    expect(whisper.note === null ? '' : renderDisplay(EN, whisper.note)).toContain(
+      'The app cannot resolve it.',
+    );
   });
 });

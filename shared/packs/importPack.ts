@@ -28,6 +28,7 @@ import type {
   PackStartingEquipment,
   PackSubclass,
   PackWeapon,
+  PackWeaponRange,
 } from '../models/ContentPack';
 import type {
   PackAbilityAction,
@@ -35,6 +36,7 @@ import type {
   PackResource,
 } from '../models/Sheet';
 import type { PackDuration } from '../models/ContentPack';
+import { defaultTranslate, tableName, type Translate } from './diagnostics';
 import {
   CLOSED_TABLES,
   KEYED_TABLES,
@@ -99,10 +101,6 @@ function summariseBlockers(blockers: string[]): string {
   if (blockers.length === 1) return `this pack cannot be imported: ${blockers[0]}`;
   const listed = blockers.map((blocker) => `  - ${blocker}`).join('\n');
   return `this pack cannot be imported, ${blockers.length} blockers:\n${listed}`;
-}
-
-function tableNameInProse(table: string): string {
-  return table.replace(/_/g, ' ');
 }
 
 function bool(value: boolean): number {
@@ -218,7 +216,11 @@ class ImportSession implements DatabasePort {
     grant_kind: string;
   }[];
 
-  constructor(private readonly port: DatabasePort) {}
+  constructor(
+    private readonly port: DatabasePort,
+    /** Every diagnostic this import raises speaks this catalogue. */
+    readonly t: Translate,
+  ) {}
 
   open(): Promise<void> {
     return this.port.open();
@@ -671,6 +673,7 @@ async function targetSlugFor(
   file: PackFile,
   existing: PackSourceRow | undefined,
   options: ImportOptions,
+  t: Translate,
 ): Promise<string> {
   const mode = options.mode ?? 'replace';
   if (mode === 'replace') return file.source.key;
@@ -679,16 +682,16 @@ async function targetSlugFor(
   const newSlug = options.newSlug?.trim();
   if (!newSlug) {
     throw new PackImportError([
-      `the pack "${file.source.key}" is already installed; choose a new key to keep both`,
+      t({ key: 'pack.import.alreadyInstalled', values: { key: file.source.key } }),
     ]);
   }
   if (newSlug === existing.slug) {
     throw new PackImportError([
-      `the new key must differ from "${existing.slug}"; choose replace to update it in place`,
+      t({ key: 'pack.import.sameKey', values: { slug: existing.slug } }),
     ]);
   }
   if (await findPackSource(port, newSlug)) {
-    throw new PackImportError([`a pack named "${newSlug}" is already installed`]);
+    throw new PackImportError([t({ key: 'pack.import.slugTaken', values: { slug: newSlug } })]);
   }
   return newSlug;
 }
@@ -772,12 +775,19 @@ async function requiredCode(
   value: string | undefined,
 ): Promise<number> {
   if (value === undefined) {
-    throw new PackImportError([`a ${tableNameInProse(table)} value is required`]);
+    throw new PackImportError([
+      port.t({ key: 'pack.import.valueRequired', values: { table: tableName(table, port.t) } }),
+    ]);
   }
   const column = CLOSED_TABLES[table];
   const id = await port.codeId(table, column, value);
   if (id === undefined) {
-    throw new PackImportError([`"${value}" is not a known ${tableNameInProse(table)}`]);
+    throw new PackImportError([
+      port.t({
+        key: 'pack.import.unknownValue',
+        values: { value, table: tableName(table, port.t) },
+      }),
+    ]);
   }
   return id;
 }
@@ -798,7 +808,12 @@ async function requiredReference(
 ): Promise<number> {
   const result = await port.referenceId(table, value, sourceId);
   if (result.found) return result.id;
-  throw new PackImportError([`"${value}" is not a known ${tableNameInProse(table)}`]);
+  throw new PackImportError([
+    port.t({
+      key: 'pack.import.unknownValue',
+      values: { value, table: tableName(table, port.t) },
+    }),
+  ]);
 }
 
 type FeatureOwner = 'class_id' | 'subclass_id' | 'species_id' | 'variant_id' | 'background_id';
@@ -916,30 +931,53 @@ async function writeContent(
   progress: ImportProgressReporter,
 ): Promise<PackIds> {
   const ids = newPackIds();
+  const { t } = port;
 
-  await progress.step('Vocabulary', () => writeVocabulary(port, file, sourceId, ids));
-  await progress.step('Origins', () => writeOrigins(port, file, sourceId, ids));
-  await progress.step('Classes', () => writeClasses(port, file, sourceId, ids));
-  await progress.step('Feats', () => writeFeats(port, file, sourceId, ids));
-  await progress.step('Invocations', () => writeInvocations(port, file, sourceId, ids));
-  await progress.step('Features', () => writeFeatures(port, sourceId, ids, features));
-  await progress.step('Resources', () =>
+  await progress.step(t({ key: 'pack.progress.vocabulary' }), () =>
+    writeVocabulary(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.origins' }), () =>
+    writeOrigins(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.classes' }), () =>
+    writeClasses(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.feats' }), () =>
+    writeFeats(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.invocations' }), () =>
+    writeInvocations(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.features' }), () =>
+    writeFeatures(port, sourceId, ids, features),
+  );
+  await progress.step(t({ key: 'pack.progress.resources' }), () =>
     writeResources(port, file, sourceId, ids, features),
   );
-  await progress.step('Feature choices', () =>
+  await progress.step(t({ key: 'pack.progress.featureChoices' }), () =>
     writeFeatureChoices(port, sourceId, ids, features),
   );
-  await progress.step('Background tools', () =>
+  await progress.step(t({ key: 'pack.progress.backgroundTools' }), () =>
     writeBackgroundToolChoices(port, file, sourceId, ids),
   );
-  await progress.step('Spells', () => writeSpells(port, file, sourceId, ids));
-  await progress.step('Effects', () => writeEffects(port, sourceId, ids, effects));
-  await progress.step('Items', () => writeItems(port, file, sourceId, ids));
-  await progress.step('Actions', () => writeActions(port, file, sourceId, ids, features));
-  await progress.step('Starting equipment', () =>
+  await progress.step(t({ key: 'pack.progress.spells' }), () =>
+    writeSpells(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.effects' }), () =>
+    writeEffects(port, sourceId, ids, effects),
+  );
+  await progress.step(t({ key: 'pack.progress.items' }), () =>
+    writeItems(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.actions' }), () =>
+    writeActions(port, file, sourceId, ids, features),
+  );
+  await progress.step(t({ key: 'pack.progress.startingEquipment' }), () =>
     writeStartingEquipment(port, file, sourceId, ids),
   );
-  await progress.step('Premades', () => writePremades(port, file, sourceId, ids));
+  await progress.step(t({ key: 'pack.progress.premades' }), () =>
+    writePremades(port, file, sourceId, ids),
+  );
 
   return ids;
 }
@@ -1889,7 +1927,14 @@ async function writePremades(
       );
       if (belongs === undefined) {
         throw new PackImportError([
-          `premade "${premade.key}" chooses variant "${premade.variant}" which does not belong to species "${premade.species}"`,
+          port.t({
+            key: 'pack.import.premadeVariant',
+            values: {
+              key: premade.key,
+              variant: premade.variant,
+              species: premade.species,
+            },
+          }),
         ]);
       }
     }
@@ -2016,7 +2061,7 @@ async function writeBackgroundSatellites(
   const backgroundId = ids.backgrounds.get(background.key)!;
   if (background.abilities.length !== 3) {
     throw new PackImportError([
-      `background "${background.key}" must list exactly three abilities`,
+      port.t({ key: 'pack.import.backgroundAbilities', values: { key: background.key } }),
     ]);
   }
 
@@ -2365,15 +2410,22 @@ async function writeChoice(
   if (choice === undefined) return;
 
   if (!Number.isInteger(choice.choose) || choice.choose < 1) {
-    throw new PackImportError([`a class ${kind} choice must have a count of at least 1`]);
+    throw new PackImportError([
+      port.t({ key: 'pack.import.choiceCount', values: { kind } }),
+    ]);
   }
   const from = choice.from ?? [];
   if (from.length === 0) {
-    throw new PackImportError([`a class ${kind} choice must offer at least one ${kind}`]);
+    throw new PackImportError([
+      port.t({ key: 'pack.import.choiceFrom', values: { kind } }),
+    ]);
   }
   if (choice.choose > from.length) {
     throw new PackImportError([
-      `a class ${kind} choice cannot require ${choice.choose} picks from ${from.length}`,
+      port.t({
+        key: 'pack.import.choiceTooMany',
+        values: { kind, choose: choice.choose, total: from.length },
+      }),
     ]);
   }
 
@@ -2822,7 +2874,9 @@ async function writeWeapon(
   sourceId: number,
 ): Promise<void> {
   if (weapon.damageType === undefined) {
-    throw new PackImportError([`weapon "${itemKey}" has no damage type`]);
+    throw new PackImportError([
+      port.t({ key: 'pack.import.weaponDamage', values: { key: itemKey } }),
+    ]);
   }
 
   const categoryId = await requiredCode(port, 'weapon_category', weapon.category);
@@ -2837,10 +2891,15 @@ async function writeWeapon(
     ammunitionId = await requiredReference(port, 'item', weapon.ammunition, sourceId);
     if (!(await port.hasAmmunition(ammunitionId))) {
       throw new PackImportError([
-        `weapon "${itemKey}" references "${weapon.ammunition}" but that item is not ammunition`,
+        port.t({
+          key: 'pack.import.weaponAmmunition',
+          values: { key: itemKey, ammunition: weapon.ammunition },
+        }),
       ]);
     }
   }
+
+  const thrown = thrownRangeOf(weapon.thrownRange);
 
   const values = [
     categoryId,
@@ -2850,7 +2909,10 @@ async function writeWeapon(
     weapon.versatileDice ?? null,
     weapon.attackBonus ?? 0,
     weapon.damageBonus ?? 0,
-    weapon.thrownRange ?? null,
+    thrown?.normal ?? null,
+    thrown?.long ?? null,
+    weapon.range?.normal ?? null,
+    weapon.range?.long ?? null,
     ammunitionId,
   ];
 
@@ -2858,8 +2920,9 @@ async function writeWeapon(
     await port.run(
       `UPDATE weapon
           SET category_id = ?, damage_dice = ?, damage_type_id = ?, mastery_property_id = ?,
-              versatile_dice = ?, attack_bonus = ?, damage_bonus = ?, thrown_range = ?,
-              ammunition_id = ?
+              versatile_dice = ?, attack_bonus = ?, damage_bonus = ?,
+              thrown_range = ?, thrown_range_long = ?,
+              range_normal = ?, range_long = ?, ammunition_id = ?
         WHERE item_id = ?`,
       [...values, itemId],
     );
@@ -2869,11 +2932,21 @@ async function writeWeapon(
   await port.run(
     `INSERT INTO weapon
        (item_id, category_id, damage_dice, damage_type_id, mastery_property_id,
-        versatile_dice, attack_bonus, damage_bonus, thrown_range, ammunition_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        versatile_dice, attack_bonus, damage_bonus, thrown_range, thrown_range_long,
+        range_normal, range_long, ammunition_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [itemId, ...values],
   );
   port.rememberWeapon(itemId, true);
+}
+
+/** A pack written before the pair carries one number: the normal range. */
+function thrownRangeOf(
+  range: PackWeapon['thrownRange'],
+): PackWeaponRange | null {
+  if (range === undefined) return null;
+  if (typeof range === 'number') return { normal: range };
+  return range;
 }
 
 async function writeArmour(
@@ -3055,9 +3128,16 @@ async function findRemovalBlockers(
   file: PackFile,
 ): Promise<string[]> {
   const removed = await usagesOfRemovedRows(port, sourceId, declaredKeys(file));
-  return removed.map(
-    ({ table, slug, usage }) =>
-      `cannot replace: ${tableNameInProse(table)} "${slug}" was removed in this version but is used by character "${usage.character}" (${usage.via})`,
+  return removed.map(({ table, slug, usage }) =>
+    port.t({
+      key: 'pack.import.replaceInUse',
+      values: {
+        table: tableName(table, port.t),
+        slug,
+        character: usage.character,
+        via: usage.via,
+      },
+    }),
   );
 }
 
@@ -3083,7 +3163,10 @@ async function deleteRemoved(
         await port.flush();
       } catch {
         throw new PackImportError([
-          `cannot remove ${tableNameInProse(table)} "${row.slug}"; it is still referenced`,
+          port.t({
+            key: 'pack.import.removeInUse',
+            values: { table: tableName(table, port.t), slug: row.slug },
+          }),
         ]);
       }
       port.forget(table, sourceId, row.slug);
@@ -3096,18 +3179,19 @@ export async function importPack(
   input: unknown,
   options: ImportOptions = {},
   onProgress?: ImportProgressHandler,
+  t: Translate = defaultTranslate,
 ): Promise<ImportResult> {
   const startedAt = Date.now();
-  const session = new ImportSession(port);
+  const session = new ImportSession(port, t);
   const progress = new ImportProgressReporter(
     IMPORT_STEPS,
     () => session.rowsWritten,
     onProgress,
   );
-  progress.start('Reading the pack');
-  const { file, warnings } = await validatePack(new ReadOncePort(port), input);
+  progress.start(t({ key: 'pack.progress.reading' }));
+  const { file, warnings } = await validatePack(new ReadOncePort(port), input, t);
   const existing = await findPackSource(port, file.source.key);
-  const slug = await targetSlugFor(port, file, existing, options);
+  const slug = await targetSlugFor(port, file, existing, options, t);
   const replacesExisting = existing !== undefined && existing.slug === slug;
 
   await port.exec('BEGIN');
@@ -3129,7 +3213,7 @@ export async function importPack(
     const ids = await writeContent(session, file, sourceId, features, effects, progress);
 
     const blockers: string[] = [];
-    await progress.step('Writing owners', () =>
+    await progress.step(t({ key: 'pack.progress.writingOwners' }), () =>
       writeSatellites(session, file, sourceId, ids, features, effects, blockers),
     );
     if (replacesExisting) {
@@ -3141,7 +3225,7 @@ export async function importPack(
     // is the first-launch path, where walking every keyed table would only ask
     // the database twenty times for an empty answer.
     if (replacesExisting) {
-      await progress.step('Removing old rows', () =>
+      await progress.step(t({ key: 'pack.progress.removing' }), () =>
         deleteRemoved(session, sourceId, file),
       );
     }

@@ -7,6 +7,7 @@ import {
   listOrigins,
   listPremades,
 } from '../db/repositories/creation-choices';
+import { writeSetting } from '../db/repositories/settings';
 import { listPacks } from '../db/repositories/sources';
 import type { Character } from '../models/Character';
 import { characterFixture } from '../testing/character-fixture';
@@ -45,6 +46,23 @@ describe('built-in SRD content', () => {
       slug: 'ember-starters',
       name: 'Ember Codex Starters',
     });
+  });
+
+  it('seeds both bundled packs in the stored Spanish edition', async () => {
+    await writeSetting(port, 'ui_locale', 'es');
+
+    await ensureSrdContent(port);
+
+    const packs = await listPacks(port);
+    expect(packs.find((entry) => entry.slug === 'srd-5.2.1')).toMatchObject({
+      name: 'Documento de referencia del sistema 5.2.1',
+      locale: 'es',
+    });
+    expect(packs.find((entry) => entry.slug === 'ember-starters')).toMatchObject({
+      name: 'Iniciados de Ember Codex',
+      locale: 'es',
+    });
+    expect((await listPremades(port)).map((entry) => entry.name)).toContain('Lia Belladona');
   });
 
   it('offers the starter premades against the bundled SRD', async () => {

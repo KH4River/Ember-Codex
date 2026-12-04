@@ -10,6 +10,7 @@ const starterPack: PackFile = {
     key: 'ember-starters',
     name: 'Ember Codex Starters',
     version: '1.0.0',
+    locale: 'en',
     license: null,
     attribution: null,
   },

@@ -1,6 +1,7 @@
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
+import { serverTranslator } from '../i18n/server';
 import type { PackFile } from '../models/ContentPack';
 import { importPack } from './importPack';
 import { removePack } from './removePack';
@@ -108,6 +109,28 @@ describe('removing a pack', () => {
     await expect(removePack(port, 'nope')).rejects.toThrow(
       'no pack named "nope" is installed',
     );
+  });
+
+  it('speaks the catalogue it is given, keeping the character and the table as data', async () => {
+    await importPack(port, itemPack());
+    const characterId = await addCharacter();
+    const item = await port.get<{ id: number }>('SELECT id FROM item WHERE slug = ?', [
+      'ember-dagger',
+    ]);
+    await port.run('INSERT INTO character_item (character_id, item_id) VALUES (?, ?)', [
+      characterId,
+      item!.id,
+    ]);
+
+    const outcome = await removePack(port, 'my-homebrew', serverTranslator('es'));
+    expect(outcome).toMatchObject({
+      removed: false,
+      blockers: [
+        'no se puede quitar el paquete "my-homebrew": especie "elf" lo usa el personaje "Thia" (player_character)',
+        'no se puede quitar el paquete "my-homebrew": trasfondo "wayfarer" lo usa el personaje "Thia" (player_character)',
+        'no se puede quitar el paquete "my-homebrew": objeto "ember-dagger" lo usa el personaje "Thia" (character_item)',
+      ],
+    });
   });
 
   it('clears the predecessor pointer when the successor is removed', async () => {

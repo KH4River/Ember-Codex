@@ -84,4 +84,18 @@ describe('importing pack text', () => {
     expect((thrown as PackValidationError).problems[0]).toContain('valid JSON');
     expect(await sourceCount()).toBe(0);
   });
+
+  it('reports that refusal in the language its options name', async () => {
+    let thrown: unknown;
+    try {
+      await importPackText(port, '{"format":', { locale: 'es' });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(PackValidationError);
+    expect((thrown as PackValidationError).problems[0]).toContain(
+      'debe ser JSON válido',
+    );
+  });
 });

@@ -159,6 +159,7 @@ export const packFixture: PackFile = {
     key: 'my-homebrew',
     name: 'My Homebrew',
     version: '1.0.0',
+    locale: 'en',
     license: 'CC-BY-4.0',
     attribution: "Adventurer's Almanac, used with permission",
   },
@@ -392,7 +393,7 @@ export const packFixture: PackFile = {
         damageDice: '1d4',
         damageType: 'piercing',
         masteryProperty: 'nick',
-        thrownRange: 20,
+        thrownRange: { normal: 20, long: 60 },
         properties: ['finesse', 'light'],
       },
       effects: [
@@ -775,23 +776,23 @@ INSERT INTO armour (item_id, armour_type, base_ac, max_dex_bonus, stealth_disadv
 
 INSERT INTO weapon
   (item_id, category_id, damage_dice, damage_type_id, versatile_dice, attack_bonus,
-   damage_bonus, thrown_range, ammunition_id, mastery_property_id)
+   damage_bonus, thrown_range, thrown_range_long, ammunition_id, mastery_property_id)
 VALUES
   ((SELECT id FROM item WHERE slug = 'ember-dagger'),
    (SELECT id FROM weapon_category WHERE code = 'simple_melee'), '1d4',
-   (SELECT id FROM damage_type WHERE slug = 'piercing'), NULL, 0, 0, 20, NULL,
+   (SELECT id FROM damage_type WHERE slug = 'piercing'), NULL, 0, 0, 20, 60, NULL,
    (SELECT id FROM mastery_property WHERE code = 'nick')),
   ((SELECT id FROM item WHERE slug = 'longsword'),
    (SELECT id FROM weapon_category WHERE code = 'martial_melee'), '1d8',
-   (SELECT id FROM damage_type WHERE slug = 'slashing'), '1d10', 1, 1, NULL, NULL,
+   (SELECT id FROM damage_type WHERE slug = 'slashing'), '1d10', 1, 1, NULL, NULL, NULL,
    (SELECT id FROM mastery_property WHERE code = 'sap')),
   ((SELECT id FROM item WHERE slug = 'rapier'),
    (SELECT id FROM weapon_category WHERE code = 'martial_melee'), '1d8',
-   (SELECT id FROM damage_type WHERE slug = 'piercing'), NULL, 0, 0, NULL, NULL,
+   (SELECT id FROM damage_type WHERE slug = 'piercing'), NULL, 0, 0, NULL, NULL, NULL,
    (SELECT id FROM mastery_property WHERE code = 'vex')),
   ((SELECT id FROM item WHERE slug = 'shortbow'),
    (SELECT id FROM weapon_category WHERE code = 'simple_ranged'), '1d6',
-   (SELECT id FROM damage_type WHERE slug = 'piercing'), NULL, 0, 0, NULL,
+   (SELECT id FROM damage_type WHERE slug = 'piercing'), NULL, 0, 0, NULL, NULL,
    (SELECT item_id FROM ammunition WHERE item_id = (SELECT id FROM item WHERE slug = 'arrow')),
    (SELECT id FROM mastery_property WHERE code = 'vex'));
 

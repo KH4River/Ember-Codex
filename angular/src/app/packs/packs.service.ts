@@ -5,9 +5,11 @@ import type { PackSummary } from '@/models/PackSummary';
 import type { ImportProgressHandler } from '@/packs/importPack';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
+import type { TranslationResult } from '@/packs/translation';
 
 import { DatabaseService } from '@/shell/database.service';
 import { JsonFilesService } from '@/shell/json-files.service';
+import { LocaleService } from '@/locale/locale.service';
 
 /** The pack feature's entry point: the page and any future extractor call this
  *  and nothing below it. */
@@ -15,6 +17,7 @@ import { JsonFilesService } from '@/shell/json-files.service';
 export class PacksService {
   private readonly database = inject(DatabaseService);
   private readonly files = inject(JsonFilesService);
+  private readonly locale = inject(LocaleService);
 
   list(): Promise<PackSummary[]> {
     return this.database.listPacks();
@@ -25,10 +28,11 @@ export class PacksService {
     options: ImportTextOptions = {},
     onProgress?: ImportProgressHandler,
   ): Promise<PackImportResult> {
+    const localized: ImportTextOptions = { ...options, locale: this.locale.locale() };
     if (onProgress === undefined) {
-      return this.database.importPack(contents, options);
+      return this.database.importPack(contents, localized);
     }
-    return this.database.importPack(contents, options, onProgress);
+    return this.database.importPack(contents, localized, onProgress);
   }
 
   /** Null means the user cancelled the picker. */
@@ -44,12 +48,21 @@ export class PacksService {
   }
 
   async export(slug: string): Promise<boolean> {
-    const contents = await this.database.exportPack(slug);
+    const contents = await this.database.exportPack(slug, this.locale.locale());
     return this.files.saveJson(contents, safeFileName(slug));
   }
 
+  /** Null means the user cancelled the picker. */
+  async importTranslation(): Promise<TranslationResult | null> {
+    const opened = await this.files.openJson();
+    if (opened === null) {
+      return null;
+    }
+    return this.database.importTranslation(opened.contents, this.locale.locale());
+  }
+
   remove(slug: string): Promise<PackRemoval> {
-    return this.database.removePack(slug);
+    return this.database.removePack(slug, this.locale.locale());
   }
 }
 

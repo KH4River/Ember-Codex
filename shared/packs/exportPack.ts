@@ -55,6 +55,7 @@ import type {
   PackAbilityStep,
   PackResource,
 } from '../models/Sheet';
+import { defaultTranslate, type Translate } from './diagnostics';
 
 /** Reads one pack's rows back out as the file that would write them. Every
  *  list is sorted so the same database exports to the same bytes twice. */
@@ -91,17 +92,27 @@ type DamageModifierJunction = keyof typeof DAMAGE_MODIFIER_JUNCTIONS;
 /** Which of the five owner columns a feature hangs off. */
 type FeatureOwner = 'class_id' | 'subclass_id' | 'species_id' | 'variant_id' | 'background_id';
 
-export async function exportPack(port: DatabasePort, sourceSlug: string): Promise<string> {
+export async function exportPack(
+  port: DatabasePort,
+  sourceSlug: string,
+  t: Translate = defaultTranslate,
+): Promise<string> {
   const source = await port.get<{
     id: number;
     slug: string;
     name: string;
     version: string;
+    locale: string;
     license: string | null;
     attribution: string | null;
-  }>('SELECT id, slug, name, version, license, attribution FROM source WHERE slug = ?', [sourceSlug]);
+  }>(
+    'SELECT id, slug, name, version, locale, license, attribution FROM source WHERE slug = ?',
+    [sourceSlug],
+  );
 
-  if (source === undefined) throw new Error(`no pack named "${sourceSlug}" is installed`);
+  if (source === undefined) {
+    throw new Error(t({ key: 'pack.remove.unknown', values: { slug: sourceSlug } }));
+  }
 
   const pack: Pack = { port, sourceId: source.id, sourceSlug: source.slug };
 
@@ -114,6 +125,7 @@ export async function exportPack(port: DatabasePort, sourceSlug: string): Promis
       key: source.slug,
       name: source.name,
       version: source.version,
+      locale: source.locale,
       license: source.license,
       attribution: source.attribution,
     },
@@ -2125,11 +2137,16 @@ async function weapon(pack: Pack, item: { id: number }): Promise<PackWeapon | un
     attack_bonus: number;
     damage_bonus: number;
     thrown_range: number | null;
+    thrown_range_long: number | null;
+    range_normal: number | null;
+    range_long: number | null;
     ammunition_slug: string | null;
     ammunition_owner: string | null;
   }>(
     `SELECT wc.code AS category, w.damage_dice, dt.slug AS damage_type, mp.code AS mastery_property,
-            w.versatile_dice, w.attack_bonus, w.damage_bonus, w.thrown_range,
+            w.versatile_dice, w.attack_bonus, w.damage_bonus,
+            w.thrown_range, w.thrown_range_long,
+            w.range_normal, w.range_long,
             ai.slug AS ammunition_slug, ao.slug AS ammunition_owner
        FROM weapon w
        JOIN weapon_category wc ON wc.id = w.category_id
@@ -2158,7 +2175,17 @@ async function weapon(pack: Pack, item: { id: number }): Promise<PackWeapon | un
     versatileDice: orUndefined(row.versatile_dice),
     attackBonus: orUndefinedWhenZero(row.attack_bonus),
     damageBonus: orUndefinedWhenZero(row.damage_bonus),
-    thrownRange: orUndefined(row.thrown_range),
+    thrownRange:
+      row.thrown_range === null
+        ? undefined
+        : {
+            normal: row.thrown_range,
+            long: orUndefined(row.thrown_range_long),
+          },
+    range:
+      row.range_normal === null
+        ? undefined
+        : { normal: row.range_normal, long: orUndefined(row.range_long) },
     properties: orAbsent(properties.map((property) => property.code)),
   };
   if (row.ammunition_slug !== null) {

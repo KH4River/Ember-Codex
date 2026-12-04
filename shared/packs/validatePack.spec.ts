@@ -1,6 +1,7 @@
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
+import { serverTranslator } from '../i18n/server';
 import { PackValidationError, packWarnings, validatePack, validateStructure } from './validatePack';
 import type {
   PackBackground,
@@ -283,6 +284,16 @@ describe('pack validation', () => {
     it('rejects a pack with no key', () => {
       const file = { ...aPackFile(), source: { name: 'Nameless' } };
       expect(() => validateStructure(file)).toThrow(/"source.key" must be a non-empty string/);
+    });
+
+    it('accepts en and es source locales and rejects anything else', () => {
+      const file = aPackFile();
+      expect(() =>
+        validateStructure({ ...file, source: { ...file.source, locale: 'es' } }),
+      ).not.toThrow();
+      expect(() =>
+        validateStructure({ ...file, source: { ...file.source, locale: 'fr' } }),
+      ).toThrow(/"source.locale" must be "en" or "es"/);
     });
 
     it('rejects null, which is not an object', () => {
@@ -604,6 +615,40 @@ describe('pack validation', () => {
       expect(await problemsFoundIn(file)).toEqual([
         'skill "acrobatics" already exists as global vocabulary — reference it rather than redefining it',
       ]);
+    });
+  });
+
+  describe('the language of a diagnostic', () => {
+    it('reports a shape problem in Spanish, as a sentence rather than a key', () => {
+      expect(() => validateStructure([], serverTranslator('es'))).toThrow(
+        /un archivo de paquete debe ser un objeto JSON, se recibió un array/,
+      );
+    });
+
+    it('reports a missing reference in Spanish and leaves the path and the value alone', async () => {
+      const file = {
+        ...aPackFile(),
+        spells: [
+          aSpell({
+            damageTypes: [{ damageType: 'fireblet', selection: 'fixed', delivery: 'cast' }],
+          }),
+        ],
+      };
+      await expect(validatePack(port, file, serverTranslator('es'))).rejects.toMatchObject({
+        problems: [
+          '"fireblet" no es un valor conocido de tipo de daño: lo usa conjuro "searing-smite" en spells[0].damageTypes[0].damageType',
+        ],
+      });
+    });
+
+    it('reports a warning in Spanish too, since the success report shows it', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        backgrounds: [aBackground({ toolChoice: { from: [], choose: 1 } })],
+      };
+      expect(packWarnings(file, serverTranslator('es'))).toContain(
+        'backgrounds[0].toolChoice no tiene ninguna reserva; el trasfondo no concede elección de herramienta',
+      );
     });
   });
 });

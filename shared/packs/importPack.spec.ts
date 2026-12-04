@@ -459,6 +459,36 @@ describe('importing a pack', () => {
     expect(row!.ammunition_id).not.toBeNull();
   });
 
+  it('reads a single-number thrown range as its normal range', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      items: [
+        {
+          key: 'javelin',
+          name: 'Javelin',
+          weight: 2,
+          costCp: 50,
+          requiresAttunement: false,
+          weapon: {
+            category: 'simple_melee',
+            damageDice: '1d6',
+            damageType: 'piercing',
+            thrownRange: 30,
+          },
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const row = await port.get<{ thrown_range: number; thrown_range_long: number | null }>(
+      `SELECT w.thrown_range, w.thrown_range_long
+         FROM weapon w JOIN item i ON i.id = w.item_id
+        WHERE i.slug = 'javelin'`,
+    );
+    expect(row).toEqual({ thrown_range: 30, thrown_range_long: null });
+  });
+
   it('refuses a weapon that references an item which is not ammunition', async () => {
     const pack: PackFile = {
       ...anEnvelope(),

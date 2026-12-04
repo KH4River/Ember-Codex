@@ -6,7 +6,9 @@ import type { PackImportResult } from '@/api/DatabaseApi';
 import type { PackSummary } from '@/models/PackSummary';
 import type { ImportCount, ImportProgress, ImportResult } from '@/packs/importPack';
 import type { ImportTextOptions } from '@/packs/importPackText';
+import type { TranslationReport } from '@/packs/translation';
 import { PacksService } from '@/packs/packs.service';
+import { LocaleService } from '@/locale/locale.service';
 
 export interface PendingImport {
   contents: string;
@@ -38,6 +40,7 @@ export interface ImportReport {
 })
 export class PacksPage {
   private readonly packsService = inject(PacksService);
+  protected readonly locale = inject(LocaleService);
 
   readonly packs = signal<PackSummary[]>([]);
   readonly problems = signal<string[]>([]);
@@ -66,6 +69,36 @@ export class PacksPage {
     });
   }
 
+  /** A translation file changes the text of an installed pack's rows, so it goes
+   *  through the same file seam and the same busy/error handling. */
+  async importTranslation(): Promise<void> {
+    await this.busyDuring(async () => {
+      const result = await this.packsService.importTranslation();
+      if (result === null) {
+        return;
+      }
+      if (result.status === 'invalid') {
+        this.problems.set(result.problems);
+        return;
+      }
+      this.notice.set(this.translationNotice(result.report));
+      await this.load();
+    });
+  }
+
+  private translationNotice(report: TranslationReport): string {
+    const done = this.locale.t({
+      key: 'packs.translationDone',
+      values: { count: report.translated, source: report.source },
+    });
+    if (report.missing.length === 0) return done;
+    const missing = this.locale.t({
+      key: 'packs.translationMissing',
+      values: { count: report.missing.length },
+    });
+    return `${done} ${missing}`;
+  }
+
   async replaceInstalled(): Promise<void> {
     const pending = this.pendingImport();
     if (pending === null) {
@@ -81,7 +114,7 @@ export class PacksPage {
     }
     const newSlug = this.newKey().trim();
     if (newSlug === '') {
-      this.problems.set(['enter a new key to keep both packs']);
+      this.problems.set([this.locale.t({ key: 'packs.enterNewKey' })]);
       return;
     }
     await this.finishImport(pending.contents, { mode: 'keep-both', newSlug });
@@ -95,7 +128,7 @@ export class PacksPage {
   async exportPack(slug: string): Promise<void> {
     await this.busyDuring(async () => {
       if (await this.packsService.export(slug)) {
-        this.notice.set(`Exported "${slug}".`);
+        this.notice.set(this.locale.t({ key: 'packs.exported', values: { slug } }));
       }
     });
   }
@@ -116,9 +149,16 @@ export class PacksPage {
         return;
       }
       this.confirmingRemoval.set(null);
-      this.notice.set(`Removed "${pack.slug}".`);
+      this.notice.set(this.locale.t({ key: 'packs.removed', values: { slug: pack.slug } }));
       await this.load();
     });
+  }
+
+  /** A count row names a table, so it travels as the same identifier the
+   *  importer uses and the catalogue names it. An unknown table keeps its key
+   *  rather than disappearing from the report. */
+  tableLabel(table: string): string {
+    return this.locale.tStored(`pack.table.${table}`, null) ?? table;
   }
 
   private async finishImport(contents: string, options: ImportTextOptions): Promise<void> {
@@ -163,7 +203,7 @@ export class PacksPage {
     try {
       this.packs.set(await this.packsService.list());
     } catch (error) {
-      this.problems.set(problemsOf(error));
+      this.problems.set(problemsOf(error, this.locale.t({ key: 'error.packOperation' })));
     }
   }
 
@@ -175,7 +215,7 @@ export class PacksPage {
     try {
       await work();
     } catch (error) {
-      this.problems.set(problemsOf(error));
+      this.problems.set(problemsOf(error, this.locale.t({ key: 'error.packOperation' })));
     } finally {
       this.busy.set(false);
     }
@@ -184,11 +224,11 @@ export class PacksPage {
 
 /** The file seam and the transport still throw plain errors; the importer's
  *  two refusals arrive as data instead. */
-function problemsOf(error: unknown): string[] {
+function problemsOf(error: unknown, fallback: string): string[] {
   if (error instanceof Error) {
     return [error.message];
   }
-  return ['the pack operation failed'];
+  return [fallback];
 }
 
 function report(name: string, result: ImportResult): ImportReport {

@@ -93,6 +93,8 @@ export interface PackSource {
   key: string;
   name: string;
   version: string;
+  /** UI/content language of this edition. Absent means `en`. */
+  locale?: string;
   /** NULL means original content the user owns, which needs no credit. */
   license: string | null;
   /** Required whenever `license` is set. A CHECK enforces that in the DB. */
@@ -607,10 +609,20 @@ export interface PackWeapon {
   versatileDice?: string;
   attackBonus?: number;
   damageBonus?: number;
-  thrownRange?: number;
+  /** The thrown use's two ranges. A bare number is the normal range, which is
+   *  how a pack written before the pair still imports. */
+  thrownRange?: number | PackWeaponRange;
+  /** Feet. A melee weapon's reach, or a ranged weapon's normal range. */
+  range?: PackWeaponRange;
   /** Another item in this pack, or a `source/key` reference. */
   ammunition?: Ref;
   properties?: WeaponProperty[];
+}
+
+export interface PackWeaponRange {
+  normal: number;
+  /** The second number a ranged weapon prints after the slash. */
+  long?: number;
 }
 
 // ---- Premade recipes ----

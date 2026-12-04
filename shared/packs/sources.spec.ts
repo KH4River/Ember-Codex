@@ -2,6 +2,7 @@ import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
 import { getPack, listPacks } from '../db/repositories/sources';
+import { exportPack } from './exportPack';
 import { importPack } from './importPack';
 import { SRD_SQL, packFixture } from '../testing/pack-fixture';
 
@@ -29,6 +30,7 @@ describe('pack sources', () => {
         slug: 'my-homebrew',
         name: 'My Homebrew',
         version: '1.0.0',
+        locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
       },
@@ -36,10 +38,21 @@ describe('pack sources', () => {
         slug: 'srd-lite',
         name: 'SRD Lite',
         version: '1.0',
+        locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
       },
     ]);
+  });
+
+  it('stores, lists and exports the edition language', async () => {
+    await importPack(port, {
+      ...packFixture,
+      source: { ...packFixture.source, locale: 'es' },
+    });
+
+    expect(await getPack(port, 'my-homebrew')).toMatchObject({ locale: 'es' });
+    expect(JSON.parse(await exportPack(port, 'my-homebrew')).source.locale).toBe('es');
   });
 
   it('reports the successor slug after keeping both versions', async () => {

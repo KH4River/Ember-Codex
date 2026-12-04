@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { PackImportResult } from '@/api/DatabaseApi';
 import type { PackFile } from '@/models/ContentPack';
 import type { PackSummary } from '@/models/PackSummary';
+import { LocaleService } from '@/locale/locale.service';
 import { DatabaseService } from '@/shell/database.service';
 import { JsonFilesService } from '@/shell/json-files.service';
 
@@ -14,6 +15,7 @@ describe('PacksService', () => {
   const database = {
     listPacks: vi.fn(),
     importPack: vi.fn(),
+    importTranslation: vi.fn(),
     exportPack: vi.fn(),
     removePack: vi.fn(),
   };
@@ -27,6 +29,7 @@ describe('PacksService', () => {
     slug: 'my-homebrew',
     name: 'My Homebrew',
     version: '1.0.0',
+    locale: 'en',
     importedAt: '2026-11-10T18:00:00Z',
     supersededBy: null,
   };
@@ -67,6 +70,7 @@ describe('PacksService', () => {
         PacksService,
         { provide: DatabaseService, useValue: database },
         { provide: JsonFilesService, useValue: files },
+        { provide: LocaleService, useValue: { locale: () => 'en' } },
       ],
     }).compileComponents();
     service = TestBed.inject(PacksService);
@@ -78,11 +82,14 @@ describe('PacksService', () => {
     expect(await service.list()).toEqual([homebrew]);
   });
 
-  it('forwards import text and options', async () => {
+  it('forwards import text and options, in the current UI language', async () => {
     database.importPack.mockResolvedValue(imported);
 
     expect(await service.import('{"pack":true}', { mode: 'replace' })).toBe(imported);
-    expect(database.importPack).toHaveBeenCalledWith('{"pack":true}', { mode: 'replace' });
+    expect(database.importPack).toHaveBeenCalledWith('{"pack":true}', {
+      mode: 'replace',
+      locale: 'en',
+    });
   });
 
   it('forwards the picked text, and a cancelled picker is null', async () => {
@@ -102,10 +109,30 @@ describe('PacksService', () => {
     expect(files.saveJson).toHaveBeenCalledWith('{"pack":true}', 'my-homebrew.json');
   });
 
-  it('forwards removal and returns its outcome', async () => {
+  it('forwards removal in the current UI language and returns its outcome', async () => {
     database.removePack.mockResolvedValue({ removed: true });
 
     expect(await service.remove('my-homebrew')).toEqual({ removed: true });
+    expect(database.removePack).toHaveBeenCalledWith('my-homebrew', 'en');
+  });
+
+  it('imports a translation through the file seam in the current language', async () => {
+    const result = {
+      status: 'ok' as const,
+      report: { source: 'my-homebrew', locale: 'en' as const, translated: 2, missing: [] },
+    };
+    files.openJson.mockResolvedValueOnce({ name: 'es.json', contents: '{}' });
+    database.importTranslation.mockResolvedValue(result);
+
+    expect(await service.importTranslation()).toBe(result);
+    expect(database.importTranslation).toHaveBeenCalledWith('{}', 'en');
+  });
+
+  it('returns null when the translation picker is cancelled', async () => {
+    files.openJson.mockResolvedValueOnce(null);
+
+    expect(await service.importTranslation()).toBeNull();
+    expect(database.importTranslation).not.toHaveBeenCalled();
   });
 
   it('keeps a slug usable as a file name', () => {
