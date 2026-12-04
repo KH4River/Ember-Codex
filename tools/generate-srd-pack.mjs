@@ -63,6 +63,21 @@ const FEAT_CATEGORIES = new Map([
 
 const cache = new Map();
 
+/** Rows where dnd5eapi disagrees with the printed SRD 5.2.1. The document is the
+ *  authority: anyone can read the table, so these are corrected here rather than
+ *  shipped wrong. Each value is the price the PDF prints, in copper pieces. */
+const PRICE_CP_OVERRIDES = new Map([
+  ['alchemists-fire', 5000],
+  ['basket', 40],
+  ['bedroll', 100],
+  ['blanket', 50],
+  ['caltrops', 100],
+  ['chest', 500],
+  ['clothes-travelers', 200],
+  ['component-pouch', 2500],
+  ['parchment', 10],
+]);
+
 async function api(path) {
   if (cache.has(path)) return cache.get(path);
   const response = await fetch(`${BASE}${path}`);
@@ -122,6 +137,13 @@ function gpToCp(cost) {
   if (unit === 'sp') return cost.quantity * 10;
   if (unit === 'cp') return cost.quantity;
   throw new Error(`unknown coin unit ${unit}`);
+}
+
+/** The API prints a weapon's reach as `{normal: 5, long: null}`, and a ranged
+ *  weapon's pair as `{normal: 20, long: 60}`. */
+function rangeOf(range) {
+  if (range.long === undefined || range.long === null) return { normal: range.normal };
+  return { normal: range.normal, long: range.long };
 }
 
 function materialCostCp(material) {
@@ -192,7 +214,7 @@ async function buildEquipment() {
       key: row.index,
       name: row.name,
       weight: row.weight ?? 0,
-      costCp: gpToCp(row.cost),
+      costCp: PRICE_CP_OVERRIDES.get(row.index) ?? gpToCp(row.cost),
       requiresAttunement: false,
     };
     if (categories.has('ammunition')) item.ammunition = true;
@@ -215,7 +237,11 @@ async function buildEquipment() {
         damageType: row.damage.damage_type.index,
         masteryProperty: row.mastery?.index,
         versatileDice: row.two_handed_damage?.damage_dice,
-        thrownRange: properties.includes('thrown') ? row.range?.normal : undefined,
+        thrownRange:
+          properties.includes('thrown') && row.throw_range !== undefined
+            ? rangeOf(row.throw_range)
+            : undefined,
+        range: row.range?.normal === undefined ? undefined : rangeOf(row.range),
         ammunition: row.ammunition?.index,
         properties,
       };
@@ -223,6 +249,7 @@ async function buildEquipment() {
       if (weapon.masteryProperty === undefined) delete weapon.masteryProperty;
       if (weapon.versatileDice === undefined) delete weapon.versatileDice;
       if (weapon.thrownRange === undefined) delete weapon.thrownRange;
+      if (weapon.range === undefined) delete weapon.range;
       if (weapon.ammunition === undefined) delete weapon.ammunition;
       if (weapon.properties.length === 0) delete weapon.properties;
     }
