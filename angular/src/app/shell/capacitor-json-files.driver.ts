@@ -3,11 +3,16 @@ import { Share } from '@capacitor/share';
 import { FilePicker } from '@capawesome/capacitor-file-picker';
 
 import type { JsonFilesApi, OpenedJson } from '@/api/JsonFilesApi';
+import type { MessageRef } from '@/i18n/messages';
+
+type Translate = (message: MessageRef) => string;
 
 /** Mobile adapter: the system picker for reading, and a cache file handed to
  *  the system share sheet for writing. The app cannot see what the user does
  *  inside that sheet. */
 export class CapacitorJsonFilesDriver implements JsonFilesApi {
+  constructor(private readonly t: Translate) {}
+
   async openJson(): Promise<OpenedJson | null> {
     // Android 9 and older call .json octet-stream, and some document providers
     // do the same on any version.
@@ -20,7 +25,9 @@ export class CapacitorJsonFilesDriver implements JsonFilesApi {
       return null;
     }
     if (file.webPath === undefined) {
-      throw new Error(`the picked file "${file.name}" cannot be read in the web view`);
+      throw new Error(
+        this.t({ key: 'error.fileUnreadable', values: { file: file.name } }),
+      );
     }
 
     // fetch reads the file as text without loading it as base64 into memory.

@@ -35,4 +35,8 @@ describe('JSON files (Electron main process)', () => {
     expect(() => assertJsonSize(MAX_JSON_BYTES)).not.toThrow();
     expect(() => assertJsonSize(MAX_JSON_BYTES + 1)).toThrow(/at most/);
   });
+
+  it('states the limit in the language it is given', () => {
+    expect(() => assertJsonSize(MAX_JSON_BYTES + 1, 'es')).toThrow(/como máximo/);
+  });
 });

@@ -22,6 +22,9 @@ vi.mock('@capacitor/share', () => ({
   Share: { canShare: plugins.canShare, share: plugins.share },
 }));
 
+import { EN } from '@/i18n/en';
+import { translate } from '@/i18n/messages';
+
 import { CapacitorJsonFilesDriver } from './capacitor-json-files.driver';
 
 /** The mobile driver against the three plugins' documented shapes. A device
@@ -31,7 +34,7 @@ describe('CapacitorJsonFilesDriver', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    driver = new CapacitorJsonFilesDriver();
+    driver = new CapacitorJsonFilesDriver((message) => translate(EN, message));
   });
 
   afterEach(() => {
