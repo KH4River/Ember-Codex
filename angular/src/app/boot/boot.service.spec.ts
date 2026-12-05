@@ -24,13 +24,15 @@ function deferred(): Deferred {
 describe('BootService', () => {
   let preparation: Deferred;
   let prepare: ReturnType<typeof vi.fn>;
-  let seedProgress: ReturnType<typeof signal<{ rowsWritten: number }>>;
+  let seedProgress: ReturnType<
+    typeof signal<{ phase: string; percent: number; rowsWritten: number }>
+  >;
   let service: BootService;
 
   beforeEach(() => {
     preparation = deferred();
     prepare = vi.fn(() => preparation.promise);
-    seedProgress = signal({ rowsWritten: 0 });
+    seedProgress = signal({ phase: '', percent: 0, rowsWritten: 0 });
     TestBed.configureTestingModule({
       providers: [
         BootService,
@@ -55,11 +57,13 @@ describe('BootService', () => {
     expect(service.error()).toBeNull();
   });
 
-  it('reports rows only while the seed is running', async () => {
+  it('reports the seed phase and percentage while it is running', async () => {
     void service.start();
-    seedProgress.set({ rowsWritten: 240 });
+    seedProgress.set({ phase: 'Writing spells', percent: 42, rowsWritten: 240 });
 
     expect(service.rowsWritten()).toBe(240);
+    expect(service.phase()).toBe('Writing spells');
+    expect(service.percent()).toBe(42);
 
     preparation.resolve();
     await service.start();

@@ -1,7 +1,9 @@
 import type { DatabasePort } from '../db/DatabasePort';
 import { readSourceLocale, setSourceLocale } from '../db/repositories/sources';
 import { isLocale, type Locale } from '../i18n/messages';
-import { importPack } from '../packs/importPack';
+import { serverTranslator } from '../i18n/server';
+import type { Translate } from '../packs/diagnostics';
+import { importPack, type ImportProgressHandler } from '../packs/importPack';
 
 import { SRD_PACK_ES_JSON } from './srdPackEs';
 import { SRD_PACK_JSON } from './srdPack';
@@ -25,8 +27,11 @@ export type ContentLanguageResult =
 export async function applyContentLanguage(
   port: DatabasePort,
   locale: Locale,
+  onProgress?: ImportProgressHandler,
+  t?: Translate,
 ): Promise<ContentLanguageResult> {
   const wanted: Locale = isLocale(locale) ? locale : 'en';
+  const translate = t ?? serverTranslator(wanted);
   const installedSrd = await readSourceLocale(port, SRD_KEY);
   const installedStarter = await readSourceLocale(port, STARTER_PACK_KEY);
   if (installedSrd === wanted && installedStarter === wanted) {
@@ -34,11 +39,35 @@ export async function applyContentLanguage(
   }
 
   if (wanted === 'es') {
-    await importPack(port, JSON.parse(SRD_PACK_ES_JSON), { mode: 'replace' });
-    await importPack(port, JSON.parse(STARTER_PACK_ES_JSON), { mode: 'replace' });
+    await importPack(
+      port,
+      JSON.parse(SRD_PACK_ES_JSON),
+      { mode: 'replace' },
+      onProgress,
+      translate,
+    );
+    await importPack(
+      port,
+      JSON.parse(STARTER_PACK_ES_JSON),
+      { mode: 'replace' },
+      onProgress,
+      translate,
+    );
   } else {
-    await importPack(port, JSON.parse(SRD_PACK_JSON), { mode: 'replace' });
-    await importPack(port, JSON.parse(STARTER_PACK_JSON), { mode: 'replace' });
+    await importPack(
+      port,
+      JSON.parse(SRD_PACK_JSON),
+      { mode: 'replace' },
+      onProgress,
+      translate,
+    );
+    await importPack(
+      port,
+      JSON.parse(STARTER_PACK_JSON),
+      { mode: 'replace' },
+      onProgress,
+      translate,
+    );
   }
   await setSourceLocale(port, SRD_KEY, wanted);
   await setSourceLocale(port, STARTER_PACK_KEY, wanted);

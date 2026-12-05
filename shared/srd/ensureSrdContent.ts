@@ -1,7 +1,9 @@
 import type { DatabasePort } from '../db/DatabasePort';
 import { readSettings } from '../db/repositories/settings';
 import { findPackSource } from '../db/repositories/sources';
-import { importPack } from '../packs/importPack';
+import { serverTranslator } from '../i18n/server';
+import type { Translate } from '../packs/diagnostics';
+import { importPack, type ImportProgressHandler } from '../packs/importPack';
 import { applyContentLanguage } from './contentLanguage';
 import { SRD_PACK_JSON } from './srdPack';
 import { STARTER_PACK_JSON, STARTER_PACK_KEY } from './starterPack';
@@ -12,14 +14,25 @@ import { STARTER_PACK_JSON, STARTER_PACK_KEY } from './starterPack';
  *  is replaced once with the current file; later launches see the choices and
  *  stay cheap. After seeding, the SRD is put in the language the player chose
  *  last time; a matching edition costs one row read. */
-export async function ensureSrdContent(port: DatabasePort): Promise<void> {
-  await ensureSrdPack(port);
-  await ensureStarterPack(port);
+export async function ensureSrdContent(
+  port: DatabasePort,
+  onProgress?: ImportProgressHandler,
+): Promise<void> {
   const settings = await readSettings(port);
-  await applyContentLanguage(port, settings.uiLocale);
+  const t = serverTranslator(settings.uiLocale);
+  // The seed is the bulk of the first launch. Split the bar between the SRD,
+  // the small starter pack and the language pass so the screen moves steadily
+  // instead of starting over for each pack.
+  await ensureSrdPack(port, stage(onProgress, 0, 70), t);
+  await ensureStarterPack(port, stage(onProgress, 70, 80), t);
+  await applyContentLanguage(port, settings.uiLocale, stage(onProgress, 80, 100), t);
 }
 
-async function ensureSrdPack(port: DatabasePort): Promise<void> {
+async function ensureSrdPack(
+  port: DatabasePort,
+  onProgress: ImportProgressHandler | undefined,
+  t: Translate,
+): Promise<void> {
   const installed = await findPackSource(port, 'srd-5.2.1');
   if (installed !== undefined) {
     const choices = await port.get<{ n: number }>(
@@ -28,16 +41,26 @@ async function ensureSrdPack(port: DatabasePort): Promise<void> {
     if ((choices?.n ?? 0) > 0) {
       return;
     }
-    await importPack(port, JSON.parse(SRD_PACK_JSON), { mode: 'replace' });
+    await importPack(
+      port,
+      JSON.parse(SRD_PACK_JSON),
+      { mode: 'replace' },
+      onProgress,
+      t,
+    );
     return;
   }
-  await importPack(port, JSON.parse(SRD_PACK_JSON));
+  await importPack(port, JSON.parse(SRD_PACK_JSON), {}, onProgress, t);
 }
 
 /** The starter pack depends on the SRD refs, so it runs after that import. If
  *  its premade rows disappeared with a removed pack, the count check restores
  *  them on the next launch. */
-async function ensureStarterPack(port: DatabasePort): Promise<void> {
+async function ensureStarterPack(
+  port: DatabasePort,
+  onProgress: ImportProgressHandler | undefined,
+  t: Translate,
+): Promise<void> {
   const installed = await findPackSource(port, STARTER_PACK_KEY);
   if (installed !== undefined) {
     const count = await port.get<{ n: number }>(
@@ -45,8 +68,28 @@ async function ensureStarterPack(port: DatabasePort): Promise<void> {
       [installed.id],
     );
     if ((count?.n ?? 0) > 0) return;
-    await importPack(port, JSON.parse(STARTER_PACK_JSON), { mode: 'replace' });
+    await importPack(
+      port,
+      JSON.parse(STARTER_PACK_JSON),
+      { mode: 'replace' },
+      onProgress,
+      t,
+    );
     return;
   }
-  await importPack(port, JSON.parse(STARTER_PACK_JSON));
+  await importPack(port, JSON.parse(STARTER_PACK_JSON), {}, onProgress, t);
+}
+
+/** Map one import's 0-100 onto its slice of the whole seed. */
+function stage(
+  onProgress: ImportProgressHandler | undefined,
+  from: number,
+  to: number,
+): ImportProgressHandler | undefined {
+  if (onProgress === undefined) return undefined;
+  return (progress) =>
+    onProgress({
+      ...progress,
+      percent: Math.round(from + ((to - from) * progress.percent) / 100),
+    });
 }

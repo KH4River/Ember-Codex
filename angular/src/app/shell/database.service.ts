@@ -29,8 +29,10 @@ import type { BundleRestoreResult } from '@/api/backupBundle';
 
 import type { WorkerDatabaseClient } from './database.worker.client';
 
-/** How much the first-launch seed has written, for the boot screen. */
+/** How far the first-launch seed is, for the boot screen. */
 export interface SeedProgress {
+  phase: string;
+  percent: number;
   rowsWritten: number;
 }
 
@@ -46,7 +48,11 @@ export class DatabaseService implements DatabaseApi {
 
   /** Rows the worker's first-launch seed has written so far. Zero on desktop,
    *  whose main process seeds before the window exists. */
-  readonly seedProgress = signal<SeedProgress>({ rowsWritten: 0 });
+  readonly seedProgress = signal<SeedProgress>({
+    phase: '',
+    percent: 0,
+    rowsWritten: 0,
+  });
 
   listAbilities(): Promise<Ability[]> {
     return this.call((api) => api.listAbilities());
@@ -189,7 +195,7 @@ export class DatabaseService implements DatabaseApi {
 
   private workerClient(): Promise<WorkerDatabaseClient> {
     this.worker ??= import('./database.worker.client').then(({ WorkerDatabaseClient }) =>
-      WorkerDatabaseClient.create((rowsWritten) => this.seedProgress.set({ rowsWritten })),
+      WorkerDatabaseClient.create((progress) => this.seedProgress.set(progress)),
     );
     return this.worker;
   }

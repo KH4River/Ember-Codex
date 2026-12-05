@@ -46,7 +46,7 @@ export class WorkerDatabaseClient implements DatabaseApi {
   private constructor(
     private readonly worker: Worker,
     private readonly transport: DatabaseTransport,
-    onProgress?: (rowsWritten: number) => void,
+    onProgress?: (progress: { phase: string; percent: number; rowsWritten: number }) => void,
   ) {
     this.bootReady = new Promise<void>((resolve, reject) => {
       this.finishBoot = resolve;
@@ -58,7 +58,11 @@ export class WorkerDatabaseClient implements DatabaseApi {
     worker.addEventListener('message', (event: MessageEvent) => {
       const message = event.data as WorkerToMain;
       if (message.kind === 'boot-progress') {
-        onProgress?.(message.rowsWritten);
+        onProgress?.({
+          phase: message.phase,
+          percent: message.percent,
+          rowsWritten: message.rowsWritten,
+        });
         return;
       }
       if (message.kind === 'boot-ready') {
@@ -96,7 +100,7 @@ export class WorkerDatabaseClient implements DatabaseApi {
   }
 
   static async create(
-    onProgress?: (rowsWritten: number) => void,
+    onProgress?: (progress: { phase: string; percent: number; rowsWritten: number }) => void,
   ): Promise<WorkerDatabaseClient> {
     const worker = new Worker(new URL('./database.worker', import.meta.url), { type: 'module' });
     const transport = new DatabaseTransport(worker);

@@ -21,6 +21,8 @@ export class BootService {
   readonly status = this.statusState.asReadonly();
   readonly error = this.errorState.asReadonly();
   readonly rowsWritten = computed(() => this.database.seedProgress().rowsWritten);
+  readonly phase = computed(() => this.database.seedProgress().phase);
+  readonly percent = computed(() => this.database.seedProgress().percent);
   readonly elapsedSeconds = this.elapsedState.asReadonly();
 
   start(): Promise<void> {

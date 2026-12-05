@@ -34,8 +34,14 @@
 }
 
 .boot__progress {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gap-md, 1rem);
+  width: 100%;
   font: var(--mat-sys-body-small, 400 0.75rem/1rem Roboto, sans-serif);
   color: var(--mat-sys-on-surface-variant, #c5c6d0);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
 }
 
 mat-progress-bar {

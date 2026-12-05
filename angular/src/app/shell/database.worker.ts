@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import { createDatabaseApi } from '@/api/createDatabaseApi';
-import type { DatabasePort, DatabaseStatement } from '@/db/DatabasePort';
+import type { DatabasePort } from '@/db/DatabasePort';
 import { openDatabase } from '@/db/openDatabase';
 import { ensureSrdContent } from '@/srd/ensureSrdContent';
 import type { Character } from '@/models/Character';
@@ -29,57 +29,20 @@ const rpcReady = new Promise<MessagePort>((resolve) => {
   resolveRpc = resolve;
 });
 
-/** Counts the rows the seed writes so the boot screen can say how far it is.
- *  Everything else is a plain pass-through to the real port. */
-class ProgressPort implements DatabasePort {
-  constructor(
-    private readonly port: DatabasePort,
-    private readonly wroteRows: (rows: number) => void,
-  ) {}
-
-  open(): Promise<void> {
-    return this.port.open();
-  }
-
-  exec(sql: string): Promise<void> {
-    return this.port.exec(sql);
-  }
-
-  async run(sql: string, params?: readonly unknown[]): Promise<void> {
-    await this.port.run(sql, params);
-    this.wroteRows(1);
-  }
-
-  async runMany(statements: readonly DatabaseStatement[]): Promise<void> {
-    await this.port.runMany(statements);
-    this.wroteRows(statements.length);
-  }
-
-  all<T>(sql: string, params?: readonly unknown[]): Promise<T[]> {
-    return this.port.all<T>(sql, params);
-  }
-
-  get<T>(sql: string, params?: readonly unknown[]): Promise<T | undefined> {
-    return this.port.get<T>(sql, params);
-  }
-
-  close(): Promise<void> {
-    return this.port.close();
-  }
-}
-
 let connection: Promise<DatabasePort> | undefined;
 function port(): Promise<DatabasePort> {
   connection ??= rpcReady.then(async (messagePort) => {
     const rpc = new RpcDatabasePort(messagePort);
-    let rowsWritten = 0;
-    const progress = new ProgressPort(rpc, (rows) => {
-      rowsWritten += rows;
-      const message: BootProgressMessage = { kind: 'boot-progress', rowsWritten };
+    const database = await openDatabase(rpc);
+    await ensureSrdContent(database, (progress) => {
+      const message: BootProgressMessage = {
+        kind: 'boot-progress',
+        phase: progress.phase,
+        percent: progress.percent,
+        rowsWritten: progress.rowsWritten,
+      };
       worker.postMessage(message);
     });
-    const database = await openDatabase(progress);
-    await ensureSrdContent(progress);
     return database;
   });
   return connection;

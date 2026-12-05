@@ -7,13 +7,15 @@ import { BootService, type BootStatus } from './boot.service';
 describe('BootScreen', () => {
   let status: ReturnType<typeof signal<BootStatus>>;
   let error: ReturnType<typeof signal<string | null>>;
-  let rows: ReturnType<typeof signal<number>>;
+  let phase: ReturnType<typeof signal<string>>;
+  let percent: ReturnType<typeof signal<number>>;
   let retry: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     status = signal<BootStatus>('preparing');
     error = signal<string | null>(null);
-    rows = signal(0);
+    phase = signal('');
+    percent = signal(0);
     retry = vi.fn();
 
     await TestBed.configureTestingModule({
@@ -24,7 +26,8 @@ describe('BootScreen', () => {
           useValue: {
             status,
             error,
-            rowsWritten: rows,
+            phase,
+            percent,
             elapsedSeconds: signal(0),
             retry,
           },
@@ -43,14 +46,16 @@ describe('BootScreen', () => {
     expect(fixture.nativeElement.querySelector('button')).toBeNull();
   });
 
-  it('does not narrate the seed it is running', () => {
-    rows.set(120);
+  it('narrates the seed phase and its percentage', () => {
+    phase.set('Writing classes');
+    percent.set(42);
     const fixture = TestBed.createComponent(BootScreen);
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
 
+    expect(text).toContain('Writing classes');
+    expect(text).toContain('42%');
     expect(text).not.toContain('rows written');
-    expect(text).not.toContain('database');
   });
 
   it('replaces the wait with a readable error and a retry', () => {

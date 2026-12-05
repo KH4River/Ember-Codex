@@ -18,6 +18,10 @@ export interface ReadyMessage {
  *  keep the renderer informed without exposing a port or a statement. */
 export interface BootProgressMessage {
   kind: 'boot-progress';
+  /** The content step in the UI language, e.g. "Writing classes". */
+  phase: string;
+  /** Whole-seed progress, 0 to 100. */
+  percent: number;
   rowsWritten: number;
 }
 

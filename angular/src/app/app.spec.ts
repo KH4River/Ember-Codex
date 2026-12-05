@@ -19,6 +19,8 @@ describe('App', () => {
           useValue: {
             status,
             error: signal<string | null>(null),
+            phase: signal(''),
+            percent: signal(0),
             rowsWritten: signal(0),
             elapsedSeconds: signal(0),
             start: vi.fn(async () => undefined),
