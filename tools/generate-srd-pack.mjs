@@ -418,6 +418,8 @@ async function buildSpells() {
     if (rolls.save !== undefined) result.save = rolls.save;
     if (rolls.damage.length > 0) result.damage = rolls.damage;
     if (rolls.scaling.length > 0) result.scaling = rolls.scaling;
+    const effects = SPELL_EFFECTS[row.index];
+    if (effects !== undefined) result.effects = effects;
     return result;
   });
 }
@@ -442,7 +444,7 @@ function traitFeature(key, trait, level, pools, baseSpeed) {
         key: `${key}-speed`,
         name: `${trait.name} (Speed)`,
         baseValue: 0,
-        speed: { speedDelta: trait.speed - baseSpeed },
+        speeds: [{ kind: 'walk', speedDelta: trait.speed - baseSpeed }],
       },
     ];
   }
@@ -801,11 +803,163 @@ function multiclassPrereqs(row) {
   return groups;
 }
 
+/** The Sorcerer's Metamagic options. The 2024 SRD does not expose them as
+ *  their own endpoint, so they are authored here with their point costs. */
+const METAMAGIC_OPTIONS = [
+  {
+    key: 'careful-spell',
+    name: 'Careful Spell',
+    cost: 1,
+    description:
+      "When you cast a spell that forces other creatures to make a saving throw, you can protect some of those creatures from the spell's full force. To do so, spend 1 Sorcery Point and choose a number of those creatures up to your Charisma modifier (minimum of one creature). A chosen creature automatically succeeds on its saving throw against the spell, and it takes no damage if it would normally take half damage on a successful save.",
+    resource: 'sorcery-points',
+    effect: {
+      note: 'Up to your Charisma modifier (min 1) creatures automatically succeed on the save and take no damage.',
+    },
+  },
+  {
+    key: 'distant-spell',
+    name: 'Distant Spell',
+    cost: 1,
+    description:
+      "When you cast a spell that has a range of 5 feet or greater, you can spend 1 Sorcery Point to double the spell's range. Or when you cast a spell that has a range of Touch, you can spend 1 Sorcery Point to make the spell's range 30 feet.",
+    resource: 'sorcery-points',
+    effect: { rangeMultiplier: 2, note: 'A Touch spell becomes 30 feet.' },
+  },
+  {
+    key: 'empowered-spell',
+    name: 'Empowered Spell',
+    cost: 1,
+    description:
+      "When you roll damage for a spell, you can spend 1 Sorcery Point to reroll a number of the damage dice up to your Charisma modifier (minimum of one), and you must use the new rolls. You can use Empowered Spell even if you've already used a different Metamagic option during the casting of the spell.",
+    resource: 'sorcery-points',
+    effect: { note: 'Reroll up to your Charisma modifier (min 1) damage dice.' },
+  },
+  {
+    key: 'extended-spell',
+    name: 'Extended Spell',
+    cost: 1,
+    description:
+      "When you cast a spell that has a duration of 1 minute or longer, you can spend 1 Sorcery Point to double its duration to a maximum duration of 24 hours. If the spell requires Concentration, you have Advantage on saving throws to maintain Concentration.",
+    resource: 'sorcery-points',
+    effect: {
+      durationMultiplier: 2,
+      note: 'Advantage on Concentration saves.',
+    },
+  },
+  {
+    key: 'heightened-spell',
+    name: 'Heightened Spell',
+    cost: 2,
+    description:
+      'When you cast a spell that forces a creature to make a saving throw, you can spend 2 Sorcery Points to give one target of the spell Disadvantage on its saving throws against the spell.',
+    resource: 'sorcery-points',
+    effect: {
+      saveMode: 'disadvantage',
+      note: 'One target has disadvantage on its save.',
+    },
+  },
+  {
+    key: 'quickened-spell',
+    name: 'Quickened Spell',
+    cost: 2,
+    description:
+      'When you cast a spell that has a casting time of an action, you can spend 2 Sorcery Points to change the casting time to a Bonus Action for this casting.',
+    resource: 'sorcery-points',
+    effect: { activation: 'bonus_action' },
+  },
+  {
+    key: 'seeking-spell',
+    name: 'Seeking Spell',
+    cost: 1,
+    description:
+      "When you cast a spell that requires you to make an attack roll, you can spend 1 Sorcery Point to gain Advantage on that roll. You can use Seeking Spell even if you've already used a different Metamagic option during the casting of the spell.",
+    resource: 'sorcery-points',
+    effect: { attackMode: 'advantage' },
+  },
+  {
+    key: 'subtle-spell',
+    name: 'Subtle Spell',
+    cost: 1,
+    description:
+      'When you cast a spell, you can spend 1 Sorcery Point to cast it without any Verbal, Somatic, or Material components, except Material components that are consumed by the spell or that have a cost specified in the spell.',
+    resource: 'sorcery-points',
+    effect: { components: 'none' },
+  },
+  {
+    key: 'transmuted-spell',
+    name: 'Transmuted Spell',
+    cost: 1,
+    description:
+      'When you cast a spell that deals a type of damage from the following list, you can spend 1 Sorcery Point to change that damage type to one of the other listed types: Acid, Cold, Fire, Lightning, Poison, Thunder.',
+    resource: 'sorcery-points',
+    effect: {
+      damageTypes: ['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder'],
+    },
+  },
+  {
+    key: 'twinned-spell',
+    name: 'Twinned Spell',
+    cost: 1,
+    description:
+      "When you cast a spell, such as Charm Person, that can be cast with a higher-level spell slot to target an additional creature, you can spend 1 Sorcery Point to increase the spell's effective level by 1.",
+    resource: 'sorcery-points',
+    effect: {
+      targets: 2,
+      note: 'Increase the effective level by 1 to target one more creature.',
+    },
+  },
+];
+
 function applyClassFeatureChoices(feature, className) {
   const prefix = `${className}-`;
   const key = feature.key.startsWith(prefix)
     ? feature.key.slice(prefix.length)
     : feature.key;
+  if (className === 'sorcerer' && key === 'metamagic') {
+    feature.choices = [
+      {
+        key: 'metamagic',
+        kind: 'metamagic',
+        choose: 2,
+        counts: [
+          { level: 2, count: 2 },
+          { level: 10, count: 4 },
+          { level: 17, count: 6 },
+        ],
+        options: METAMAGIC_OPTIONS.map((option) => ({ metamagic: option.key })),
+      },
+    ];
+  }
+  if (className === 'cleric' && key === 'divine-intervention') {
+    feature.freeCast = 'long_rest';
+    feature.freeCastResource = 'divine-intervention';
+    feature.resources = [
+      freeCastPool('divine-intervention', 'Divine Intervention', 1, 'long_rest'),
+    ];
+    feature.choices = [
+      {
+        key: 'spell',
+        kind: 'spell',
+        choose: 1,
+        pool: 'class_spell',
+        maxSpellLevel: 5,
+        counts: [{ level: 10, count: 1 }],
+      },
+    ];
+  }
+  if (className === 'paladin' && key === 'paladins-smite') {
+    feature.freeSpells = [
+      {
+        spell: 'divine-smite',
+        interval: 'long_rest',
+        resource: 'divine-smite-free',
+      },
+    ];
+    feature.resources = [
+      freeCastPool('divine-smite-free', 'Divine Smite (free)', 1, 'long_rest'),
+    ];
+  }
   if (className === 'rogue' && key === 'expertise') {
     feature.choices = [
       {
@@ -868,6 +1022,103 @@ function applyClassFeatureChoices(feature, className) {
       },
     ];
   }
+  if (className === 'warlock' && key === 'mystic-arcanum') {
+    feature.freeCast = 'long_rest';
+    feature.freeCastResource = 'mystic-arcanum';
+    feature.resources = [
+      {
+        key: 'mystic-arcanum',
+        name: 'Mystic Arcanum',
+        max: [{ kind: 'constant', amount: 1 }],
+        maxByLevel: [
+          { level: 11, max: 1 },
+          { level: 13, max: 2 },
+          { level: 15, max: 3 },
+          { level: 17, max: 4 },
+        ],
+        recovery: [{ event: 'long_rest' }],
+      },
+    ];
+    feature.choices = [
+      {
+        key: 'arcanum-6',
+        kind: 'spell',
+        pool: 'class_spell',
+        minSpellLevel: 6,
+        maxSpellLevel: 6,
+        choose: 1,
+        counts: [{ level: 11, count: 1 }],
+      },
+      {
+        key: 'arcanum-7',
+        kind: 'spell',
+        pool: 'class_spell',
+        minSpellLevel: 7,
+        maxSpellLevel: 7,
+        choose: 1,
+        counts: [{ level: 13, count: 1 }],
+      },
+      {
+        key: 'arcanum-8',
+        kind: 'spell',
+        pool: 'class_spell',
+        minSpellLevel: 8,
+        maxSpellLevel: 8,
+        choose: 1,
+        counts: [{ level: 15, count: 1 }],
+      },
+      {
+        key: 'arcanum-9',
+        kind: 'spell',
+        pool: 'class_spell',
+        minSpellLevel: 9,
+        maxSpellLevel: 9,
+        choose: 1,
+        counts: [{ level: 17, count: 1 }],
+      },
+    ];
+  }
+  if (className === 'wizard' && key === 'spell-mastery') {
+    feature.freeCast = 'at_will';
+    feature.choices = [
+      {
+        key: 'mastery-1',
+        kind: 'spell',
+        pool: 'spellbook',
+        minSpellLevel: 1,
+        maxSpellLevel: 1,
+        choose: 1,
+        counts: [{ level: 18, count: 1 }],
+      },
+      {
+        key: 'mastery-2',
+        kind: 'spell',
+        pool: 'spellbook',
+        minSpellLevel: 2,
+        maxSpellLevel: 2,
+        choose: 1,
+        counts: [{ level: 18, count: 1 }],
+      },
+    ];
+  }
+  if (className === 'wizard' && key === 'signature-spells') {
+    feature.freeCast = 'short_rest';
+    feature.freeCastResource = 'signature-spells';
+    feature.resources = [
+      freeCastPool('signature-spells', 'Signature Spells', 2, 'short_rest'),
+    ];
+    feature.choices = [
+      {
+        key: 'signature',
+        kind: 'spell',
+        pool: 'spellbook',
+        minSpellLevel: 3,
+        maxSpellLevel: 3,
+        choose: 2,
+        counts: [{ level: 20, count: 2 }],
+      },
+    ];
+  }
   if (className === 'druid' && key === 'primal-order') {
     addOrderOptions(feature, [
       {
@@ -886,6 +1137,393 @@ function applyClassFeatureChoices(feature, className) {
     ]);
   }
 }
+
+/** The effects an activation opens, keyed by class and feature the same way as
+ *  CLASS_RESOURCES. They are written at the pack's top level, not on the
+ *  feature: a timed effect must stay off the sheet until the action starts it. */
+const CLASS_EFFECTS = {
+  'sorcerer:innate-sorcery': {
+    key: 'innate-sorcery',
+    name: 'Innate Sorcery',
+    baseValue: 0,
+    rollModifiers: [
+      { scope: 'spell_save_dc', kind: 'flat', amount: 1 },
+      { scope: 'spell_attack', kind: 'advantage' },
+    ],
+  },
+  'fighter:action-surge': {
+    key: 'action-surge',
+    name: 'Action Surge',
+    baseValue: 0,
+    extraActions: 1,
+  },
+};
+
+/** The levels where a table value changes, plus its first level. */
+function levelBreakpoints(levels, read) {
+  const rows = [];
+  let previous;
+  for (const level of levels) {
+    const value = read(level);
+    if (value === undefined || value === null) continue;
+    if (rows.length > 0 && value === previous) continue;
+    rows.push({ level: level.level, value });
+    previous = value;
+  }
+  return rows;
+}
+
+/** The unarmed damage die a class substitutes, at the levels where it changes. */
+function classMartialDieByLevel(levels) {
+  return levelBreakpoints(levels, (level) => level.class_specific?.martial_arts_die).map(
+    (row) => ({ level: row.level, dieSides: row.value }),
+  );
+}
+
+/** Rage's damage is in the class table, not the feature text: +2 at 1, +3 at 9,
+ *  +4 at 16. The base row is the level-1 value and the breakpoints carry the
+ *  rest. It applies to Strength attacks, so the modifier names STR. */
+function rageEffect(levels) {
+  return {
+    key: 'rage',
+    name: 'Rage',
+    baseValue: 0,
+    rollModifiers: [
+      { scope: 'ability_check', ability: 'STR', kind: 'advantage' },
+      { scope: 'save', ability: 'STR', kind: 'advantage' },
+      {
+        scope: 'weapon_damage',
+        ability: 'STR',
+        kind: 'flat',
+        amount: 0,
+        byLevel: levelBreakpoints(
+          levels,
+          (level) => level.class_specific?.rage_damage_bonus,
+        ).map((row) => ({ level: row.level, amount: row.value })),
+      },
+    ],
+    damageModifiers: [
+      { damageType: 'bludgeoning', relation: 'resistant' },
+      { damageType: 'piercing', relation: 'resistant' },
+      { damageType: 'slashing', relation: 'resistant' },
+    ],
+  };
+}
+
+/** Unarmored Movement is +10 at 2 up to +30 at 18, read from the class table. */
+function unarmoredMovementEffect(levels) {
+  const byLevel = levelBreakpoints(
+    levels,
+    (level) => level.class_specific?.unarmored_movement_bonus,
+  )
+    .filter((row) => row.value > 0)
+    .map((row) => ({ level: row.level, speedDelta: row.value }));
+  if (byLevel.length === 0) return undefined;
+  return {
+    key: 'monk-unarmored-movement',
+    name: 'Unarmored Movement',
+    baseValue: 0,
+    speeds: [{ kind: 'walk', speedDelta: 0, byLevel }],
+  };
+}
+
+/** The buttons that open a timed window. The cost spends the resource the same
+ *  feature declares, so a feature is one row that costs its pool and opens its
+ *  window. */
+const CLASS_ACTIONS = {
+  'barbarian:rage': [
+    {
+      key: 'rage',
+      name: 'Rage',
+      activation: 'bonus_action',
+      costs: [{ kind: 'resource', resource: 'rage', amount: 1 }],
+      steps: [
+        {
+          kind: 'apply_effect',
+          name: 'Rage',
+          effect: 'rage',
+          duration: { kind: 'minutes', amount: 1, expiresOn: 'turn_end' },
+        },
+      ],
+    },
+  ],
+  'sorcerer:innate-sorcery': [
+    {
+      key: 'innate-sorcery',
+      name: 'Innate Sorcery',
+      activation: 'bonus_action',
+      costs: [{ kind: 'resource', resource: 'innate-sorcery', amount: 1 }],
+      steps: [
+        {
+          kind: 'apply_effect',
+          name: 'Innate Sorcery',
+          effect: 'innate-sorcery',
+          duration: { kind: 'minutes', amount: 1, expiresOn: 'turn_end' },
+        },
+      ],
+    },
+  ],
+  'fighter:second-wind': [
+    {
+      key: 'second-wind',
+      name: 'Second Wind',
+      activation: 'bonus_action',
+      costs: [{ kind: 'resource', resource: 'second-wind', amount: 1 }],
+      steps: [
+        {
+          kind: 'heal',
+          dice: '1d10',
+          bonus: { kind: 'class_level', class: 'fighter' },
+        },
+      ],
+    },
+  ],
+  // Action Surge is a free activation that opens a turn-long window: the extra
+  // action is an effect, so it leaves the sheet when the turn ends.
+  'fighter:action-surge': [
+    {
+      key: 'action-surge',
+      name: 'Action Surge',
+      activation: 'free',
+      costs: [{ kind: 'resource', resource: 'action-surge', amount: 1 }],
+      steps: [
+        {
+          kind: 'apply_effect',
+          name: 'Action Surge',
+          effect: 'action-surge',
+          duration: { kind: 'rounds', amount: 1, expiresOn: 'turn_end' },
+        },
+      ],
+    },
+  ],
+  'wizard:arcane-recovery': [
+    {
+      key: 'arcane-recovery',
+      name: 'Arcane Recovery',
+      activation: 'manual',
+      trigger: 'short_rest',
+      oncePer: 'long_rest',
+      slotRestore: {
+        pool: 'spellcasting',
+        budgetKind: 'half_level',
+        class: 'wizard',
+        rounding: 'up',
+        maxSlotLevel: 5,
+      },
+    },
+  ],
+  'sorcerer:sorcerous-restoration': [
+    {
+      key: 'sorcerous-restoration',
+      name: 'Sorcerous Restoration',
+      activation: 'manual',
+      trigger: 'short_rest',
+      oncePer: 'long_rest',
+      steps: [
+        {
+          kind: 'regain',
+          resource: 'sorcery-points',
+          amountKind: 'half_level',
+          amountClass: 'sorcerer',
+        },
+      ],
+    },
+  ],
+  // The reactions that reduce or reroll. Their rule hangs off the action, so
+  // the Actions table shows one button and the sheet logs what it produced.
+  'rogue:uncanny-dodge': [
+    {
+      key: 'uncanny-dodge',
+      name: 'Uncanny Dodge',
+      activation: 'reaction',
+      mitigation: { trigger: 'hit', operation: 'half' },
+    },
+  ],
+  'monk:deflect-attacks': [
+    {
+      key: 'deflect-attacks',
+      name: 'Deflect Attacks',
+      activation: 'reaction',
+      mitigation: {
+        trigger: 'hit',
+        operation: 'reduce',
+        dice: '1d10',
+        ability: 'DEX',
+        class: 'monk',
+      },
+    },
+  ],
+  'monk:slow-fall': [
+    {
+      key: 'slow-fall',
+      name: 'Slow Fall',
+      activation: 'reaction',
+      mitigation: {
+        trigger: 'fall',
+        operation: 'reduce',
+        class: 'monk',
+        multiplier: 5,
+      },
+    },
+  ],
+  'fighter:indomitable': [
+    {
+      key: 'indomitable',
+      name: 'Indomitable',
+      activation: 'reaction',
+      oncePer: 'long_rest',
+      reroll: { trigger: 'save_failed', bonusKind: 'class_level', class: 'fighter' },
+    },
+  ],
+  'monk:disciplined-survivor': [
+    {
+      key: 'disciplined-survivor',
+      name: 'Disciplined Survivor',
+      activation: 'reaction',
+      costs: [{ kind: 'resource', resource: 'focus-points', amount: 1 }],
+      reroll: { trigger: 'save_failed', bonusKind: 'constant', amount: 0 },
+    },
+  ],
+};
+
+/** Unarmored Defense is a class feature, not an activation: the effect hangs on
+ *  the feature and applies whenever it is owned. The Monk also forbids a
+ *  shield; the Barbarian does not. */
+const CLASS_FEATURE_EFFECTS = {
+  'barbarian:unarmored-defense': [
+    {
+      key: 'barbarian-unarmored-defense',
+      name: 'Unarmored Defense',
+      baseValue: 0,
+      armourClass: { kind: 'formula', base: 10, abilities: ['DEX', 'CON'] },
+    },
+  ],
+  'monk:unarmored-defense': [
+    {
+      key: 'monk-unarmored-defense',
+      name: 'Unarmored Defense',
+      baseValue: 0,
+      armourClass: {
+        kind: 'formula',
+        base: 10,
+        abilities: ['DEX', 'WIS'],
+        requiresNoShield: true,
+      },
+    },
+  ],
+  'rogue:slippery-mind': [
+    {
+      key: 'slippery-mind',
+      name: 'Slippery Mind',
+      baseValue: 0,
+      saveProficiencies: ['WIS', 'CHA'],
+    },
+  ],
+  'monk:disciplined-survivor': [
+    {
+      key: 'disciplined-survivor',
+      name: 'Disciplined Survivor',
+      baseValue: 0,
+      saveProficiencies: ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'],
+    },
+  ],
+  'rogue:cunning-action': [
+    {
+      key: 'cunning-action',
+      name: 'Cunning Action',
+      baseValue: 0,
+      actionOverrides: [
+        { action: 'dash', activation: 'bonus_action' },
+        { action: 'disengage', activation: 'bonus_action' },
+        { action: 'hide', activation: 'bonus_action' },
+      ],
+    },
+  ],
+  // The SRD nests Patient Defense and Step of the Wind inside Monk's Focus,
+  // which grants all three options at level 2; their basic modes cost no Focus.
+  'monk:monks-focus': [
+    {
+      key: 'monks-focus-actions',
+      name: 'Monk’s Focus',
+      baseValue: 0,
+      actionOverrides: [
+        { action: 'dash', activation: 'bonus_action' },
+        { action: 'disengage', activation: 'bonus_action' },
+        { action: 'dodge', activation: 'bonus_action' },
+      ],
+    },
+  ],
+  'ranger:roving': [
+    {
+      key: 'roving',
+      name: 'Roving',
+      baseValue: 0,
+      speeds: [
+        { kind: 'climb', speedDelta: 0 },
+        { kind: 'swim', speedDelta: 0 },
+      ],
+    },
+  ],
+  'ranger:feral-senses': [
+    {
+      key: 'feral-senses',
+      name: 'Feral Senses',
+      baseValue: 0,
+      senses: [{ kind: 'blindsight', rangeFeet: 30 }],
+    },
+  ],
+  'paladin:aura-of-courage': [
+    {
+      key: 'aura-of-courage',
+      name: 'Aura of Courage',
+      baseValue: 0,
+      conditionModifiers: [{ condition: 'frightened', relation: 'immune' }],
+    },
+  ],
+};
+
+/** The same shape for a subclass feature. Thief's Fast Hands moves Utilize to
+ *  a Bonus Action; the key is the subclass index, not the class. */
+const SUBCLASS_FEATURE_EFFECTS = {
+  'thief:fast-hands': [
+    {
+      key: 'fast-hands',
+      name: 'Fast Hands',
+      baseValue: 0,
+      actionOverrides: [{ action: 'utilize', activation: 'bonus_action' }],
+    },
+  ],
+  'draconic-sorcery:dragon-wings': [
+    {
+      key: 'dragon-wings',
+      name: 'Dragon Wings',
+      baseValue: 0,
+      speeds: [{ kind: 'fly', speedDelta: 0 }],
+    },
+  ],
+};
+
+/** Spell effects that change the sheet while the cast is live. They hang on
+ *  the spell, and the derived cast button starts them, so nothing applies
+ *  until the slot is spent. */
+const SPELL_EFFECTS = {
+  shield: [
+    {
+      key: 'shield-ac',
+      name: 'Shield',
+      baseValue: 0,
+      armourClass: { kind: 'bonus', base: 5 },
+    },
+  ],
+  'mage-armor': [
+    {
+      key: 'mage-armor-ac',
+      name: 'Mage Armor',
+      baseValue: 0,
+      armourClass: { kind: 'formula', base: 13, abilities: ['DEX'] },
+    },
+  ],
+};
 
 /** The resources the SRD's classes spend, keyed by class and feature. Each
  *  entry quotes the text it encodes. A total that is not a straight line
@@ -993,6 +1631,15 @@ const CLASS_RESOURCES = {
     key: 'sorcery-points',
     name: 'Sorcery Points',
     max: [{ kind: 'class_level', class: 'sorcerer' }],
+    recovery: [{ event: 'long_rest' }],
+  },
+  'sorcerer:innate-sorcery': {
+    // "You can use this feature twice, and you regain all expended uses of it
+    // when you finish a Long Rest."
+    key: 'innate-sorcery',
+    name: 'Innate Sorcery',
+    max: [],
+    maxByLevel: [{ level: 1, max: 2 }],
     recovery: [{ event: 'long_rest' }],
   },
 };
@@ -1208,13 +1855,34 @@ const WARLOCK_INVOCATION_COUNTS = [
   { level: 18, count: 10 },
 ];
 
-function applyFeatureResources(feature, className) {
+function featureKey(feature, className) {
   const prefix = `${className}-`;
-  const key = feature.key.startsWith(prefix)
-    ? feature.key.slice(prefix.length)
-    : feature.key;
-  const resource = CLASS_RESOURCES[`${className}:${key}`];
+  return feature.key.startsWith(prefix) ? feature.key.slice(prefix.length) : feature.key;
+}
+
+function applyFeatureResources(feature, className) {
+  const resource = CLASS_RESOURCES[`${className}:${featureKey(feature, className)}`];
   if (resource !== undefined) feature.resources = [resource];
+}
+
+function applyFeatureActions(feature, className) {
+  const actions = CLASS_ACTIONS[`${className}:${featureKey(feature, className)}`];
+  if (actions !== undefined) feature.actions = actions;
+}
+
+function applyFeatureEffects(feature, className, levels) {
+  const effects = CLASS_FEATURE_EFFECTS[`${className}:${featureKey(feature, className)}`];
+  if (effects !== undefined) feature.effects = effects;
+  if (className === 'monk' && featureKey(feature, className) === 'unarmored-movement') {
+    const movement = unarmoredMovementEffect(levels);
+    if (movement !== undefined) feature.effects = [movement];
+  }
+}
+
+function applySubclassFeatureEffects(feature, subclassKey) {
+  const effects =
+    SUBCLASS_FEATURE_EFFECTS[`${subclassKey}:${featureKey(feature, subclassKey)}`];
+  if (effects !== undefined) feature.effects = effects;
 }
 
 function addOrderOptions(feature, options) {
@@ -1227,6 +1895,25 @@ function addOrderOptions(feature, options) {
       options: options.map((option) => ({ feature: option.key })),
     },
   ];
+}
+
+/** The one-use pool behind a once-per-rest free cast. */
+function freeCastPool(key, name, max, interval) {
+  return {
+    key,
+    name,
+    max: [{ kind: 'constant', amount: max }],
+    recovery: [{ event: interval }],
+  };
+}
+
+/** The 2024 Bard's Magical Secrets widens the prepared list from level 10 to
+ *  the Cleric, Druid and Wizard lists. The Bard's own list is already there. */
+function classPreparedPool(className) {
+  if (className === 'bard') {
+    return [{ level: 10, classes: ['cleric', 'druid', 'wizard'] }];
+  }
+  return undefined;
 }
 
 async function buildClasses(equipment, proficiencies) {  const rows = await mapLimit(await list('/classes'), 4, async (classEntry) => {
@@ -1253,6 +1940,8 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
       };
       applyClassFeatureChoices(entry, row.index);
       applyFeatureResources(entry, row.index);
+      applyFeatureActions(entry, row.index);
+      applyFeatureEffects(entry, row.index, levels);
       features.push(entry);
     }
 
@@ -1357,12 +2046,16 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
           sub.index === 'eldritch-knight' || sub.index === 'arcane-trickster'
             ? 'third'
             : 'none',
-        features: features.map((feature) => ({
-          key: `${sub.index}-${slug(feature.name)}`,
-          name: feature.name,
-          description: feature.description,
-          level: feature.level,
-        })),
+        features: features.map((feature) => {
+          const entry = {
+            key: `${sub.index}-${slug(feature.name)}`,
+            name: feature.name,
+            description: feature.description,
+            level: feature.level,
+          };
+          applySubclassFeatureEffects(entry, sub.index);
+          return entry;
+        }),
       };
     });
 
@@ -1377,6 +2070,11 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
       cantripCounts: progress.cantripCounts,
       preparedCounts: progress.preparedCounts,
       attackCounts: attackCounts(levels),
+      martialDieByLevel:
+        classMartialDieByLevel(levels).length > 0
+          ? classMartialDieByLevel(levels)
+          : undefined,
+      preparedPool: classPreparedPool(row.index),
       spellSlots: progress.spellSlots,
       savingThrows: row.saving_throws.map((saving) => abilityCode(saving.name)),
       skills: [...fixedSkills].map((skill) => ({ skill })),
@@ -1428,7 +2126,9 @@ async function main() {
     classes,
     feats,
     spells,
+    effects: [...Object.values(CLASS_EFFECTS), rageEffect(await api('/classes/barbarian/levels'))],
     invocations: WARLOCK_INVOCATIONS,
+    metamagics: METAMAGIC_OPTIONS,
     items: equipment.items,
   };
 
