@@ -1,6 +1,6 @@
 {
   "name": "ember-codex",
-  "version": "1.0.0",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
   "main": "electron/build/electron/app.js",
