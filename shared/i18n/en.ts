@@ -1229,6 +1229,7 @@ export const EN = {
   'boot.loading': 'Loading…',
   'boot.loadingLabel': 'Loading',
   'boot.preparing': 'Preparing',
+  'boot.finishing': 'Finishing',
   'home.eyebrow': 'Offline character creator',
   'home.description':
     'Create a 2024 character. Everything stays on this device.',

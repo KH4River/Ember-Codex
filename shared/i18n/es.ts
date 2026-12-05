@@ -1234,6 +1234,7 @@ export const ES = {
   'boot.loading': 'Cargando…',
   'boot.loadingLabel': 'Cargando',
   'boot.preparing': 'Preparando',
+  'boot.finishing': 'Terminando',
   'home.eyebrow': 'Creador de personajes sin conexión',
   'home.description':
     'Crea un personaje de 2024. Todo se queda en este dispositivo.',

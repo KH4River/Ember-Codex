@@ -3,7 +3,7 @@ import { readSettings } from '../db/repositories/settings';
 import { findPackSource } from '../db/repositories/sources';
 import { serverTranslator } from '../i18n/server';
 import type { Translate } from '../packs/diagnostics';
-import { importPack, type ImportProgressHandler } from '../packs/importPack';
+import { importPack, type ImportProgress, type ImportProgressHandler } from '../packs/importPack';
 import { applyContentLanguage } from './contentLanguage';
 import { SRD_PACK_JSON } from './srdPack';
 import { STARTER_PACK_JSON, STARTER_PACK_KEY } from './starterPack';
@@ -20,12 +20,26 @@ export async function ensureSrdContent(
 ): Promise<void> {
   const settings = await readSettings(port);
   const t = serverTranslator(settings.uiLocale);
+  let lastPercent = 0;
+  const report = (from: number, to: number): ImportProgressHandler | undefined => {
+    if (onProgress === undefined) return undefined;
+    return (progress) => {
+      const staged = scale(progress, from, to);
+      lastPercent = staged.percent;
+      onProgress(staged);
+    };
+  };
   // The seed is the bulk of the first launch. Split the bar between the SRD,
   // the small starter pack and the language pass so the screen moves steadily
   // instead of starting over for each pack.
-  await ensureSrdPack(port, stage(onProgress, 0, 70), t);
-  await ensureStarterPack(port, stage(onProgress, 70, 80), t);
-  await applyContentLanguage(port, settings.uiLocale, stage(onProgress, 80, 100), t);
+  await ensureSrdPack(port, report(0, 70), t);
+  await ensureStarterPack(port, report(70, 80), t);
+  await applyContentLanguage(port, settings.uiLocale, report(80, 100), t);
+  // A stage with nothing to do emits nothing, so a first launch in the shipped
+  // language would stop at the starter's boundary. Close the bar once.
+  if (lastPercent > 0 && lastPercent < 100) {
+    onProgress?.({ phase: t({ key: 'boot.finishing' }), percent: 100, rowsWritten: 0 });
+  }
 }
 
 async function ensureSrdPack(
@@ -81,15 +95,9 @@ async function ensureStarterPack(
 }
 
 /** Map one import's 0-100 onto its slice of the whole seed. */
-function stage(
-  onProgress: ImportProgressHandler | undefined,
-  from: number,
-  to: number,
-): ImportProgressHandler | undefined {
-  if (onProgress === undefined) return undefined;
-  return (progress) =>
-    onProgress({
-      ...progress,
-      percent: Math.round(from + ((to - from) * progress.percent) / 100),
-    });
+function scale(progress: ImportProgress, from: number, to: number): ImportProgress {
+  return {
+    ...progress,
+    percent: Math.round(from + ((to - from) * progress.percent) / 100),
+  };
 }

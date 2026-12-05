@@ -10,6 +10,7 @@ import {
 import { writeSetting } from '../db/repositories/settings';
 import { listPacks } from '../db/repositories/sources';
 import type { Character } from '../models/Character';
+import type { ImportProgress } from '../packs/importPack';
 import { characterFixture } from '../testing/character-fixture';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { saveCharacter } from '../characters/saveCharacter';
@@ -46,6 +47,22 @@ describe('built-in SRD content', () => {
       slug: 'ember-starters',
       name: 'Ember Codex Starters',
     });
+  });
+
+  it('finishes the first-launch bar at 100 when the language pass has nothing to do', async () => {
+    const frames: ImportProgress[] = [];
+    await ensureSrdContent(port, (progress) => frames.push(progress));
+
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.at(-1)).toMatchObject({ phase: 'Finishing', percent: 100 });
+  });
+
+  it('reports nothing on a launch that has nothing to seed', async () => {
+    await ensureSrdContent(port);
+    const frames: ImportProgress[] = [];
+    await ensureSrdContent(port, (progress) => frames.push(progress));
+
+    expect(frames).toEqual([]);
   });
 
   it('seeds both bundled packs in the stored Spanish edition', async () => {
