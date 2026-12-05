@@ -200,7 +200,7 @@ const IMPORT_STEP = {
   source: 0,
   skill: 1, tool: 1, language: 1, condition: 1,
   species: 2, species_variant: 3, background: 4, class: 5, subclass: 6,
-  feat: 7, invocation: 7, duration: 7, feature: 8, spell: 9, resource: 9, effect: 10, item: 11,
+  feat: 7, invocation: 7, duration: 7, feature: 8, spell: 9, resource: 9, metamagic: 9, effect: 10, item: 11,
   starting_equipment_option: 12, ability_action: 12, premade: 13,
 };
 // Every pack-owned table needs a step. A new content table with no step
@@ -837,8 +837,12 @@ expect('background ASI distribution is app-enforced (sum 0 or 3)', sum === 0 || 
 
 // ---- Roll modifiers, recharge and spends ----
 const initiative = q(`SELECT id FROM roll_scope WHERE code = 'initiative'`).id;
+const checkScope = q(`SELECT id FROM roll_scope WHERE code = 'ability_check'`).id;
 const saveScope = q(`SELECT id FROM roll_scope WHERE code = 'save'`).id;
 const wpnDamage = q(`SELECT id FROM roll_scope WHERE code = 'weapon_damage'`).id;
+const strAbility = q(`SELECT id FROM ability WHERE code = 'STR'`).id;
+const dexAbility = q(`SELECT id FROM ability WHERE code = 'DEX'`).id;
+const wisAbility = q(`SELECT id FROM ability WHERE code = 'WIS'`).id;
 
 ins(`INSERT INTO effect (source_id, slug, name, base_value) VALUES (?, 'alert', 'Alert', 0)`, src);
 ins(`INSERT INTO effect (source_id, slug, name, base_value) VALUES (?, 'searing-smite', 'Searing Smite', 0)`, src);
@@ -876,6 +880,754 @@ accepts('flat modifier plus an unlimited-use recharge recorded', () => {
 expectFail('invalid roll modifier kind rejected', () =>
   ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind) VALUES (?, ?, 'sideways')`, alertFx, initiative));
 
+// ---- 032: a bonus can be a fraction of a value, under a predicate ----
+// Jack of All Trades adds half the proficiency bonus, and only to a check that
+// does not already add it. `amount` stays 0 for every base kind; the fraction
+// is exact because it is a numerator over a denominator.
+
+/** A fresh effect for one rule, so an assertion never collides with another. */
+const effectFor = (slug) => {
+  ins(`INSERT INTO effect (source_id, slug, name, base_value) VALUES (?, ?, ?, 0)`, src, slug, slug);
+  return idOf('effect', slug);
+};
+
+const jack = effectFor('jack-of-all-trades');
+accepts('half the proficiency bonus when the check lacks it (Jack of All Trades)', () =>
+  ins(`INSERT INTO effect_roll_modifier
+         (effect_id, scope_id, kind, multiplier_num, multiplier_den, when_kind)
+       VALUES (?, ?, 'proficiency', 1, 2, 'not_proficient')`, jack, checkScope));
+
+expectFail('a base kind cannot also carry a flat amount', () =>
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, amount)
+       VALUES (?, ?, 'proficiency', 1)`, effectFor('amount-guard'), checkScope));
+
+const strengthBasis = effectFor('strength-basis');
+accepts('an ability basis names the ability it scales', () =>
+  ins(`INSERT INTO effect_roll_modifier
+         (effect_id, scope_id, kind, basis_id, multiplier_num, multiplier_den)
+       VALUES (?, ?, 'ability', ?, 1, 2)`, strengthBasis, checkScope, strAbility));
+
+expectFail('an ability basis without its ability is refused', () =>
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind) VALUES (?, ?, 'ability')`,
+    effectFor('basis-guard'), checkScope));
+
+const levelBasis = effectFor('level-basis');
+accepts('a level basis carries no ability', () =>
+  ins(`INSERT INTO effect_roll_modifier
+         (effect_id, scope_id, kind, multiplier_num, multiplier_den)
+       VALUES (?, ?, 'level', 1, 2)`, levelBasis, checkScope));
+
+expectFail('a level basis cannot name an ability', () =>
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, basis_id)
+       VALUES (?, ?, 'level', ?)`, effectFor('level-basis-guard'), checkScope, strAbility));
+
+expectFail('an unknown predicate is rejected', () =>
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, when_kind)
+       VALUES (?, ?, 'flat', 'sometimes')`, effectFor('when-guard'), checkScope));
+
+// The identity widened with the predicate: two flats on one scope differ by
+// the condition they fire under, and two rows with the same condition collide.
+const predicatePair = effectFor('predicate-pair');
+accepts('two flats on one scope can differ only by their predicate', () => {
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, amount, when_kind)
+       VALUES (?, ?, 'flat', 1, 'always')`, predicatePair, checkScope);
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, amount, when_kind)
+       VALUES (?, ?, 'flat', 2, 'proficient')`, predicatePair, checkScope);
+});
+expectFail('the same predicate twice on one scope is refused', () =>
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, amount, when_kind)
+       VALUES (?, ?, 'flat', 3, 'always')`, predicatePair, checkScope));
+
+// The ability filter moved onto the row, which is how Rage's STR advantage and
+// a DEX save advantage coexist; the old scope column could hold only one.
+const savePair = effectFor('save-pair');
+accepts('two save modifiers can name different abilities', () => {
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, ability_id)
+       VALUES (?, ?, 'advantage', ?)`, savePair, saveScope, strAbility);
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, ability_id)
+       VALUES (?, ?, 'advantage', ?)`, savePair, saveScope, dexAbility);
+});
+
+expectFail('an ability threshold needs its ability and score', () =>
+  ins(`INSERT INTO effect_roll_modifier
+         (effect_id, scope_id, kind, when_kind, when_ability_id)
+       VALUES (?, ?, 'flat', 'ability_at_least', ?)`,
+    effectFor('when-min-guard'), checkScope, dexAbility));
+
+// The filter that used to live on `roll_scope` is copied onto every row, so a
+// database written before 032 keeps Danger Sense meaning DEX saves.
+const before032 = sources.findIndex((entry) => entry.name.startsWith('032_'));
+const legacy = new DatabaseSync(':memory:');
+legacy.exec('PRAGMA foreign_keys = ON');
+for (const migration of sources.slice(0, before032)) legacy.exec(migration.sql);
+legacy.prepare(`INSERT INTO source (slug, name, version) VALUES ('legacy', 'Legacy', '1')`).run();
+const legacySource = legacy.prepare(`SELECT id FROM source WHERE slug = 'legacy'`).get().id;
+legacy.prepare(`INSERT INTO effect (source_id, slug, name) VALUES (?, 'danger-sense', 'Danger Sense')`).run(legacySource);
+const legacyEffect = legacy.prepare(`SELECT id FROM effect WHERE slug = 'danger-sense'`).get().id;
+const legacyDex = legacy.prepare(`SELECT id FROM ability WHERE code = 'DEX'`).get().id;
+legacy.prepare(`UPDATE roll_scope SET ability_id = ? WHERE code = 'save'`).run(legacyDex);
+legacy.prepare(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind)
+                VALUES (?, (SELECT id FROM roll_scope WHERE code = 'save'), 'advantage')`).run(legacyEffect);
+legacy.exec(sources[before032].sql);
+const backfilled = legacy.prepare(`SELECT a.code AS ability FROM effect_roll_modifier m
+                                     JOIN ability a ON a.id = m.ability_id
+                                    WHERE m.effect_id = ?`).get(legacyEffect);
+expect('032 copies the scope ability filter onto the row',
+  backfilled === undefined ? null : backfilled.ability, 'DEX');
+legacy.close();
+
+// ---- 033: an open window names the effect it runs ----
+// The activation's effect is stored twice: on the step, so a pack round-trips,
+// and on the live row, so the sheet can find the rows while the window is open.
+const stepEffect = effectFor('step-effect');
+accepts('a step stores the effect its activation starts', () =>
+  ins(`INSERT INTO ability_action_step (action_id, step_no, kind, effect_id)
+       VALUES (?, 3, 'apply_effect', ?)`, boltAction, stepEffect));
+expect('the step reads its effect back',
+  q(`SELECT effect_id FROM ability_action_step WHERE action_id = ? AND step_no = 3`,
+    boltAction).effect_id,
+  stepEffect);
+
+const rageEffect = effectFor('rage-effect');
+accepts('an active row stores the effect its activation started', () =>
+  ins(`INSERT INTO character_active_effect
+         (character_id, effect_id, name, duration_kind, duration_amount, remaining)
+       VALUES (?, ?, 'Rage', 'minutes', 1, 10)`, pc, rageEffect));
+const live = q(`SELECT effect_id, duration_kind, duration_amount, remaining
+                  FROM character_active_effect
+                 WHERE character_id = ? ORDER BY id DESC LIMIT 1`, pc);
+expect('the active row reads its effect back and keeps its duration',
+  [live.effect_id, live.duration_kind, live.duration_amount, live.remaining],
+  [rageEffect, 'minutes', 1, 10]);
+
+expectFail('a live row cannot name an effect that does not exist', () =>
+  ins(`INSERT INTO character_active_effect (character_id, effect_id, name)
+       VALUES (?, 999999, 'Ghost')`, pc));
+
+accepts('deleting the effect leaves the live row working as a note', () => {
+  ins(`DELETE FROM effect WHERE id = ?`, rageEffect);
+  expect('the active row survives with no effect',
+    q(`SELECT effect_id FROM character_active_effect
+        WHERE character_id = ? ORDER BY id DESC LIMIT 1`, pc).effect_id,
+    null);
+});
+
+// ---- 034: an AC formula or a flat AC bonus ----
+// Unarmored Defense replaces the unarmored base with 10 + DEX + another
+// ability; Shield adds a flat 5. The gates are the printed conditions, not the
+// importer's guess.
+const monkAc = effectFor('monk-unarmored-defense');
+accepts('an AC formula names its base and abilities', () => {
+  ins(`INSERT INTO effect_armour_class
+         (effect_id, kind, base_ac, requires_no_armour, requires_no_shield)
+       VALUES (?, 'formula', 10, 1, 1)`, monkAc);
+  ins(`INSERT INTO effect_armour_class_ability (effect_id, ability_id) VALUES (?, ?)`,
+    monkAc, dexAbility);
+  ins(`INSERT INTO effect_armour_class_ability (effect_id, ability_id) VALUES (?, ?)`,
+    monkAc, wisAbility);
+});
+expect('the formula reads back with both abilities',
+  db.prepare(`SELECT a.code AS ability
+                FROM effect_armour_class_ability m JOIN ability a ON a.id = m.ability_id
+               WHERE m.effect_id = ? ORDER BY a.code`).all(monkAc).map((row) => row.ability),
+  ['DEX', 'WIS']);
+
+const shieldAc = effectFor('shield-ac');
+accepts('a flat AC bonus needs no ability', () =>
+  ins(`INSERT INTO effect_armour_class (effect_id, kind, base_ac) VALUES (?, 'bonus', 5)`,
+    shieldAc));
+expect('the bonus stores its amount and the default gates',
+  q(`SELECT kind, base_ac, requires_no_armour, requires_no_shield
+       FROM effect_armour_class WHERE effect_id = ?`, shieldAc),
+  { kind: 'bonus', base_ac: 5, requires_no_armour: 0, requires_no_shield: 0 });
+
+const bladesongAc = effectFor('bladesong-ac');
+accepts('an AC bonus may carry no flat part', () => {
+  ins(`INSERT INTO effect_armour_class (effect_id, kind, base_ac) VALUES (?, 'bonus', 0)`,
+    bladesongAc);
+  expect('the zero bonus stores its amount',
+    q(`SELECT kind, base_ac FROM effect_armour_class WHERE effect_id = ?`, bladesongAc),
+    { kind: 'bonus', base_ac: 0 });
+  ins(`DELETE FROM effect WHERE id = ?`, bladesongAc);
+});
+
+expectFail('an AC base of zero is refused', () =>
+  ins(`INSERT INTO effect_armour_class (effect_id, kind, base_ac)
+       VALUES (?, 'formula', 0)`, effectFor('ac-zero')));
+expectFail('an unknown AC kind is refused', () =>
+  ins(`INSERT INTO effect_armour_class (effect_id, kind, base_ac)
+       VALUES (?, 'ward', 1)`, effectFor('ac-kind')));
+expectFail('an AC formula cannot name one ability twice', () =>
+  ins(`INSERT INTO effect_armour_class_ability (effect_id, ability_id) VALUES (?, ?)`,
+    monkAc, dexAbility));
+
+accepts('deleting the effect cascades its AC rows', () => {
+  ins(`DELETE FROM effect WHERE id = ?`, monkAc);
+  expect('no formula row remains', count('effect_armour_class', 'effect_id = ?', monkAc), 0);
+  expect('no ability row remains',
+    count('effect_armour_class_ability', 'effect_id = ?', monkAc), 0);
+});
+
+// ---- 035: a rest can recover a term and run a feature ----
+accepts('a recovery can be a term sum (Sorcerous Restoration is half a level)', () =>
+  ins(`INSERT INTO resource_recovery_term
+         (resource_id, event, term_no, kind, class_id)
+       VALUES (?, 'short_rest', 1, 'half_level', ?)`, ki, fighter));
+expect('the recovery term reads back with its class',
+  q(`SELECT kind, class_id FROM resource_recovery_term
+      WHERE resource_id = ? AND event = 'short_rest'`, ki),
+  { kind: 'half_level', class_id: fighter });
+expectFail('a recovery term cannot be manual', () =>
+  ins(`INSERT INTO resource_recovery_term (resource_id, event, term_no, kind)
+       VALUES (?, 'long_rest', 1, 'manual')`, ki));
+
+accepts('a feature action can run at a rest boundary', () =>
+  ins(`UPDATE ability_action SET trigger = 'short_rest', once_per = 'long_rest' WHERE id = ?`,
+    boltAction));
+expect('the rest trigger reads back',
+  q(`SELECT trigger, once_per FROM ability_action WHERE id = ?`, boltAction),
+  { trigger: 'short_rest', once_per: 'long_rest' });
+expectFail('an unknown rest trigger is rejected', () =>
+  ins(`UPDATE ability_action SET trigger = 'dawn' WHERE id = ?`, boltAction));
+
+accepts('a step amount can be a term', () =>
+  ins(`INSERT INTO ability_action_step
+         (action_id, step_no, kind, amount_kind, amount_class_id)
+       VALUES (?, 4, 'regain', 'half_level', ?)`, boltAction, fighter));
+expect('the step keeps its term',
+  q(`SELECT amount_kind, amount_class_id FROM ability_action_step
+      WHERE action_id = ? AND step_no = 4`, boltAction),
+  { amount_kind: 'half_level', amount_class_id: fighter });
+
+accepts('a once-per-rest action stores its rest generation', () =>
+  ins(`INSERT INTO character_action_use
+         (character_id, action_id, short_rest_generation, long_rest_generation)
+       VALUES (?, ?, 1, 0)`, pc, boltAction));
+expect('the action use reads back',
+  q(`SELECT short_rest_generation, long_rest_generation FROM character_action_use
+      WHERE character_id = ? AND action_id = ?`, pc, boltAction),
+  { short_rest_generation: 1, long_rest_generation: 0 });
+expectFail('an action use cannot name a missing action', () =>
+  ins(`INSERT INTO character_action_use (character_id, action_id) VALUES (?, 999999)`, pc));
+
+// ---- 036: an action restores spell slots ----
+accepts('an action can restore half the Wizard level in slots', () =>
+  ins(`INSERT INTO ability_action_slot_restore
+         (action_id, pool, budget_kind, budget_class_id, budget_rounding, max_slot_level)
+       VALUES (?, 'spellcasting', 'half_level', ?, 'up', 5)`, boltAction, fighter));
+expect('the restore row reads back',
+  q(`SELECT pool, budget_kind, budget_rounding, max_slot_level
+       FROM ability_action_slot_restore WHERE action_id = ?`, boltAction),
+  { pool: 'spellcasting', budget_kind: 'half_level', budget_rounding: 'up', max_slot_level: 5 });
+
+ins(`INSERT INTO ability_action (source_id, slug, name, feature_id, activation)
+     VALUES (?, 'restore-guard', 'Restore Guard', ?, 'manual')`,
+  src, idOf('feature', 'proficiency-feature'));
+const guardAction = idOf('ability_action', 'restore-guard');
+expectFail('a half-level budget needs its class', () =>
+  ins(`INSERT INTO ability_action_slot_restore (action_id, pool, budget_kind)
+       VALUES (?, 'pact', 'half_level')`, guardAction));
+expectFail('an unknown budget is rejected', () =>
+  ins(`INSERT INTO ability_action_slot_restore
+         (action_id, pool, budget_kind, budget_class_id)
+       VALUES (?, 'pact', 'eighth', ?)`, guardAction, fighter));
+expectFail('a slot cap outside 1..9 is rejected', () =>
+  ins(`INSERT INTO ability_action_slot_restore
+         (action_id, pool, budget_kind, max_slot_level)
+       VALUES (?, 'pact', 'all', 10)`, guardAction));
+
+accepts('deleting the action cascades its restore row', () => {
+  ins(`DELETE FROM ability_action WHERE id = ?`, boltAction);
+  expect('no restore row remains',
+    count('ability_action_slot_restore', 'action_id = ?', boltAction), 0);
+});
+
+// ---- 037: a value grows with its owner ----
+const alertModifier = q(`SELECT id FROM effect_roll_modifier WHERE effect_id = ?`, alertFx).id;
+accepts('a roll modifier can carry breakpoints', () => {
+  ins(`INSERT INTO effect_roll_modifier_by_level (modifier_id, owner_level, amount)
+       VALUES (?, 1, 2), (?, 9, 3), (?, 16, 4)`,
+    alertModifier, alertModifier, alertModifier);
+});
+expect('the breakpoints read back in level order',
+  db.prepare(`SELECT owner_level, amount FROM effect_roll_modifier_by_level
+               WHERE modifier_id = ? ORDER BY owner_level`).all(alertModifier),
+  [{ owner_level: 1, amount: 2 }, { owner_level: 9, amount: 3 }, { owner_level: 16, amount: 4 }]);
+expectFail('a breakpoint needs an amount or dice', () =>
+  ins(`INSERT INTO effect_roll_modifier_by_level (modifier_id, owner_level)
+       VALUES (?, 5)`, alertModifier));
+expectFail('a breakpoint level is 1..20', () =>
+  ins(`INSERT INTO effect_roll_modifier_by_level (modifier_id, owner_level, amount)
+       VALUES (?, 21, 1)`, alertModifier));
+
+const speedEffect = effectFor('speed-scaling');
+accepts('a speed effect can carry breakpoints', () => {
+  ins(`INSERT INTO effect_speed (effect_id, kind, speed_delta) VALUES (?, 'walk', 0)`, speedEffect);
+  ins(`INSERT INTO effect_speed_by_level (effect_id, owner_level, speed_delta)
+       VALUES (?, 2, 10), (?, 6, 15)`, speedEffect, speedEffect);
+});
+expect('the speed breakpoints read back',
+  db.prepare(`SELECT owner_level, speed_delta FROM effect_speed_by_level
+               WHERE effect_id = ? ORDER BY owner_level`).all(speedEffect),
+  [{ owner_level: 2, speed_delta: 10 }, { owner_level: 6, speed_delta: 15 }]);
+
+accepts('deleting the effect cascades its modifier breakpoints', () => {
+  ins(`DELETE FROM effect WHERE id = ?`, alertFx);
+  expect('no modifier rows remain',
+    count('effect_roll_modifier', 'effect_id = ?', alertFx), 0);
+  expect('no modifier breakpoint rows remain',
+    db.prepare('SELECT COUNT(*) AS n FROM effect_roll_modifier_by_level WHERE modifier_id = ?')
+      .get(alertModifier).n,
+    0);
+});
+accepts('deleting the effect cascades its speed breakpoints', () => {
+  ins(`DELETE FROM effect WHERE id = ?`, speedEffect);
+  expect('no speed breakpoint rows remain',
+    count('effect_speed_by_level', 'effect_id = ?', speedEffect), 0);
+});
+
+// ---- 038: a rider fires once per turn or rest ----
+const limitedModifier = q(`SELECT id FROM effect_roll_modifier WHERE effect_id = ?`,
+  flatSaveEffect).id;
+accepts('a roll modifier can be once per turn', () =>
+  ins(`UPDATE effect_roll_modifier SET limit_kind = 'turn' WHERE id = ?`, limitedModifier));
+expect('the limit reads back',
+  q(`SELECT limit_kind FROM effect_roll_modifier WHERE id = ?`, limitedModifier).limit_kind,
+  'turn');
+expectFail('an unknown rider limit is rejected', () =>
+  ins(`UPDATE effect_roll_modifier SET limit_kind = 'hit' WHERE id = ?`, limitedModifier));
+
+// ---- 039: a class can replace the unarmed die ----
+ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression)
+     VALUES (?, 'martial-guard', 'Martial Guard', 10, 'none')`, src);
+const guardClass = idOf('class', 'martial-guard');
+accepts('a class can declare its unarmed die by level', () =>
+  ins(`INSERT INTO class_martial_die (class_id, class_level, die_sides)
+       VALUES (?, 1, 6), (?, 5, 8)`, guardClass, guardClass));
+expect('the die table reads back in level order',
+  db.prepare(`SELECT class_level, die_sides FROM class_martial_die
+               WHERE class_id = ? ORDER BY class_level`).all(guardClass),
+  [{ class_level: 1, die_sides: 6 }, { class_level: 5, die_sides: 8 }]);
+expectFail('a die outside the allowed faces is rejected', () =>
+  ins(`INSERT INTO class_martial_die (class_id, class_level, die_sides)
+       VALUES (?, 2, 7)`, guardClass));
+
+accepts('deleting the class cascades its die rows', () => {
+  ins(`DELETE FROM class WHERE id = ?`, guardClass);
+  expect('no die row remains', count('class_martial_die', 'class_id = ?', guardClass), 0);
+});
+
+// ---- 040: a heal step can add a value beside its dice ----
+ins(`INSERT INTO ability_action (source_id, slug, name, feature_id, activation)
+     VALUES (?, 'second-wind-guard', 'Second Wind Guard', ?, 'bonus_action')`,
+  src, idOf('feature', 'proficiency-feature'));
+const healAction = idOf('ability_action', 'second-wind-guard');
+ins(`INSERT INTO ability_action_step (action_id, step_no, kind, text)
+     VALUES (?, 1, 'heal', '1d10')`, healAction);
+ins(`INSERT INTO ability_action_step (action_id, step_no, kind)
+     VALUES (?, 2, 'heal')`, healAction);
+const healStep = q(`SELECT id FROM ability_action_step
+                     WHERE action_id = ? AND step_no = 1`, healAction).id;
+const guardStep = q(`SELECT id FROM ability_action_step
+                      WHERE action_id = ? AND step_no = 2`, healAction).id;
+accepts('a heal step can add a class level', () =>
+  ins(`INSERT INTO ability_action_step_bonus (step_id, kind, class_id)
+       VALUES (?, 'class_level', ?)`, healStep, fighter));
+expect('the step bonus reads back',
+  q(`SELECT kind, class_id FROM ability_action_step_bonus WHERE step_id = ?`, healStep),
+  { kind: 'class_level', class_id: fighter });
+expectFail('a class-level bonus needs its class', () =>
+  ins(`INSERT INTO ability_action_step_bonus (step_id, kind)
+       VALUES (?, 'class_level')`, guardStep));
+expectFail('a constant bonus needs its amount', () =>
+  ins(`INSERT INTO ability_action_step_bonus (step_id, kind)
+       VALUES (?, 'constant')`, guardStep));
+
+accepts('deleting the action cascades its step bonus', () => {
+  ins(`DELETE FROM ability_action WHERE id = ?`, healAction);
+  expect('no step bonus remains',
+    count('ability_action_step_bonus', 'step_id = ?', healStep), 0);
+});
+
+// ---- 041: a timed resistance and a granted save ----
+const defense = effectFor('rage-defense');
+const bludgeoningType = q(`SELECT id FROM damage_type WHERE slug = 'bludgeoning'`).id;
+const piercingType = q(`SELECT id FROM damage_type WHERE slug = 'piercing'`).id;
+accepts('an effect can resist damage types', () => {
+  ins(`INSERT INTO effect_damage_modifier (effect_id, damage_type_id, relation)
+       VALUES (?, ?, 'resistant'), (?, ?, 'resistant')`,
+    defense, bludgeoningType, defense, piercingType);
+});
+expect('the resistances read back',
+  db.prepare(`SELECT dt.slug AS damage_type, m.relation
+                FROM effect_damage_modifier m
+                JOIN damage_type dt ON dt.id = m.damage_type_id
+               WHERE m.effect_id = ? ORDER BY dt.slug`).all(defense),
+  [{ damage_type: 'bludgeoning', relation: 'resistant' },
+    { damage_type: 'piercing', relation: 'resistant' }]);
+expectFail('an unknown damage relation is rejected', () =>
+  ins(`INSERT INTO effect_damage_modifier (effect_id, damage_type_id, relation)
+       VALUES (?, ?, 'weak')`, defense, bludgeoningType));
+expectFail('the same resistance twice is rejected', () =>
+  ins(`INSERT INTO effect_damage_modifier (effect_id, damage_type_id, relation)
+       VALUES (?, ?, 'resistant')`, defense, bludgeoningType));
+
+accepts('an effect can grant saving throw proficiency', () =>
+  ins(`INSERT INTO effect_save_proficiency (effect_id, ability_id) VALUES (?, ?)`,
+    defense, wisAbility));
+expect('the save proficiency reads back',
+  q(`SELECT a.code AS ability FROM effect_save_proficiency m
+       JOIN ability a ON a.id = m.ability_id WHERE m.effect_id = ?`, defense).ability,
+  'WIS');
+expectFail('the same save proficiency twice is rejected', () =>
+  ins(`INSERT INTO effect_save_proficiency (effect_id, ability_id) VALUES (?, ?)`,
+    defense, wisAbility));
+
+accepts('deleting the effect cascades its defenses', () => {
+  ins(`DELETE FROM effect WHERE id = ?`, defense);
+  expect('no damage modifier remains',
+    count('effect_damage_modifier', 'effect_id = ?', defense), 0);
+  expect('no save proficiency remains',
+    count('effect_save_proficiency', 'effect_id = ?', defense), 0);
+});
+
+// ---- 042: a reaction mitigates or rerolls ----
+// A mitigation is one row per action, so the button and its rule stay one
+// content row. A reroll names the base of its bonus, which is what lets the
+// sheet read the Fighter level without a branch on the feature.
+const reactionFeature = idOf('feature', 'proficiency-feature');
+const reactionAction = (() => {
+  ins(`INSERT INTO ability_action (source_id, slug, name, feature_id, activation)
+       VALUES (?, 'uncanny-guard', 'Uncanny Guard', ?, 'reaction')`,
+    src, reactionFeature);
+  return idOf('ability_action', 'uncanny-guard');
+})();
+accepts('a reaction can halve the damage of a hit (Uncanny Dodge)', () =>
+  ins(`INSERT INTO ability_action_mitigation (action_id, trigger, operation)
+       VALUES (?, 'hit', 'half')`, reactionAction));
+expect('the halving row reads back with its defaults',
+  q(`SELECT trigger, operation, dice, ability_id, class_id, multiplier
+       FROM ability_action_mitigation WHERE action_id = ?`, reactionAction),
+  { trigger: 'hit', operation: 'half', dice: null, ability_id: null, class_id: null, multiplier: 1 });
+expectFail('an action cannot carry two mitigation rows', () =>
+  ins(`INSERT INTO ability_action_mitigation (action_id, trigger, operation)
+       VALUES (?, 'damage', 'half')`, reactionAction));
+expectFail('an unknown mitigation trigger is rejected', () =>
+  ins(`UPDATE ability_action_mitigation SET trigger = 'miss' WHERE action_id = ?`,
+    reactionAction));
+expectFail('an unknown mitigation operation is rejected', () =>
+  ins(`UPDATE ability_action_mitigation SET operation = 'double' WHERE action_id = ?`,
+    reactionAction));
+
+const fallAction = (() => {
+  ins(`INSERT INTO ability_action (source_id, slug, name, feature_id, activation)
+       VALUES (?, 'slow-fall-guard', 'Slow Fall Guard', ?, 'reaction')`,
+    src, reactionFeature);
+  return idOf('ability_action', 'slow-fall-guard');
+})();
+accepts('a reduction can scale its class level (Slow Fall)', () =>
+  ins(`INSERT INTO ability_action_mitigation
+         (action_id, trigger, operation, class_id, multiplier)
+       VALUES (?, 'fall', 'reduce', ?, 5)`, fallAction, fighter));
+expect('the fall reduction reads back five times the class level',
+  q(`SELECT trigger, operation, class_id, multiplier
+       FROM ability_action_mitigation WHERE action_id = ?`, fallAction),
+  { trigger: 'fall', operation: 'reduce', class_id: fighter, multiplier: 5 });
+expectFail('a mitigation multiplier of zero is rejected', () =>
+  ins(`UPDATE ability_action_mitigation SET multiplier = 0 WHERE action_id = ?`, fallAction));
+
+const rerollAction = (() => {
+  ins(`INSERT INTO ability_action (source_id, slug, name, feature_id, activation)
+       VALUES (?, 'indomitable-guard', 'Indomitable Guard', ?, 'reaction')`,
+    src, reactionFeature);
+  return idOf('ability_action', 'indomitable-guard');
+})();
+accepts('a reroll carries the Fighter level (Indomitable)', () =>
+  ins(`INSERT INTO ability_action_reroll (action_id, trigger, bonus_kind, class_id)
+       VALUES (?, 'save_failed', 'class_level', ?)`, rerollAction, fighter));
+expect('the reroll reads back with its class',
+  q(`SELECT trigger, bonus_kind, amount, class_id
+       FROM ability_action_reroll WHERE action_id = ?`, rerollAction),
+  { trigger: 'save_failed', bonus_kind: 'class_level', amount: null, class_id: fighter });
+expectFail('a constant reroll needs its amount', () =>
+  ins(`UPDATE ability_action_reroll SET bonus_kind = 'constant' WHERE action_id = ?`,
+    rerollAction));
+expectFail('an ability reroll needs its ability', () =>
+  ins(`UPDATE ability_action_reroll SET bonus_kind = 'ability_modifier' WHERE action_id = ?`,
+    rerollAction));
+expectFail('a class-level reroll needs its class', () =>
+  ins(`UPDATE ability_action_reroll
+         SET bonus_kind = 'class_level', class_id = NULL WHERE action_id = ?`,
+    rerollAction));
+expectFail('an unknown reroll trigger is rejected', () =>
+  ins(`UPDATE ability_action_reroll SET trigger = 'hit' WHERE action_id = ?`,
+    rerollAction));
+expectFail('an action cannot carry two reroll rows', () =>
+  ins(`INSERT INTO ability_action_reroll (action_id, trigger, bonus_kind, class_id)
+       VALUES (?, 'save_failed', 'class_level', ?)`, rerollAction, fighter));
+
+accepts('deleting the action cascades its reaction rows', () => {
+  ins(`DELETE FROM ability_action WHERE id IN (?, ?, ?)`,
+    reactionAction, fallAction, rerollAction);
+  expect('the mitigation rows went with their action',
+    count('ability_action_mitigation', 'action_id IN (?, ?, ?)',
+      reactionAction, fallAction, rerollAction),
+    0);
+  expect('the reroll row went with its action',
+    count('ability_action_reroll', 'action_id IN (?, ?, ?)',
+      reactionAction, fallAction, rerollAction),
+    0);
+});
+
+// ---- 043: an effect moves an action or adds one ----
+// Cunning Action turns Dash into a Bonus Action; Action Surge adds one action
+// for the turn. The action name is a closed list, so a typo cannot ride a
+// typo'd string onto the sheet.
+const economy = effectFor('action-economy');
+accepts('an effect can move Dash to a Bonus Action (Cunning Action)', () =>
+  ins(`INSERT INTO effect_action_override (effect_id, action, activation)
+       VALUES (?, 'dash', 'bonus_action')`, economy));
+expect('the override reads back',
+  q(`SELECT action, activation FROM effect_action_override WHERE effect_id = ?`, economy),
+  { action: 'dash', activation: 'bonus_action' });
+expectFail('an effect cannot move the same action twice', () =>
+  ins(`INSERT INTO effect_action_override (effect_id, action, activation)
+       VALUES (?, 'dash', 'action')`, economy));
+expectFail('an override must name a standard action', () =>
+  ins(`INSERT INTO effect_action_override (effect_id, action, activation)
+       VALUES (?, 'cast-a-spell', 'bonus_action')`, economy));
+expectFail('an unknown override activation is rejected', () =>
+  ins(`INSERT INTO effect_action_override (effect_id, action, activation)
+       VALUES (?, 'disengage', 'manual')`, economy));
+
+accepts('an effect can grant one extra action (Action Surge)', () =>
+  ins(`INSERT INTO effect_extra_action (effect_id, amount) VALUES (?, 1)`, economy));
+expect('the extra action reads back',
+  q('SELECT amount FROM effect_extra_action WHERE effect_id = ?', economy).amount, 1);
+expectFail('an extra action must be at least one', () =>
+  ins(`INSERT INTO effect_extra_action (effect_id, amount) VALUES (?, 0)`,
+    effectFor('extra-action-guard')));
+expectFail('an effect grants one extra-action row, not two', () =>
+  ins(`INSERT INTO effect_extra_action (effect_id, amount) VALUES (?, 2)`, economy));
+
+accepts('deleting the effect cascades its action economy rows', () => {
+  ins(`DELETE FROM effect WHERE id = ?`, economy);
+  expect('no override remains',
+    count('effect_action_override', 'effect_id = ?', economy), 0);
+  expect('no extra action remains',
+    count('effect_extra_action', 'effect_id = ?', economy), 0);
+});
+
+// ---- 044: speed kinds and one sense table ----
+// A movement mode names the Speed it adds to, so Roving's Climb and Swim can
+// live on one effect. Every sense, darkvision included, is a range in feet.
+const moves = effectFor('movement-modes');
+accepts('an effect can carry a walk and a fly speed', () => {
+  ins(`INSERT INTO effect_speed (effect_id, kind, speed_delta)
+       VALUES (?, 'walk', 0), (?, 'fly', 0)`, moves, moves);
+});
+expect('both movement modes read back',
+  db.prepare(`SELECT kind, speed_delta FROM effect_speed
+               WHERE effect_id = ? ORDER BY kind`).all(moves),
+  [{ kind: 'fly', speed_delta: 0 }, { kind: 'walk', speed_delta: 0 }]);
+expectFail('an unknown movement mode is rejected', () =>
+  ins(`INSERT INTO effect_speed (effect_id, kind, speed_delta)
+       VALUES (?, 'burrow', 10)`, moves));
+
+accepts('an effect can carry a sense with its range', () =>
+  ins(`INSERT INTO effect_sense (effect_id, kind, range_feet)
+       VALUES (?, 'blindsight', 30)`, moves));
+expect('the sense reads back',
+  q('SELECT kind, range_feet FROM effect_sense WHERE effect_id = ?', moves),
+  { kind: 'blindsight', range_feet: 30 });
+expectFail('an unknown sense is rejected', () =>
+  ins(`INSERT INTO effect_sense (effect_id, kind, range_feet)
+       VALUES (?, 'telepathy', 30)`, moves));
+expectFail('a sense range must be positive', () =>
+  ins(`INSERT INTO effect_sense (effect_id, kind, range_feet)
+       VALUES (?, 'truesight', 0)`, moves));
+
+accepts('deleting the effect cascades its speeds and senses', () => {
+  ins(`DELETE FROM effect WHERE id = ?`, moves);
+  expect('no speed rows remain', count('effect_speed', 'effect_id = ?', moves), 0);
+  expect('no sense rows remain', count('effect_sense', 'effect_id = ?', moves), 0);
+});
+
+// The backfill: a database written before 044 has one walk speed per effect and
+// a darkvision row. Running 044 must keep both, under the new names.
+const before044 = sources.findIndex((entry) => entry.name.startsWith('044_'));
+const oldMoves = new DatabaseSync(':memory:');
+oldMoves.exec('PRAGMA foreign_keys = ON');
+for (const migration of sources.slice(0, before044)) oldMoves.exec(migration.sql);
+oldMoves.prepare(`INSERT INTO source (slug, name, version)
+                  VALUES ('old-moves', 'Old Moves', '1')`).run();
+const oldSource = oldMoves.prepare(`SELECT id FROM source WHERE slug = 'old-moves'`).get().id;
+oldMoves.prepare(`INSERT INTO effect (source_id, slug, name)
+                  VALUES (?, 'old-speed', 'Old Speed')`).run(oldSource);
+const oldEffect = oldMoves.prepare(`SELECT id FROM effect WHERE slug = 'old-speed'`).get().id;
+oldMoves.prepare(`INSERT INTO effect_speed (effect_id, speed_delta) VALUES (?, 10)`).run(oldEffect);
+oldMoves.prepare(`INSERT INTO effect_darkvision (effect_id, range_feet) VALUES (?, 60)`).run(oldEffect);
+oldMoves.exec(sources[before044].sql);
+expect('044 backfills every old speed row as walk',
+  oldMoves.prepare(`SELECT kind, speed_delta FROM effect_speed WHERE effect_id = ?`).get(oldEffect),
+  { kind: 'walk', speed_delta: 10 });
+expect('044 moves old darkvision into effect_sense',
+  oldMoves.prepare(`SELECT kind, range_feet FROM effect_sense WHERE effect_id = ?`).get(oldEffect),
+  { kind: 'darkvision', range_feet: 60 });
+oldMoves.close();
+
+// ---- 045: a choice names its spell pool and level band ----
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'pool-feature', 'Pool Feature', 'x', 1, ?)`, src, fighter);
+const poolFeature = idOf('feature', 'pool-feature');
+accepts('a choice can name its spell pool and level band', () =>
+  ins(`INSERT INTO feature_choice
+         (feature_id, choice_key, kind, choose, pool_kind, min_spell_level, max_spell_level)
+       VALUES (?, 'mastery-1', 'spell', 1, 'spellbook', 1, 1)`, poolFeature));
+expect('the choice pool reads back',
+  q(`SELECT pool_kind, min_spell_level, max_spell_level FROM feature_choice
+      WHERE feature_id = ?`, poolFeature),
+  { pool_kind: 'spellbook', min_spell_level: 1, max_spell_level: 1 });
+expectFail('an unknown choice pool is rejected', () =>
+  ins(`INSERT INTO feature_choice (feature_id, choice_key, kind, pool_kind)
+       VALUES (?, 'pool-bad', 'spell', 'any_class')`, poolFeature));
+expectFail('a spell level outside 0..9 is rejected', () =>
+  ins(`INSERT INTO feature_choice (feature_id, choice_key, kind, min_spell_level)
+       VALUES (?, 'level-bad', 'spell', 10)`, poolFeature));
+
+accepts('deleting the feature cascades its choices', () => {
+  ins(`DELETE FROM feature WHERE id = ?`, poolFeature);
+  expect('no choice remains', count('feature_choice', 'feature_id = ?', poolFeature), 0);
+});
+
+// ---- 046/047: a choice crosses classes; a feature's picks cost no slot ----
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'cross-feature', 'Cross Feature', 'x', 10, ?)`, src, fighter);
+const crossFeature = idOf('feature', 'cross-feature');
+accepts('a choice can cross class lists', () =>
+  ins(`INSERT INTO feature_choice
+         (feature_id, choice_key, kind, choose, pool_kind, pool_any_class)
+       VALUES (?, 'secrets', 'spell', 2, 'class_spell', 1)`, crossFeature));
+expect('the cross-class flag reads back',
+  q(`SELECT pool_kind, pool_any_class FROM feature_choice WHERE feature_id = ?`, crossFeature),
+  { pool_kind: 'class_spell', pool_any_class: 1 });
+expectFail('the cross-class flag is a boolean', () =>
+  ins(`INSERT INTO feature_choice (feature_id, choice_key, kind, pool_any_class)
+       VALUES (?, 'bad-flag', 'spell', 2)`, crossFeature));
+
+accepts('a feature can make its picked spells free', () =>
+  ins(`UPDATE feature SET free_cast = 'at_will' WHERE id = ?`, crossFeature));
+expect('the free-cast rule reads back',
+  q(`SELECT free_cast FROM feature WHERE id = ?`, crossFeature).free_cast, 'at_will');
+expectFail('an unknown free-cast rule is rejected', () =>
+  ins(`UPDATE feature SET free_cast = 'always' WHERE id = ?`, crossFeature));
+
+accepts('deleting the feature cascades the cross-class choice', () => {
+  ins(`DELETE FROM feature WHERE id = ?`, crossFeature);
+  expect('no choice remains', count('feature_choice', 'feature_id = ?', crossFeature), 0);
+});
+
+// ---- 048: a class prepares from another class list from a level ----
+ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression)
+     VALUES (?, 'pool-test', 'Pool Test', 8, 'none')`, src);
+const poolClass = idOf('class', 'pool-test');
+accepts('a class can prepare from another class list', () =>
+  ins(`INSERT INTO class_prepared_pool (class_id, class_level, pool_class_id)
+       VALUES (?, 10, ?)`, fighter, poolClass));
+expect('the prepared pool reads back',
+  q(`SELECT class_level, pool_class_id FROM class_prepared_pool WHERE class_id = ?`, fighter),
+  { class_level: 10, pool_class_id: poolClass });
+expectFail('a class cannot pool its own list', () =>
+  ins(`INSERT INTO class_prepared_pool (class_id, class_level, pool_class_id)
+       VALUES (?, 10, ?)`, fighter, fighter));
+expectFail('a class level outside 1..20 is rejected', () =>
+  ins(`INSERT INTO class_prepared_pool (class_id, class_level, pool_class_id)
+       VALUES (?, 21, ?)`, fighter, poolClass));
+accepts('deleting the pool class cascades the row', () => {
+  ins(`DELETE FROM class WHERE id = ?`, poolClass);
+  expect('no pool row remains', count('class_prepared_pool', 'pool_class_id = ?', poolClass), 0);
+});
+
+// ---- 049/050: a metamagic option and a fixed free cast ----
+ins(`INSERT INTO metamagic (source_id, slug, name, description, cost)
+     VALUES (?, 'quickened', 'Quickened', 'x', 2)`, src);
+const quickened = idOf('metamagic', 'quickened');
+expect('a metamagic option keeps its point cost',
+  q(`SELECT cost FROM metamagic WHERE id = ?`, quickened).cost, 2);
+expectFail('a negative metamagic cost is rejected', () =>
+  ins(`INSERT INTO metamagic (source_id, slug, name, cost)
+       VALUES (?, 'bad-cost', 'Bad', -1)`, src));
+accepts('a metamagic effect is JSON', () =>
+  ins(`UPDATE metamagic SET effect_json = '{"activation":"bonus_action"}' WHERE id = ?`,
+    quickened));
+expect('the effect reads back',
+  q(`SELECT effect_json FROM metamagic WHERE id = ?`, quickened).effect_json,
+  '{"activation":"bonus_action"}');
+expectFail('a malformed metamagic effect is rejected', () =>
+  ins(`UPDATE metamagic SET effect_json = '{' WHERE id = ?`, quickened));
+
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'meta-feature', 'Meta Feature', 'x', 2, ?)`, src, fighter);
+const metaFeature = idOf('feature', 'meta-feature');
+db.exec("INSERT OR IGNORE INTO feature_choice_kind (code, description) VALUES ('metamagic', 'x')");
+ins(`INSERT INTO feature_choice (feature_id, choice_key, kind, choose)
+     VALUES (?, 'metamagic', 'metamagic', 2)`, metaFeature);
+const metaChoice = q(`SELECT id FROM feature_choice WHERE feature_id = ?`, metaFeature).id;
+accepts('a choice option can name a metamagic option', () =>
+  ins(`INSERT INTO feature_choice_option (choice_id, option_no, metamagic_id)
+       VALUES (?, 1, ?)`, metaChoice, quickened));
+expect('the option reads back',
+  q(`SELECT metamagic_id FROM feature_choice_option
+      WHERE choice_id = ? AND option_no = 1`, metaChoice).metamagic_id,
+  quickened);
+expectFail('an option cannot name two payloads', () =>
+  ins(`INSERT INTO feature_choice_option (choice_id, option_no, metamagic_id, option_text)
+       VALUES (?, 2, ?, 'x')`, metaChoice, quickened));
+accepts('deleting the metamagic cascades the option', () => {
+  ins(`DELETE FROM metamagic WHERE id = ?`, quickened);
+  expect('no option remains', count('feature_choice_option', 'choice_id = ?', metaChoice), 0);
+});
+
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'free-feature', 'Free Feature', 'x', 2, ?)`, src, fighter);
+const freeFeature = idOf('feature', 'free-feature');
+ins(`INSERT INTO spell
+       (source_id, slug, name, spell_level, school, casting_time, spell_range, duration)
+     VALUES (?, 'free-smite', 'Free Smite', 1, 'evocation', '1 action', 'Self', 'Instantaneous')`,
+  src);
+const freeSpell = idOf('spell', 'free-smite');
+accepts('a feature can cast a fixed spell without a slot', () =>
+  ins(`INSERT INTO spell_free_cast (feature_id, spell_id, interval)
+       VALUES (?, ?, 'long_rest')`, freeFeature, freeSpell));
+expect('the free cast keeps its rest boundary',
+  q(`SELECT interval FROM spell_free_cast WHERE feature_id = ?`, freeFeature).interval,
+  'long_rest');
+expectFail('an unknown free-cast interval is rejected', () =>
+  ins(`INSERT INTO spell_free_cast (feature_id, spell_id, interval)
+       VALUES (?, ?, 'turn')`, freeFeature, freeSpell));
+accepts('deleting the feature cascades the free cast', () => {
+  ins(`DELETE FROM feature WHERE id = ?`, freeFeature);
+  expect('no free cast remains', count('spell_free_cast', 'feature_id = ?', freeFeature), 0);
+});
+
+// ---- 052: a free cast tracks a one-use pool ----
+ins(`INSERT INTO resource (source_id, slug, name) VALUES (?, 'free-pool', 'Free Pool')`, src);
+const freePool = idOf('resource', 'free-pool');
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'free-use-feature', 'Free Use Feature', 'x', 2, ?)`, src, fighter);
+const freeUseFeature = idOf('feature', 'free-use-feature');
+accepts('a feature can name the pool for its free cast', () =>
+  ins(`INSERT INTO feature_free_cast_resource (feature_id, resource_id)
+       VALUES (?, ?)`, freeUseFeature, freePool));
+expect('the free-cast pool reads back',
+  q(`SELECT resource_id FROM feature_free_cast_resource WHERE feature_id = ?`, freeUseFeature)
+    .resource_id,
+  freePool);
+accepts('deleting the pool cascades the free-cast link', () => {
+  ins(`DELETE FROM resource WHERE id = ?`, freePool);
+  expect('no link remains', count('feature_free_cast_resource', 'feature_id = ?', freeUseFeature), 0);
+});
+
 // Channel Divinity: 2 uses, +1 on a short rest, +1 more at Paladin 11.
 const cd = idOf('effect', 'channel-divinity');
 ins(`INSERT INTO effect_recharge (effect_id, interval, uses_max, short_rest_returns) VALUES (?, 'long_rest', 2, 1)`, cd);
@@ -912,8 +1664,8 @@ expect('short-rest generation tracked separately from long-rest',
 
 const dv = idOf('effect', 'darkvision');
 accepts('darkvision range recorded', () =>
-  ins(`INSERT INTO effect_darkvision (effect_id, range_feet) VALUES (?, 120)`, dv));
-expect('the darkvision range is 120', q('SELECT range_feet FROM effect_darkvision WHERE effect_id = ?', dv).range_feet, 120);
+  ins(`INSERT INTO effect_sense (effect_id, kind, range_feet) VALUES (?, 'darkvision', 120)`, dv));
+expect('the darkvision range is 120', q(`SELECT range_feet FROM effect_sense WHERE effect_id = ?`, dv).range_feet, 120);
 
 const giant = idOf('language', 'giant');
 accepts('language grant recorded', () =>
