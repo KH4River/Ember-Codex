@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tools/verify-migration.mjs
+      - run: npm test
+      - run: npm run build
+      - run: npm run build:electron
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tools/verify-migration.mjs
+      - run: npm run build
+      - run: npm run build:electron
+      - run: npx playwright install-deps chromium
+      - run: xvfb-run --auto-servernum npm run e2e
