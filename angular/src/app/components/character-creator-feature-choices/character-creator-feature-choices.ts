@@ -19,6 +19,8 @@ interface ChoiceRow {
   name: string;
   note: string | null;
   text: string | null;
+  /** A metamagic option's point cost; null for every other row. */
+  cost: number | null;
 }
 
 const CHOICE_TITLES: Record<string, MessageKey> = {
@@ -27,6 +29,7 @@ const CHOICE_TITLES: Record<string, MessageKey> = {
   skill_expertise: 'choice.skillExpertise',
   spell: 'choice.spell',
   spellbook: 'choice.spellbook',
+  metamagic: 'choice.metamagic',
   tool: 'choice.tool',
   language: 'choice.language',
   origin_feat: 'choice.originFeat',
@@ -65,6 +68,13 @@ export class CharacterCreatorFeatureChoices {
   /** The spells a `spell` or `spellbook` choice may name. The page filters
    *  them to this class level, because the pool is content, not prose. */
   spells = input<SpellChoice[]>([]);
+  /** The refs in the character's book, for a choice whose pool is the book. */
+  bookSpells = input<readonly string[]>([]);
+  /** Every installed class's list, for a choice whose pool crosses classes. */
+  allSpells = input<SpellChoice[]>([]);
+  /** The class's own maximum spell level, the fallback when a choice names no
+   *  band. */
+  maxSpellLevel = input(9);
   /** The installed pools an open choice falls back to. */
   skills = input<ContentChoice[]>([]);
   tools = input<ContentChoice[]>([]);
@@ -106,9 +116,16 @@ export class CharacterCreatorFeatureChoices {
   }
 
   isPicked(feature: string, key: string, ref: string, kind: string): boolean {
-    return this.picksFor(feature, key).some((pick) => {
-      return payloadRef(pick) === `${payloadKind(kind)}:${ref}`;
-    });
+    return this.picksFor(feature, key).some((pick) => this.matchesPick(pick, kind, ref));
+  }
+
+  /** A metamagic pick stores its ref in `valueText`; every other kind has its
+   *  own payload field. */
+  private matchesPick(pick: CharacterFeatureChoice, kind: string, ref: string): boolean {
+    if (kind === 'metamagic') {
+      return 'valueText' in pick.payload && pick.payload.valueText === ref;
+    }
+    return payloadRef(pick) === `${payloadKind(kind)}:${ref}`;
   }
 
   toggle(
@@ -140,7 +157,7 @@ export class CharacterCreatorFeatureChoices {
           !(
             pick.feature === feature.ref &&
             pick.choiceKey === key &&
-            payloadRef(pick) === `${kind}:${ref}`
+            this.matchesPick(pick, kind, ref)
           ),
       );
     }
@@ -153,7 +170,7 @@ export class CharacterCreatorFeatureChoices {
     const rows =
       choice.options.length > 0
         ? choice.options.map((option) => namedRow(choice, option))
-        : this.poolRows(choice.kind);
+        : this.poolRows(choice);
     if (choice.kind !== 'origin_feat') return rows;
     return rows.map((row) =>
       this.excludedFeats().includes(row.ref)
@@ -210,31 +227,38 @@ export class CharacterCreatorFeatureChoices {
   readonly abilityOptions = computed(() => this.abilityCodes);
 
   /** A book holds leveled spells only; a plain `spell` choice may take a
-   *  cantrip too, which is how Thaumaturge and Magician grant one. */
-  spellPool(kind: string): SpellChoice[] {
-    if (kind === 'spellbook') {
-      return this.spells().filter((spell) => spell.level > 0);
+   *  cantrip too, which is how Thaumaturge and Magician grant one. A choice
+   *  can also draw from the character's own book and narrow the level band. */
+  spellPool(choice: FeatureChoiceDetail): SpellChoice[] {
+    let pool = choice.pool === 'any_class' ? this.allSpells() : this.spells();
+    if (choice.pool === 'spellbook') {
+      pool = pool.filter((spell) => this.bookSpells().includes(spell.ref));
     }
-    return this.spells();
+    if (choice.kind === 'spellbook') {
+      pool = pool.filter((spell) => spell.level > 0);
+    }
+    const min = choice.minSpellLevel ?? 0;
+    const max = choice.maxSpellLevel ?? this.maxSpellLevel();
+    return pool.filter((spell) => spell.level >= min && spell.level <= max);
   }
 
   hasOpenPool(choice: { options: readonly unknown[] }): boolean {
     return choice.options.length === 0;
   }
 
-  private poolRows(kind: string): ChoiceRow[] {
-    if (kind === 'ability') {
+  private poolRows(choice: FeatureChoiceDetail): ChoiceRow[] {
+    if (choice.kind === 'ability') {
       return this.abilityCodes.map((ability) => poolRow('ability', ability, ability));
     }
-    if (kind === 'skill_expertise') {
+    if (choice.kind === 'skill_expertise') {
       return this.expertiseSkills().map((entry) =>
         poolRow('skill', entry.skill, entry.skill),
       );
     }
-    if (kind === 'spell' || kind === 'spellbook') {
-      return this.spellPool(kind).map((spell) => ({
+    if (choice.kind === 'spell' || choice.kind === 'spellbook') {
+      return this.spellPool(choice).map((spell) => ({
         target: spell.ref,
-        kind,
+        kind: choice.kind,
         ref: spell.ref,
         name: spell.name,
         note: this.locale.t({
@@ -242,13 +266,14 @@ export class CharacterCreatorFeatureChoices {
           values: { level: spell.level },
         }),
         text: spell.description,
+        cost: null,
       }));
     }
-    if (kind === 'skill') return this.contentRows(this.skills(), 'skill');
-    if (kind === 'tool') return this.contentRows(this.tools(), 'tool');
-    if (kind === 'language') return this.contentRows(this.languages(), 'language');
-    if (kind === 'origin_feat') return this.contentRows(this.originFeats(), 'origin_feat');
-    if (kind === 'invocation') return this.contentRows(this.invocations(), 'invocation');
+    if (choice.kind === 'skill') return this.contentRows(this.skills(), 'skill');
+    if (choice.kind === 'tool') return this.contentRows(this.tools(), 'tool');
+    if (choice.kind === 'language') return this.contentRows(this.languages(), 'language');
+    if (choice.kind === 'origin_feat') return this.contentRows(this.originFeats(), 'origin_feat');
+    if (choice.kind === 'invocation') return this.contentRows(this.invocations(), 'invocation');
     return [];
   }
 
@@ -275,11 +300,12 @@ function namedRow(choice: FeatureChoiceDetail, option: FeatureChoiceOption): Cho
     name,
     note: null,
     text: option.description,
+    cost: option.cost ?? null,
   };
 }
 
 function poolRow(kind: string, ref: string, name: string): ChoiceRow {
-  return { target: ref, kind, ref, name, note: null, text: null };
+  return { target: ref, kind, ref, name, note: null, text: null, cost: null };
 }
 
 function rowKey(feature: Ref, key: string, target: string): string {

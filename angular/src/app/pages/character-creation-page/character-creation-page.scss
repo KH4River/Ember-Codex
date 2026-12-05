@@ -151,6 +151,18 @@
 }
 
 @media (max-width: 640px) {
+  .creation {
+    --page-gutter: 0.5rem;
+  }
+
+  .tabs-card {
+    padding-inline: 0.6rem;
+  }
+
+  .creation .card {
+    padding: 1rem;
+  }
+
   .identity {
     padding-inline-start: 0;
   }

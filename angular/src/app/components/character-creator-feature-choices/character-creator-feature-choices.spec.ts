@@ -91,6 +91,9 @@ interface CreateOptions {
   choices?: CharacterFeatureChoice[];
   proficientSkills?: CharacterSkill[];
   spells?: SpellChoice[];
+  bookSpells?: readonly string[];
+  allSpells?: SpellChoice[];
+  maxSpellLevel?: number;
   skills?: ContentChoice[];
   tools?: ContentChoice[];
   originFeats?: ContentChoice[];
@@ -110,6 +113,9 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentRef.setInput('choices', options.choices ?? []);
     fixture.componentRef.setInput('proficientSkills', options.proficientSkills ?? []);
     fixture.componentRef.setInput('spells', options.spells ?? []);
+    fixture.componentRef.setInput('bookSpells', options.bookSpells ?? []);
+    fixture.componentRef.setInput('allSpells', options.allSpells ?? []);
+    fixture.componentRef.setInput('maxSpellLevel', options.maxSpellLevel ?? 9);
     fixture.componentRef.setInput('skills', options.skills ?? []);
     fixture.componentRef.setInput('tools', options.tools ?? []);
     fixture.componentRef.setInput('originFeats', options.originFeats ?? []);
@@ -352,6 +358,54 @@ describe('CharacterCreatorFeatureChoices', () => {
     ]);
   });
 
+  it('offers every class list for a cross-class choice', async () => {
+    const secrets = feature({
+      ref: 'pack/bard-magical-secrets',
+      name: 'Magical Secrets',
+      choices: [choice({ key: 'secrets', kind: 'spell', pool: 'any_class', choose: 1 })],
+    });
+    const fixture = await create([secrets], {
+      spells: classSpells,
+      allSpells: [
+        ...classSpells,
+        {
+          ...classSpells[0],
+          ref: 'pack/fireball',
+          name: 'Fireball',
+          level: 3,
+        },
+      ],
+    });
+    const rows = fixture.componentInstance.rows(secrets.choices![0]);
+
+    expect(rows.some((row) => row.ref === 'pack/fireball')).toBe(true);
+  });
+
+  it('offers only the book, in the level band a choice names', async () => {
+    const mastery = feature({
+      ref: 'pack/wizard-spell-mastery',
+      name: 'Spell Mastery',
+      choices: [
+        choice({
+          key: 'mastery-1',
+          kind: 'spell',
+          pool: 'spellbook',
+          minSpellLevel: 1,
+          maxSpellLevel: 1,
+          choose: 1,
+        }),
+      ],
+    });
+    const fixture = await create([mastery], {
+      spells: classSpells,
+      bookSpells: ['pack/find-familiar'],
+    });
+
+    const rows = fixture.componentInstance.rows(mastery.choices![0]);
+
+    expect(rows.map((row) => row.ref)).toEqual(['pack/find-familiar']);
+  });
+
   it('offers the class spell pool when a book choice declares no options', async () => {
     const spellcasting = feature({
       ref: 'pack/wizard-spellcasting',
@@ -508,6 +562,45 @@ describe('CharacterCreatorFeatureChoices', () => {
       true,
     );
     expect(emitted[0][0].payload).toEqual({ invocation: 'pack/agonizing-blast' });
+  });
+
+  it('shows a metamagic cost and emits its ref', async () => {
+    const meta = feature({
+      ref: 'pack/sorcerer-metamagic',
+      name: 'Metamagic',
+      choices: [
+        choice({
+          key: 'metamagic',
+          kind: 'metamagic',
+          choose: 1,
+          options: [
+            {
+              kind: 'metamagic',
+              ref: 'pack/quickened-spell',
+              name: 'Quickened Spell',
+              description: 'x',
+              text: null,
+              cost: 2,
+            },
+          ],
+        }),
+      ],
+    });
+    const fixture = await create([meta]);
+    expect(textOf(fixture)).toContain('Quickened Spell');
+    expect(textOf(fixture)).toContain('2 points');
+
+    const emitted: CharacterFeatureChoice[][] = [];
+    fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
+    fixture.componentInstance.toggle(
+      meta,
+      'metamagic',
+      'metamagic',
+      'pack/quickened-spell',
+      true,
+    );
+
+    expect(emitted[0][0].payload).toEqual({ valueText: 'pack/quickened-spell' });
   });
 
   it('keeps an unknown kind read-only instead of inventing a list', async () => {

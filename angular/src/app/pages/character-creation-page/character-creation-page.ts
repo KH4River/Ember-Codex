@@ -591,12 +591,29 @@ export class CharacterCreationPage implements OnInit {
   }
 
   /** The class list plus the subclass's own list, so a Fighter/Eldritch Knight
-   *  sees its subclass spells beside the class ones. */
+   *  sees its subclass spells beside the class ones. A class whose prepared
+   *  pool opens at this level (the 2024 Bard) also sees those classes' lists. */
   spellOptionsFor(entry: CharacterClass): ClassOptions {
-    return optionsWithSubclassSpells(
+    const options = optionsWithSubclassSpells(
       this.optionsFor(entry.class),
       this.subclassChoiceFor(entry),
     );
+    return this.withPreparedPool(options, entry);
+  }
+
+  /** Adds the spells of every class list the prepared pool opens at this
+   *  class level, deduplicated by ref. */
+  withPreparedPool(options: ClassOptions, entry: CharacterClass): ClassOptions {
+    const pools = (options.preparedPool ?? []).filter((pool) => pool.level <= entry.level);
+    if (pools.length === 0) return options;
+    const byRef = new Map<string, SpellChoice>();
+    for (const spell of options.spells) byRef.set(spell.ref, spell);
+    for (const pool of pools) {
+      for (const spell of this.optionsFor(pool.classRef).spells) {
+        if (!byRef.has(spell.ref)) byRef.set(spell.ref, spell);
+      }
+    }
+    return { ...options, spells: [...byRef.values()] };
   }
 
   /** The spells a class feature choice may name: any class spell at or below
@@ -606,9 +623,33 @@ export class CharacterCreationPage implements OnInit {
     const choice = this.classChoiceFor(entry.class);
     if (choice === undefined) return [];
     const plan = buildSpellPlan(choice, entry.level, this.subclassChoiceFor(entry));
+    const extra = this.featuresForClass(entry)
+      .filter((feature) => feature.level === null || feature.level <= entry.level)
+      .flatMap((feature) => feature.choices ?? [])
+      .reduce((max, featureChoice) => Math.max(max, featureChoice.maxSpellLevel ?? 0), 0);
     return this.spellOptionsFor(entry).spells.filter(
-      (spell) => spell.level <= plan.maxSpellLevel,
+      (spell) => spell.level <= Math.max(plan.maxSpellLevel, extra),
     );
+  }
+
+  /** Every installed class's spell list, deduplicated by ref, for a choice
+   *  that crosses classes (Magical Secrets). */
+  readonly allFeatureSpells = computed(() => {
+    const byRef = new Map<string, SpellChoice>();
+    for (const choice of this.classes()) {
+      for (const spell of this.optionsFor(choice.ref).spells) {
+        if (!byRef.has(spell.ref)) byRef.set(spell.ref, spell);
+      }
+    }
+    return [...byRef.values()];
+  });
+
+  /** The class's own maximum spell level, the picker's fallback when a choice
+   *  names no band. */
+  maxSpellLevelFor(entry: CharacterClass): number {
+    const choice = this.classChoiceFor(entry.class);
+    if (choice === undefined) return 0;
+    return buildSpellPlan(choice, entry.level, this.subclassChoiceFor(entry)).maxSpellLevel;
   }
 
   /** The book the class's picks declare, so the spells step can tell a

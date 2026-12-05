@@ -71,6 +71,12 @@ const options: ClassOptions = {
       minLevel: 4,
       repeatable: true,
     },
+    {
+      ref: 'pack/tough',
+      name: 'Tough',
+      category: 'origin',
+      prerequisites: [],
+    },
   ],
   spells: [],
   weapons: [
@@ -260,7 +266,10 @@ describe('CharacterCreatorGrants', () => {
     const component = fixture.componentInstance;
 
     // The pack's own ASI feat is the branch, so it is not also a feat choice.
-    expect(component.kindFeats('asi_or_feat').map((feat) => feat.name)).toEqual(['Alert']);
+    expect(component.kindFeats('asi_or_feat').map((feat) => feat.name)).toEqual([
+      'Alert',
+      'Tough',
+    ]);
     expect(component.asiFeatRef()).toBe('pack/ability-score-improvement');
 
     const asiSelect = Array.from(
@@ -273,6 +282,7 @@ describe('CharacterCreatorGrants', () => {
       'Choose an Ability Score Improvement or a feat',
       'Ability Score Improvement',
       'Alert',
+      'Tough',
     ]);
   });
 

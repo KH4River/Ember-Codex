@@ -61,6 +61,11 @@
                       (click)="toggleRow(feature.ref, choice.key, row.target)"
                     >
                       <span class="option-name">{{ row.name }}</span>
+                      @if (row.cost !== null) {
+                        <span class="option-note">
+                          {{ locale.t({ key: 'creation.featureChoices.cost', values: { cost: row.cost } }) }}
+                        </span>
+                      }
                       @if (row.note !== null) {
                         <span class="option-note">{{ row.note }}</span>
                       }
@@ -71,6 +76,11 @@
                   } @else {
                     <span class="option-head option-static">
                       <span class="option-name">{{ row.name }}</span>
+                      @if (row.cost !== null) {
+                        <span class="option-note">
+                          {{ locale.t({ key: 'creation.featureChoices.cost', values: { cost: row.cost } }) }}
+                        </span>
+                      }
                       @if (row.note !== null) {
                         <span class="option-note">{{ row.note }}</span>
                       }

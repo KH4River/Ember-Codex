@@ -156,6 +156,23 @@
                       (grantsChanged)="updateGrants($event)"
                     />
 
+                    <app-character-creator-feature-choices
+                      [features]="featuresForClass(entry)"
+                      [level]="entry.level"
+                      [choices]="character().featureChoices"
+                      [proficientSkills]="character().skills"
+                      [spells]="featureSpellOptionsFor(entry)"
+                      [bookSpells]="bookSpellsFor(entry)"
+                      [allSpells]="allFeatureSpells()"
+                      [maxSpellLevel]="maxSpellLevelFor(entry)"
+                      [skills]="content().skills"
+                      [tools]="content().tools"
+                      [languages]="content().languages"
+                      [originFeats]="content().originFeats"
+                      [invocations]="optionsFor(entry.class).invocations ?? []"
+                      (choicesChanged)="updateFeatureChoices($event)"
+                    />
+
                     <app-character-creator-class-features
                       [features]="classTextFor(entry)"
                     />
@@ -172,20 +189,6 @@
                         (spellsChanged)="updateSpells($event)"
                       />
                     }
-
-                    <app-character-creator-feature-choices
-                      [features]="featuresForClass(entry)"
-                      [level]="entry.level"
-                      [choices]="character().featureChoices"
-                      [proficientSkills]="character().skills"
-                      [spells]="featureSpellOptionsFor(entry)"
-                      [skills]="content().skills"
-                      [tools]="content().tools"
-                      [languages]="content().languages"
-                      [originFeats]="content().originFeats"
-                      [invocations]="optionsFor(entry.class).invocations ?? []"
-                      (choicesChanged)="updateFeatureChoices($event)"
-                    />
                   }
                 </section>
               }

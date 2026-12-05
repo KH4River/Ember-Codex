@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { ClassChoice } from '@/models/Character';
+import type { ClassChoice, SpellChoice } from '@/models/Character';
 import { CharactersService } from '@/characters/characters.service';
 
 import { CharacterCreationPage } from './character-creation-page';
@@ -160,6 +160,56 @@ describe('CharacterCreationPage', () => {
     setClass(component, wizard);
 
     expect(component.showsSpells(entryFor(wizard))).toBe(true);
+  });
+
+  it('offers another class list once the prepared pool opens', () => {
+    const spell = (ref: string, level: number): SpellChoice => ({
+      ref,
+      name: ref,
+      level,
+      school: 'evocation',
+      ritual: false,
+      concentration: false,
+      castingTime: '1 action',
+      range: '60 feet',
+      duration: 'Instantaneous',
+      components: 'V, S',
+      description: null,
+    });
+    const bard: ClassChoice = {
+      ...fighter,
+      ref: 'test/bard',
+      name: 'Bard',
+      spellcastingAbility: 'CHA',
+      castingProgression: 'full',
+    };
+    const cleric: ClassChoice = {
+      ...fighter,
+      ref: 'test/cleric',
+      name: 'Cleric',
+      spellcastingAbility: 'WIS',
+      castingProgression: 'full',
+    };
+    component.classes.set([bard, cleric]);
+    component.classOptions.set({
+      'test/bard': {
+        feats: [],
+        weapons: [],
+        spells: [spell('test/vicious-mockery', 0)],
+        preparedPool: [{ level: 10, classRef: 'test/cleric' }],
+      },
+      'test/cleric': {
+        feats: [],
+        weapons: [],
+        spells: [spell('test/sacred-flame', 0), spell('test/guiding-bolt', 1)],
+      },
+    });
+
+    const atNine = component.spellOptionsFor({ class: 'test/bard', level: 9, subclass: null });
+    expect(atNine.spells.map((entry) => entry.ref)).not.toContain('test/guiding-bolt');
+
+    const atTen = component.spellOptionsFor({ class: 'test/bard', level: 10, subclass: null });
+    expect(atTen.spells.map((entry) => entry.ref)).toContain('test/guiding-bolt');
   });
 
   it('keeps the spell section when a subclass grants a spell', () => {

@@ -13,7 +13,7 @@ import { LocaleService } from '@/locale/locale.service';
 import { abilityShortLabel } from '@/locale/vocabulary';
 import {
   buildGrantPlan,
-  featCategoryFor,
+  featCategoriesFor,
   featureFeatRefs,
   grantKindLabel,
   type ExpectedGrantSlot,
@@ -117,11 +117,11 @@ export class CharacterCreatorGrants {
    *  and the pack's own ASI feat is dropped: the app's ASI branch is the one
    *  way to take the improvement, so the list cannot offer it twice. */
   kindFeats(kind: string): FeatChoice[] {
-    const category = featCategoryFor(kind);
-    if (category === null) return [];
+    const categories = featCategoriesFor(kind);
+    if (categories.length === 0) return [];
     return this.options().feats.filter(
       (feat) =>
-        feat.category === category && !this.featureFeats().has(feat.ref),
+        categories.includes(feat.category) && !this.featureFeats().has(feat.ref),
     );
   }
 
