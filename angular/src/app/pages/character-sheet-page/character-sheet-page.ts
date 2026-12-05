@@ -5,7 +5,7 @@ import { skip } from 'rxjs';
 
 import { CharactersService } from '@/characters/characters.service';
 import { proseSections, type ProseSection } from '@/characters/prose';
-import { actionNeedsRow, spellCastAt } from '@/characters/actions';
+import { actionNeedsRow, mitigationFlat, rerollBonus, spellCastAt } from '@/characters/actions';
 import { rollLogIsFresh } from '@/characters/rollLog';
 import {
   abilityModifier,
@@ -14,8 +14,10 @@ import {
   durationToRounds,
   nextTurn,
   recordDeathSave,
+  recoveryTotal,
   resetDeathSaves,
   resolveDeathSave,
+  resourceMax,
   rollD20,
   rollDice,
   resourceTotal,
@@ -23,36 +25,52 @@ import {
   tickEffects,
   type DeathSaveCode,
   type DeathSaveCounts,
+  type ResourceContext,
 } from '@/characters/combat';
 import {
   criticalThreshold,
   deriveSheet,
   effectRollBonus,
   effectiveAbilityScore,
+  liveEffects,
   proficiencyBonusFor,
+  type EffectRollBonus,
+  type RollContext,
 } from '@/characters/derive';
 import { healingItemRefs, itemAffects, orderInventory } from '@/characters/inventory';
 import type { MessageKey } from '@/i18n/en';
 import type { DisplayText, MessageRef } from '@/i18n/messages';
+import { text } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
 import type {
+  ActionCost,
   ActionDetail,
   ActionGroup,
   ActionStep,
   ActiveEffect,
+  CharacterActionUse,
   CombatState,
   EffectRollScope,
   FeatureOwnerKind,
   ResourceRecoveryEvent,
+  RestTrigger,
+  SenseKind,
   SheetData,
   SheetEffect,
   SheetEffectRollModifier,
+  SheetActionMitigation,
+  SheetActionReroll,
   SheetFeatureContent,
+  SheetMetamagicContent,
+  SheetSlotRestore,
   SheetSpellContent,
   SkillSummary,
+  SpeedKind,
 } from '@/models/Sheet';
-import type { CharacterItem, CharacterRollLogEntry } from '@/models/Character';
+import type { CharacterCondition, CharacterItem, CharacterRollLogEntry } from '@/models/Character';
+import { ABILITY_CODES } from '@/models/Character';
 import type { AbilityCode, ArmourType, Ref, WeaponCategory } from '@/models/ContentPack';
+import type { PackResourceTerm } from '@/models/Sheet';
 import { abilityShortLabel, languageLabel, skillLabel, toolLabel } from '@/locale/vocabulary';
 
 /** The local sheet. It rolls what the content declares and tracks the state a
@@ -247,6 +265,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   readonly expandedFeature = signal<string | null>(null);
   /** One chosen slot level per spell action ref; absent means the base level. */
   readonly castLevels = signal<Record<string, number>>({});
+  /** One chosen Metamagic option per spell action ref. */
+  readonly castMetamagics = signal<Record<string, string>>({});
+  /** One chosen damage type per spell action ref, for Transmuted Spell. */
+  readonly castDamageTypes = signal<Record<string, string>>({});
   /** An action whose effect would replace a live concentration waits here for
    *  the player's answer instead of replacing it silently. */
   readonly pendingReplace = signal<{ action: ActionDetail; step: ActionStep } | null>(null);
@@ -259,6 +281,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** The damage lines under the main roll, tumbling with it. */
   readonly shownExtra = signal<RollLine[]>([]);
   readonly rolling = signal(false);
+  /** Limited riders already spent this turn and since the last rest. */
+  private readonly usedTurn = signal<ReadonlySet<number>>(new Set());
+  private readonly usedRest = signal<ReadonlySet<number>>(new Set());
   /** The faces as they read, so the arithmetic on screen matches the dice
    *  during the tumble and not only after it settles. */
   readonly shownTotal = computed(() =>
@@ -447,12 +472,42 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.locale.t({ key: 'sheet.experienceValue', values: { xp } });
   });
 
+  /** The feature options the character picked, keyed by the feature that
+   *  offered them. A `feature_option` pick stores the child's ref. */
+  private readonly chosenFeatureOptions = computed<Map<string, string[]>>(() => {
+    const chosen = new Map<string, string[]>();
+    for (const pick of this.character()?.featureChoices ?? []) {
+      if (!('feature' in pick.payload)) continue;
+      const children = chosen.get(pick.feature) ?? [];
+      children.push(pick.payload.feature);
+      chosen.set(pick.feature, children);
+    }
+    return chosen;
+  });
+
+  /** The chosen option features of a feature, or null when it has none. A
+   *  feature whose prose lists every option is explained by the picked one. */
+  chosenOptions(feature: SheetFeatureContent): SheetFeatureContent[] | null {
+    const refs = this.chosenFeatureOptions().get(feature.ref) ?? [];
+    const options = refs
+      .map((ref) => this.sheet()?.features.find((entry) => entry.ref === ref))
+      .filter((entry): entry is SheetFeatureContent => entry !== undefined);
+    return options.length > 0 ? options : null;
+  }
+
   /** One group per owner, in class -> origin order, with the class's own
-   *  features first at each level. */
+   *  features first at each level. A chosen option is nested under the feature
+   *  that offered it, so it never appears as an unrelated row. */
   readonly featureGroups = computed<FeatureGroup[]>(() => {
     const features = this.sheet()?.features ?? [];
+    const nested = new Set<string>();
+    for (const [parent, children] of this.chosenFeatureOptions()) {
+      if (!features.some((entry) => entry.ref === parent)) continue;
+      for (const child of children) nested.add(child);
+    }
     const byOwner = new Map<string, FeatureGroup>();
     for (const feature of features) {
+      if (nested.has(feature.ref)) continue;
       const key = `${feature.ownerKind}|${feature.owner}`;
       const group = byOwner.get(key);
       if (group === undefined) {
@@ -482,6 +537,31 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       }));
   });
 
+  /** The chosen option names, for the row a player scans before expanding. */
+  chosenOptionNames(feature: SheetFeatureContent): string {
+    const names = this.chosenOptions(feature)?.map((option) => option.name) ?? [];
+    return [...names, ...this.chosenMetamagics(feature)].join(' · ');
+  }
+
+  /** The Metamagic options this feature's picks name. The pick stores the ref
+   *  in `valueText`, so the installed option supplies the name. */
+  private chosenMetamagics(feature: SheetFeatureContent): string[] {
+    const options = this.sheet()?.metamagics ?? [];
+    const refs = new Set(
+      (this.character()?.featureChoices ?? [])
+        .filter((pick) => pick.feature === feature.ref && 'valueText' in pick.payload)
+        .map((pick) => ('valueText' in pick.payload ? pick.payload.valueText : '')),
+    );
+    return options
+      .filter((option) => refs.has(option.ref))
+      .map((option) => option.name);
+  }
+
+  /** The rows the Features tab actually lists, after nesting chosen options. */
+  readonly featureCount = computed(() =>
+    this.featureGroups().reduce((sum, group) => sum + group.rows.length, 0),
+  );
+
   /** One card per class of action. A row is kept only when it rolls or spends
    *  something; the log-only standard actions become a mention. */
   readonly actionGroups = computed<ActionRowGroup[]>(() => {
@@ -497,8 +577,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         return {
           group,
           label: this.locale.t({ key: GROUP_LABELS[group] }),
-          rows: visible.filter((action) => actionNeedsRow(action)),
-          mentions: visible.filter((action) => !actionNeedsRow(action)),
+          rows: visible.filter((action) => this.needsActionRow(action)),
+          mentions: visible.filter((action) => !this.needsActionRow(action)),
         };
       })
       .filter((entry) => entry.rows.length > 0 || entry.mentions.length > 0);
@@ -523,15 +603,21 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sections: { label: MessageKey; rows: ActionDetail[] }[] = [
       {
         label: 'sheet.actionsSection',
-        rows: rows.filter((row) => !this.isTracker(row) && row.activation === 'action'),
+        rows: rows.filter(
+          (row) => !this.isTracker(row) && this.activationOf(row) === 'action',
+        ),
       },
       {
         label: 'sheet.bonusActionsSection',
-        rows: rows.filter((row) => !this.isTracker(row) && row.activation === 'bonus_action'),
+        rows: rows.filter(
+          (row) => !this.isTracker(row) && this.activationOf(row) === 'bonus_action',
+        ),
       },
       {
         label: 'sheet.reactionsSection',
-        rows: rows.filter((row) => !this.isTracker(row) && row.activation === 'reaction'),
+        rows: rows.filter(
+          (row) => !this.isTracker(row) && this.activationOf(row) === 'reaction',
+        ),
       },
       {
         label: 'sheet.otherActionsSection',
@@ -549,50 +635,59 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (filter === 'limited') return rows.filter((row) => row.costs.length > 0);
     if (filter === 'other') return rows.filter((row) => this.isTracker(row));
     if (filter === 'action') {
-      return rows.filter((row) => !this.isTracker(row) && row.activation === 'action');
+      return rows.filter(
+        (row) => !this.isTracker(row) && this.activationOf(row) === 'action',
+      );
     }
     if (filter === 'bonus_action') {
-      return rows.filter((row) => !this.isTracker(row) && row.activation === 'bonus_action');
+      return rows.filter(
+        (row) => !this.isTracker(row) && this.activationOf(row) === 'bonus_action',
+      );
     }
-    return rows.filter((row) => !this.isTracker(row) && row.activation === filter);
+    return rows.filter(
+      (row) => !this.isTracker(row) && this.activationOf(row) === filter,
+    );
   });
 
   /** A pool row spends a tracker: it belongs with the other trackers. */
   private isTracker(action: ActionDetail): boolean {
-    if (action.activation === 'free' || action.activation === 'manual') return true;
+    const activation = this.activationOf(action);
+    if (activation === 'free' || activation === 'manual') return true;
     return this.resourceForAction(action) !== null;
   }
 
-  /** The Spells tab is one table per level; the chips choose which levels are
-   *  open. Null means every level. */
+  /** The Spells tab is one table per cast level; the chips choose which levels
+   *  are open. Null means every level. */
   readonly spellFilter = signal<number | null>(null);
   readonly spellLevels = computed(() => {
-    const levels = (this.sheet()?.spells ?? []).map((spell) => spell.level);
-    return [...new Set(levels)].sort((a, b) => a - b);
+    const levels = new Set<number>();
+    for (const spell of this.sheet()?.spells ?? []) {
+      for (const row of this.spellRows(spell)) levels.add(row.level);
+    }
+    return [...levels].sort((a, b) => a - b);
   });
   readonly spellGroupsByLevel = computed(() => {
     const spells = this.sheet()?.spells ?? [];
     const filter = this.spellFilter();
+    const rows = spells.flatMap((spell) => this.spellRows(spell));
     return this.spellLevels()
       .filter((level) => filter === null || level === filter)
       .map((level) => ({
         level,
         label: this.spellGroupLabel(level),
-        rows: spells
-          .filter((spell) => spell.level === level)
-          .flatMap((spell) => this.spellRows(spell)),
+        rows: rows.filter((row) => row.level === level),
       }));
   });
 
-  /** One row per cast level: a spell that scales is printed at each level it
-   *  changes, not offered through a dropdown. */
+  /** One row per cast level: every slot level the character has at or above
+   *  the spell's own level, or the base level when nothing is spent. */
   spellRows(
     spell: SheetSpellContent,
   ): { spell: SheetSpellContent; level: number; key: string }[] {
-    const levels = (spell.scaling ?? [])
-      .map((row) => row.level)
-      .filter((level) => level > spell.level);
-    return [spell.level, ...levels].map((level) => ({
+    const action = this.spellActionFor(spell);
+    const slots = action === null ? [] : this.slotLevels(action);
+    const levels = slots.length > 0 ? slots : [spell.level];
+    return levels.map((level) => ({
       spell,
       level,
       key: `${this.spellRowKey(spell)}|${level}`,
@@ -604,6 +699,38 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (sheet === null) return null;
     return deriveSheet(sheet);
   });
+
+  /** The movement modes the character has beyond walking, as the glance prints
+   *  them. A mode's row is a delta from Speed, so Roving reads as 30 ft. */
+  readonly extraSpeedList = computed(() => {
+    const speeds = (this.derived()?.speeds ?? []).filter(
+      (entry) => entry.kind !== 'walk',
+    );
+    return speeds
+      .map((entry) => {
+        const kind = this.locale.t({ key: SPEED_LABELS[entry.kind] });
+        const value = this.locale.t({
+          key: 'sheet.speedFeet',
+          values: { value: entry.value },
+        });
+        return `${kind} ${value}`;
+      })
+      .join(' · ');
+  });
+
+  readonly senseList = computed(() =>
+    (this.derived()?.senses ?? [])
+      .map((entry) =>
+        this.locale.t({
+          key: 'sheet.effect.sense',
+          values: {
+            kind: this.locale.t({ key: SENSE_LABELS[entry.kind] }),
+            range: entry.rangeFeet,
+          },
+        }),
+      )
+      .join(' · '),
+  );
 
   /** Every skill has a passive score. The three a table asks for by name lead
    *  the list and carry the accent; the rest follow in one alphabetical run
@@ -855,7 +982,42 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   activationLabel(action: ActionDetail): string {
-    return this.locale.t({ key: ACTIVATION_LABELS[action.activation] });
+    return this.activationText(this.activationOf(action));
+  }
+
+  /** A passive effect can move a standard action to a better activation; the
+   *  row then reads and files itself under the activation the effect names. */
+  activationOf(action: ActionDetail): ActionDetail['activation'] {
+    const override = this.actionOverrideFor(action);
+    if (override !== null) return override.activation;
+    return action.activation;
+  }
+
+  /** The owned effect that overrides this action, with the name the row badges
+   *  it with. Null when no effect moves it. */
+  actionOverrideFor(
+    action: ActionDetail,
+  ): { effect: string; activation: SheetEffect['actionOverrides'][number]['activation'] } | null {
+    const sheet = this.sheet();
+    if (sheet === null) return null;
+    for (const effect of liveEffects(sheet)) {
+      for (const override of effect.actionOverrides) {
+        if (override.action !== action.key) continue;
+        return { effect: effect.name, activation: override.activation };
+      }
+    }
+    return null;
+  }
+
+  private activationText(activation: ActionDetail['activation']): string {
+    return this.locale.t({ key: ACTIVATION_LABELS[activation] });
+  }
+
+  /** An overridden standard action earns a row even though it only logs: the
+   *  player needs the button the effect just granted. */
+  private needsActionRow(action: ActionDetail): boolean {
+    if (actionNeedsRow(action)) return true;
+    return this.actionOverrideFor(action) !== null;
   }
 
   setActionFilter(filter: ActionFilter): void {
@@ -870,6 +1032,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
    *  how many attacks it grants. */
   actionSubtitle(action: ActionDetail): string {
     const parts = [this.sourceLabel(action), this.activationLabel(action)];
+    const override = this.actionOverrideFor(action);
+    if (override !== null) parts.push(override.effect);
     if ((action.attacks ?? 1) > 1) {
       parts.push(
         this.locale.t({
@@ -992,6 +1156,172 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       .join(' + ');
   }
 
+  /** The Use button's one entry point: a reaction rolls its rule, an
+   *  overridden standard action only logs the activation it gained. */
+  useAction(action: ActionDetail): void {
+    if (this.isReaction(action)) {
+      this.runReaction(action);
+      return;
+    }
+    this.runOverride(action);
+  }
+
+  hasUseButton(action: ActionDetail): boolean {
+    if (this.isReaction(action)) return true;
+    return this.actionOverrideFor(action) !== null;
+  }
+
+  useLabel(action: ActionDetail): string {
+    if (this.isReaction(action)) return this.reactionLabel(action);
+    return this.locale.t({ key: 'sheet.use' });
+  }
+
+  /** A reaction row is one button, not a step: the reduction or the reroll is
+   *  the whole effect. The sheet logs what the rule produced and never decides
+   *  whether the attack hit or what the save's target was. */
+  runReaction(action: ActionDetail): void {
+    const sheet = this.sheet();
+    if (sheet === null) return;
+    if (this.restActionUsed(action)) return;
+    const outcome = this.reactionOutcome(action, this.resourceContext());
+    if (outcome === null) return;
+    if (outcome.display !== null) this.showRoll(outcome.display);
+    this.update((current) => {
+      let next: SheetData = {
+        ...current,
+        rollLog: this.appendLogs(current.rollLog, outcome.entries),
+      };
+      for (const cost of action.costs) next = this.applyCost(next, cost);
+      return { ...next, actionUses: this.markActionUsed(next.actionUses, action) };
+    });
+  }
+
+  isReaction(action: ActionDetail): boolean {
+    if (action.mitigation !== undefined && action.mitigation !== null) return true;
+    return action.reroll !== undefined && action.reroll !== null;
+  }
+
+  reactionLabel(action: ActionDetail): string {
+    if (action.mitigation !== undefined && action.mitigation !== null) {
+      if (action.mitigation.operation === 'half') {
+        return this.locale.t({ key: 'sheet.reaction.half' });
+      }
+      return this.locale.t({ key: 'sheet.reaction.reduce' });
+    }
+    return this.locale.t({ key: 'sheet.reaction.reroll' });
+  }
+
+  /** An overridden standard action has no roll of its own: the log names the
+   *  activation the effect gave it. */
+  runOverride(action: ActionDetail): void {
+    const override = this.actionOverrideFor(action);
+    if (override === null) return;
+    this.update((sheet) => ({
+      ...sheet,
+      rollLog: this.appendLogs(sheet.rollLog, [
+        this.logMessage(
+          {
+            key: 'sheet.log.actionOverride',
+            values: {
+              action: this.display(action.name),
+              activation: this.activationText(override.activation),
+            },
+          },
+          'other',
+        ),
+      ]),
+    }));
+  }
+
+  private reactionOutcome(
+    action: ActionDetail,
+    context: ResourceContext,
+  ): { entries: CharacterRollLogEntry[]; display: RollDisplay | null } | null {
+    if (action.mitigation !== undefined && action.mitigation !== null) {
+      return this.mitigationOutcome(action, action.mitigation, context);
+    }
+    if (action.reroll !== undefined && action.reroll !== null) {
+      return this.rerollOutcome(action, action.reroll, context);
+    }
+    return null;
+  }
+
+  private mitigationOutcome(
+    action: ActionDetail,
+    mitigation: SheetActionMitigation,
+    context: ResourceContext,
+  ): { entries: CharacterRollLogEntry[]; display: RollDisplay | null } {
+    const actionName = this.display(action.name);
+    if (mitigation.operation === 'half') {
+      return {
+        entries: [
+          this.logMessage(
+            { key: 'sheet.log.reactionHalf', values: { action: actionName } },
+            'other',
+          ),
+        ],
+        display: null,
+      };
+    }
+    const formula = mitigation.dice;
+    const roll = formula === null ? null : rollDice(formula);
+    const flat = mitigationFlat(mitigation, context);
+    const total = (roll?.total ?? 0) + flat;
+    const message: MessageRef = {
+      key: 'sheet.log.reactionReduce',
+      values: { action: actionName, amount: total },
+    };
+    const detail =
+      roll === null
+        ? null
+        : join(roll.dice.join(', '), flat !== 0 ? this.signed(flat) : '');
+    return {
+      entries: [
+        {
+          ...this.logMessage(message, 'other'),
+          formula,
+          total,
+          detail,
+        },
+      ],
+      display: this.rollCard(
+        message,
+        roll === null
+          ? []
+          : roll.dice.map((value) => ({ sides: diceSides(formula ?? ''), value })),
+        total,
+      ),
+    };
+  }
+
+  private rerollOutcome(
+    action: ActionDetail,
+    reroll: SheetActionReroll,
+    context: ResourceContext,
+  ): { entries: CharacterRollLogEntry[]; display: RollDisplay | null } {
+    const bonus = rerollBonus(reroll, context);
+    const roll = rollD20(bonus);
+    const message: MessageRef = {
+      key: 'sheet.log.reactionReroll',
+      values: { action: this.display(action.name), bonus: this.signed(bonus) },
+    };
+    return {
+      entries: [
+        {
+          ...this.logMessage(message, 'save'),
+          formula: d20Formula(roll.dice.length),
+          total: roll.total,
+          detail: join(roll.dice.join(', '), bonus !== 0 ? this.signed(bonus) : ''),
+        },
+      ],
+      display: this.rollCard(
+        message,
+        roll.dice.map((value) => ({ sides: 20, value })),
+        roll.total,
+      ),
+    };
+  }
+
   /** The number the row rolls: an attack's bonus, or a save's DC. Effect
    *  bonuses are applied when the dice roll, not in this static figure. */
   hitLabel(action: ActionDetail): string | null {
@@ -1107,7 +1437,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** The damage half of a spell, rolled from its EFFECT cell. */
   rollSpellDamage(spell: SheetSpellContent, level: number): void {
-    const action = this.spellActionFor(spell);
+    const action = this.spellCastAction(spell);
     if (action === null) return;
     const cast = level > spell.level ? spellCastAt(action, level) : action;
     const step = cast.steps.find((entry) => entry.damage.length > 0);
@@ -1139,21 +1469,64 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** The dice a spell rolls, at the level the row was printed for. */
   spellDamageText(spell: SheetSpellContent, level: number): string {
-    const action = this.spellActionFor(spell);
+    const action = this.spellCastAction(spell);
     if (action === null) return '';
     const cast = level > spell.level ? spellCastAt(action, level) : action;
-    return this.damageLines(cast).join(' + ');
+    const text = this.damageLines(cast).join(' + ');
+    const type = this.selectedDamageTypeFor(action);
+    return type === null ? text : `${text} (${type})`;
   }
 
   spellHasDamage(spell: SheetSpellContent, level: number): boolean {
-    const action = this.spellActionFor(spell);
+    const action = this.spellCastAction(spell);
     if (action === null) return false;
     const cast = level > spell.level ? spellCastAt(action, level) : action;
     return cast.steps.some((step) => step.damage.length > 0);
   }
 
+  /** The row's casting time, with Quickened Spell's Bonus Action shown. */
+  spellTime(spell: SheetSpellContent): string {
+    const option = this.selectedMetamagicFor(spell);
+    if (option?.effect?.activation === 'bonus_action') {
+      return this.activationText('bonus_action');
+    }
+    return spell.castingTime;
+  }
+
+  /** The row's range, doubled by Distant Spell. The data's note covers Touch,
+   *  which has no number to multiply. */
+  spellRange(spell: SheetSpellContent): string {
+    const option = this.selectedMetamagicFor(spell);
+    const multiplier = option?.effect?.rangeMultiplier;
+    if (multiplier === undefined || multiplier === 1) return spell.range;
+    return multiplyLeadNumber(spell.range, multiplier);
+  }
+
   spellNotes(spell: SheetSpellContent): string {
-    return join(spell.duration, spell.components);
+    const effect = this.selectedMetamagicFor(spell)?.effect;
+    const duration =
+      effect?.durationMultiplier === undefined
+        ? spell.duration
+        : multiplyLeadNumber(spell.duration, effect.durationMultiplier);
+    const components =
+      effect?.components === 'none'
+        ? this.locale.t({ key: 'sheet.metamagic.noComponents' })
+        : spell.components;
+    return join(duration, components);
+  }
+
+  /** A spell's free-cast uses, when its action spends a resource. The count is
+   *  a tracker: casting at zero is still allowed. */
+  spellUses(spell: SheetSpellContent): string | null {
+    const action = this.spellActionFor(spell);
+    if (action === null) return null;
+    return this.actionUses(action);
+  }
+
+  private selectedMetamagicFor(spell: SheetSpellContent): SheetMetamagicContent | null {
+    const action = this.spellActionFor(spell);
+    if (action === null) return null;
+    return this.selectedMetamagic(action);
   }
 
   featureSections(feature: SheetFeatureContent): ProseSection[] {
@@ -1185,30 +1558,28 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return `${spell.ref}|${spell.classRef ?? 'granted'}|${spell.granted}`;
   }
 
-  /** The slot levels a leveled spell offers, from its base level to the highest
-   *  the character has in that spell's pool. A cantrip has none. */
+  /** The slot levels the character actually has at or above the spell's own
+   *  level. Pact Magic has one slot level, not every level down to the base. */
   slotLevels(action: ActionDetail): number[] {
     const sheet = this.sheet();
     if (sheet === null) return [];
     if (action.source !== 'spell' || action.slotLevel === undefined) return [];
     if (action.slotLevel === 0) return [];
+    const base = action.slotLevel;
     const pool = action.slotPool ?? null;
     if (pool === null) return [];
-    let highest = action.slotLevel;
-    for (const slot of sheet.spellSlotMax) {
-      if (slot.pool !== pool || slot.max <= 0) continue;
-      highest = Math.max(highest, slot.level);
-    }
-    const levels: number[] = [];
-    for (let level = action.slotLevel; level <= highest; level += 1) levels.push(level);
-    return levels;
+    const levels = sheet.spellSlotMax
+      .filter((slot) => slot.pool === pool && slot.max > 0 && slot.level >= base)
+      .map((slot) => slot.level);
+    return [...new Set(levels)].sort((left, right) => left - right);
   }
 
   castLevel(action: ActionDetail): number | null {
     if (action.source !== 'spell' || action.slotLevel === undefined) return null;
     const chosen = this.castLevels()[action.ref];
     if (chosen !== undefined) return chosen;
-    return action.slotLevel;
+    const levels = this.slotLevels(action);
+    return levels[0] ?? action.slotLevel;
   }
 
   setCastLevel(action: ActionDetail, value: string): void {
@@ -1217,22 +1588,113 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.castLevels.update((levels) => ({ ...levels, [action.ref]: level }));
   }
 
+  /** The Metamagic options the character knows, for a spell's cast picker. */
+  metamagicsFor(spell: SheetSpellContent): SheetMetamagicContent[] {
+    return this.spellActionFor(spell)?.metamagics ?? [];
+  }
+
+  selectedMetamagicRef(spell: SheetSpellContent): string {
+    const action = this.spellActionFor(spell);
+    if (action === null) return '';
+    return this.castMetamagics()[action.ref] ?? '';
+  }
+
+  setMetamagic(spell: SheetSpellContent, ref: string): void {
+    const action = this.spellActionFor(spell);
+    if (action === null) return;
+    this.castMetamagics.update((current) => {
+      if (ref === '') {
+        const next = { ...current };
+        delete next[action.ref];
+        return next;
+      }
+      return { ...current, [action.ref]: ref };
+    });
+  }
+
+  private selectedMetamagic(action: ActionDetail): SheetMetamagicContent | null {
+    const ref = this.castMetamagics()[action.ref];
+    if (ref === undefined) return null;
+    return action.metamagics?.find((option) => option.ref === ref) ?? null;
+  }
+
+  /** The pool cost a chosen option adds to the cast; null when the option
+   *  names no resource, so the sheet prints it without a tracker. */
+  private metamagicCost(option: SheetMetamagicContent): ActionCost | null {
+    if (option.resource === null) return null;
+    return {
+      kind: 'resource',
+      label: text(option.name),
+      resource: option.resource,
+      level: null,
+      amount: option.cost,
+      pool: null,
+    };
+  }
+
+  /** The damage types the selected option lets the player choose. */
+  damageTypesFor(spell: SheetSpellContent): string[] {
+    const action = this.spellActionFor(spell);
+    if (action === null) return [];
+    return this.selectedMetamagic(action)?.effect?.damageTypes ?? [];
+  }
+
+  selectedDamageType(spell: SheetSpellContent): string {
+    const action = this.spellActionFor(spell);
+    if (action === null) return '';
+    return this.selectedDamageTypeFor(action) ?? '';
+  }
+
+  setDamageType(spell: SheetSpellContent, type: string): void {
+    const action = this.spellActionFor(spell);
+    if (action === null) return;
+    this.castDamageTypes.update((current) => ({ ...current, [action.ref]: type }));
+  }
+
+  private selectedDamageTypeFor(action: ActionDetail): string | null {
+    const types = this.selectedMetamagic(action)?.effect?.damageTypes ?? [];
+    if (types.length === 0) return null;
+    const chosen = this.castDamageTypes()[action.ref];
+    return chosen !== undefined && types.includes(chosen) ? chosen : types[0];
+  }
+
+  private withDamageType(action: ActionDetail, type: string | null): ActionDetail {
+    if (type === null) return action;
+    return {
+      ...action,
+      steps: action.steps.map((step) => ({
+        ...step,
+        damage: step.damage.map((damage) => ({
+          ...damage,
+          type: type as typeof damage.type,
+        })),
+      })),
+    };
+  }
+
+  /** The spell's action with the Metamagic type applied, before any slot cost
+   *  or advantage: the row's damage and range read the same choice. */
+  private spellCastAction(spell: SheetSpellContent): ActionDetail | null {
+    const action = this.spellActionFor(spell);
+    if (action === null) return null;
+    return this.withDamageType(action, this.selectedDamageTypeFor(action));
+  }
+
   /** A short sentence a player can read at the table. */
   effectSummary(effect: SheetEffect): string {
     const parts: string[] = [];
-    if (effect.speedDelta !== 0) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.speed',
-          values: { amount: this.signed(effect.speedDelta) },
-        }),
-      );
+    for (const speed of effect.speeds) {
+      if (speed.kind === 'walk' && speed.delta === 0) continue;
+      parts.push(this.speedEffectText(speed));
     }
-    if (effect.darkvision !== null) {
+    for (const sense of effect.senses) {
       parts.push(
         this.locale.t({
-          key: 'sheet.effect.darkvision',
-          values: { range: effect.darkvision },
+          key: 'sheet.effect.sense',
+          values: {
+            kind: this.locale.t({ key: SENSE_LABELS[sense.kind] }),
+            range: sense.rangeFeet,
+          },
         }),
       );
     }
@@ -1282,6 +1744,39 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         }),
       );
     }
+    for (const modifier of effect.damageModifiers) {
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.damageModifier',
+          values: {
+            relation: this.locale.t({ key: RELATION_LABELS[modifier.relation] }),
+            type: damageLabel(modifier.damageType, this.t),
+          },
+        }),
+      );
+    }
+    if (effect.saveProficiencies.length > 0) {
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.saveProficiency',
+          values: {
+            list: effect.saveProficiencies
+              .map((ability) => this.locale.t({ key: ABILITY_NAMES[ability] }))
+              .join(', '),
+          },
+        }),
+      );
+    }
+    if (effect.extraActions === 1) {
+      parts.push(this.locale.t({ key: 'sheet.effect.extraActionOne' }));
+    } else if (effect.extraActions > 1) {
+      parts.push(
+        this.locale.t({
+          key: 'sheet.effect.extraActions',
+          values: { amount: effect.extraActions },
+        }),
+      );
+    }
     if (effect.recharge !== null) {
       parts.push(
         this.locale.t({
@@ -1295,6 +1790,33 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     }
     if (parts.length === 0) return this.locale.t({ key: 'sheet.noNumericEffect' });
     return parts.join(' · ');
+  }
+
+  /** A set speed reads as the mode it names: a delta for walk, and "equal to
+   *  your Speed" for the modes Roving and Dragon Wings add. */
+  private speedEffectText(speed: SheetEffect['speeds'][number]): string {
+    const kind = this.locale.t({ key: SPEED_LABELS[speed.kind] });
+    if (speed.kind === 'walk') {
+      return this.locale.t({
+        key: 'sheet.effect.speed',
+        values: { amount: this.signed(speed.delta) },
+      });
+    }
+    if (speed.delta === 0) {
+      return this.locale.t({ key: 'sheet.effect.speedEqual', values: { kind } });
+    }
+    return this.locale.t({
+      key: 'sheet.effect.speedKind',
+      values: { kind, amount: this.signed(speed.delta) },
+    });
+  }
+
+  /** The numbers an open window contributes, read from the effect it names. */
+  activeEffectSummary(effect: ActiveEffect): string {
+    if (effect.effect === null) return '';
+    const content = this.sheet()?.effects.find((entry) => entry.ref === effect.effect);
+    if (content === undefined) return '';
+    return this.effectSummary(content);
   }
 
   private rollText(roll: SheetEffectRollModifier): string {
@@ -1562,6 +2084,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
    *  expiry kinds tick in the same press. There is no party list to advance,
    *  so the counter is the player's own turn number. */
   endTurn(): void {
+    this.usedTurn.set(new Set());
     this.update((sheet) => {
       const ended = tickEffects(sheet.activeEffects, 'turn_end');
       const started = tickEffects(ended.remaining, 'turn_start');
@@ -1684,79 +2207,192 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   shortRest(): void {
-    this.update((sheet) => ({
-      ...sheet,
-      character: {
-        ...sheet.character,
-        rests: {
-          ...sheet.character.rests,
-          short: sheet.character.rests.short + 1,
+    this.usedTurn.set(new Set());
+    this.usedRest.set(new Set());
+    this.update((sheet) => {
+      const context = this.resourceContext();
+      return {
+        ...sheet,
+        character: {
+          ...sheet.character,
+          rests: {
+            ...sheet.character.rests,
+            short: sheet.character.rests.short + 1,
+          },
         },
-      },
-      resources: sheet.resources.map((resource) => ({
-        ...resource,
-        spent: recovered(resource, 'short_rest'),
-        shortRestGeneration: resource.shortRestGeneration + 1,
-      })),
-      uses: sheet.uses.map((use) => ({
-        ...use,
-        shortRestGeneration: use.shortRestGeneration + 1,
-      })),
-      spellSlots: sheet.spellSlots.map((slot) =>
-        slot.pool === 'pact'
-          ? { ...slot, spent: 0, shortRestGeneration: slot.shortRestGeneration + 1 }
-          : slot,
-      ),
-    }));
+        resources: sheet.resources.map((resource) => ({
+          ...resource,
+          spent: recovered(resource, 'short_rest', context),
+          shortRestGeneration: resource.shortRestGeneration + 1,
+        })),
+        uses: sheet.uses.map((use) => ({
+          ...use,
+          shortRestGeneration: use.shortRestGeneration + 1,
+        })),
+        spellSlots: sheet.spellSlots.map((slot) =>
+          slot.pool === 'pact'
+            ? { ...slot, spent: 0, shortRestGeneration: slot.shortRestGeneration + 1 }
+            : slot,
+        ),
+      };
+    });
   }
 
   longRest(): void {
-    this.update((sheet) => ({
-      ...sheet,
-      character: {
-        ...sheet.character,
-        rests: {
-          ...sheet.character.rests,
-          long: sheet.character.rests.long + 1,
+    this.usedTurn.set(new Set());
+    this.usedRest.set(new Set());
+    this.update((sheet) => {
+      const context = this.resourceContext();
+      return {
+        ...sheet,
+        character: {
+          ...sheet.character,
+          rests: {
+            ...sheet.character.rests,
+            long: sheet.character.rests.long + 1,
+          },
+          hp: {
+            ...sheet.character.hp,
+            current: sheet.character.hp.max,
+            temp: 0,
+          },
         },
-        hp: {
-          ...sheet.character.hp,
-          current: sheet.character.hp.max,
-          temp: 0,
-        },
-      },
-      resources: sheet.resources.map((resource) => ({
-        ...resource,
-        spent: recovered(resource, 'long_rest'),
-        longRestGeneration: resource.longRestGeneration + 1,
-      })),
-      uses: sheet.uses.map((use) => ({
-        ...use,
-        usesSpent: 0,
-        longRestGeneration: use.longRestGeneration + 1,
-      })),
-      spellSlots: sheet.spellSlots.map((slot) => ({
-        ...slot,
-        spent: 0,
-        longRestGeneration: slot.longRestGeneration + 1,
-      })),
-      concentration: null,
-      combat: this.withDeathSaves(sheet.combat, resetDeathSaves()),
-      activeEffects: withoutConcentration(
-        sheet.activeEffects.filter(
-          (effect) =>
-            effect.durationKind !== 'until_rest' && effect.durationKind !== 'rounds',
+        resources: sheet.resources.map((resource) => ({
+          ...resource,
+          spent: recovered(resource, 'long_rest', context),
+          longRestGeneration: resource.longRestGeneration + 1,
+        })),
+        uses: sheet.uses.map((use) => ({
+          ...use,
+          usesSpent: 0,
+          longRestGeneration: use.longRestGeneration + 1,
+        })),
+        spellSlots: sheet.spellSlots.map((slot) => ({
+          ...slot,
+          spent: 0,
+          longRestGeneration: slot.longRestGeneration + 1,
+        })),
+        concentration: null,
+        combat: this.withDeathSaves(sheet.combat, resetDeathSaves()),
+        activeEffects: withoutConcentration(
+          sheet.activeEffects.filter(
+            (effect) =>
+              effect.durationKind !== 'until_rest' && effect.durationKind !== 'rounds',
+          ),
+          sheet.concentration,
         ),
-        sheet.concentration,
-      ),
-      rollLog: this.appendLogs(sheet.rollLog, [
-        this.logMessage({ key: 'sheet.log.longRest' }, 'other'),
-      ]),
-    }));
+        rollLog: this.appendLogs(sheet.rollLog, [
+          this.logMessage({ key: 'sheet.log.longRest' }, 'other'),
+        ]),
+      };
+    });
+  }
+
+  /** The numbers a recovery term needs, from the same sheet the pools use. */
+  private resourceContext(): ResourceContext {
+    const character = this.character();
+    if (character === null) {
+      return {
+        classLevel: () => 0,
+        characterLevel: 0,
+        abilityModifier: () => 0,
+        proficiencyBonus: 0,
+      };
+    }
+    const levels = new Map(character.classes.map((entry) => [entry.class, entry.level]));
+    return {
+      classLevel: (ref) => levels.get(ref) ?? 0,
+      characterLevel: character.classes.reduce((sum, entry) => sum + entry.level, 0),
+      abilityModifier: (ability) => abilityModifier(this.abilityScore(ability)),
+      proficiencyBonus: this.proficiencyBonus(character),
+    };
+  }
+
+  /** The features a rest can run. */
+  restActions(trigger: RestTrigger): ActionDetail[] {
+    return this.sheet()?.actions.filter((action) => action.trigger === trigger) ?? [];
+  }
+
+  restActionUsed(action: ActionDetail): boolean {
+    const sheet = this.sheet();
+    if (sheet === null || action.oncePer === null || action.oncePer === undefined) return false;
+    const use = sheet.actionUses.find((entry) => entry.action === action.ref);
+    if (use === undefined) return false;
+    if (action.oncePer === 'short_rest') {
+      return use.shortRestGeneration >= sheet.character.rests.short;
+    }
+    return use.longRestGeneration >= sheet.character.rests.long;
+  }
+
+  /** A rest feature that restores points or slots. It never rolls; the player
+   *  presses it from the rest card and the counters move. */
+  runRestAction(action: ActionDetail): void {
+    if (this.restActionUsed(action)) return;
+    this.update((sheet) => {
+      const context = this.resourceContext();
+      let next = sheet;
+      for (const step of action.steps) {
+        if (step.kind === 'regain' && step.resource !== null) {
+          next = this.adjustResource(next, step.resource, -stepAmount(step, context));
+        }
+        if (step.kind === 'spend' && step.resource !== null) {
+          next = this.adjustResource(next, step.resource, step.amount ?? 1);
+        }
+      }
+      if (action.slotRestore !== null && action.slotRestore !== undefined) {
+        next = this.restoreSlots(next, action.slotRestore);
+      }
+      return { ...next, actionUses: this.markActionUsed(next.actionUses, action) };
+    });
+  }
+
+  private markActionUsed(
+    uses: readonly CharacterActionUse[],
+    action: ActionDetail,
+  ): CharacterActionUse[] {
+    const sheet = this.sheet();
+    if (sheet === null || action.oncePer === null || action.oncePer === undefined) {
+      return [...uses];
+    }
+    const existing = uses.find((entry) => entry.action === action.ref);
+    const next: CharacterActionUse = {
+      action: action.ref,
+      shortRestGeneration: existing?.shortRestGeneration ?? 0,
+      longRestGeneration: existing?.longRestGeneration ?? 0,
+    };
+    if (action.oncePer === 'short_rest') {
+      next.shortRestGeneration = sheet.character.rests.short;
+    } else {
+      next.longRestGeneration = sheet.character.rests.long;
+    }
+    return [...uses.filter((entry) => entry.action !== action.ref), next];
+  }
+
+  /** Restores the highest slots the budget allows. The pips stay editable, so
+   *  a player who wanted a lower slot can move it back. */
+  private restoreSlots(sheet: SheetData, restore: SheetSlotRestore): SheetData {
+    const context = this.resourceContext();
+    const maxima = sheet.spellSlotMax.filter((entry) => entry.pool === restore.pool);
+    let budget = slotBudget(restore, maxima, context);
+    const spends = sheet.spellSlots.map((entry) => ({ ...entry }));
+    const levels = maxima
+      .map((entry) => entry.level)
+      .filter((level) => restore.maxSlotLevel === null || level <= restore.maxSlotLevel)
+      .sort((left, right) => right - left);
+    for (const level of levels) {
+      const row = spends.find(
+        (entry) => entry.pool === restore.pool && entry.slotLevel === level,
+      );
+      if (row === undefined) continue;
+      const count = Math.min(row.spent, Math.floor(budget / level));
+      if (count <= 0) continue;
+      budget -= count * level;
+      row.spent = Math.max(0, row.spent - count);
+    }
+    return { ...sheet, spellSlots: spends };
   }
 
   // ---- concentration ----
-
   endConcentration(): void {
     this.update((sheet) => ({
       ...sheet,
@@ -1839,8 +2475,15 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.pendingConcentrationSave.set(null);
     const character = sheet.character;
     const ability: AbilityCode = 'CON';
-    const bonus = effectRollBonus(sheet.effects, ['save'], ability);
-    const modifier = this.saveModifier(character, ability, sheet.effects) + bonus.modifier;
+    const effects = liveEffects(sheet);
+    const proficient = this.saveProficient(character, ability, effects);
+    const bonus = this.rollBonus(
+      effects,
+      ['save'],
+      ability,
+      this.rollContext(character, effects, proficient),
+    );
+    const modifier = this.saveModifier(character, ability, effects) + bonus.modifier;
     const roll = rollD20(modifier, bonus.mode);
     const failed = roll.total < pending.dc;
     this.showRoll(
@@ -1930,7 +2573,13 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   rollDeathSave(): void {
     const sheet = this.sheet();
     if (sheet === null) return;
-    const bonus = effectRollBonus(sheet.effects, ['death_save'], null);
+    const effects = liveEffects(sheet);
+    const bonus = this.rollBonus(
+      effects,
+      ['death_save'],
+      null,
+      this.rollContext(sheet.character, effects, false),
+    );
     const roll = rollD20(bonus.modifier, bonus.mode);
     const outcome = resolveDeathSave(
       {
@@ -2040,16 +2689,50 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     ability: AbilityCode,
     effects: readonly SheetEffect[] = [],
   ): number {
-    const entry = character.abilities.find((row) => row.ability === ability);
     const modifier = abilityModifier(effectiveAbilityScore(character, ability, effects));
-    if (entry?.proficient === true) return modifier + this.proficiencyBonus(character);
+    if (this.saveProficient(character, ability, effects)) {
+      return modifier + this.proficiencyBonus(character);
+    }
     return modifier;
+  }
+
+  private saveProficient(
+    character: SheetData['character'],
+    ability: AbilityCode,
+    effects: readonly SheetEffect[] = [],
+  ): boolean {
+    const entry = character.abilities.find((row) => row.ability === ability);
+    return (
+      entry?.proficient === true ||
+      effects.some((effect) => effect.saveProficiencies.includes(ability))
+    );
+  }
+
+  /** What a conditional modifier knows that the roll does not carry: the
+   *  character's own numbers and whether this roll already adds proficiency. */
+  private rollContext(
+    character: SheetData['character'],
+    effects: readonly SheetEffect[],
+    proficient: boolean,
+  ): RollContext {
+    const abilityScores = {} as Record<AbilityCode, number>;
+    for (const ability of ABILITY_CODES) {
+      abilityScores[ability] = effectiveAbilityScore(character, ability, effects);
+    }
+    return {
+      proficiencyBonus: this.proficiencyBonus(character),
+      proficient,
+      abilityScores,
+      level: character.classes.reduce((sum, entry) => sum + entry.level, 0),
+    };
   }
 
   private abilityScore(ability: AbilityCode): number {
     const character = this.character();
     if (character === null) return 10;
-    return effectiveAbilityScore(character, ability, this.sheet()?.effects ?? []);
+    const sheet = this.sheet();
+    const effects = sheet === null ? [] : liveEffects(sheet);
+    return effectiveAbilityScore(character, ability, effects);
   }
 
   /** One formula for the whole sheet: the same one `deriveSheet` uses, so a
@@ -2076,27 +2759,63 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const character = this.character();
     const sheet = this.sheet();
     if (character === null || sheet === null) return;
+    const effects = liveEffects(sheet);
     this.rollAgainst(
       { key: 'sheet.log.save', values: { action: this.abilityName(ability) } },
-      this.saveModifier(character, ability, sheet.effects),
+      this.saveModifier(character, ability, effects),
       'save',
       ability,
+      this.saveProficient(character, ability, effects),
     );
   }
 
   rollSkill(skill: SkillSummary): void {
     this.rollAgainst(
       { key: 'sheet.log.check', values: { action: this.skillName(skill) } },
-      skill.modifier,
+      this.skillBase(skill),
       'check',
       skill.ability,
+      skill.proficient || skill.expertise,
     );
+  }
+
+  /** The skill's own bonus without the effects: `rollAgainst` adds those with
+   *  the context the conditional rows need. `deriveSheet` prints the same
+   *  total, so the row and the roll agree. */
+  private skillBase(skill: SkillSummary): number {
+    const character = this.character();
+    let base = abilityModifier(this.abilityScore(skill.ability));
+    if (character === null) return base;
+    if (skill.proficient) base += this.proficiencyBonus(character);
+    if (skill.expertise) base += this.proficiencyBonus(character);
+    return base;
   }
 
   rollInitiative(): void {
     const computed = this.derived();
     if (computed === null) return;
     this.rollAgainst({ key: 'sheet.log.initiative' }, computed.initiative, 'initiative', null);
+  }
+
+  /** The effect bonus for one roll, with the limited riders already spent. A
+   *  rider that fires is marked before the roll is logged. */
+  private rollBonus(
+    effects: readonly SheetEffect[],
+    scopes: readonly EffectRollScope[],
+    ability: AbilityCode | null,
+    context?: RollContext,
+  ): EffectRollBonus {
+    const bonus = effectRollBonus(effects, scopes, ability, context, {
+      turn: this.usedTurn(),
+      rest: this.usedRest(),
+    });
+    if (bonus.usedTurn.length > 0) {
+      this.usedTurn.update((set) => new Set([...set, ...bonus.usedTurn]));
+    }
+    if (bonus.usedRest.length > 0) {
+      this.usedRest.update((set) => new Set([...set, ...bonus.usedRest]));
+    }
+    return bonus;
   }
 
   /** `modifier` is already the character's own bonus; an effect adds to it and
@@ -2107,10 +2826,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     modifier: number,
     kind: 'check' | 'save' | 'initiative',
     ability: AbilityCode | null,
+    proficient = false,
   ): void {
     const sheet = this.sheet();
     if (sheet === null) return;
-    const bonus = effectRollBonus(sheet.effects, rollScopes(kind), ability);
+    const effects = liveEffects(sheet);
+    const bonus = this.rollBonus(
+      effects,
+      rollScopes(kind),
+      ability,
+      this.rollContext(sheet.character, effects, proficient),
+    );
     const roll = rollD20(modifier + bonus.modifier, bonus.mode);
     const riders = this.rollEffectDice(bonus.dice);
     const total = roll.total + riders.total;
@@ -2128,7 +2854,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
           ...this.logMessage(message, kind),
           formula: d20Formula(roll.dice.length),
           total,
-          detail: this.rollDetail(roll, bonus, riders, sheet.effects, false),
+          detail: this.rollDetail(roll, bonus, riders, effects, false),
         },
       ]),
     }));
@@ -2160,11 +2886,23 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     step: ActionStep,
     slotLevel: number | null,
   ): { action: ActionDetail; step: ActionStep } {
-    if (slotLevel === null) return { action, step };
-    const cast = spellCastAt(action, slotLevel);
+    const base = slotLevel === null ? action : spellCastAt(action, slotLevel);
+    const typed = this.withDamageType(base, this.selectedDamageTypeFor(action));
     const index = action.steps.indexOf(step);
-    const castStep = index === -1 ? step : cast.steps[index] ?? step;
-    return { action: cast, step: castStep };
+    const castStep = index === -1 ? step : typed.steps[index] ?? step;
+    const option = this.selectedMetamagic(action);
+    if (option === null) return { action: typed, step: castStep };
+    const activation = option.effect?.activation ?? typed.activation;
+    const cost = this.metamagicCost(option);
+    return {
+      action: {
+        ...typed,
+        activation,
+        metamagic: option,
+        costs: cost === null ? typed.costs : [...typed.costs, cost],
+      },
+      step: castStep,
+    };
   }
 
   /** The player accepted ending the current concentration in favour of the
@@ -2186,8 +2924,32 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const outcome = this.rollsFor(sheet, action, step);
     // An applied effect logs itself, so it is the one step with no roll entry.
     if (outcome.entries.length === 0 && step.kind !== 'apply_effect') return;
+    const entries =
+      action.metamagic === undefined || action.metamagic === null
+        ? outcome.entries
+        : [
+            ...outcome.entries,
+            this.logMessage(
+              {
+                key: 'sheet.log.metamagic',
+                values: { name: action.metamagic.name, cost: action.metamagic.cost },
+              },
+              'other',
+            ),
+            ...(action.metamagic.effect?.note === undefined
+              ? []
+              : [
+                  this.logMessage(
+                    {
+                      key: 'sheet.log.metamagicNote',
+                      values: { note: action.metamagic.effect.note },
+                    },
+                    'other',
+                  ),
+                ]),
+          ];
     if (outcome.display !== null) this.showRoll(outcome.display);
-    this.update((current) => this.applyAction(current, action, step, outcome.entries));
+    this.update((current) => this.applyAction(current, action, step, entries));
   }
 
   /** A roll also spends the action's costs and starts the effect its step
@@ -2243,11 +3005,18 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private adjustResource(sheet: SheetData, ref: string, amount: number): SheetData {
     return {
       ...sheet,
-      resources: sheet.resources.map((resource) =>
-        resource.ref === ref
-          ? { ...resource, spent: Math.max(0, resource.spent + amount) }
-          : resource,
-      ),
+      resources: sheet.resources.map((resource) => {
+        if (resource.ref !== ref) return resource;
+        const next = resource.spent + amount;
+        if (amount <= 0) {
+          return { ...resource, spent: Math.max(0, next) };
+        }
+        const max = this.resourceMax(resource);
+        return {
+          ...resource,
+          spent: max === null ? next : Math.min(max, Math.max(0, next)),
+        };
+      }),
     };
   }
 
@@ -2293,6 +3062,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const effect = {
       id,
       ...owner,
+      effect: step.effect,
       name,
       durationKind: step.duration?.kind ?? 'manual',
       durationAmount: step.duration?.amount ?? null,
@@ -2318,6 +3088,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return {
       ...sheet,
       activeEffects: [...activeEffects, effect],
+      conditions: withAppliedCondition(sheet.conditions, step.condition, remaining),
       concentration,
       rollLog: this.appendLogs(sheet.rollLog, [
         this.logMessage({ key: 'sheet.log.applied', values: { name } }, 'other'),
@@ -2334,6 +3105,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     step: ActionStep,
   ): { entries: CharacterRollLogEntry[]; display: RollDisplay | null } {
     const character = sheet.character;
+    const effects = liveEffects(sheet);
     if (step.kind === 'note') {
       return {
         entries: [
@@ -2349,9 +3121,14 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       };
     }
     if (step.kind === 'attack') {
-      const bonus = effectRollBonus(sheet.effects, attackScopes(step), step.ability);
-      const modifier = this.attackModifier(character, step, sheet.effects) + bonus.modifier;
-      const roll = rollD20(modifier, bonus.mode);
+      const bonus = this.rollBonus(
+        effects,
+        attackScopes(step),
+        step.ability,
+        this.rollContext(character, effects, step.proficiency !== 'none'),
+      );
+      const modifier = this.attackModifier(character, step, effects) + bonus.modifier;
+      const roll = rollD20(modifier, this.castAttackMode(action, bonus.mode));
       const riders = this.rollEffectDice(bonus.dice);
       const message: MessageRef = {
         key: 'sheet.log.attack',
@@ -2363,7 +3140,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
             ...this.logMessage(message, 'attack'),
             formula: d20Formula(roll.dice.length),
             total: roll.total + riders.total,
-            detail: this.rollDetail(roll, bonus, riders, sheet.effects, true),
+            detail: this.rollDetail(roll, bonus, riders, effects, true),
           },
         ],
         display: this.rollCard(
@@ -2375,14 +3152,23 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     }
     if (step.kind === 'save' || step.kind === 'check') {
       const scopes = rollScopes(step.kind);
-      const bonus = effectRollBonus(sheet.effects, scopes, step.ability);
+      const proficient =
+        step.kind === 'save' && step.ability !== null
+          ? this.saveProficient(character, step.ability, effects)
+          : false;
+      const bonus = this.rollBonus(
+        effects,
+        scopes,
+        step.ability,
+        this.rollContext(character, effects, proficient),
+      );
       let base = step.bonus;
       if (step.ability !== null) {
-        base = this.saveModifier(character, step.ability, sheet.effects);
+        base = this.saveModifier(character, step.ability, effects);
       }
       const roll = rollD20(base + bonus.modifier, bonus.mode);
       const riders = this.rollEffectDice(bonus.dice);
-      const detail = this.rollDetail(roll, bonus, riders, sheet.effects, false);
+      const detail = this.rollDetail(roll, bonus, riders, effects, false);
       const message: MessageRef =
         step.kind === 'save'
           ? { key: 'sheet.log.save', values: { action: this.display(action.name) } }
@@ -2408,6 +3194,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       const dice = step.dice;
       const roll = rollDice(dice);
       if (roll === null) return { entries: [], display: null };
+      const bonus = stepBonusValue(step, this.resourceContext());
+      const total = roll.total + bonus;
       const message: MessageRef =
         step.kind === 'damage'
           ? { key: 'sheet.log.actionDamage', values: { action: this.display(action.name) } }
@@ -2417,14 +3205,14 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
           {
             ...this.logMessage(message, 'damage'),
             formula: dice,
-            total: roll.total,
-            detail: roll.dice.join(', '),
+            total,
+            detail: join(roll.dice.join(', '), bonus !== 0 ? this.signed(bonus) : ''),
           },
         ],
         display: this.rollCard(
           message,
           roll.dice.map((value) => ({ sides: diceSides(dice), value })),
-          roll.total,
+          total,
         ),
       };
     }
@@ -2479,6 +3267,16 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return { total, notes };
   }
 
+  /** Seeking Spell turns the spell attack roll into advantage unless an effect
+   *  already imposed disadvantage, in which case they cancel. */
+  private castAttackMode(
+    action: ActionDetail,
+    mode: 'normal' | 'advantage' | 'disadvantage',
+  ): 'normal' | 'advantage' | 'disadvantage' {
+    if (action.metamagic?.effect?.attackMode !== 'advantage') return mode;
+    return mode === 'disadvantage' ? 'normal' : 'advantage';
+  }
+
   /** A d20 with advantage logs both dice, and every named modifier stays in the
    *  detail instead of being silently folded into the total. */
   private rollDetail(
@@ -2512,13 +3310,33 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     action: ActionDetail,
     step: ActionStep,
   ): { entries: CharacterRollLogEntry[]; lines: RollLine[] } {
+    const sheet = this.sheet();
+    if (sheet === null) return { entries: [], lines: [] };
+    const effects = liveEffects(sheet);
+    const scopes: EffectRollScope[] =
+      step.kind === 'attack' && step.proficiency !== 'spell'
+        ? ['weapon_damage']
+        : ['spell_damage'];
+    const bonus = this.rollBonus(
+      effects,
+      scopes,
+      step.ability,
+      this.rollContext(sheet.character, effects, false),
+    );
+    const riders = this.rollEffectDice(bonus.dice);
     const entries: CharacterRollLogEntry[] = [];
     const lines: RollLine[] = [];
-    for (const damage of step.damage) {
+    for (const [index, damage] of step.damage.entries()) {
       const roll = rollDice(damage.dice);
       if (roll === null) continue;
-      const total = roll.total + step.damageBonus;
+      const extraModifier = index === 0 ? bonus.modifier : 0;
+      const extraDice = index === 0 ? riders.total : 0;
+      const total = roll.total + step.damageBonus + extraModifier + extraDice;
       const label = damageLabel(damage.type, this.t);
+      const detail =
+        index === 0 && riders.notes.length > 0
+          ? join(label, riders.notes.join(' · '))
+          : label;
       entries.push({
         ...this.logMessage(
           { key: 'sheet.log.actionDamage', values: { action: this.display(action.name) } },
@@ -2526,12 +3344,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         ),
         formula: damage.dice,
         total,
-        detail: label,
+        detail,
       });
       lines.push({
         label,
         dice: roll.dice.map((value) => ({ sides: diceSides(damage.dice), value })),
-        modifier: step.damageBonus,
+        modifier: step.damageBonus + extraModifier,
         total,
       });
     }
@@ -2639,6 +3457,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
           combat: sheet.combat,
           conditions: sheet.conditions,
           uses: sheet.uses,
+          actionUses: sheet.actionUses,
           spellSlots: sheet.spellSlots,
           rollLog: sheet.rollLog,
           armourClassOverride: sheet.character.rules.armourClassOverride,
@@ -2800,6 +3619,21 @@ const ACTIVATION_LABELS: Record<ActionDetail['activation'], MessageKey> = {
   manual: 'sheet.activation.manual',
 };
 
+const SPEED_LABELS: Record<SpeedKind, MessageKey> = {
+  walk: 'sheet.speed.walk',
+  fly: 'sheet.speed.fly',
+  climb: 'sheet.speed.climb',
+  swim: 'sheet.speed.swim',
+  hover: 'sheet.speed.hover',
+};
+
+const SENSE_LABELS: Record<SenseKind, MessageKey> = {
+  darkvision: 'sheet.sense.darkvision',
+  blindsight: 'sheet.sense.blindsight',
+  tremorsense: 'sheet.sense.tremorsense',
+  truesight: 'sheet.sense.truesight',
+};
+
 /** A closed outcome code, named here so the rules code holds no English. */
 const DEATH_SAVE_KEYS: Record<DeathSaveCode, MessageKey> = {
   natural20: 'sheet.deathSave.natural20',
@@ -2867,7 +3701,25 @@ const ROLL_KIND_LABELS: Record<SheetEffectRollModifier['kind'], MessageKey> = {
   dice: 'sheet.rollKind.dice',
   reroll_higher: 'sheet.rollKind.rerollHigher',
   reroll_lower: 'sheet.rollKind.rerollLower',
+  proficiency: 'sheet.rollKind.proficiency',
+  ability: 'sheet.rollKind.ability',
+  level: 'sheet.rollKind.level',
 };
+
+/** Doubles the first number in a prose range or duration ("120 feet", "1
+ *  minute"). A singular time unit is pluralized; text with no number, such as
+ *  "Touch" or "Self", is unchanged. */
+function multiplyLeadNumber(value: string, multiplier: number): string {
+  const time = /(\d+)(\s*)(minute|hour|round|day|year)(?!s)/i.exec(value);
+  if (time !== null) {
+    const count = Math.round(Number(time[1]) * multiplier);
+    const unit = count === 1 ? time[3] : `${time[3]}s`;
+    return value.replace(time[0], `${count}${time[2]}${unit}`);
+  }
+  return value.replace(/\d+/, (digits) =>
+    String(Math.round(Number(digits) * multiplier)),
+  );
+}
 
 type Translate = (message: MessageRef) => string;
 type RenderText = (value: DisplayText) => string;
@@ -3037,14 +3889,85 @@ function withoutConcentration(
   );
 }
 
+/** An effect step that names a condition adds it to the tracked list with the
+ *  step's countdown; an existing row is extended, not duplicated. */
+function withAppliedCondition(
+  conditions: readonly CharacterCondition[],
+  condition: Ref | null,
+  remaining: number | null,
+): CharacterCondition[] {
+  if (condition === null) return [...conditions];
+  const found = conditions.find((entry) => entry.condition === condition);
+  if (found === undefined) {
+    return [...conditions, { condition, remainingRounds: remaining, severity: 1 }];
+  }
+  return conditions.map((entry) =>
+    entry.condition === condition
+      ? { ...entry, remainingRounds: longerRemaining(entry.remainingRounds, remaining) }
+      : entry,
+  );
+}
+
+/** An indefinite condition stays indefinite; otherwise the longer count wins. */
+function longerRemaining(left: number | null, right: number | null): number | null {
+  if (left === null || right === null) return null;
+  return Math.max(left, right);
+}
+
 function recovered(
   resource: SheetData['resources'][number],
   event: 'short_rest' | 'long_rest',
+  context: ResourceContext,
 ): number {
   const recovery = resource.recovery.find((entry) => entry.event === event);
   if (recovery === undefined) return resource.spent;
-  if (recovery.amount === undefined) return 0;
-  return Math.max(0, resource.spent - recovery.amount);
+  const amount = recoveryTotal(recovery, context);
+  if (amount === null) return 0;
+  return Math.max(0, resource.spent - amount);
+}
+
+/** A step's amount: a constant or a term such as half a class level. */
+function stepAmount(step: ActionStep, context: ResourceContext): number {
+  if (step.amountKind === null || step.amountKind === undefined) return step.amount ?? 0;
+  const terms: PackResourceTerm[] = [
+    {
+      kind: step.amountKind,
+      amount: step.amount ?? undefined,
+      ability: step.amountAbility ?? undefined,
+      class: step.amountClass ?? undefined,
+    },
+  ];
+  return resourceMax(terms, context) ?? 0;
+}
+
+/** A heal or damage step's value bonus, beside its dice. */
+function stepBonusValue(step: ActionStep, context: ResourceContext): number {
+  const bonus = step.valueBonus;
+  if (bonus === undefined || bonus === null) return 0;
+  const terms: PackResourceTerm[] = [
+    {
+      kind: bonus.kind,
+      amount: bonus.amount,
+      ability: bonus.ability,
+      class: bonus.class,
+    },
+  ];
+  return resourceMax(terms, context) ?? 0;
+}
+
+/** The combined slot levels a restore can spend. */
+function slotBudget(
+  restore: SheetSlotRestore,
+  maxima: readonly { level: number; max: number }[],
+  context: ResourceContext,
+): number {
+  const total = maxima.reduce((sum, entry) => sum + entry.level * entry.max, 0);
+  if (restore.budgetKind === 'all') return total;
+  if (restore.budgetKind === 'half_max') {
+    return restore.rounding === 'up' ? Math.ceil(total / 2) : Math.floor(total / 2);
+  }
+  const level = restore.classRef === null ? 0 : context.classLevel(restore.classRef);
+  return restore.rounding === 'up' ? Math.ceil(level / 2) : Math.floor(level / 2);
 }
 
 function optionalNumber(value: string): number | null {

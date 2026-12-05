@@ -812,6 +812,10 @@ button.roll-box:focus-visible {
   margin-inline-start: 0.25rem;
 }
 
+.reaction-cell {
+  white-space: nowrap;
+}
+
 /* A pool's uses read as pips, the same marks a spell's slots use. */
 .use-pips {
   display: inline-flex;
@@ -954,6 +958,11 @@ button.roll-box:focus-visible {
 
 .feature-head .expand {
   margin-inline-start: auto;
+}
+
+.feature-head .feature-options {
+  color: var(--muted);
+  font: var(--mat-sys-body-small);
 }
 
 .feature .prose {

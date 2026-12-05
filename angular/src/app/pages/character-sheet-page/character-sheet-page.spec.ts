@@ -11,6 +11,7 @@ import type {
   ActiveEffect,
   ConcentrationState,
   SheetData,
+  SheetEffect,
   SheetFeatureContent,
   SheetSpellContent,
 } from '@/models/Sheet';
@@ -37,6 +38,7 @@ const step = (overrides: Partial<ActionStep> = {}): ActionStep => ({
   note: null,
   duration: null,
   condition: null,
+  effect: null,
   concentration: false,
   resource: null,
   amount: null,
@@ -93,11 +95,33 @@ const feature = (overrides: Partial<SheetFeatureContent> = {}): SheetFeatureCont
   ...overrides,
 });
 
+const sheetEffect = (overrides: Partial<SheetEffect> = {}): SheetEffect => ({
+  ref: 'test/effect',
+  source: 'test/feature',
+  name: 'Test Effect',
+  speeds: [],
+  senses: [],
+  abilityModifiers: [],
+  armourClass: null,
+  rollModifiers: [],
+  requiresActive: false,
+  critThreshold: null,
+  weaponProperties: [],
+  conditionModifiers: [],
+  damageModifiers: [],
+  saveProficiencies: [],
+  actionOverrides: [],
+  extraActions: 0,
+  recharge: null,
+  ...overrides,
+});
+
 const emberVeil = (name: string): ActiveEffect => ({
   id: 1,
   spell: null,
   feature: null,
   item: null,
+  effect: null,
   name,
   durationKind: 'minutes',
   durationAmount: 1,
@@ -138,6 +162,7 @@ const sheetWith = (overrides: Partial<SheetData> = {}): SheetData => ({
   conditions: [],
   conditionContent: [],
   uses: [],
+  actionUses: [],
   spellSlots: [],
   rollLog: [],
   skills: [],
@@ -522,6 +547,265 @@ describe('CharacterSheetPage', () => {
     ]);
   });
 
+  it('adds the condition an effect step names, with its countdown', () => {
+    open();
+    const veil = action({
+      name: text('Dread Veil'),
+      steps: [
+        step({
+          kind: 'apply_effect',
+          label: text('Dread Veil'),
+          condition: 'test/frightened',
+          duration: { kind: 'rounds', amount: 3, expiresOn: 'turn_end', concentration: false },
+        }),
+      ],
+    });
+    component.sheet.set(sheetWith({ actions: [veil] }));
+
+    component.rollStep(veil, veil.steps[0]);
+
+    expect(component.sheet()?.conditions).toEqual([
+      { condition: 'test/frightened', remainingRounds: 3, severity: 1 },
+    ]);
+  });
+
+  it('runs a short-rest feature that regains a term amount, once per long rest', () => {
+    open();
+    const restoration = action({
+      ref: 'test/sorcerous-restoration',
+      name: text('Sorcerous Restoration'),
+      trigger: 'short_rest',
+      oncePer: 'long_rest',
+      steps: [
+        step({
+          kind: 'regain',
+          resource: 'test/sorcery-points',
+          amountKind: 'half_level',
+          amountClass: 'test/sorcerer',
+        }),
+      ],
+    });
+    component.sheet.set(
+      sheetWith({
+        character: {
+          ...emptyCharacter('test-uuid', 'Seer'),
+          classes: [{ class: 'test/sorcerer', level: 5, subclass: null }],
+        },
+        actions: [restoration],
+        resources: [
+          {
+            ref: 'test/sorcery-points',
+            name: 'Sorcery Points',
+            classRef: 'test/sorcerer',
+            featureRef: null,
+            terms: [],
+            maxByLevel: [],
+            minimum: 0,
+            recovery: [],
+            manual: false,
+            level: 5,
+            spent: 4,
+            maxOverride: 5,
+            shortRestGeneration: 0,
+            longRestGeneration: 0,
+          },
+        ],
+      }),
+    );
+
+    component.runRestAction(restoration);
+
+    expect(component.sheet()?.resources[0].spent).toBe(2);
+    expect(component.restActionUsed(restoration)).toBe(true);
+  });
+
+  it('restores the highest slots within a short-rest budget', () => {
+    open();
+    const arcane = action({
+      ref: 'test/arcane-recovery',
+      name: text('Arcane Recovery'),
+      trigger: 'short_rest',
+      oncePer: 'long_rest',
+      slotRestore: {
+        pool: 'spellcasting',
+        budgetKind: 'half_level',
+        classRef: 'test/wizard',
+        rounding: 'up',
+        maxSlotLevel: 5,
+      },
+    });
+    component.sheet.set(
+      sheetWith({
+        character: {
+          ...emptyCharacter('test-uuid', 'Seer'),
+          classes: [{ class: 'test/wizard', level: 5, subclass: null }],
+        },
+        actions: [arcane],
+        spellSlotMax: [
+          { pool: 'spellcasting', level: 1, max: 2 },
+          { pool: 'spellcasting', level: 2, max: 1 },
+        ],
+        spellSlots: [
+          {
+            pool: 'spellcasting',
+            slotLevel: 1,
+            spent: 2,
+            shortRestGeneration: 0,
+            longRestGeneration: 0,
+          },
+          {
+            pool: 'spellcasting',
+            slotLevel: 2,
+            spent: 1,
+            shortRestGeneration: 0,
+            longRestGeneration: 0,
+          },
+        ],
+      }),
+    );
+
+    component.runRestAction(arcane);
+
+    // Wizard 5 gives a budget of 3: one level 2 and one level 1.
+    expect(component.sheet()?.spellSlots.map((slot) => slot.spent)).toEqual([1, 0]);
+  });
+
+  it('adds a weapon damage rider to the damage roll', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const blade = action({
+      ref: 'weapon:test/blade',
+      name: text('Blade'),
+      source: 'weapon',
+      group: 'attack',
+      ownerKind: 'item',
+      owner: 'test/blade',
+      steps: [
+        step({
+          kind: 'attack',
+          ability: 'STR',
+          proficiency: 'weapon',
+          damage: [{ dice: '1d8', type: 'slashing' }],
+          damageBonus: 0,
+        }),
+      ],
+    });
+    component.sheet.set(
+      sheetWith({
+        actions: [blade],
+        effects: [
+          sheetEffect({
+            rollModifiers: [
+              {
+                id: 0,
+                scope: 'weapon_damage',
+                ability: 'STR',
+                kind: 'flat',
+                amount: 2,
+                dice: null,
+                damageType: null,
+                trigger: null,
+                basis: null,
+                multiplier: { numerator: 1, denominator: 1 },
+                when: null,
+                limit: 'none',
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+
+    component.rollDamage(blade, blade.steps[0]);
+
+    // The lowest d8 face plus the rider.
+    expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(3);
+  });
+
+  it('spends a turn-limited rider once, and again after End turn', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const blade = action({
+      ref: 'weapon:test/blade',
+      name: text('Blade'),
+      source: 'weapon',
+      group: 'attack',
+      ownerKind: 'item',
+      owner: 'test/blade',
+      steps: [
+        step({
+          kind: 'attack',
+          ability: 'STR',
+          proficiency: 'weapon',
+          damage: [{ dice: '1d8', type: 'slashing' }],
+          damageBonus: 0,
+        }),
+      ],
+    });
+    component.sheet.set(
+      sheetWith({
+        actions: [blade],
+        effects: [
+          sheetEffect({
+            rollModifiers: [
+              {
+                id: 991,
+                scope: 'weapon_damage',
+                ability: 'STR',
+                kind: 'flat',
+                amount: 2,
+                dice: null,
+                damageType: null,
+                trigger: null,
+                basis: null,
+                multiplier: { numerator: 1, denominator: 1 },
+                when: null,
+                limit: 'turn',
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+
+    component.rollDamage(blade, blade.steps[0]);
+    expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(3);
+    component.rollDamage(blade, blade.steps[0]);
+    expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(1);
+    component.endTurn();
+    component.rollDamage(blade, blade.steps[0]);
+    expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(3);
+  });
+
+  it('adds a class-level bonus to a heal step', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const wind = action({
+      name: text('Second Wind'),
+      steps: [
+        step({
+          kind: 'heal',
+          dice: '1d10',
+          valueBonus: { kind: 'class_level', class: 'test/fighter' },
+        }),
+      ],
+    });
+    component.sheet.set(
+      sheetWith({
+        character: {
+          ...emptyCharacter('test-uuid', 'Seer'),
+          classes: [{ class: 'test/fighter', level: 4, subclass: null }],
+        },
+        actions: [wind],
+      }),
+    );
+
+    component.rollStep(wind, wind.steps[0]);
+
+    // The lowest d10 face plus the Fighter level.
+    expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(5);
+  });
+
   it('keeps the concentration when the player cancels', () => {
     open();
     const veil = action({
@@ -644,6 +928,253 @@ describe('CharacterSheetPage', () => {
     ).toBe(1);
   });
 
+  it('spends the chosen Metamagic points and logs the option', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const cast = action({
+      ref: 'spell:test/ember-bolt:test/mage',
+      name: text('Ember Bolt'),
+      source: 'spell',
+      group: 'magic',
+      ownerKind: 'spell',
+      owner: 'test/ember-bolt',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+      costs: [
+        {
+          kind: 'spell_slot',
+          label: text('Slot 1'),
+          resource: null,
+          level: 1,
+          amount: 1,
+          pool: 'spellcasting',
+        },
+      ],
+      metamagics: [
+        {
+          ref: 'test/quickened-spell',
+          name: 'Quickened Spell',
+          description: null,
+          cost: 2,
+          resource: 'test/sorcery-points',
+        },
+      ],
+      steps: [step({ damage: [{ dice: '1d10', type: 'fire' }] })],
+    });
+    component.sheet.set(
+      sheetWith({
+        spells: [
+          spell({ ref: 'test/ember-bolt', name: 'Ember Bolt', level: 1, classRef: 'test/mage' }),
+        ],
+        actions: [cast],
+        resources: [
+          {
+            ref: 'test/sorcery-points',
+            name: 'Sorcery Points',
+            classRef: 'test/sorcerer',
+            featureRef: null,
+            terms: [],
+            maxByLevel: [],
+            minimum: 0,
+            recovery: [],
+            manual: false,
+            level: 5,
+            spent: 0,
+            maxOverride: 4,
+            shortRestGeneration: 0,
+            longRestGeneration: 0,
+          },
+        ],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
+      }),
+    );
+    show('spells');
+
+    const element = fixture.nativeElement as HTMLElement;
+    const select = element.querySelector<HTMLSelectElement>('.metamagic-select');
+    expect(select).toBeTruthy();
+    select!.value = 'test/quickened-spell';
+    select!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    element.querySelector<HTMLButtonElement>('.cast-chip')?.click();
+    fixture.detectChanges();
+
+    expect(component.sheet()?.resources[0].spent).toBe(2);
+    expect(
+      component.sheet()?.rollLog.some(
+        (entry) => entry.messageKey === 'sheet.log.metamagic',
+      ),
+    ).toBe(true);
+  });
+
+  it('applies the selected Metamagic to the spell row', () => {
+    open();
+    const cast = action({
+      ref: 'spell:test/ember-bolt:test/mage',
+      name: text('Ember Bolt'),
+      source: 'spell',
+      group: 'magic',
+      ownerKind: 'spell',
+      owner: 'test/ember-bolt',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+      costs: [],
+      metamagics: [
+        {
+          ref: 'test/quickened-spell',
+          name: 'Quickened Spell',
+          description: null,
+          cost: 2,
+          resource: null,
+          effect: { activation: 'bonus_action' },
+        },
+        {
+          ref: 'test/transmuted-spell',
+          name: 'Transmuted Spell',
+          description: null,
+          cost: 1,
+          resource: null,
+          effect: {
+            damageTypes: ['acid', 'cold', 'fire'],
+            rangeMultiplier: 2,
+            durationMultiplier: 2,
+            components: 'none',
+          },
+        },
+      ],
+      steps: [step({ damage: [{ dice: '1d10', type: 'fire' }] })],
+    });
+    const ember = spell({
+      ref: 'test/ember-bolt',
+      name: 'Ember Bolt',
+      level: 1,
+      classRef: 'test/mage',
+      range: '60 feet',
+      duration: '1 minute',
+      components: 'V, S',
+    });
+    component.sheet.set(sheetWith({ spells: [ember], actions: [cast] }));
+
+    component.setMetamagic(ember, 'test/quickened-spell');
+    expect(component.spellTime(ember)).toContain('Bonus');
+
+    component.setMetamagic(ember, 'test/transmuted-spell');
+    component.setDamageType(ember, 'cold');
+    expect(component.spellRange(ember)).toBe('120 feet');
+    expect(component.spellNotes(ember)).toContain('2 minutes');
+    expect(component.spellNotes(ember)).toContain('No components');
+    expect(component.selectedDamageType(ember)).toBe('cold');
+    expect(component.spellDamageText(ember, 1)).toContain('cold');
+  });
+
+  it('rolls a Seeking spell attack with advantage', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const cast = action({
+      ref: 'spell:test/ember-bolt:test/mage',
+      name: text('Ember Bolt'),
+      source: 'spell',
+      group: 'magic',
+      ownerKind: 'spell',
+      owner: 'test/ember-bolt',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+      costs: [],
+      metamagics: [
+        {
+          ref: 'test/seeking-spell',
+          name: 'Seeking Spell',
+          description: null,
+          cost: 1,
+          resource: null,
+          effect: { attackMode: 'advantage' },
+        },
+      ],
+      steps: [step({ kind: 'attack', proficiency: 'spell' })],
+    });
+    const ember = spell({
+      ref: 'test/ember-bolt',
+      name: 'Ember Bolt',
+      level: 1,
+      classRef: 'test/mage',
+    });
+    component.sheet.set(
+      sheetWith({ spells: [ember], actions: [cast] }),
+    );
+
+    component.setMetamagic(ember, 'test/seeking-spell');
+    component.castSpell(ember, 1);
+
+    const entry = component.sheet()?.rollLog[0];
+    expect(entry?.detail).toContain('d20:');
+  });
+
+  it('tracks a free-cast pool and lets the player cast again at zero', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const cast = action({
+      ref: 'spell:test/ember-bolt:test/mage',
+      name: text('Ember Bolt'),
+      source: 'spell',
+      group: 'magic',
+      ownerKind: 'spell',
+      owner: 'test/ember-bolt',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+      costs: [
+        {
+          kind: 'resource',
+          label: text('Free use'),
+          resource: 'test/signature-pool',
+          level: null,
+          amount: 1,
+          pool: null,
+        },
+      ],
+      steps: [step({ damage: [{ dice: '1d10', type: 'fire' }] })],
+    });
+    const ember = spell({
+      ref: 'test/ember-bolt',
+      name: 'Ember Bolt',
+      level: 1,
+      classRef: 'test/mage',
+    });
+    component.sheet.set(
+      sheetWith({
+        spells: [ember],
+        actions: [cast],
+        resources: [
+          {
+            ref: 'test/signature-pool',
+            name: 'Signature Spells',
+            classRef: 'test/mage',
+            featureRef: 'test/signature',
+            terms: [],
+            maxByLevel: [],
+            minimum: 0,
+            recovery: [],
+            manual: false,
+            level: 20,
+            spent: 0,
+            maxOverride: 1,
+            shortRestGeneration: 0,
+            longRestGeneration: 0,
+          },
+        ],
+      }),
+    );
+
+    component.castSpell(ember, 1);
+    expect(component.sheet()?.resources[0].spent).toBe(1);
+    expect(component.spellUses(ember)).toBe('0/1');
+
+    component.castSpell(ember, 1);
+    expect(component.sheet()?.resources[0].spent).toBe(1);
+    expect(component.spellUses(ember)).toBe('0/1');
+    expect((component.sheet()?.rollLog ?? []).length).toBeGreaterThan(1);
+  });
+
   it('collapses a feature and reads its prose as labelled sections', () => {
     open();
     component.sheet.set(
@@ -741,6 +1272,63 @@ describe('CharacterSheetPage', () => {
       'Champion',
       'Wayfarer',
     ]);
+  });
+
+  it('nests chosen feature options under the feature that offered them', () => {
+    open();
+    const character = {
+      ...emptyCharacter('test-uuid', 'Seer'),
+      hp: { max: 10, current: 10, temp: 0 },
+      featureChoices: [
+        {
+          feature: 'test/metamagic',
+          choiceKey: 'options',
+          pickNo: 1,
+          payload: { feature: 'test/careful' },
+        },
+        {
+          feature: 'test/metamagic',
+          choiceKey: 'options',
+          pickNo: 2,
+          payload: { feature: 'test/distant' },
+        },
+      ],
+    };
+    component.sheet.set(
+      sheetWith({
+        character,
+        features: [
+          feature({
+            ref: 'test/metamagic',
+            name: 'Metamagic',
+            description: 'Choose options.',
+            level: 2,
+          }),
+          feature({
+            ref: 'test/careful',
+            name: 'Careful',
+            description: 'Spend a point to spare allies.',
+            level: 2,
+          }),
+          feature({
+            ref: 'test/distant',
+            name: 'Distant',
+            description: 'Spend a point to double the range.',
+            level: 2,
+          }),
+        ],
+      }),
+    );
+
+    expect(component.featureCount()).toBe(1);
+    const parent = component.featureGroups()[0].rows[0];
+    expect(parent.ref).toBe('test/metamagic');
+    expect(component.chosenOptions(parent)?.map((option) => option.name)).toEqual([
+      'Careful',
+      'Distant',
+    ]);
+    expect(component.chosenOptionNames(parent)).toBe('Careful · Distant');
+    expect(component.chosenOptions(component.sheet()!.features[1])).toBeNull();
   });
 
   it('shows the identity fields the player filled in and the XP mode', () => {
@@ -884,8 +1472,74 @@ describe('CharacterSheetPage', () => {
 
     expect(component.slotLevels(leveled)).toEqual([1, 2]);
     expect(component.slotLevels(cantrip)).toEqual([]);
+    expect(component.castLevel(leveled)).toBe(1);
     component.setCastLevel(leveled, '2');
     expect(component.castLevel(leveled)).toBe(2);
+  });
+
+  it('prints an upcast row under the slot level it spends', () => {
+    open();
+    const emberBolt = spell({
+      ref: 'test/ember-bolt',
+      name: 'Ember Bolt',
+      level: 1,
+      classRef: 'test/mage',
+      scaling: [
+        { level: 2, damage: [{ dice: '2d6', type: 'fire' }], heal: null, note: null },
+        { level: 3, damage: [{ dice: '3d6', type: 'fire' }], heal: null, note: null },
+      ],
+    });
+    const cast = action({
+      ref: 'spell:test/ember-bolt:test/mage',
+      name: text('Ember Bolt'),
+      source: 'spell',
+      group: 'magic',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+    });
+    component.sheet.set(
+      sheetWith({
+        spells: [emberBolt],
+        actions: [cast],
+        spellSlotMax: [
+          { pool: 'spellcasting', level: 1, max: 2 },
+          { pool: 'spellcasting', level: 2, max: 1 },
+        ],
+      }),
+    );
+
+    const groups = component.spellGroupsByLevel();
+    expect(groups.map((group) => group.level)).toEqual([1, 2]);
+    expect(groups[1].rows.map((row) => row.spell.name)).toEqual(['Ember Bolt']);
+  });
+
+  it('does not invent slot levels between the base and a pact slot', () => {
+    open();
+    const hex = spell({
+      ref: 'test/hex',
+      name: 'Hex',
+      level: 1,
+      classRef: 'test/warlock',
+    });
+    const cast = action({
+      ref: 'spell:test/hex:test/warlock',
+      name: text('Hex'),
+      source: 'spell',
+      group: 'magic',
+      slotLevel: 1,
+      slotPool: 'pact',
+    });
+    component.sheet.set(
+      sheetWith({
+        spells: [hex],
+        actions: [cast],
+        spellSlotMax: [{ pool: 'pact', level: 3, max: 2 }],
+      }),
+    );
+
+    expect(component.slotLevels(cast)).toEqual([3]);
+    expect(component.castLevel(cast)).toBe(3);
+    expect(component.spellGroupsByLevel().map((group) => group.level)).toEqual([3]);
   });
 
   it('casts at the chosen slot level with its row and slot spend in the log', () => {
@@ -1283,6 +1937,170 @@ describe('CharacterSheetPage', () => {
     expect(element.querySelectorAll('.action-row').length).toBe(1);
     expect(element.textContent).toContain('Longsword');
     expect(element.textContent).not.toContain('Bolt');
+  });
+
+  it('shows a reaction button and logs what the rule produced', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const blank = emptyCharacter('test-uuid', 'Seer');
+    const monk = {
+      ...blank,
+      hp: { max: 30, current: 30, temp: 0 },
+      abilities: blank.abilities.map((entry) => {
+        if (entry.ability !== 'DEX') return entry;
+        return { ...entry, base: 16 };
+      }),
+      classes: [{ class: 'test/monk', level: 6, subclass: null }],
+    };
+    const dodge = action({
+      ref: 'test/uncanny-dodge',
+      name: text('Uncanny Dodge'),
+      activation: 'reaction',
+      mitigation: {
+        trigger: 'hit',
+        operation: 'half',
+        dice: null,
+        ability: null,
+        classRef: null,
+        multiplier: 1,
+      },
+    });
+    const deflect = action({
+      ref: 'test/deflect-attacks',
+      name: text('Deflect Attacks'),
+      activation: 'reaction',
+      mitigation: {
+        trigger: 'hit',
+        operation: 'reduce',
+        dice: '1d10',
+        ability: 'DEX',
+        classRef: 'test/monk',
+        multiplier: 1,
+      },
+    });
+    const indomitable = action({
+      ref: 'test/indomitable',
+      name: text('Indomitable'),
+      activation: 'reaction',
+      reroll: {
+        trigger: 'save_failed',
+        bonusKind: 'class_level',
+        amount: null,
+        ability: null,
+        classRef: 'test/monk',
+      },
+    });
+    component.sheet.set(
+      sheetWith({ character: monk, actions: [dodge, deflect, indomitable] }),
+    );
+    show('actions');
+
+    const element = fixture.nativeElement as HTMLElement;
+    const buttons = Array.from(element.querySelectorAll('.reaction-cell button'));
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual([
+      'Half',
+      'Reduce',
+      'Reroll',
+    ]);
+
+    component.runReaction(dodge);
+    expect(latestLog(component.sheet()?.rollLog ?? [])?.messageKey).toBe(
+      'sheet.log.reactionHalf',
+    );
+
+    component.runReaction(deflect);
+    expect(latestLog(component.sheet()?.rollLog ?? [])).toMatchObject({
+      messageKey: 'sheet.log.reactionReduce',
+      formula: '1d10',
+      total: 10,
+      values: { action: 'Deflect Attacks', amount: 10 },
+    });
+
+    component.runReaction(indomitable);
+    expect(latestLog(component.sheet()?.rollLog ?? [])).toMatchObject({
+      messageKey: 'sheet.log.reactionReroll',
+      formula: 'd20',
+      total: 7,
+      values: { action: 'Indomitable', bonus: '+6' },
+    });
+  });
+
+  it('moves an action to the activation an effect grants', () => {
+    open();
+    const dash = action({
+      ref: 'core/dash',
+      key: 'dash',
+      name: text('Dash'),
+      source: 'core',
+      group: 'standard',
+      activation: 'action',
+      steps: [step({ kind: 'note', label: text('Dash rule') })],
+    });
+    const cunning = sheetEffect({
+      ref: 'test/cunning-action',
+      name: 'Cunning Action',
+      actionOverrides: [{ action: 'dash', activation: 'bonus_action' }],
+    });
+    component.sheet.set(sheetWith({ actions: [dash], effects: [cunning] }));
+    show('actions');
+
+    expect(component.activationOf(dash)).toBe('bonus_action');
+    expect(component.actionSubtitle(dash)).toContain('Bonus action');
+    expect(component.actionSubtitle(dash)).toContain('Cunning Action');
+
+    const element = fixture.nativeElement as HTMLElement;
+    const button = element.querySelector<HTMLButtonElement>('.reaction-cell button');
+    expect(button?.textContent?.trim()).toBe('Use');
+
+    button?.click();
+    fixture.detectChanges();
+    expect(latestLog(component.sheet()?.rollLog ?? [])).toMatchObject({
+      messageKey: 'sheet.log.actionOverride',
+      values: { action: 'Dash', activation: 'Bonus action' },
+    });
+  });
+
+  it('summarises the extra action an effect grants', () => {
+    open();
+    const surge = sheetEffect({ name: 'Action Surge', extraActions: 1 });
+
+    expect(component.effectSummary(surge)).toBe('One extra action');
+    expect(component.effectSummary({ ...surge, extraActions: 2 })).toBe(
+      '2 extra actions',
+    );
+  });
+
+  it('prints the extra speeds and senses in the glance', () => {
+    open();
+    const blank = emptyCharacter('test-uuid', 'Seer');
+    component.sheet.set(
+      sheetWith({
+        character: { ...blank, hp: { max: 10, current: 10, temp: 0 } },
+        speed: 30,
+        effects: [
+          sheetEffect({
+            name: 'Roving',
+            speeds: [
+              { kind: 'climb', delta: 0 },
+              { kind: 'swim', delta: 0 },
+            ],
+          }),
+          sheetEffect({
+            name: 'Feral Senses',
+            ref: 'test/feral-senses',
+            senses: [{ kind: 'blindsight', rangeFeet: 30 }],
+          }),
+        ],
+      }),
+    );
+    show('overview');
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Speeds');
+    expect(text).toContain('Climbing 30 ft');
+    expect(text).toContain('Swimming 30 ft');
+    expect(text).toContain('Senses');
+    expect(text).toContain('Blindsight 30 ft');
   });
 
   it('casts a spell from its own row on the Spells tab', () => {

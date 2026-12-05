@@ -18,6 +18,21 @@
         <p class="hint">
           {{ locale.t({ key: 'sheet.rest.poolHint', values: { max: maxHitDice() } }) }}
         </p>
+        @if (restActions('short_rest').length > 0) {
+          <p class="hint">{{ locale.t({ key: 'sheet.rest.features' }) }}</p>
+          <div class="actions">
+            @for (action of restActions('short_rest'); track action.ref) {
+              <button
+                matButton
+                type="button"
+                [disabled]="restActionUsed(action)"
+                (click)="runRestAction(action)"
+              >
+                {{ display(action.name) }}
+              </button>
+            }
+          </div>
+        }
         <div class="actions">
           <button matButton="filled" type="button" (click)="confirmShortRest()">
             {{ locale.t({ key: 'sheet.rest.confirmShort' }) }}
@@ -29,6 +44,21 @@
       } @else {
         <h2 class="card-title">{{ locale.t({ key: 'sheet.longRest' }) }}</h2>
         <p class="hint">{{ locale.t({ key: 'sheet.rest.longHint' }) }}</p>
+        @if (restActions('long_rest').length > 0) {
+          <p class="hint">{{ locale.t({ key: 'sheet.rest.features' }) }}</p>
+          <div class="actions">
+            @for (action of restActions('long_rest'); track action.ref) {
+              <button
+                matButton
+                type="button"
+                [disabled]="restActionUsed(action)"
+                (click)="runRestAction(action)"
+              >
+                {{ display(action.name) }}
+              </button>
+            }
+          </div>
+        }
         <div class="actions">
           <button matButton="filled" type="button" (click)="confirmLongRest()">
             {{ locale.t({ key: 'sheet.rest.confirmLong' }) }}
@@ -176,6 +206,18 @@
             @if (speedOverridden()) {
               <span class="vital-note">{{ locale.t({ key: 'sheet.manual' }) }}</span>
             }
+          </div>
+        }
+        @if (extraSpeedList() !== '') {
+          <div class="stat">
+            <span class="vital-label">{{ locale.t({ key: 'sheet.speeds' }) }}</span>
+            <strong class="stat-value">{{ extraSpeedList() }}</strong>
+          </div>
+        }
+        @if (senseList() !== '') {
+          <div class="stat">
+            <span class="vital-label">{{ locale.t({ key: 'sheet.senses' }) }}</span>
+            <strong class="stat-value">{{ senseList() }}</strong>
           </div>
         }
         @if (character()?.inspiration) {
@@ -578,6 +620,9 @@
                       }
                     </div>
                     <span class="hint">{{ effectTiming(effect) }}</span>
+                    @if (activeEffectSummary(effect) !== '') {
+                      <p class="hint">{{ activeEffectSummary(effect) }}</p>
+                    }
                     @if (effect.note !== null) {
                       <p class="hint">{{ effect.note }}</p>
                     }
@@ -624,6 +669,7 @@
                   <th scope="col">{{ locale.t({ key: 'sheet.column.range' }) }}</th>
                   <th scope="col">{{ locale.t({ key: 'sheet.column.hit' }) }}</th>
                   <th scope="col">{{ locale.t({ key: 'sheet.column.damage' }) }}</th>
+                  <th scope="col">{{ locale.t({ key: 'sheet.column.use' }) }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -685,6 +731,20 @@
                         >
                           {{ damageForStep(step) }}
                         </button>
+                      }
+                    </td>
+                    <td class="reaction-cell" [attr.data-label]="locale.t({ key: 'sheet.column.use' })">
+                      @if (hasUseButton(action)) {
+                        <button
+                          type="button"
+                          class="roll-box"
+                          [disabled]="restActionUsed(action)"
+                          (click)="useAction(action)"
+                        >
+                          {{ useLabel(action) }}
+                        </button>
+                      } @else {
+                        <span class="empty-cell">—</span>
                       }
                     </td>
                   </tr>
@@ -799,6 +859,35 @@
                           >
                             {{ locale.t({ key: 'sheet.cast' }) }}
                           </button>
+                          @if (metamagicsFor(row.spell).length > 0) {
+                            <select
+                              class="metamagic-select"
+                              [attr.aria-label]="locale.t({ key: 'sheet.metamagic.label' })"
+                              [value]="selectedMetamagicRef(row.spell)"
+                              (change)="setMetamagic(row.spell, $any($event.target).value)"
+                            >
+                              <option value="">
+                                {{ locale.t({ key: 'sheet.metamagic.none' }) }}
+                              </option>
+                              @for (option of metamagicsFor(row.spell); track option.ref) {
+                                <option [value]="option.ref">
+                                  {{ option.name }} ({{ locale.t({ key: 'sheet.metamagic.cost', values: { cost: option.cost } }) }})
+                                </option>
+                              }
+                            </select>
+                          }
+                          @if (damageTypesFor(row.spell).length > 0) {
+                            <select
+                              class="metamagic-select"
+                              [attr.aria-label]="locale.t({ key: 'sheet.metamagic.damageType' })"
+                              [value]="selectedDamageType(row.spell)"
+                              (change)="setDamageType(row.spell, $any($event.target).value)"
+                            >
+                              @for (type of damageTypesFor(row.spell); track type) {
+                                <option [value]="type">{{ type }}</option>
+                              }
+                            </select>
+                          }
                           <span class="attack-title">
                             <button
                               type="button"
@@ -821,13 +910,16 @@
                                 · {{ locale.t({ key: 'sheet.ritual' }) }}
                               }
                             </span>
+                            @if (spellUses(row.spell); as uses) {
+                              <span class="badge">{{ uses }}</span>
+                            }
                           </span>
                         </th>
                         <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.time' })">
-                          {{ row.spell.castingTime }}
+                          {{ spellTime(row.spell) }}
                         </td>
                         <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.range' })">
-                          {{ row.spell.range }}
+                          {{ spellRange(row.spell) }}
                         </td>
                         <td class="hit-cell" [attr.data-label]="locale.t({ key: 'sheet.column.hit' })">
                           @if (spellHit(row.spell); as hit) {
@@ -928,11 +1020,11 @@
         <section class="card">
           <div class="card-head">
             <h2 class="card-title">{{ locale.t({ key: 'sheet.features' }) }}</h2>
-            @if (data.features.length > 0) {
-              <span class="badge">{{ data.features.length }}</span>
+            @if (featureCount() > 0) {
+              <span class="badge">{{ featureCount() }}</span>
             }
           </div>
-          @if (data.features.length === 0) {
+          @if (featureCount() === 0) {
             <p class="empty">{{ locale.t({ key: 'sheet.noFeature' }) }}</p>
           } @else {
             @for (group of featureGroups(); track group.label) {
@@ -957,19 +1049,33 @@
                         @if (feature.level !== null) {
                           <span class="badge">{{ locale.t({ key: 'sheet.level', values: { level: feature.level } }) }}</span>
                         }
+                        @if (chosenOptionNames(feature); as names) {
+                          <span class="feature-options">{{ names }}</span>
+                        }
                         <span class="expand" aria-hidden="true">
                           {{ isFeatureExpanded(feature) ? '−' : '+' }}
                         </span>
                       </button>
                       @if (isFeatureExpanded(feature)) {
                         <div class="prose">
-                          @for (section of featureSections(feature); track $index) {
-                            <div class="prose-section">
-                              @if (section.label !== null) {
-                                <span class="prose-label">{{ section.label }}</span>
-                              }
-                              <p>{{ section.body }}</p>
-                            </div>
+                          @if (chosenOptions(feature); as chosen) {
+                            @for (option of chosen; track option.ref) {
+                              <div class="prose-section">
+                                <span class="prose-label">{{ option.name }}</span>
+                                @for (section of featureSections(option); track $index) {
+                                  <p>{{ section.body }}</p>
+                                }
+                              </div>
+                            }
+                          } @else {
+                            @for (section of featureSections(feature); track $index) {
+                              <div class="prose-section">
+                                @if (section.label !== null) {
+                                  <span class="prose-label">{{ section.label }}</span>
+                                }
+                                <p>{{ section.body }}</p>
+                              </div>
+                            }
                           }
                         </div>
                       }
