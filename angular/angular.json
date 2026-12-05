@@ -65,10 +65,11 @@
                   // A page with a dozen panels (the sheet) needs more than
                   // the scaffold's 4 kB hint; the warning is there to catch
                   // a runaway component, not a dense page. The sheet also
-                  // carries the roll banner and one shape per die, which is
-                  // why its warning sits at 18 kB and its error at 20 kB.
-                  "maximumWarning": "18kB",
-                  "maximumError": "20kB"
+                  // carries the roll banner, one shape per die and the phone
+                  // layout, which is why its warning sits at 20 kB and its
+                  // error at 22 kB.
+                  "maximumWarning": "20kB",
+                  "maximumError": "22kB"
                 }
               ],
               "outputHashing": "all"

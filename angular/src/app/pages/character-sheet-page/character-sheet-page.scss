@@ -351,7 +351,8 @@
   gap: 0.25rem;
 }
 
-.slot-pip {
+.slot-pip,
+.use-pip {
   width: 1.15rem;
   height: 1.15rem;
   padding: 0;
@@ -361,7 +362,8 @@
   cursor: pointer;
 }
 
-.slot-pip.filled {
+.slot-pip.used,
+.use-pip.used {
   border-color: var(--mat-sys-primary);
   background: var(--mat-sys-primary);
 }
@@ -817,21 +819,6 @@ button.roll-box:focus-visible {
   gap: 0.2rem;
 }
 
-.use-pip {
-  width: 0.7rem;
-  height: 0.7rem;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-}
-
-.use-pip.filled {
-  border-color: var(--mat-sys-primary);
-  background: var(--mat-sys-primary);
-}
-
 .empty-cell {
   color: var(--muted);
 }
@@ -1027,7 +1014,7 @@ button.roll-box:focus-visible {
 
 .ability-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.55rem;
 }
 
@@ -1401,25 +1388,38 @@ button.roll-box:focus-visible {
     width: auto;
     max-height: none;
     flex-direction: row;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     overflow-x: auto;
   }
 
+  /* One compact strip: the number and its buttons on one line, the
+     concentration's name and countdown on the next. */
   .rail-card {
     flex: 1 1 8rem;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
     min-width: 0;
-    padding: 0.45rem 0.6rem;
-    gap: 0.2rem;
+    padding: 0.35rem 0.55rem;
+    border-radius: 999px;
+    gap: 0.2rem 0.5rem;
+  }
+
+  .rail-title {
+    font: var(--mat-sys-label-small);
   }
 
   .rail-value {
-    font: var(--mat-sys-headline-small);
+    font: var(--mat-sys-title-large);
   }
 
   .rail-actions {
     flex-direction: row;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: center;
+    margin-inline-start: 0.25rem;
   }
 
   /* The countdown is the pill; the marks would make the bar too tall. */
@@ -1429,6 +1429,38 @@ button.roll-box:focus-visible {
 }
 
 @media (max-width: 900px) {
+  /* Pinning identity, actions and every vital leaves no room for the sheet.
+     The header scrolls; only the content above the rail stays fixed. */
+  .sheet-header {
+    position: static;
+    padding-block: 0.9rem 0.7rem;
+  }
+
+  /* Hit points take the full row, then AC, initiative and proficiency share
+     equal tiles instead of wrapping into a ragged column. */
+  .vitals-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-block-start: 0.75rem;
+  }
+
+  .stat {
+    min-width: 0;
+    padding: 0.35rem 0.5rem;
+  }
+
+  .stat-hp {
+    grid-column: 1 / -1;
+    order: -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .stat-value {
+    font: var(--mat-sys-headline-small);
+  }
+
   /* Three scores across stays readable at tablet width; a score is two digits. */
   .ability-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1436,25 +1468,99 @@ button.roll-box:focus-visible {
 }
 
 @media (max-width: 640px) {
-  /* The phone navbar wraps to two rows and measures 108px. */
-  .sheet-header {
-    top: 108px;
-    padding-block: 0.9rem 0.7rem;
+  /* Two scores across leaves room for the skill names and their dots; three
+     squeezed every row until the labels ran off the card. */
+  /* Use more of the phone width: a narrower page gutter and a slimmer card
+     leave room for the two score columns and their skill names. */
+  .sheet-shell {
+    --page-gutter: 0.5rem;
   }
 
-  /* Three scores across stays readable at phone width; a score is two digits. */
+  .abilities-card {
+    padding-inline: 0.6rem;
+  }
+
   .ability-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.4rem;
   }
 
-  .stat-hp {
-    width: 100%;
+  /* Two cards leave a narrow name column; wrap rather than clip, and break a
+     long single word instead of ending it in an ellipsis. */
+  .skill-name {
+    overflow-wrap: anywhere;
+    font: var(--mat-sys-body-small);
+    white-space: normal;
+  }
+
+  .skill-value {
+    min-width: 1.4rem;
+  }
+
+  /* A wide table becomes one card per row instead of a sideways scroll:
+     each cell keeps its column name and the value wraps under it. */
+  .table-scroll {
+    overflow-x: visible;
+  }
+
+  .action-table {
     min-width: 0;
   }
 
+  .action-table thead {
+    display: none;
+  }
+
+  .action-table,
+  .action-table tbody,
+  .action-table tr,
+  .action-table th,
+  .action-table td {
+    display: block;
+    width: auto;
+  }
+
+  .action-row {
+    padding-block: 0.55rem;
+    border-block-end: 1px solid var(--line);
+  }
+
+  .action-row:last-child th,
+  .action-row:last-child td {
+    border-block-end: 0;
+  }
+
+  .action-table .attack-cell {
+    display: flex;
+    align-items: flex-start;
+    padding-block-end: 0.3rem;
+  }
+
+  .action-row td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 0.25rem 0.5rem;
+    padding-block: 0.1rem;
+    border-block-end: 0;
+  }
+
+  .action-row td::before {
+    content: attr(data-label);
+    margin-inline-end: auto;
+    color: var(--muted);
+    font: var(--mat-sys-label-small);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .slot-track {
+    flex-wrap: wrap;
+  }
+
   .ability {
-    padding: 0.6rem 0.5rem;
+    padding: 0.5rem 0.4rem;
   }
 
   .portrait {

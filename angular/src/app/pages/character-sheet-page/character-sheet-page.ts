@@ -89,21 +89,6 @@ interface ActionRowGroup {
   mentions: ActionDetail[];
 }
 
-interface AbilitySection {
-  label: string;
-  rows: AbilityRow[];
-}
-
-interface AbilityRow {
-  ability: AbilityCode;
-  name: string;
-  score: number;
-  modifier: number;
-  save: number;
-  proficient: boolean;
-  skills: SkillSummary[];
-}
-
 interface RollDie {
   sides: number;
   value: number;
@@ -146,6 +131,10 @@ const OWNER_LABELS: Record<FeatureOwnerKind, MessageKey> = {
   variant: 'owner.variant',
   background: 'owner.background',
 };
+
+/** Pair the two lightest cards (STR and CON) and the two heaviest, so a
+ *  two-column phone grid packs without a gap beside Constitution. */
+const ABILITY_ORDER: readonly AbilityCode[] = ['STR', 'CON', 'DEX', 'CHA', 'INT', 'WIS'];
 
 const ACTION_GROUP_ORDER: ActionGroup[] = [
   'standard',
@@ -574,14 +563,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.resourceForAction(action) !== null;
   }
 
-  readonly abilitySections = computed<AbilitySection[]>(() => {
-    const rows = this.abilityGroups();
-    return [
-      { label: this.locale.t({ key: 'sheet.physical' }), rows: rows.slice(0, 3) },
-      { label: this.locale.t({ key: 'sheet.mental' }), rows: rows.slice(3) },
-    ].filter((section) => section.rows.length > 0);
-  });
-
   /** The Spells tab is one table per level; the chips choose which levels are
    *  open. Null means every level. */
   readonly spellFilter = signal<number | null>(null);
@@ -640,18 +621,22 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const character = this.character();
     const computed = this.derived();
     if (character === null || computed === null) return [];
-    return computed.saves.map((save) => {
-      const score = this.abilityScore(save.ability);
-      return {
-        ability: save.ability,
-        name: this.abilityName(save.ability),
-        score,
-        modifier: abilityModifier(score),
-        save: save.modifier,
-        proficient: save.proficient,
-        skills: computed.skills.filter((skill) => skill.ability === save.ability),
-      };
-    });
+    return [...computed.saves]
+      .sort(
+        (a, b) => ABILITY_ORDER.indexOf(a.ability) - ABILITY_ORDER.indexOf(b.ability),
+      )
+      .map((save) => {
+        const score = this.abilityScore(save.ability);
+        return {
+          ability: save.ability,
+          name: this.abilityName(save.ability),
+          score,
+          modifier: abilityModifier(score),
+          save: save.modifier,
+          proficient: save.proficient,
+          skills: computed.skills.filter((skill) => skill.ability === save.ability),
+        };
+      });
   });
 
   signed(value: number): string {
@@ -737,15 +722,13 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return Array.from({ length: slot.max }, (_, index) => index);
   }
 
-  /** A pip is a slot: pressing an available one spends it, an empty one gives
-   *  it back. */
+  /** A pip is one slot: an empty one spends it, a used one gives it back. */
   spendSlotPip(slot: { pool: 'spellcasting' | 'pact'; level: number; max: number; spent: number }, index: number): void {
-    const available = slot.max - slot.spent;
-    if (index < available) {
-      this.spendSlot(slot, 1);
+    if (index < slot.spent) {
+      this.spendSlot(slot, -1);
       return;
     }
-    this.spendSlot(slot, -1);
+    this.spendSlot(slot, 1);
   }
 
   /** The rounds a concentration has, and how many are left: the effect keeps
@@ -935,40 +918,38 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.sheet()?.resources.find((entry) => entry.ref === cost.resource) ?? null;
   }
 
-  /** One pip per use, filled while the pool still has it: the same reading as
-   *  a spell's slot pips, so a resource and a slot are spent the same way. */
-  actionUsePips(action: ActionDetail): { index: number; filled: boolean }[] {
+  /** One square per use, marked once the pool has spent it: the same reading
+   *  as a spell's slot pips, so a resource and a slot are spent the same way. */
+  actionUsePips(action: ActionDetail): { index: number; used: boolean }[] {
     const resource = this.resourceForAction(action);
     if (resource === null) return [];
     const max = this.resourceMax(resource) ?? 0;
     if (max <= 0) return [];
-    const available = Math.max(0, max - resource.spent);
+    const used = Math.min(max, Math.max(0, resource.spent));
     return Array.from({ length: max }, (_, index) => ({
       index,
-      filled: index < available,
+      used: index < used,
     }));
   }
 
-  actionUsePipLabel(action: ActionDetail, filled: boolean): string {
+  actionUsePipLabel(action: ActionDetail, used: boolean): string {
     const resource = this.resourceForAction(action);
     const name = resource?.name ?? '';
-    if (filled) {
-      return this.locale.t({ key: 'sheet.resource.spendOne', values: { name } });
+    if (used) {
+      return this.locale.t({ key: 'sheet.resource.regainOne', values: { name } });
     }
-    return this.locale.t({ key: 'sheet.resource.regainOne', values: { name } });
+    return this.locale.t({ key: 'sheet.resource.spendOne', values: { name } });
   }
 
-  /** Pressing an available pip spends it; an empty one gives it back. */
+  /** Pressing an empty pip spends it; a used one gives it back. */
   spendActionUse(action: ActionDetail, index: number): void {
     const resource = this.resourceForAction(action);
     if (resource === null) return;
-    const max = this.resourceMax(resource) ?? 0;
-    const available = max - resource.spent;
-    if (index < available) {
-      this.spend(resource, 1);
+    if (index < resource.spent) {
+      this.spend(resource, -1);
       return;
     }
-    this.spend(resource, -1);
+    this.spend(resource, 1);
   }
 
   /** A pool has no roll of its own, so its name opens the feature that grants

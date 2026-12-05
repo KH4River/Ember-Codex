@@ -939,21 +939,23 @@ describe('CharacterSheetPage', () => {
     ]);
   });
 
-  it('splits the abilities into a physical and a mental band, three across', () => {
+  it('pairs the short abilities and lays all six in one grid', () => {
     open();
     component.sheet.set(sheetWith());
 
-    const sections = component.abilitySections();
-    expect(sections.map((section) => section.label)).toEqual(['Physical', 'Mental']);
-    expect(sections.map((section) => section.rows.map((row) => row.ability))).toEqual([
-      ['STR', 'DEX', 'CON'],
-      ['INT', 'WIS', 'CHA'],
+    expect(component.abilityGroups().map((row) => row.ability)).toEqual([
+      'STR',
+      'CON',
+      'DEX',
+      'CHA',
+      'INT',
+      'WIS',
     ]);
 
     show('overview');
     const grids = (fixture.nativeElement as HTMLElement).querySelectorAll('.ability-grid');
-    expect(grids).toHaveLength(2);
-    expect(grids[0].querySelectorAll('.ability')).toHaveLength(3);
+    expect(grids).toHaveLength(1);
+    expect(grids[0].querySelectorAll('.ability')).toHaveLength(6);
   });
 
   it('puts a healing item first, then magic and the dearest, and hides Attune where it cannot apply', () => {

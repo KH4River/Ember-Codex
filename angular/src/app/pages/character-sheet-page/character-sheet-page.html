@@ -216,7 +216,7 @@
               [attr.aria-label]="locale.t({ key: 'sheet.removeSuccess' })"
               (click)="adjustDeathSave('success', -1)"
             >
-              âˆ’
+              −
             </button>
             <button
               type="button"
@@ -240,7 +240,7 @@
               [attr.aria-label]="locale.t({ key: 'sheet.removeFailure' })"
               (click)="adjustDeathSave('failure', -1)"
             >
-              âˆ’
+              −
             </button>
             <button
               type="button"
@@ -328,7 +328,7 @@
           [attr.aria-label]="locale.t({ key: 'sheet.dismissRoll' })"
           (click)="clearRoll()"
         >
-          Ã—
+          ×
         </button>
       </div>
     </div>
@@ -413,12 +413,10 @@
   @if (sheet(); as data) {
     @if (derived(); as computed) {
       @if (activeView() === 'overview' || (activeView() === 'spells' && !canCast())) {
-        <section class="card">
+        <section class="card abilities-card">
           <h2 class="card-title">{{ locale.t({ key: 'sheet.abilities' }) }}</h2>
-          @for (section of abilitySections(); track section.label) {
-            <h3 class="group-title">{{ section.label }}</h3>
-            <div class="ability-grid">
-              @for (group of section.rows; track group.ability) {
+          <div class="ability-grid">
+            @for (group of abilityGroups(); track group.ability) {
                 <article class="ability">
                   <header class="ability-head">
                     <span class="ability-name">{{ group.name }}</span>
@@ -441,13 +439,13 @@
                     (click)="rollSavingThrow(group.ability)"
                   >
                     <span class="tag-ability">{{ locale.t({ key: 'sheet.save' }) }}</span>
+                    <strong class="ability-save-value">{{ signed(group.save) }}</strong>
                     <span
                       class="prof-dot"
                       [class.filled]="group.proficient"
                       [attr.title]="locale.t({ key: 'sheet.proficientHint' })"
                       aria-hidden="true"
                     ></span>
-                    <strong class="ability-save-value">{{ signed(group.save) }}</strong>
                   </button>
                   <ul class="ability-skills">
                     @for (skill of group.skills; track skill.ref) {
@@ -474,9 +472,8 @@
                     }
                   </ul>
                 </article>
-              }
-            </div>
-          }
+            }
+          </div>
         </section>
 
 
@@ -652,8 +649,8 @@
                                 <button
                                   type="button"
                                   class="use-pip"
-                                  [class.filled]="pip.filled"
-                                  [attr.aria-label]="actionUsePipLabel(action, pip.filled)"
+                                  [class.used]="pip.used"
+                                  [attr.aria-label]="actionUsePipLabel(action, pip.used)"
                                   (click)="spendActionUse(action, pip.index)"
                                 ></button>
                               }
@@ -667,8 +664,10 @@
                         <span class="attack-sub">{{ actionSubtitle(action) }}</span>
                       </span>
                     </th>
-                    <td class="range-cell">{{ rangeLabel(action) }}</td>
-                    <td class="hit-cell">
+                    <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.range' })">
+                      {{ rangeLabel(action) }}
+                    </td>
+                    <td class="hit-cell" [attr.data-label]="locale.t({ key: 'sheet.column.hit' })">
                       @if (hitLabel(action); as hit) {
                         <button type="button" class="roll-box" (click)="rollPrimary(action)">
                           {{ hit }}
@@ -677,7 +676,7 @@
                         <span class="empty-cell">—</span>
                       }
                     </td>
-                    <td class="damage-cell">
+                    <td class="damage-cell" [attr.data-label]="locale.t({ key: 'sheet.column.damage' })">
                       @for (step of damageSteps(action); track $index) {
                         <button
                           type="button"
@@ -768,7 +767,7 @@
                       <button
                         type="button"
                         class="slot-pip"
-                        [class.filled]="index < slot.max - slot.spent"
+                        [class.used]="index < slot.spent"
                         [attr.aria-label]="locale.t({ key: 'sheet.slotPip', values: { index: index + 1, max: slot.max } })"
                         (click)="spendSlotPip(slot, index)"
                       ></button>
@@ -816,24 +815,28 @@
                             <span class="attack-sub">
                               {{ spellSource(row.spell) }}
                               @if (row.spell.concentration) {
-                                Â· {{ locale.t({ key: 'sheet.concentration' }) }}
+                                · {{ locale.t({ key: 'sheet.concentration' }) }}
                               }
                               @if (row.spell.ritual) {
-                                Â· {{ locale.t({ key: 'sheet.ritual' }) }}
+                                · {{ locale.t({ key: 'sheet.ritual' }) }}
                               }
                             </span>
                           </span>
                         </th>
-                        <td class="range-cell">{{ row.spell.castingTime }}</td>
-                        <td class="range-cell">{{ row.spell.range }}</td>
-                        <td class="hit-cell">
+                        <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.time' })">
+                          {{ row.spell.castingTime }}
+                        </td>
+                        <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.range' })">
+                          {{ row.spell.range }}
+                        </td>
+                        <td class="hit-cell" [attr.data-label]="locale.t({ key: 'sheet.column.hit' })">
                           @if (spellHit(row.spell); as hit) {
                             <span class="roll-box">{{ hit }}</span>
                           } @else {
                             <span class="empty-cell">—</span>
                           }
                         </td>
-                        <td class="damage-cell">
+                        <td class="damage-cell" [attr.data-label]="locale.t({ key: 'sheet.column.damage' })">
                           @if (spellHasDamage(row.spell, row.level)) {
                             <button
                               type="button"
@@ -844,7 +847,9 @@
                             </button>
                           }
                         </td>
-                        <td class="range-cell">{{ spellNotes(row.spell) }}</td>
+                        <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.notes' })">
+                          {{ spellNotes(row.spell) }}
+                        </td>
                       </tr>
                     }
                   </tbody>
@@ -953,7 +958,7 @@
                           <span class="badge">{{ locale.t({ key: 'sheet.level', values: { level: feature.level } }) }}</span>
                         }
                         <span class="expand" aria-hidden="true">
-                          {{ isFeatureExpanded(feature) ? 'âˆ’' : '+' }}
+                          {{ isFeatureExpanded(feature) ? '−' : '+' }}
                         </span>
                       </button>
                       @if (isFeatureExpanded(feature)) {
