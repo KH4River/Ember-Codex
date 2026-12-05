@@ -2,6 +2,7 @@ import type {
   PackBackground,
   PackClass,
   PackEffect,
+  PackEffectSpeed,
   PackFeat,
   PackFeature,
   PackFile,
@@ -16,9 +17,11 @@ import type {
   PackStartingEquipment,
   PackSubclass,
   PackToolRef,
+  SenseKind,
 } from '../models/ContentPack';
 import { FEATURE_CHOICE_KINDS } from '../models/ContentPack';
 import type { PackAbilityAction, PackResource } from '../models/Sheet';
+import { STANDARD_ACTION_KEYS } from '../characters/actions';
 import type { DatabasePort } from '../db/DatabasePort';
 import { isLocale } from '../i18n/messages';
 import { defaultTranslate, tableName, type Translate } from './diagnostics';
@@ -65,11 +68,13 @@ const TOP_LEVEL_KEYS = [
   'species',
   'backgrounds',
   'classes',
+  'subclasses',
   'feats',
   'spells',
   'effects',
   'items',
   'invocations',
+  'metamagics',
   'premades',
 ] as const;
 
@@ -287,6 +292,15 @@ function collectEveryReference(file: PackFile): readonly ReferenceSite[] {
   for (const [index, classEntry] of (file.classes ?? []).entries()) {
     collectClass(references, classEntry, index);
   }
+  for (const [index, subclass] of (file.subclasses ?? []).entries()) {
+    references.addPackReference(
+      'class',
+      subclass.class,
+      { table: 'subclass', key: subclass.key },
+      `subclasses[${index}].class`,
+    );
+    collectSubclass(references, subclass, `subclasses[${index}]`);
+  }
   for (const [index, feat] of (file.feats ?? []).entries()) {
     collectFeat(references, feat, index);
   }
@@ -301,6 +315,16 @@ function collectEveryReference(file: PackFile): readonly ReferenceSite[] {
   }
   for (const [index, invocation] of (file.invocations ?? []).entries()) {
     collectInvocation(references, invocation, index);
+  }
+  for (const [index, metamagic] of (file.metamagics ?? []).entries()) {
+    if (metamagic.resource !== undefined) {
+      references.addPackReference(
+        'resource',
+        metamagic.resource,
+        { table: 'metamagic', key: metamagic.key },
+        `metamagics[${index}].resource`,
+      );
+    }
   }
   for (const [index, premade] of (file.premades ?? []).entries()) {
     collectPremade(references, premade, index);
@@ -378,18 +402,31 @@ function collectResources(
 ): void {
   for (const [index, resource] of (resources ?? []).entries()) {
     const path = `${atPath}.resources[${index}]`;
-    for (const [termIndex, term] of resource.max.entries()) {
-      if (term.ability !== undefined) {
-        references.addVocabularyReference(
-          'ability',
-          term.ability,
-          heldBy,
-          `${path}.max[${termIndex}].ability`,
-        );
-      }
-      if (term.class !== undefined) {
-        references.addPackReference('class', term.class, heldBy, `${path}.max[${termIndex}].class`);
-      }
+    addTermReferences(references, resource.max, heldBy, `${path}.max`);
+    for (const [recoveryIndex, recovery] of resource.recovery.entries()) {
+      if (recovery.terms === undefined) continue;
+      addTermReferences(
+        references,
+        recovery.terms,
+        heldBy,
+        `${path}.recovery[${recoveryIndex}].terms`,
+      );
+    }
+  }
+}
+
+function addTermReferences(
+  references: ReferenceCollector,
+  terms: PackResource['max'],
+  heldBy: Holder,
+  path: string,
+): void {
+  for (const [index, term] of terms.entries()) {
+    if (term.ability !== undefined) {
+      references.addVocabularyReference('ability', term.ability, heldBy, `${path}[${index}].ability`);
+    }
+    if (term.class !== undefined) {
+      references.addPackReference('class', term.class, heldBy, `${path}[${index}].class`);
     }
   }
 }
@@ -402,6 +439,46 @@ function collectActions(
 ): void {
   for (const [actionIndex, action] of (actions ?? []).entries()) {
     const path = `${atPath}.actions[${actionIndex}]`;
+    if (action.slotRestore?.class !== undefined) {
+      references.addPackReference(
+        'class',
+        action.slotRestore.class,
+        heldBy,
+        `${path}.slotRestore.class`,
+      );
+    }
+    if (action.mitigation?.ability !== undefined) {
+      references.addVocabularyReference(
+        'ability',
+        action.mitigation.ability,
+        heldBy,
+        `${path}.mitigation.ability`,
+      );
+    }
+    if (action.mitigation?.class !== undefined) {
+      references.addPackReference(
+        'class',
+        action.mitigation.class,
+        heldBy,
+        `${path}.mitigation.class`,
+      );
+    }
+    if (action.reroll?.ability !== undefined) {
+      references.addVocabularyReference(
+        'ability',
+        action.reroll.ability,
+        heldBy,
+        `${path}.reroll.ability`,
+      );
+    }
+    if (action.reroll?.class !== undefined) {
+      references.addPackReference(
+        'class',
+        action.reroll.class,
+        heldBy,
+        `${path}.reroll.class`,
+      );
+    }
     for (const [costIndex, cost] of (action.costs ?? []).entries()) {
       if (cost.kind === 'resource') {
         references.addPackReference(
@@ -449,12 +526,31 @@ function collectActions(
           `${stepPath}.condition`,
         );
       }
+      if (step.kind === 'apply_effect' && step.effect !== undefined) {
+        references.addPackReference('effect', step.effect, heldBy, `${stepPath}.effect`);
+      }
       if (step.kind === 'spend' || step.kind === 'regain') {
         references.addPackReference(
           'resource',
           step.resource,
           heldBy,
           `${stepPath}.resource`,
+        );
+      }
+      if (step.kind === 'regain' && step.amountAbility !== undefined) {
+        references.addVocabularyReference(
+          'ability',
+          step.amountAbility,
+          heldBy,
+          `${stepPath}.amountAbility`,
+        );
+      }
+      if (step.kind === 'regain' && step.amountClass !== undefined) {
+        references.addPackReference(
+          'class',
+          step.amountClass,
+          heldBy,
+          `${stepPath}.amountClass`,
         );
       }
     }
@@ -501,6 +597,14 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
       classEntry.spellcastingAbility,
       heldBy,
       `${atPath}.spellcastingAbility`,
+    );
+  }
+  for (const [poolIndex, pool] of (classEntry.preparedPool ?? []).entries()) {
+    references.addPackReferences(
+      'class',
+      pool.classes,
+      heldBy,
+      `${atPath}.preparedPool[${poolIndex}].classes`,
     );
   }
   for (const [grantIndex, grant] of (classEntry.grants ?? []).entries()) {
@@ -774,6 +878,13 @@ function collectFeatureChoices(
           heldBy,
           `${atPath}.invocation`,
         );
+      } else if ('metamagic' in option) {
+        references.addPackReference(
+          'metamagic',
+          option.metamagic,
+          heldBy,
+          `${atPath}.metamagic`,
+        );
       }
     }
   }
@@ -798,6 +909,41 @@ function collectEffect(
         modifier.damageType,
         heldBy,
         `${atPath}.rollModifiers[${index}].damageType`,
+      );
+    }
+    if (modifier.ability !== undefined) {
+      references.addVocabularyReference(
+        'ability',
+        modifier.ability,
+        heldBy,
+        `${atPath}.rollModifiers[${index}].ability`,
+      );
+    }
+    if (modifier.basis !== undefined) {
+      references.addVocabularyReference(
+        'ability',
+        modifier.basis,
+        heldBy,
+        `${atPath}.rollModifiers[${index}].basis`,
+      );
+    }
+    if (modifier.when !== undefined && modifier.when.kind === 'ability_at_least') {
+      references.addVocabularyReference(
+        'ability',
+        modifier.when.ability,
+        heldBy,
+        `${atPath}.rollModifiers[${index}].when.ability`,
+      );
+    }
+  }
+  const armourClass = effect.armourClass;
+  if (armourClass !== undefined) {
+    for (const [index, ability] of (armourClass.abilities ?? []).entries()) {
+      references.addVocabularyReference(
+        'ability',
+        ability,
+        heldBy,
+        `${atPath}.armourClass.abilities[${index}]`,
       );
     }
   }
@@ -940,6 +1086,10 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
       addFeatures(subclass.features);
     }
   }
+  for (const subclass of file.subclasses ?? []) {
+    add('subclass', subclass.key);
+    addFeatures(subclass.features);
+  }
   for (const entry of file.feats ?? []) {
     add('feat', entry.key);
     for (const effect of entry.effects ?? []) add('effect', effect.key);
@@ -959,6 +1109,7 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
     add('invocation', entry.key);
     for (const effect of entry.effects ?? []) add('effect', effect.key);
   }
+  for (const entry of file.metamagics ?? []) add('metamagic', entry.key);
   for (const entry of file.premades ?? []) add('premade', entry.key);
 
   return keys;
@@ -1201,7 +1352,9 @@ export function packWarnings(file: PackFile, t: Translate = defaultTranslate): s
   warnings.push(...preparedCountWarnings(file, t));
   warnings.push(...attackCountWarnings(file, t));
   warnings.push(...resourceWarnings(file, t));
+  warnings.push(...actionWarnings(file, t));
   warnings.push(...castingProgressionWarnings(file, t));
+  warnings.push(...effectWarnings(file, t));
   return warnings;
 }
 
@@ -1297,7 +1450,308 @@ function collectResourceWarnings(
   }
 }
 
+/** A reaction's row is mostly optional, so a value the SQL CHECK would refuse
+ *  is named here first: a reroll's kind needs its base, and a reduction that
+ *  subtracts needs dice or a class level to subtract. */
+function actionWarnings(file: PackFile, t: Translate): string[] {
+  const warnings: string[] = [];
+  for (const [index, classEntry] of (file.classes ?? []).entries()) {
+    collectFeatureActionWarnings(
+      classEntry.features,
+      `classes[${index}].features`,
+      warnings,
+      t,
+    );
+    for (const [subIndex, subclass] of (classEntry.subclasses ?? []).entries()) {
+      collectFeatureActionWarnings(
+        subclass.features,
+        `classes[${index}].subclasses[${subIndex}].features`,
+        warnings,
+        t,
+      );
+    }
+  }
+  for (const [index, species] of (file.species ?? []).entries()) {
+    collectFeatureActionWarnings(species.features, `species[${index}].features`, warnings, t);
+    for (const [variantIndex, variant] of (species.variants ?? []).entries()) {
+      collectFeatureActionWarnings(
+        variant.features,
+        `species[${index}].variants[${variantIndex}].features`,
+        warnings,
+        t,
+      );
+    }
+  }
+  for (const [index, background] of (file.backgrounds ?? []).entries()) {
+    collectFeatureActionWarnings(
+      background.features,
+      `backgrounds[${index}].features`,
+      warnings,
+      t,
+    );
+  }
+  for (const [index, spell] of (file.spells ?? []).entries()) {
+    collectActionWarnings(spell.actions, `spells[${index}].actions`, warnings, t);
+  }
+  for (const [index, item] of (file.items ?? []).entries()) {
+    collectActionWarnings(item.actions, `items[${index}].actions`, warnings, t);
+  }
+  return warnings;
+}
+
+function collectFeatureActionWarnings(
+  features: readonly PackFeature[] | undefined,
+  path: string,
+  warnings: string[],
+  t: Translate,
+): void {
+  for (const [index, feature] of (features ?? []).entries()) {
+    const at = `${path}[${index}]`;
+    collectActionWarnings(feature.actions, `${at}.actions`, warnings, t);
+    collectFeatureActionWarnings(feature.options, `${at}.options`, warnings, t);
+  }
+}
+
+function collectActionWarnings(
+  actions: readonly PackAbilityAction[] | undefined,
+  path: string,
+  warnings: string[],
+  t: Translate,
+): void {
+  for (const [index, action] of (actions ?? []).entries()) {
+    const at = `${path}[${index}]`;
+    if (action.mitigation !== undefined) {
+      const mitigation = action.mitigation;
+      if (
+        mitigation.operation === 'reduce' &&
+        mitigation.dice === undefined &&
+        mitigation.class === undefined
+      ) {
+        warnings.push(t({ key: 'pack.warning.mitigationValue', values: { path: at } }));
+      }
+      if (
+        mitigation.multiplier !== undefined &&
+        (!Number.isInteger(mitigation.multiplier) || mitigation.multiplier < 1)
+      ) {
+        warnings.push(
+          t({ key: 'pack.warning.mitigationMultiplier', values: { path: at } }),
+        );
+      }
+    }
+    if (action.reroll !== undefined) {
+      const reroll = action.reroll;
+      if (reroll.bonusKind === 'constant' && reroll.amount === undefined) {
+        warnings.push(t({ key: 'pack.warning.rerollAmount', values: { path: at } }));
+      }
+      if (reroll.bonusKind === 'ability_modifier' && reroll.ability === undefined) {
+        warnings.push(t({ key: 'pack.warning.rerollAbility', values: { path: at } }));
+      }
+      if (reroll.bonusKind === 'class_level' && reroll.class === undefined) {
+        warnings.push(t({ key: 'pack.warning.rerollClass', values: { path: at } }));
+      }
+    }
+  }
+}
+
+/** A roll modifier's bases are fractions and its predicate is one per row; an
+ *  AC formula is a base plus its abilities. A zero fraction, a basis without
+ *  its ability, a threshold without a score, a non-positive AC base or a
+ *  repeated ability would each reach a SQL constraint, so name the row first. */
+function effectWarnings(file: PackFile, t: Translate): string[] {
+  const warnings: string[] = [];
+  collectEffectWarnings(file.effects, 'effects', warnings, t);
+  for (const [index, feat] of (file.feats ?? []).entries()) {
+    collectEffectWarnings(feat.effects, `feats[${index}].effects`, warnings, t);
+  }
+  for (const [index, spell] of (file.spells ?? []).entries()) {
+    collectEffectWarnings(spell.effects, `spells[${index}].effects`, warnings, t);
+  }
+  for (const [index, item] of (file.items ?? []).entries()) {
+    collectEffectWarnings(item.effects, `items[${index}].effects`, warnings, t);
+  }
+  for (const [index, invocation] of (file.invocations ?? []).entries()) {
+    collectEffectWarnings(
+      invocation.effects,
+      `invocations[${index}].effects`,
+      warnings,
+      t,
+    );
+  }
+  for (const [index, classEntry] of (file.classes ?? []).entries()) {
+    featureEffectWarnings(
+      classEntry.features,
+      `classes[${index}].features`,
+      warnings,
+      t,
+    );
+    for (const [subIndex, subclass] of (classEntry.subclasses ?? []).entries()) {
+      featureEffectWarnings(
+        subclass.features,
+        `classes[${index}].subclasses[${subIndex}].features`,
+        warnings,
+        t,
+      );
+    }
+  }
+  for (const [index, species] of (file.species ?? []).entries()) {
+    featureEffectWarnings(species.features, `species[${index}].features`, warnings, t);
+    for (const [variantIndex, variant] of (species.variants ?? []).entries()) {
+      featureEffectWarnings(
+        variant.features,
+        `species[${index}].variants[${variantIndex}].features`,
+        warnings,
+        t,
+      );
+    }
+  }
+  for (const [index, background] of (file.backgrounds ?? []).entries()) {
+    featureEffectWarnings(
+      background.features,
+      `backgrounds[${index}].features`,
+      warnings,
+      t,
+    );
+  }
+  return warnings;
+}
+
+function featureEffectWarnings(
+  features: readonly PackFeature[] | undefined,
+  path: string,
+  warnings: string[],
+  t: Translate,
+): void {
+  for (const [index, feature] of (features ?? []).entries()) {
+    const at = `${path}[${index}]`;
+    collectEffectWarnings(feature.effects, `${at}.effects`, warnings, t);
+    featureEffectWarnings(feature.options, `${at}.options`, warnings, t);
+  }
+}
+
+function collectEffectWarnings(
+  effects: readonly PackEffect[] | undefined,
+  path: string,
+  warnings: string[],
+  t: Translate,
+): void {
+  for (const [index, effect] of (effects ?? []).entries()) {
+    for (const [rowIndex, modifier] of (effect.rollModifiers ?? []).entries()) {
+      const at = `${path}[${index}].rollModifiers[${rowIndex}]`;
+      const multiplier = modifier.multiplier;
+      if (
+        multiplier !== undefined &&
+        (!Number.isInteger(multiplier.numerator) ||
+          !Number.isInteger(multiplier.denominator) ||
+          multiplier.numerator < 1 ||
+          multiplier.denominator < 1)
+      ) {
+        warnings.push(t({ key: 'pack.warning.multiplier', values: { path: at } }));
+      }
+      if (modifier.kind === 'ability' && modifier.basis === undefined) {
+        warnings.push(t({ key: 'pack.warning.basis', values: { path: at } }));
+      }
+      if (
+        modifier.when !== undefined &&
+        modifier.when.kind === 'ability_at_least' &&
+        !Number.isInteger(modifier.when.score)
+      ) {
+        warnings.push(t({ key: 'pack.warning.whenScore', values: { path: at } }));
+      }
+    }
+    const armourClass = effect.armourClass;
+    if (armourClass !== undefined) {
+      const atPath = `${path}[${index}].armourClass`;
+      if (!Number.isInteger(armourClass.base) || armourClass.base < 0) {
+        warnings.push(t({ key: 'pack.warning.armourClassBase', values: { path: atPath } }));
+      }
+      const seen = new Set<string>();
+      for (const ability of armourClass.abilities ?? []) {
+        if (seen.has(ability)) {
+          warnings.push(
+            t({
+              key: 'pack.warning.armourClassAbility',
+              values: { path: atPath, ability },
+            }),
+          );
+        }
+        seen.add(ability);
+      }
+    }
+    for (const [rowIndex, override] of (effect.actionOverrides ?? []).entries()) {
+      if (STANDARD_ACTION_KEYS.includes(override.action)) continue;
+      warnings.push(
+        t({
+          key: 'pack.warning.overrideAction',
+          values: {
+            path: `${path}[${index}].actionOverrides[${rowIndex}]`,
+            action: override.action,
+          },
+        }),
+      );
+    }
+    if (
+      effect.extraActions !== undefined &&
+      (!Number.isInteger(effect.extraActions) || effect.extraActions < 1)
+    ) {
+      warnings.push(
+        t({ key: 'pack.warning.extraActions', values: { path: `${path}[${index}]` } }),
+      );
+    }
+    const speedRows: { row: PackEffectSpeed; at: string }[] = [];
+    if (effect.speed !== undefined) {
+      speedRows.push({ row: effect.speed, at: `${path}[${index}].speed` });
+    }
+    for (const [rowIndex, row] of (effect.speeds ?? []).entries()) {
+      speedRows.push({ row, at: `${path}[${index}].speeds[${rowIndex}]` });
+    }
+    for (const { row, at } of speedRows) {
+      const kind = row.kind ?? 'walk';
+      if (!SPEED_KINDS.has(kind)) {
+        warnings.push(
+          t({ key: 'pack.warning.speedKind', values: { path: at, kind } }),
+        );
+      }
+      if (kind !== 'walk' && row.byLevel !== undefined) {
+        warnings.push(t({ key: 'pack.warning.speedLevelKind', values: { path: at } }));
+      }
+    }
+    const senseRows: { kind: SenseKind; rangeFeet: number; at: string }[] = [];
+    if (effect.darkvision !== undefined) {
+      senseRows.push({
+        kind: 'darkvision',
+        rangeFeet: effect.darkvision.rangeFeet,
+        at: `${path}[${index}].darkvision`,
+      });
+    }
+    for (const [rowIndex, row] of (effect.senses ?? []).entries()) {
+      senseRows.push({
+        kind: row.kind,
+        rangeFeet: row.rangeFeet,
+        at: `${path}[${index}].senses[${rowIndex}]`,
+      });
+    }
+    for (const { kind, rangeFeet, at } of senseRows) {
+      if (!SENSE_KINDS.has(kind)) {
+        warnings.push(
+          t({ key: 'pack.warning.senseKind', values: { path: at, kind } }),
+        );
+      }
+      if (!Number.isInteger(rangeFeet) || rangeFeet < 1) {
+        warnings.push(t({ key: 'pack.warning.senseRange', values: { path: at } }));
+      }
+    }
+  }
+}
+
 const SUBCLASS_CASTING = new Set(['none', 'full', 'half', 'third']);
+
+const SPEED_KINDS = new Set(['walk', 'fly', 'climb', 'swim', 'hover']);
+const SENSE_KINDS = new Set([
+  'darkvision',
+  'blindsight',
+  'tremorsense',
+  'truesight',
+]);
 
 /** A subclass's own progression is what the shared caster table reads. An
  *  unknown value would reach the column's CHECK, so say which row it is. */
@@ -1461,6 +1915,31 @@ function collectFeatureChoiceWarnings(
           t({ key: 'pack.warning.choiceKind', values: { path: choiceAt, kind: choice.kind } }),
         );
       }
+      if (
+        choice.pool !== undefined &&
+        choice.pool !== 'class_spell' &&
+        choice.pool !== 'spellbook' &&
+        choice.pool !== 'any_class'
+      ) {
+        warnings.push(
+          t({ key: 'pack.warning.choicePool', values: { path: choiceAt, pool: choice.pool } }),
+        );
+      }
+      const minSpellLevel = choice.minSpellLevel;
+      const maxSpellLevel = choice.maxSpellLevel;
+      if (
+        (minSpellLevel !== undefined &&
+          (!Number.isInteger(minSpellLevel) || minSpellLevel < 0 || minSpellLevel > 9)) ||
+        (maxSpellLevel !== undefined &&
+          (!Number.isInteger(maxSpellLevel) || maxSpellLevel < 0 || maxSpellLevel > 9)) ||
+        (minSpellLevel !== undefined &&
+          maxSpellLevel !== undefined &&
+          minSpellLevel > maxSpellLevel)
+      ) {
+        warnings.push(
+          t({ key: 'pack.warning.choiceSpellLevel', values: { path: choiceAt } }),
+        );
+      }
       for (const [countIndex, count] of (choice.counts ?? []).entries()) {
         if (!Number.isInteger(count.level) || count.level < 1 || count.level > 20) {
           warnings.push(
@@ -1521,6 +2000,7 @@ const OPTION_KEY_FOR_KIND: Readonly<Record<string, string>> = {
   spellbook: 'spell',
   feature_option: 'feature',
   invocation: 'invocation',
+  metamagic: 'metamagic',
 };
 
 function backgroundToolChoiceWarnings(file: PackFile, t: Translate): string[] {

@@ -7,6 +7,7 @@ import type {
   PackBackground,
   PackClass,
   PackFile,
+  PackRollCondition,
   PackSkill,
   PackSpell,
   SubclassCasting,
@@ -160,6 +161,47 @@ describe('pack validation', () => {
 
       expect(packWarnings(file)).toContainEqual(
         expect.stringContaining('repeats level 1'),
+      );
+    });
+
+    it('names a malformed conditional roll modifier before the check fires', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        effects: [
+          {
+            key: 'conditional',
+            name: 'Conditional',
+            baseValue: 0,
+            rollModifiers: [
+              {
+                scope: 'ability_check',
+                kind: 'proficiency',
+                multiplier: { numerator: 0, denominator: 2 },
+              },
+              { scope: 'ability_check', kind: 'ability' },
+              {
+                scope: 'save',
+                kind: 'flat',
+                amount: 1,
+                when: {
+                  kind: 'ability_at_least',
+                  ability: 'WIS',
+                } as unknown as PackRollCondition,
+              },
+            ],
+          },
+        ],
+      };
+
+      const warnings = packWarnings(file);
+      expect(warnings).toContainEqual(
+        expect.stringContaining('effects[0].rollModifiers[0].multiplier'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('effects[0].rollModifiers[1]: an ability basis'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('effects[0].rollModifiers[2].when'),
       );
     });
 

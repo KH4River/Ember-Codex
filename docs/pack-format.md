@@ -110,6 +110,7 @@ Soldier's one Gaming Set is exactly this shape.
 | `slotRecovery` | `short_rest`, `long_rest` or `null` |
 | `grants` | `{ "level", "kind", "opens" }`; `kind` is a `class_grant_kind` code such as `fighting_style` or `weapon_mastery` |
 | `cantripCounts`, `preparedCounts`, `spellSlots` | `{ "level", … }` tables, one row per class level that changes the total |
+| `preparedPool` | `{ "level", "classes" }`: other class lists this class prepares from once its class level reaches `level`. The class's own list is implicit; this is the 2024 Bard's Magical Secrets |
 | `attackCounts` | `{ "level", "attacks" }`: how many attacks the Attack action grants at that class level. Omitted means 1. Extra attacks do not stack across classes |
 | `skills`, `tools` | Fixed grants |
 | `skillChoice`, `toolChoice` | `{ "choose", "from" }`, the pool plus the count |
@@ -123,6 +124,31 @@ and `castingProgression` (`none`, `full`, `half`, `third`), its own
 
 A `third` subclass (Eldritch Knight, Arcane Trickster) adds its levels to the
 shared caster table once its class reaches `unlockLevel`.
+
+### Subclasses for a class another pack declares
+
+A pack that adds subclasses to a class it does not own — the 2024 classes the
+SRD already installs — writes them at the top level with a `class` reference
+instead of duplicating the class row:
+
+```json
+"subclasses": [
+  {
+    "class": "srd-5.2.1/wizard",
+    "key": "school-of-the-veil",
+    "name": "School of the Veil",
+    "unlockLevel": 3,
+    "features": []
+  }
+]
+```
+
+`class` is a normal reference: a bare key resolves inside the pack first, and
+`srd-5.2.1/wizard` names another installed pack. The subclass belongs to the
+importing pack (its `source_id` is the pack's), while `class_id` points at the
+existing class, so the app shows it under that class and the class list stays
+free of duplicates. The subclass is validated and imported exactly like a
+nested one.
 
 ## Features
 
@@ -138,6 +164,7 @@ a species, a variant or a background. It has `key`, `name`, `description` and
 | `actions` | Buttons on the sheet |
 | `effects` | Passive numbers: speed, darkvision, critical threshold, size, languages, condition immunity, ability modifiers, roll modifiers |
 | `grantedSpells` | `{ "spell", "grantLevel", "replaceable" }`. `grantLevel` null means from level 1 |
+| `freeSpells` | `{ "spell", "interval", "resource" }`: a fixed spell the feature casts without a slot, at `short_rest` or `long_rest`. Optional `resource` names the one-use pool |
 | `spells` | The feature's spell list entry |
 | `damageModifiers` | `{ "damageType", "relation", "conditionsNote" }` |
 | `armourTypes`, `weaponCategories` | Training a child feature grants without changing the class |
@@ -154,17 +181,91 @@ The effect's rows are flattened into one shape whatever the owner was:
 
 | Row | What the sheet does |
 |---|---|
-| `speed.speedDelta` | Adds to the species base Speed; a manual Speed override still wins |
-| `darkvision.rangeFeet` | Shown in the Effects list |
+| `speeds` | One entry per movement mode; `walk` adds to the species base Speed, and `fly`, `climb`, `swim` and `hover` add to that result. `speed` is the older single walk row |
+| `senses` | A sense and its range in feet; `darkvision` is the older single-sense row |
+| `armourClass` | A base AC formula or a flat AC bonus; see below |
 | `modifiers` | `amount` is added to that ability's modifier, so it moves the score by twice as many points; `maxScore` caps the score first |
 | `rollModifiers` | `flat` and `dice` add when the roll's scope matches; `advantage` and `disadvantage` roll two d20 and the log keeps both |
 | `crit` | The lowest threshold wins; a natural roll at or above it is logged as critical |
 | `weaponProperties`, `conditionModifiers` | Shown in the Effects list |
+| `damageModifiers`, `saveProficiencies` | A timed resistance and a granted saving throw |
+| `actionOverrides` | A standard action the effect moves to another activation |
+| `extraActions` | Extra actions the effect's window grants |
 | `recharge` | Shown with the effect; the existing uses card reads the effect's own recharge row |
+
+A roll modifier may be a fraction of a value rather than a flat number:
+
+```json
+{ "scope": "ability_check", "kind": "proficiency",
+  "multiplier": { "numerator": 1, "denominator": 2 },
+  "when": { "kind": "not_proficient" } }
+```
+
+`kind` is `advantage`, `disadvantage`, `flat`, `dice`, `reroll_higher`,
+`reroll_lower`, `proficiency`, `ability` or `level`. The three bases add a
+fraction of the proficiency bonus, an ability modifier (`basis`) or the
+character's total level, and must not carry `amount`. `ability` is the roll's
+own filter, so two rows that differ only there are how "advantage on DEX saves"
+and "on STR saves" coexist. `when` is `proficient`, `not_proficient` or
+`{ "kind": "ability_at_least", "ability": "WIS", "score": 13 }`; a conditional
+row is skipped when the roll has no context to judge it. The example above is
+Jack of All Trades: half the proficiency bonus on a check that does not already
+add it.
+
+An effect may set Armor Class in one of two ways:
+
+```json
+{ "kind": "formula", "base": 10, "abilities": ["DEX", "WIS"], "requiresNoShield": true }
+{ "kind": "bonus", "base": 5 }
+```
+
+A `formula` replaces the unarmored base with `base` plus the named ability
+modifiers, and is ignored while body armour is worn; it is how Unarmored Defense
+and Mage Armor are written. A `bonus` adds `base` plus the modifiers of any
+abilities it names to the final AC — `{ "kind": "bonus", "base": 0,
+"abilities": ["INT"] }` is Bladesong — and
+is how Shield is written. `requiresNoArmour` defaults to true for a formula and
+false for a bonus; `requiresNoShield` defaults to false. `requiresNoHeavyArmour`
+skips medium and heavy armour but still allows light armour, which is how
+Bladesong is written. A shield still adds
+its own value. A spell's effect is attached to the spell
+(`spells[].effects`) and starts from the spell's cast button, so it does not
+apply merely because the spell is prepared.
 
 A spell's effect rows are not applied merely because the spell is held; a spell
 that is cast and starts a tracked effect uses `apply_effect`, which the sheet
 keeps as active state.
+
+A movement mode is a delta from the creature's Speed, so Roving's Climb and Swim
+are 0:
+
+```json
+{ "speeds": [{ "kind": "climb", "speedDelta": 0 }, { "kind": "swim", "speedDelta": 0 }] }
+```
+
+`kind` is `walk`, `fly`, `climb`, `swim` or `hover`; omitted means `walk`.
+`byLevel` belongs to the walk row only. A sense is one row per kind:
+
+```json
+{ "senses": [{ "kind": "blindsight", "rangeFeet": 30 }] }
+```
+
+`kind` is `darkvision`, `blindsight`, `tremorsense` or `truesight`. The older
+`darkvision` field imports as a darkvision sense; export writes `senses`.
+
+An effect can also change the action economy:
+
+```json
+{ "actionOverrides": [{ "action": "dash", "activation": "bonus_action" }] }
+{ "extraActions": 1 }
+```
+
+`actionOverrides.action` is a core key (`dash`, `disengage`, `dodge`, `hide`,
+`help`, `ready`, `search`, `study`, `utilize`, `influence`, `opportunity`) and
+`activation` is `action`, `bonus_action`, `reaction` or `free`. A passive effect
+moves the standard action in the Actions table (Cunning Action); an extra action
+is opened by an `apply_effect` step (Action Surge) and leaves when the window
+closes. The sheet logs the use and leaves the budget to the pool's own pips.
 
 ## Choices
 
@@ -197,11 +298,62 @@ pick becomes an unprepared row in the character's book, so the Spells card can
 show it before the player prepares it.
 | `feature_option` | `{ "feature": "child-key" }` | — |
 | `invocation` | `{ "invocation": "agonizing-blast" }` | The Warlock's installed invocations |
+| `metamagic` | `{ "metamagic": "quickened-spell" }` | A Metamagic option |
 | anything else | `{ "text": "…" }` | Kept read-only; the import warns |
 
 An absent `options` list means "any legal choice for this kind", and the picker
 fills it from the installed content. An unknown `kind` is stored, shown as its
 text, and warned about on import.
+
+A `spell` or `spellbook` choice can name its list and level band:
+
+```json
+{ "key": "mastery-1", "kind": "spell", "choose": 1,
+  "pool": "spellbook", "minSpellLevel": 1, "maxSpellLevel": 1,
+  "counts": [{ "level": 18, "count": 1 }] }
+```
+
+`pool` is `class_spell` (the owning class's list, the default), `spellbook`
+(the character's own book) or `any_class` (every installed class).
+`minSpellLevel` and `maxSpellLevel` are inclusive; 0 is a cantrip. Mystic
+Arcanum uses `class_spell` with one exact level; Spell Mastery and Signature
+Spells use `spellbook`.
+
+A feature may also declare `freeCast` (`at_will`, `short_rest` or `long_rest`):
+the spells its choice picks cost no slot. `freeCastResource` names the one-use
+pool the sheet spends when the spell is cast; the rest card restores it. The
+sheet tracks the use and still lets the player cast at zero, so the table can be
+faithful or not. `at_will` names no pool.
+
+## Metamagics
+
+A `metamagics` entry is a Sorcerer option with a point cost and the pool it
+spends. A feature choice of kind `metamagic` names the options it offers:
+
+```json
+{
+  "metamagics": [
+    {
+      "key": "quickened-spell",
+      "name": "Quickened Spell",
+      "description": "…",
+      "cost": 2,
+      "resource": "sorcery-points",
+      "effect": { "activation": "bonus_action" }
+    }
+  ]
+}
+```
+
+`resource` is optional. With it, the sheet spends the pool when the player
+picks the option at cast time; without it, the action prints the cost only.
+Only one option is applied to a cast, as the Sorcerer rule says.
+
+`effect` is the one thing the option changes. The sheet applies what it can:
+`activation` (`bonus_action`), `attackMode` (`advantage`), `damageTypes` (the
+player picks one), `rangeMultiplier`, `durationMultiplier` and `components`
+(`none`). `saveMode`, `targets` and `note` are printed in the cast log, because
+the sheet does not roll the target's save or hold a target list.
 
 ## Resources
 
@@ -265,6 +417,7 @@ it) or `none`. When it is omitted, the older `proficient` boolean decides:
 {
   "kind": "apply_effect",
   "name": "Ember Veil",
+  "effect": "ember-veil",
   "concentration": true,
   "duration": { "kind": "minutes", "amount": 1, "expiresOn": "turn_end" },
   "condition": "frightened",
@@ -272,13 +425,47 @@ it) or `none`. When it is omitted, the older `proficient` boolean decides:
 }
 ```
 
+`effect` names the content effect whose modifiers apply while the window is
+open. The effect is written at the pack's top level, not attached to the
+feature, so it stays off the sheet until an activation starts it.
+
 `duration.kind`: `rounds`, `minutes`, `hours`, `until_rest`, `until_save`,
 `until_dispelled`, `permanent` or `manual`. Minutes and hours become the round
 count the End turn button ticks. `expiresOn` is `turn_start` or `turn_end`.
+`amountByLevel` scales the amount with the owner's level; the highest breakpoint
+at or below it wins, so Rage is 1 minute and `[{ "level": 15, "amount": 10 }]`
+makes it 10 minutes from Barbarian 15.
 
 `concentration` belongs on the step, not inside `duration`. Starting a second
 concentration asks before it replaces the first, and a failed concentration
 save ends the effect with the concentration.
+
+A reaction that only reduces damage or rerolls a save has no step:
+
+```json
+{ "activation": "reaction",
+  "mitigation": { "trigger": "hit", "operation": "half" } }
+```
+
+`mitigation.trigger` is `hit`, `damage` or `fall`; `operation` is `half` or
+`reduce`. A `reduce` row subtracts its `dice` plus `ability`'s modifier plus
+`class`'s level times `multiplier` (omitted means 1). Deflect Attacks is
+`1d10 + DEX + the Monk level`; Slow Fall is `5 × the Monk level`. The sheet
+shows a Use button, rolls the reduction and logs it; it never decides whether
+the attack hit.
+
+```json
+{ "activation": "reaction", "oncePer": "long_rest",
+  "reroll": { "trigger": "save_failed", "bonusKind": "class_level",
+              "class": "fighter" } }
+```
+
+`reroll.bonusKind` mirrors a resource term: `constant` (`amount`),
+`class_level` (`class`), `character_level`, `half_level` (`class`),
+`ability_modifier` (`ability`) or `proficiency_bonus`. `trigger` is always
+`save_failed`. The action's own `costs` pay for the reroll (Disciplined
+Survivor spends 1 Focus), and `oncePer` limits it when the feature prints a
+rest count.
 
 ## Spells and items
 
@@ -336,6 +523,13 @@ These are reported after a successful import; they never refuse the file:
 - an out-of-range `maxByLevel` level or a negative maximum, minimum or count;
 - an unknown subclass `castingProgression`;
 - a background `toolChoice` with no pool, or a count larger than the pool;
+- a `reduce` mitigation that names neither dice nor a class, or a multiplier
+  below 1;
+- a reroll whose kind is missing its amount, ability or class;
+- an action override whose `action` is not a standard action;
+- an `extraActions` value below 1;
+- an unknown movement mode or sense kind, a `byLevel` row on a non-walk speed,
+  or a sense range below 1;
 - an unknown top-level key.
 
 Everything else that fails — a missing reference, a bad `CHECK`, a slug that

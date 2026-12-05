@@ -28,11 +28,28 @@ const fighter: PackClass = {
       description: 'You have a limited well of stamina you can draw on.',
       level: 1,
       choices: [{ key: 'practice', kind: 'skill', choose: 1 }],
+      actions: [
+        {
+          key: 'indomitable',
+          name: 'Indomitable',
+          activation: 'reaction',
+          oncePer: 'long_rest',
+          reroll: { trigger: 'save_failed', bonusKind: 'class_level', class: 'fighter' },
+        },
+        {
+          key: 'uncanny-dodge',
+          name: 'Uncanny Dodge',
+          activation: 'reaction',
+          mitigation: { trigger: 'hit', operation: 'half', multiplier: 1 },
+        },
+      ],
       effects: [
         {
           key: 'second-wind-heal',
           name: 'Second Wind (heal)',
           baseValue: 1,
+          actionOverrides: [{ action: 'dash', activation: 'bonus_action' }],
+          extraActions: 1,
           recharge: {
             interval: 'short_rest',
             usesMax: 1,
@@ -319,7 +336,7 @@ export const packFixture: PackFile = {
           key: 'starfall-glow',
           name: 'Starfall Glow',
           baseValue: 0,
-          darkvision: { rangeFeet: 60 },
+          senses: [{ kind: 'darkvision', rangeFeet: 60 }],
         },
       ],
       damageModifiers: [
@@ -351,7 +368,7 @@ export const packFixture: PackFile = {
       key: 'ancestral-boon',
       name: 'Ancestral Boon',
       baseValue: 0,
-      speed: { speedDelta: 10 },
+      speeds: [{ kind: 'walk', speedDelta: 10 }],
       languages: ['old-tongue'],
       conditionModifiers: [{ condition: 'frightened', relation: 'immune' }],
       modifiers: [
@@ -576,11 +593,17 @@ INSERT INTO effect_recharge (effect_id, interval, uses_max, short_rest_returns) 
 INSERT INTO effect_recharge_level_bonus (effect_id, class_level, uses_bonus) VALUES
   ((SELECT id FROM effect WHERE slug = 'second-wind-heal'), 2, 1);
 
-INSERT INTO effect_speed (effect_id, speed_delta) VALUES
-  ((SELECT id FROM effect WHERE slug = 'ancestral-boon'), 10);
+INSERT INTO effect_action_override (effect_id, action, activation) VALUES
+  ((SELECT id FROM effect WHERE slug = 'second-wind-heal'), 'dash', 'bonus_action');
 
-INSERT INTO effect_darkvision (effect_id, range_feet) VALUES
-  ((SELECT id FROM effect WHERE slug = 'starfall-glow'), 60);
+INSERT INTO effect_extra_action (effect_id, amount) VALUES
+  ((SELECT id FROM effect WHERE slug = 'second-wind-heal'), 1);
+
+INSERT INTO effect_speed (effect_id, kind, speed_delta) VALUES
+  ((SELECT id FROM effect WHERE slug = 'ancestral-boon'), 'walk', 10);
+
+INSERT INTO effect_sense (effect_id, kind, range_feet) VALUES
+  ((SELECT id FROM effect WHERE slug = 'starfall-glow'), 'darkvision', 60);
 
 INSERT INTO effect_crit (effect_id, threshold) VALUES
   ((SELECT id FROM effect WHERE slug = 'improved-critical-threshold'), 19);
@@ -746,6 +769,21 @@ INSERT INTO feature_effect (feature_id, effect_id) VALUES
 
 INSERT INTO feature_choice (feature_id, choice_key, kind, choose) VALUES
   ((SELECT id FROM feature WHERE slug = 'second-wind'), 'practice', 'skill', 1);
+
+INSERT INTO ability_action (source_id, slug, name, feature_id, activation, once_per) VALUES
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'indomitable', 'Indomitable',
+   (SELECT id FROM feature WHERE slug = 'second-wind'), 'reaction', 'long_rest'),
+  ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'uncanny-dodge', 'Uncanny Dodge',
+   (SELECT id FROM feature WHERE slug = 'second-wind'), 'reaction', NULL);
+
+INSERT INTO ability_action_reroll (action_id, trigger, bonus_kind, class_id) VALUES
+  ((SELECT id FROM ability_action WHERE slug = 'indomitable'), 'save_failed', 'class_level',
+   (SELECT id FROM class WHERE slug = 'fighter'));
+
+INSERT INTO ability_action_mitigation
+  (action_id, trigger, operation, multiplier)
+VALUES
+  ((SELECT id FROM ability_action WHERE slug = 'uncanny-dodge'), 'hit', 'half', 1);
 
 INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable) VALUES
   ((SELECT id FROM feature WHERE slug = 'star-favor'), (SELECT id FROM spell WHERE slug = 'starfall'), 5, 0),

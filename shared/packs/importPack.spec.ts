@@ -577,6 +577,393 @@ describe('importing a pack', () => {
     expect(exported.effects[0].recharge.interval).toBe('permanent');
   });
 
+  it('round-trips the conditional bases, fractions and ability filters', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      effects: [
+        {
+          key: 'conditional',
+          name: 'Conditional',
+          baseValue: 0,
+          rollModifiers: [
+            {
+              scope: 'ability_check',
+              kind: 'proficiency',
+              multiplier: { numerator: 1, denominator: 2 },
+              when: { kind: 'not_proficient' },
+            },
+            {
+              scope: 'ability_check',
+              kind: 'ability',
+              basis: 'STR',
+              multiplier: { numerator: 1, denominator: 2 },
+            },
+            {
+              scope: 'ability_check',
+              kind: 'level',
+              multiplier: { numerator: 1, denominator: 2 },
+            },
+            { scope: 'save', kind: 'advantage', ability: 'STR' },
+            { scope: 'save', kind: 'advantage', ability: 'DEX' },
+          ],
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.effects[0].rollModifiers).toEqual([
+      {
+        scope: 'ability_check',
+        kind: 'ability',
+        basis: 'STR',
+        multiplier: { numerator: 1, denominator: 2 },
+      },
+      {
+        scope: 'ability_check',
+        kind: 'level',
+        multiplier: { numerator: 1, denominator: 2 },
+      },
+      {
+        scope: 'ability_check',
+        kind: 'proficiency',
+        multiplier: { numerator: 1, denominator: 2 },
+        when: { kind: 'not_proficient' },
+      },
+      { scope: 'save', kind: 'advantage', amount: 0, ability: 'DEX' },
+      { scope: 'save', kind: 'advantage', amount: 0, ability: 'STR' },
+    ]);
+  });
+
+  it('round-trips an AC formula and a flat AC bonus', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      effects: [
+        {
+          key: 'mage-armor-ac',
+          name: 'Mage Armor',
+          baseValue: 0,
+          armourClass: { kind: 'formula', base: 13, abilities: ['DEX'] },
+        },
+        {
+          key: 'shield-ac',
+          name: 'Shield',
+          baseValue: 0,
+          armourClass: { kind: 'bonus', base: 5 },
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.effects).toEqual([
+      {
+        key: 'mage-armor-ac',
+        name: 'Mage Armor',
+        baseValue: 0,
+        armourClass: { kind: 'formula', base: 13, abilities: ['DEX'] },
+      },
+      {
+        key: 'shield-ac',
+        name: 'Shield',
+        baseValue: 0,
+        armourClass: { kind: 'bonus', base: 5 },
+      },
+    ]);
+  });
+
+  it('round-trips a heal step bonus', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      classes: [
+        {
+          key: 'fighter',
+          name: 'Fighter',
+          hitDie: 10,
+          spellcastingAbility: null,
+          castingProgression: 'none',
+          weaponCategories: [],
+          slotRecovery: null,
+          features: [
+            {
+              key: 'second-wind',
+              name: 'Second Wind',
+              description: 'x',
+              level: 1,
+              actions: [
+                {
+                  key: 'second-wind',
+                  name: 'Second Wind',
+                  activation: 'bonus_action',
+                  steps: [
+                    {
+                      kind: 'heal',
+                      dice: '1d10',
+                      bonus: { kind: 'class_level', class: 'fighter' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.classes[0].features[0].actions[0].steps[0]).toEqual({
+      kind: 'heal',
+      dice: '1d10',
+      bonus: { kind: 'class_level', class: 'fighter' },
+    });
+  });
+
+  it('round-trips a timed resistance and a save proficiency', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      effects: [
+        {
+          key: 'ward',
+          name: 'Ward',
+          baseValue: 0,
+          damageModifiers: [{ damageType: 'fire', relation: 'resistant' }],
+          saveProficiencies: ['WIS'],
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.effects[0]).toMatchObject({
+      damageModifiers: [{ damageType: 'fire', relation: 'resistant' }],
+      saveProficiencies: ['WIS'],
+    });
+  });
+
+  it('round-trips a choice pool and level band', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      classes: [
+        {
+          key: 'wizard',
+          name: 'Wizard',
+          hitDie: 6,
+          spellcastingAbility: 'INT',
+          castingProgression: 'full',
+          weaponCategories: [],
+          slotRecovery: null,
+          preparedPool: [{ level: 10, classes: ['z-pool'] }],
+          features: [
+            {
+              key: 'spell-mastery',
+              name: 'Spell Mastery',
+              description: 'x',
+              level: 18,
+              freeCast: 'at_will',
+              choices: [
+                {
+                  key: 'mastery-1',
+                  kind: 'spell',
+                  choose: 1,
+                  pool: 'spellbook',
+                  minSpellLevel: 1,
+                  maxSpellLevel: 1,
+                  counts: [{ level: 18, count: 1 }],
+                },
+                { key: 'secrets', kind: 'spell', choose: 1, pool: 'any_class' },
+              ],
+            },
+          ],
+        },
+        {
+          key: 'z-pool',
+          name: 'Pool',
+          hitDie: 8,
+          spellcastingAbility: null,
+          castingProgression: 'none',
+          slotRecovery: null,
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.classes[0].features[0].freeCast).toBe('at_will');
+    expect(exported.classes[0].features[0].choices[0]).toMatchObject({
+      key: 'mastery-1',
+      pool: 'spellbook',
+      minSpellLevel: 1,
+      maxSpellLevel: 1,
+    });
+    expect(exported.classes[0].features[0].choices[1]).toMatchObject({
+      key: 'secrets',
+      pool: 'any_class',
+    });
+    expect(exported.classes[0].preparedPool).toEqual([
+      { level: 10, classes: ['z-pool'] },
+    ]);
+  });
+
+  it('round-trips a metamagic option and a fixed free cast', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      spells: [aSpell({ key: 'divine-smite', name: 'Divine Smite', spellLevel: 1 })],
+      metamagics: [
+        {
+          key: 'quickened-spell',
+          name: 'Quickened Spell',
+          description: 'x',
+          cost: 2,
+          effect: { activation: 'bonus_action' },
+        },
+      ],
+      classes: [
+        {
+          key: 'sorcerer',
+          name: 'Sorcerer',
+          hitDie: 6,
+          spellcastingAbility: 'CHA',
+          castingProgression: 'full',
+          weaponCategories: [],
+          slotRecovery: null,
+          features: [
+            {
+              key: 'sorcerer-metamagic',
+              name: 'Metamagic',
+              description: 'x',
+              level: 2,
+              choices: [
+                {
+                  key: 'metamagic',
+                  kind: 'metamagic',
+                  choose: 2,
+                  options: [{ metamagic: 'quickened-spell' }],
+                },
+              ],
+              freeSpells: [{ spell: 'divine-smite', interval: 'long_rest' }],
+            },
+          ],
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.metamagics).toEqual([
+      {
+        key: 'quickened-spell',
+        name: 'Quickened Spell',
+        description: 'x',
+        cost: 2,
+        effect: { activation: 'bonus_action' },
+      },
+    ]);
+    expect(exported.classes[0].features[0].choices[0].options).toEqual([
+      { metamagic: 'quickened-spell' },
+    ]);
+    expect(exported.classes[0].features[0].freeSpells).toEqual([
+      { spell: 'divine-smite', interval: 'long_rest' },
+    ]);
+  });
+
+  it('round-trips an effect attached to a spell', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      spells: [
+        aSpell({
+          key: 'shield',
+          name: 'Shield',
+          effects: [
+            {
+              key: 'shield-ac',
+              name: 'Shield',
+              baseValue: 0,
+              armourClass: { kind: 'bonus', base: 5 },
+            },
+          ],
+        }),
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.spells[0].effects).toEqual([
+      {
+        key: 'shield-ac',
+        name: 'Shield',
+        baseValue: 0,
+        armourClass: { kind: 'bonus', base: 5 },
+      },
+    ]);
+  });
+
+  it('round-trips the effect an activation starts, with its duration', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      effects: [
+        {
+          key: 'rage',
+          name: 'Rage',
+          baseValue: 0,
+          rollModifiers: [
+            { scope: 'ability_check', kind: 'advantage', ability: 'STR' },
+          ],
+        },
+      ],
+      classes: [
+        {
+          key: 'barbarian',
+          name: 'Barbarian',
+          hitDie: 12,
+          spellcastingAbility: null,
+          castingProgression: 'none',
+          weaponCategories: [],
+          features: [
+            {
+              key: 'rage-feature',
+              name: 'Rage',
+              description: 'You can enter a Rage.',
+              level: 1,
+              actions: [
+                {
+                  key: 'rage-action',
+                  name: 'Rage',
+                  activation: 'bonus_action',
+                  steps: [
+                    {
+                      kind: 'apply_effect',
+                      name: 'Rage',
+                      effect: 'rage',
+                      duration: { kind: 'minutes', amount: 1, expiresOn: 'turn_end' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          slotRecovery: null,
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.classes[0].features[0].actions[0].steps[0]).toMatchObject({
+      kind: 'apply_effect',
+      effect: 'rage',
+      duration: { kind: 'minutes', amount: 1, expiresOn: 'turn_end' },
+    });
+  });
+
   it('resolves a reference to another installed pack by its slug', async () => {
     const pack: PackFile = {
       ...anEnvelope(),

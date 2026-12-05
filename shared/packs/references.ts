@@ -26,6 +26,7 @@ export const KEYED_TABLES = [
   'condition',
   'premade',
   'invocation',
+  'metamagic',
   'starting_equipment_option',
   'resource',
   'duration',
