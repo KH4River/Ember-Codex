@@ -293,6 +293,7 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
   ],
   duration: [],
   ability_action: [],
+  metamagic: [],
   premade: [],
 };
 

@@ -36,6 +36,10 @@ INSERT INTO class_spell_slot (class_id, class_level, slot_level, slot_count) VAL
   ((SELECT id FROM class WHERE slug = 'warlock'), 1, 1, 1),
   ((SELECT id FROM class WHERE slug = 'warlock'), 2, 1, 2);
 
+INSERT INTO class_martial_die (class_id, class_level, die_sides) VALUES
+  ((SELECT id FROM class WHERE slug = 'fighter'), 1, 6),
+  ((SELECT id FROM class WHERE slug = 'fighter'), 5, 8);
+
 INSERT INTO resource (source_id, slug, name, class_id, display_order) VALUES
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'ki', 'Ki',
    (SELECT id FROM class WHERE slug = 'star-priest'), 1),
@@ -69,8 +73,8 @@ INSERT INTO effect (source_id, slug, name, base_value) VALUES
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'eldritch-mind-focus',
    'Eldritch Mind (focus)', 0);
 
-INSERT INTO effect_speed (effect_id, speed_delta) VALUES
-  ((SELECT id FROM effect WHERE slug = 'eldritch-mind-focus'), 5);
+INSERT INTO effect_speed (effect_id, kind, speed_delta) VALUES
+  ((SELECT id FROM effect WHERE slug = 'eldritch-mind-focus'), 'walk', 5);
 
 INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, amount) VALUES
   ((SELECT id FROM effect WHERE slug = 'eldritch-mind-focus'),
@@ -127,6 +131,7 @@ function combatSave(overrides: Partial<SheetCombatSave> = {}): SheetCombatSave {
     },
     conditions: [],
     uses: [],
+    actionUses: [],
     spellSlots: [],
     rollLog: [],
     armourClassOverride: null,
@@ -140,6 +145,7 @@ const secondWind: ActiveEffect = {
   spell: null,
   feature: 'my-homebrew/second-wind',
   item: null,
+  effect: null,
   name: 'Second Wind',
   durationKind: 'rounds',
   durationAmount: 10,
@@ -440,6 +446,57 @@ describe('sheet repository', () => {
     expect(sheet?.actions.map((entry) => entry.ref)).toContain('core/unarmed-strike');
   });
 
+  it('reads a reaction’s mitigation and its reroll', async () => {
+    await saveCharacter(port, characterFixture);
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    const dodge = sheet?.actions.find(
+      (entry) => entry.ref === 'my-homebrew/uncanny-dodge',
+    );
+    const indomitable = sheet?.actions.find(
+      (entry) => entry.ref === 'my-homebrew/indomitable',
+    );
+
+    expect(dodge).toMatchObject({
+      activation: 'reaction',
+      mitigation: {
+        trigger: 'hit',
+        operation: 'half',
+        dice: null,
+        ability: null,
+        classRef: null,
+        multiplier: 1,
+      },
+      reroll: null,
+    });
+    expect(indomitable).toMatchObject({
+      activation: 'reaction',
+      oncePer: 'long_rest',
+      mitigation: null,
+      reroll: {
+        trigger: 'save_failed',
+        bonusKind: 'class_level',
+        amount: null,
+        ability: null,
+        classRef: 'my-homebrew/fighter',
+      },
+    });
+  });
+
+  it('reads an action override and the extra action an effect grants', async () => {
+    await saveCharacter(port, characterFixture);
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    const effect = sheet?.effects.find(
+      (entry) => entry.ref === 'my-homebrew/second-wind-heal',
+    );
+
+    expect(effect?.actionOverrides).toEqual([
+      { action: 'dash', activation: 'bonus_action' },
+    ]);
+    expect(effect?.extraActions).toBe(1);
+  });
+
   it('reads a spell’s attack, damage and scaling rows', async () => {
     await port.exec(`
       INSERT INTO spell_attack (spell_id, ability_id, bonus)
@@ -625,6 +682,7 @@ describe('sheet repository', () => {
       spell: null,
       feature: null,
       item: null,
+      effect: null,
       name: 'Rage',
       durationKind: 'manual',
       durationAmount: null,
@@ -651,6 +709,29 @@ describe('sheet repository', () => {
       'Second Wind (new wording)',
       'Rage',
     ]);
+  });
+
+  it('reads the effect an active row names, and keeps the row when the content goes', async () => {
+    await saveCharacter(port, characterFixture);
+    await port.run(
+      `INSERT INTO effect (source_id, slug, name, base_value)
+       VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'rage', 'Rage', 0)`,
+    );
+    const rage: ActiveEffect = {
+      ...secondWind,
+      feature: null,
+      effect: 'my-homebrew/rage',
+      name: 'Rage',
+    };
+    await saveCombatState(port, characterFixture.uuid, combatSave({ activeEffects: [rage] }));
+
+    const started = await loadSheet(port, characterFixture.uuid);
+    expect(started?.activeEffects[0].effect).toBe('my-homebrew/rage');
+
+    await port.run(`DELETE FROM effect WHERE slug = 'rage'`);
+    const afterRemoval = await loadSheet(port, characterFixture.uuid);
+    expect(afterRemoval?.activeEffects).toHaveLength(1);
+    expect(afterRemoval?.activeEffects[0].effect).toBeNull();
   });
 
   it('reads a keyed log row as a message and a legacy row as its own words', async () => {
@@ -762,9 +843,10 @@ describe('sheet repository', () => {
     expect(effect).toMatchObject({
       source: 'my-homebrew/eldritch-mind-test',
       name: 'Eldritch Mind (focus)',
-      speedDelta: 5,
+      speeds: [{ kind: 'walk', delta: 5 }],
     });
     expect(effect?.rollModifiers).toContainEqual({
+      id: expect.any(Number),
       scope: 'save',
       ability: null,
       kind: 'advantage',
@@ -772,7 +854,184 @@ describe('sheet repository', () => {
       dice: null,
       damageType: null,
       trigger: null,
+      basis: null,
+      multiplier: { numerator: 1, denominator: 1 },
+      when: null,
+      limit: 'none',
     });
+    expect(effect?.requiresActive).toBe(false);
+  });
+
+  it('reads a spell effect as cast-only content with its AC shape', async () => {
+    await saveCharacter(port, characterFixture);
+    await port.run(
+      `INSERT INTO effect (source_id, slug, name, base_value)
+       VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'guiding-ward', 'Guiding Ward', 0)`,
+    );
+    await port.run(
+      `INSERT INTO effect_armour_class
+         (effect_id, kind, base_ac, requires_no_armour, requires_no_shield)
+       VALUES ((SELECT id FROM effect WHERE slug = 'guiding-ward'), 'formula', 13, 1, 1)`,
+    );
+    await port.run(
+      `INSERT INTO effect_armour_class_ability (effect_id, ability_id)
+       VALUES ((SELECT id FROM effect WHERE slug = 'guiding-ward'),
+               (SELECT id FROM ability WHERE code = 'DEX'))`,
+    );
+    await port.run(
+      `INSERT INTO spell_effect (spell_id, effect_id)
+       VALUES ((SELECT id FROM spell WHERE slug = 'guiding-bolt'),
+               (SELECT id FROM effect WHERE slug = 'guiding-ward'))`,
+    );
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    const effect = sheet?.effects.find((entry) => entry.ref === 'my-homebrew/guiding-ward');
+
+    expect(effect?.requiresActive).toBe(true);
+    expect(effect?.armourClass).toEqual({
+      kind: 'formula',
+      base: 13,
+      abilities: ['DEX'],
+      requiresNoArmour: true,
+      requiresNoShield: true,
+      requiresNoHeavyArmour: false,
+    });
+  });
+
+  it('reads the martial die a class grants at the reached level', async () => {
+    await saveCharacter(port, characterFixture);
+    const sheet = await loadSheet(port, characterFixture.uuid);
+
+    // The Fighter is level 4: the die at level 1, not the level-5 row.
+    expect(sheet?.classes.find((entry) => entry.ref === 'my-homebrew/fighter')?.martialDie).toBe(6);
+  });
+
+  it('reads a timed resistance and a granted saving throw', async () => {
+    await saveCharacter(port, characterFixture);
+    await port.run(
+      `INSERT INTO effect (source_id, slug, name, base_value)
+       VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'defense-test', 'Defense Test', 0)`,
+    );
+    const effectRow = await port.get<{ id: number }>(
+      `SELECT id FROM effect WHERE slug = 'defense-test'`,
+    );
+    if (effectRow === undefined) throw new Error('the effect did not save');
+    await port.run(
+      `INSERT INTO effect_damage_modifier (effect_id, damage_type_id, relation)
+       VALUES (?, (SELECT id FROM damage_type WHERE slug = 'fire'), 'resistant')`,
+      [effectRow.id],
+    );
+    await port.run(
+      `INSERT INTO effect_save_proficiency (effect_id, ability_id)
+       VALUES (?, (SELECT id FROM ability WHERE code = 'WIS'))`,
+      [effectRow.id],
+    );
+    await port.run(
+      `INSERT INTO feature_effect (feature_id, effect_id)
+       VALUES ((SELECT id FROM feature WHERE slug = 'improved-critical'), ?)`,
+      [effectRow.id],
+    );
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    const effect = sheet?.effects.find((entry) => entry.ref === 'my-homebrew/defense-test');
+
+    expect(effect?.damageModifiers).toEqual([{ damageType: 'fire', relation: 'resistant' }]);
+    expect(effect?.saveProficiencies).toEqual(['WIS']);
+    expect(
+      sheet === undefined
+        ? false
+        : deriveSheet(sheet).saves.find((save) => save.ability === 'WIS')?.proficient,
+    ).toBe(true);
+  });
+
+  it('reads a value at the owner class level, not the character level', async () => {
+    await saveCharacter(port, characterFixture);
+    await port.run(
+      `INSERT INTO effect (source_id, slug, name, base_value)
+       VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'level-scaling', 'Level Scaling', 0)`,
+    );
+    const effectRow = await port.get<{ id: number }>(
+      `SELECT id FROM effect WHERE slug = 'level-scaling'`,
+    );
+    if (effectRow === undefined) throw new Error('the effect did not save');
+    await port.run(
+      `INSERT INTO effect_speed (effect_id, kind, speed_delta) VALUES (?, 'walk', 0)`,
+      [effectRow.id],
+    );
+    await port.run(
+      `INSERT INTO effect_speed_by_level (effect_id, owner_level, speed_delta)
+       VALUES (?, 2, 10), (?, 6, 15)`,
+      [effectRow.id, effectRow.id],
+    );
+    await port.run(
+      `INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, amount)
+       VALUES (?, (SELECT id FROM roll_scope WHERE code = 'weapon_damage'), 'flat', 0)`,
+      [effectRow.id],
+    );
+    const modifier = await port.get<{ id: number }>(
+      `SELECT id FROM effect_roll_modifier WHERE effect_id = ?`,
+      [effectRow.id],
+    );
+    if (modifier === undefined) throw new Error('the modifier did not save');
+    await port.run(
+      `INSERT INTO effect_roll_modifier_by_level (modifier_id, owner_level, amount)
+       VALUES (?, 1, 2), (?, 9, 3)`,
+      [modifier.id, modifier.id],
+    );
+    await port.run(
+      `INSERT INTO feature_effect (feature_id, effect_id)
+       VALUES ((SELECT id FROM feature WHERE slug = 'improved-critical'), ?)`,
+      [effectRow.id],
+    );
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    const effect = sheet?.effects.find((entry) => entry.ref === 'my-homebrew/level-scaling');
+
+    // The Fighter is level 4: the level-2 speed row and the level-1 damage row.
+    expect(effect?.speeds.find((entry) => entry.kind === 'walk')?.delta).toBe(10);
+    expect(effect?.rollModifiers.find((roll) => roll.kind === 'flat')?.amount).toBe(2);
+  });
+
+  it('reads a conditional fraction and its ability basis', async () => {
+    await saveCharacter(port, characterFixture);
+    await port.run(
+      `INSERT INTO effect (source_id, slug, name, base_value)
+       VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'jack-test', 'Jack of All Trades', 0)`,
+    );
+    await port.run(
+      `INSERT INTO effect_roll_modifier
+         (effect_id, scope_id, kind, multiplier_num, multiplier_den, when_kind)
+       VALUES ((SELECT id FROM effect WHERE slug = 'jack-test'),
+               (SELECT id FROM roll_scope WHERE code = 'ability_check'),
+               'proficiency', 1, 2, 'not_proficient')`,
+    );
+    await port.run(
+      `INSERT INTO effect_roll_modifier
+         (effect_id, scope_id, kind, basis_id, multiplier_num, multiplier_den)
+       VALUES ((SELECT id FROM effect WHERE slug = 'jack-test'),
+               (SELECT id FROM roll_scope WHERE code = 'ability_check'),
+               'ability', (SELECT id FROM ability WHERE code = 'STR'), 1, 2)`,
+    );
+    await port.run(
+      `INSERT INTO feature_effect (feature_id, effect_id)
+       VALUES ((SELECT id FROM feature WHERE slug = 'improved-critical'),
+               (SELECT id FROM effect WHERE slug = 'jack-test'))`,
+    );
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    const effect = sheet?.effects.find((entry) => entry.ref === 'my-homebrew/jack-test');
+    const rolls = effect?.rollModifiers ?? [];
+
+    expect(rolls.find((roll) => roll.kind === 'proficiency')).toMatchObject({
+      multiplier: { numerator: 1, denominator: 2 },
+      when: { kind: 'not_proficient' },
+    });
+    expect(rolls.find((roll) => roll.kind === 'ability')).toMatchObject({
+      basis: 'STR',
+      multiplier: { numerator: 1, denominator: 2 },
+      when: null,
+    });
+    expect(effect?.requiresActive).toBe(false);
   });
 
   it('reads an item effect only while the item is equipped', async () => {
@@ -822,6 +1081,44 @@ describe('sheet repository', () => {
       'srd-5.2.1/elven-lineage-wood-elf-wood-elf-speed-increase-speed',
     );
     expect(deriveSheet(sheet).speed).toBe(35);
+  });
+
+  it('reads a movement mode and a sense into the derived sheet', async () => {
+    await saveCharacter(port, characterFixture);
+    await port.run(
+      `INSERT INTO effect (source_id, slug, name, base_value)
+       VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'roving-test', 'Roving', 0)`,
+    );
+    const effectRow = await port.get<{ id: number }>(
+      `SELECT id FROM effect WHERE slug = 'roving-test'`,
+    );
+    if (effectRow === undefined) throw new Error('the effect did not save');
+    await port.run(
+      `INSERT INTO effect_speed (effect_id, kind, speed_delta)
+       VALUES (?, 'climb', 0), (?, 'swim', 0)`,
+      [effectRow.id, effectRow.id],
+    );
+    await port.run(
+      `INSERT INTO effect_sense (effect_id, kind, range_feet)
+       VALUES (?, 'blindsight', 30)`,
+      [effectRow.id],
+    );
+    await port.run(
+      `INSERT INTO feature_effect (feature_id, effect_id)
+       VALUES ((SELECT id FROM feature WHERE slug = 'improved-critical'), ?)`,
+      [effectRow.id],
+    );
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    if (sheet === undefined) throw new Error('the character did not load');
+    const derived = deriveSheet(sheet);
+
+    expect(derived.speeds).toEqual([
+      { kind: 'walk', value: 30 },
+      { kind: 'climb', value: 30 },
+      { kind: 'swim', value: 30 },
+    ]);
+    expect(derived.senses).toEqual([{ kind: 'blindsight', rangeFeet: 30 }]);
   });
 
   it('exports the state the character owns and not the encounter clock', async () => {

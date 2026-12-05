@@ -43,6 +43,32 @@ describe('creation choices', () => {
     ]);
   });
 
+  it('orders a picker by the name it shows, not by the slug', async () => {
+    const source = await port.get<{ id: number }>(
+      `SELECT id FROM source WHERE slug = 'my-homebrew'`,
+    );
+    if (source === undefined) throw new Error('the fixture source is missing');
+    await port.run(
+      `INSERT INTO species (source_id, slug, name, size, speed)
+       VALUES (?, 'a-zebra', 'Zebra', 'medium', 30)`,
+      [source.id],
+    );
+    await port.run(
+      `INSERT INTO species (source_id, slug, name, size, speed)
+       VALUES (?, 'z-aasimar', 'Aasimar', 'medium', 30)`,
+      [source.id],
+    );
+
+    const origins = await listOrigins(port);
+
+    expect(origins.species.map((entry) => entry.name)).toEqual([
+      'Aasimar',
+      'Elf',
+      'Human',
+      'Zebra',
+    ]);
+  });
+
   it('reads a premade recipe with its targets and display names', async () => {
     expect(await listPremades(port)).toEqual([
       {

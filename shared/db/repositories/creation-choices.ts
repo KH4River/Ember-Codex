@@ -71,17 +71,17 @@ export async function listOrigins(port: DatabasePort): Promise<OriginChoices> {
   const speciesRows = await port.all<OwnedRow>(
     `SELECT s.id, s.slug, s.name, o.slug AS owner
        FROM species s LEFT JOIN source o ON o.id = s.source_id
-      ORDER BY o.slug, s.slug`,
+      ORDER BY s.name COLLATE NOCASE, o.slug, s.slug`,
   );
   const variantRows = await port.all<OwnedRow & { species_id: number }>(
     `SELECT v.id, v.slug, v.name, v.species_id, o.slug AS owner
        FROM species_variant v LEFT JOIN source o ON o.id = v.source_id
-      ORDER BY o.slug, v.slug`,
+      ORDER BY v.name COLLATE NOCASE, o.slug, v.slug`,
   );
   const backgroundRows = await port.all<OwnedRow>(
     `SELECT b.id, b.slug, b.name, o.slug AS owner
        FROM background b LEFT JOIN source o ON o.id = b.source_id
-      ORDER BY o.slug, b.slug`,
+      ORDER BY b.name COLLATE NOCASE, o.slug, b.slug`,
   );
 
   const species: SpeciesChoice[] = speciesRows.map((row) => {
@@ -140,7 +140,7 @@ export async function listPremades(port: DatabasePort): Promise<PremadeChoice[]>
        JOIN background b ON b.id = p.background_id
        LEFT JOIN source bo ON bo.id = b.source_id
        LEFT JOIN source o ON o.id = p.source_id
-      ORDER BY o.slug, p.slug`,
+      ORDER BY p.name COLLATE NOCASE, o.slug, p.slug`,
   );
   return rows.map((row) => ({
     ref: reference(row.owner, row.slug),
@@ -191,7 +191,7 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
        FROM class c
        LEFT JOIN ability a ON a.id = c.spellcasting_ability_id
        LEFT JOIN source o ON o.id = c.source_id
-      ORDER BY o.slug, c.slug`,
+      ORDER BY c.name COLLATE NOCASE, o.slug, c.slug`,
   );
   const subclassRows = await port.all<
     OwnedRow & {
@@ -206,7 +206,7 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
        FROM subclass s
        LEFT JOIN ability a ON a.id = s.spellcasting_ability_id
        LEFT JOIN source o ON o.id = s.source_id
-      ORDER BY o.slug, s.slug`,
+      ORDER BY s.name COLLATE NOCASE, o.slug, s.slug`,
   );
   const savingThrowRows = await port.all<
     { class_id: number; code: ClassChoice['savingThrows'][number] }
@@ -602,7 +602,7 @@ async function choices(
   const rows = await port.all<OwnedRow>(
     `SELECT t.slug, t.name, o.slug AS owner
        FROM "${table}" t LEFT JOIN source o ON o.id = t.source_id
-      ORDER BY o.slug, t.slug`,
+      ORDER BY t.name COLLATE NOCASE, o.slug, t.slug`,
   );
   return rows.map(contentChoice);
 }
@@ -726,8 +726,15 @@ async function readFeatureChoices(
     key: string;
     kind: string;
     choose: number;
+    pool: 'class_spell' | 'spellbook' | null;
+    pool_any_class: number;
+    min_spell_level: number | null;
+    max_spell_level: number | null;
   }>(
-    'SELECT id, feature_id, choice_key AS key, kind, choose FROM feature_choice ORDER BY choice_key',
+    `SELECT id, feature_id, choice_key AS key, kind, choose,
+            pool_kind AS pool, pool_any_class, min_spell_level, max_spell_level
+       FROM feature_choice
+      ORDER BY choice_key`,
   );
   const counts = await port.all<{ choice_id: number; level: number; count: number }>(
     'SELECT choice_id, level, count FROM feature_choice_count ORDER BY level',
@@ -744,6 +751,9 @@ async function readFeatureChoices(
         .filter((entry) => entry.choice_id === choice.id)
         .map((entry) => ({ level: entry.level, count: entry.count })),
       options: options.get(choice.id) ?? [],
+      pool: choice.pool_any_class === 1 ? 'any_class' : choice.pool,
+      minSpellLevel: choice.min_spell_level,
+      maxSpellLevel: choice.max_spell_level,
     });
   }
   return byFeature;
@@ -772,6 +782,11 @@ async function readFeatureChoiceOptions(
     invocation_slug: string | null;
     invocation_name: string | null;
     invocation_owner: string | null;
+    metamagic_slug: string | null;
+    metamagic_name: string | null;
+    metamagic_owner: string | null;
+    metamagic_description: string | null;
+    metamagic_cost: number | null;
     option_text: string | null;
   }>(
     `SELECT o.choice_id,
@@ -785,6 +800,9 @@ async function readFeatureChoiceOptions(
             ofo.slug AS option_feature_owner, of.description AS option_feature_description,
             inv.slug AS invocation_slug, inv.name AS invocation_name,
             invo.slug AS invocation_owner,
+            mm.slug AS metamagic_slug, mm.name AS metamagic_name,
+            mmo.slug AS metamagic_owner, mm.description AS metamagic_description,
+            mm.cost AS metamagic_cost,
             o.option_text
        FROM feature_choice_option o
        LEFT JOIN skill s ON s.id = o.skill_id
@@ -802,6 +820,8 @@ async function readFeatureChoiceOptions(
        LEFT JOIN source ofo ON ofo.id = of.source_id
        LEFT JOIN invocation inv ON inv.id = o.invocation_id
        LEFT JOIN source invo ON invo.id = inv.source_id
+       LEFT JOIN metamagic mm ON mm.id = o.metamagic_id
+       LEFT JOIN source mmo ON mmo.id = mm.source_id
       ORDER BY o.choice_id, o.option_no`,
   );
   const byChoice = new Map<number, FeatureChoiceOption[]>();
@@ -830,6 +850,11 @@ function choiceOption(row: {
   invocation_slug: string | null;
   invocation_name: string | null;
   invocation_owner: string | null;
+  metamagic_slug: string | null;
+  metamagic_name: string | null;
+  metamagic_owner: string | null;
+  metamagic_description: string | null;
+  metamagic_cost: number | null;
   option_text: string | null;
 }): FeatureChoiceOption {
   if (row.skill_slug !== null) {
@@ -902,6 +927,16 @@ function choiceOption(row: {
       name: row.invocation_name,
       description: null,
       text: null,
+    };
+  }
+  if (row.metamagic_slug !== null && row.metamagic_name !== null) {
+    return {
+      kind: 'metamagic',
+      ref: reference(row.metamagic_owner, row.metamagic_slug),
+      name: row.metamagic_name,
+      description: row.metamagic_description,
+      text: null,
+      cost: row.metamagic_cost,
     };
   }
   return {
@@ -992,7 +1027,7 @@ async function backgroundDetails(
   const backgroundRows = await port.all<OwnedRow>(
     `SELECT b.id, b.slug, b.name, o.slug AS owner
        FROM background b LEFT JOIN source o ON o.id = b.source_id
-      ORDER BY o.slug, b.slug`,
+      ORDER BY b.name COLLATE NOCASE, o.slug, b.slug`,
   );
   const abilityRows = await port.all<{
     background_id: number;
@@ -1007,21 +1042,21 @@ async function backgroundDetails(
        FROM background_origin_feat bof
        JOIN feat f ON f.id = bof.feat_id
        LEFT JOIN source o ON o.id = f.source_id
-      ORDER BY o.slug, f.slug`,
+      ORDER BY f.name COLLATE NOCASE, o.slug, f.slug`,
   );
   const skillRows = await port.all<OwnedRow & { background_id: number }>(
     `SELECT s.slug, s.name, bs.background_id, o.slug AS owner
        FROM background_skill bs
        JOIN skill s ON s.id = bs.skill_id
        LEFT JOIN source o ON o.id = s.source_id
-      ORDER BY o.slug, s.slug`,
+      ORDER BY s.name COLLATE NOCASE, o.slug, s.slug`,
   );
   const toolRows = await port.all<OwnedRow & { background_id: number }>(
     `SELECT t.slug, t.name, bt.background_id, o.slug AS owner
        FROM background_tool bt
        JOIN tool t ON t.id = bt.tool_id
        LEFT JOIN source o ON o.id = t.source_id
-      ORDER BY o.slug, t.slug`,
+      ORDER BY t.name COLLATE NOCASE, o.slug, t.slug`,
   );
   const toolChoiceRows = await port.all<ChoiceRow>(
     `SELECT c.background_id AS owner_id, r.choose, t.slug, t.name, o.slug AS owner
@@ -1029,7 +1064,7 @@ async function backgroundDetails(
        JOIN background_tool_choice_rule r ON r.background_id = c.background_id
        JOIN tool t ON t.id = c.tool_id
        LEFT JOIN source o ON o.id = t.source_id
-      ORDER BY o.slug, t.slug`,
+      ORDER BY t.name COLLATE NOCASE, o.slug, t.slug`,
   );
 
   return backgroundRows.map((row) => {
@@ -1081,7 +1116,7 @@ async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
        FROM item i
        LEFT JOIN source o ON o.id = i.source_id
        LEFT JOIN armour a ON a.item_id = i.id
-      ORDER BY o.slug, i.slug`,
+      ORDER BY i.name COLLATE NOCASE, o.slug, i.slug`,
   );
   const weapons = await readWeapons(port);
 
@@ -1145,7 +1180,7 @@ async function readWeapons(
        LEFT JOIN mastery_property mp ON mp.id = w.mastery_property_id
        LEFT JOIN source o ON o.id = i.source_id
        ${categoryFilter}
-      ORDER BY o.slug, i.slug`,
+      ORDER BY i.name COLLATE NOCASE, o.slug, i.slug`,
     categories ?? [],
   );
   const properties = await readWeaponProperties(port);
@@ -1178,7 +1213,7 @@ async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
        FROM feat f
        JOIN feat_category fc ON fc.id = f.category_id
        LEFT JOIN source o ON o.id = f.source_id
-      ORDER BY o.slug, f.slug`,
+      ORDER BY f.name COLLATE NOCASE, o.slug, f.slug`,
   );
   const prereqRows = await port.all<{
     feat_id: number;
@@ -1255,7 +1290,7 @@ export async function listClassOptions(
   const resolution = await resolveReference(port, 'class', classRef, null);
   if (!resolution.found) return { feats: [], spells: [], weapons: [], invocations: [] };
 
-  const [feats, spells, categoryRows, requirements, invocations] = await Promise.all([
+  const [feats, spells, categoryRows, requirements, invocations, poolRows] = await Promise.all([
     listFeats(port),
     readClassSpells(port, resolution.id),
     port.all<{ code: WeaponCategory }>(
@@ -1268,12 +1303,30 @@ export async function listClassOptions(
     ),
     readMasteryRequirements(port, resolution.id),
     listInvocations(port),
+    port.all<{ level: number; slug: string; owner: string | null }>(
+      `SELECT p.class_level AS level, c.slug, o.slug AS owner
+         FROM class_prepared_pool p
+         JOIN class c ON c.id = p.pool_class_id
+         LEFT JOIN source o ON o.id = c.source_id
+        WHERE p.class_id = ?
+        ORDER BY p.class_level, o.slug, c.slug`,
+      [resolution.id],
+    ),
   ]);
   const weapons = [...(await readWeapons(
     port,
     categoryRows.map((row) => row.code),
   )).values()].filter((weapon) => masteryEligible(weapon, requirements));
-  return { feats, spells, weapons, invocations };
+  return {
+    feats,
+    spells,
+    weapons,
+    invocations,
+    preparedPool: poolRows.map((row) => ({
+      level: row.level,
+      classRef: reference(row.owner, row.slug),
+    })),
+  };
 }
 
 async function listInvocations(port: DatabasePort): Promise<InvocationChoice[]> {
@@ -1289,7 +1342,7 @@ async function listInvocations(port: DatabasePort): Promise<InvocationChoice[]> 
     `SELECT i.id, i.slug, i.name, i.description, i.min_level, i.repeatable,
             o.slug AS owner
        FROM invocation i LEFT JOIN source o ON o.id = i.source_id
-      ORDER BY o.slug, i.slug`,
+      ORDER BY i.name COLLATE NOCASE, o.slug, i.slug`,
   );
   const choices: InvocationChoice[] = [];
   for (const row of rows) {
@@ -1449,7 +1502,7 @@ export async function getSpeciesDetail(
     `SELECT v.id, v.slug, v.name, v.variant_kind, o.slug AS owner
        FROM species_variant v LEFT JOIN source o ON o.id = v.source_id
       WHERE v.species_id = ?
-      ORDER BY o.slug, v.slug`,
+      ORDER BY v.name COLLATE NOCASE, o.slug, v.slug`,
     [species.id],
   );
   const { features, languages } = await readFeatures(port);
