@@ -57,8 +57,12 @@
                   // The English catalogue is shipped text and grows with the
                   // languages the app carries, so the ceiling moved with it;
                   // Spanish stays a lazy chunk.
+                  // The six pastel themes moved it again: each one carries a
+                  // whole surface group, because a pastel page cannot inherit
+                  // Ember's cream, and that is ~21 kB of CSS against the few
+                  // kilobytes the previous ceiling had left.
                   "maximumWarning": "900kB",
-                  "maximumError": "1200kB"
+                  "maximumError": "1250kB"
                 },
                 {
                   "type": "anyComponentStyle",

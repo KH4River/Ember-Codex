@@ -8,11 +8,18 @@ export type Scheme = 'dark' | 'light' | 'system';
 export type Accent =
   | 'ember'
   | 'rose'
+  | 'pastel-rose'
   | 'arcane'
+  | 'pastel-arcane'
   | 'grove'
+  | 'pastel-grove'
   | 'storm'
+  | 'pastel-storm'
   | 'dawn'
+  | 'pastel-dawn'
   | 'tome'
+  | 'pastel-tome'
+  | 'blood-moon'
   | 'basic'
   | 'high-contrast';
 
@@ -23,11 +30,18 @@ const SCHEMES: readonly Scheme[] = ['dark', 'light', 'system'];
 const ACCENTS: readonly Accent[] = [
   'ember',
   'rose',
+  'pastel-rose',
   'arcane',
+  'pastel-arcane',
   'grove',
+  'pastel-grove',
   'storm',
+  'pastel-storm',
   'dawn',
+  'pastel-dawn',
   'tome',
+  'pastel-tome',
+  'blood-moon',
   'basic',
   'high-contrast',
 ];

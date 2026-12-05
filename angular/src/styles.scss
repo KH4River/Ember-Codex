@@ -1,5 +1,6 @@
 // Include theming for Angular Material with `mat.theme()`. This Sass mixin
 // defines the `--mat-sys-*` variables the app's layout and components use.
+@use 'sass:color';
 @use 'sass:map';
 @use '@angular/material' as mat;
 
@@ -115,6 +116,95 @@ $tome-palette: map.merge(
   ),
 );
 
+// Blood Moon is an oxblood crimson, darker and cooler than Ember and less pink
+// than Rose, over a near-black neutral with a wine undertone.
+$blood-moon-palette: map.merge(
+  mat.$red-palette,
+  (
+    10: #3b060d,
+    20: #5c0f19,
+    25: #6b1621,
+    30: #7b1e2a,
+    35: #8b2633,
+    40: #9b2f3c,
+    50: #bd4554,
+    60: #de5f6d,
+    70: #ff7f8b,
+    80: #ffb1b9,
+    90: #ffd9dd,
+    95: #ffedee,
+    98: #fff8f8,
+    99: #fffbff,
+    secondary: map.merge(
+      map.get(mat.$red-palette, secondary),
+      (
+        10: #2b1518,
+        20: #432a2e,
+        25: #4f3539,
+        30: #5b4044,
+        35: #684b4f,
+        40: #75575b,
+        50: #906f74,
+        60: #ab888d,
+        70: #c8a2a6,
+        80: #e5bdc0,
+        90: #ffdadc,
+        95: #ffedee,
+        98: #fff8f8,
+        99: #fffbff,
+      ),
+    ),
+    neutral: map.merge(
+      map.get(mat.$red-palette, neutral),
+      (
+        4: #0f0a0b,
+        6: #150d0e,
+        10: #1b1113,
+        12: #201417,
+        17: #2a1c1f,
+        20: #312225,
+        22: #37272a,
+        24: #3c2b2e,
+        25: #413034,
+        30: #4d3b3f,
+        35: #59464a,
+        40: #655156,
+        50: #7e6a6e,
+        60: #998489,
+        70: #b4a0a4,
+        80: #d0bbbf,
+        87: #e2cfd2,
+        90: #ecd9dc,
+        92: #f2dfe2,
+        94: #f8e5e7,
+        95: #fbe7e9,
+        96: #feebec,
+        98: #fff8f8,
+        99: #fffbff,
+      ),
+    ),
+    neutral-variant: map.merge(
+      map.get(mat.$red-palette, 'neutral-variant'),
+      (
+        10: #291214,
+        20: #402b2e,
+        25: #4c3639,
+        30: #584144,
+        35: #654c4f,
+        40: #72585b,
+        50: #8c7073,
+        60: #a78a8e,
+        70: #c3a4a7,
+        80: #dfbfc2,
+        90: #fcdadc,
+        95: #ffedee,
+        98: #fff8f8,
+        99: #fffbff,
+      ),
+    ),
+  ),
+);
+
 // Material's yellow is chartreuse, not gold. Dawn is its own amber palette with
 // warm sand neutrals, so it stays golden instead of drifting green.
 $dawn-palette: map.merge(
@@ -204,6 +294,73 @@ $dawn-palette: map.merge(
   ),
 );
 
+// A pastel theme is one hue, and its page is a picked colour rather than a tint
+// of a neutral. Material's neutral family is near-achromatic, which is why
+// every base accent shares Ember's cream; here the seed, lifted toward white,
+// is the light-scheme page, and the cards, borders and text are derived from
+// it. The dark scheme is the same hue at page-black lightness, so the theme
+// keeps its identity with the lights off.
+@function pastel-scheme($seed) {
+  $hue: color.channel($seed, 'hue', $space: hsl);
+  // The picked colour untouched reads as a saturated block, so the page keeps
+  // the hue and is the seed mixed 30% toward white.
+  $page: color.mix(#ffffff, $seed, 30%);
+  // The accent ink is dark enough to clear 4.5:1 on every one of these pages,
+  // because links, focus rings and accent values are painted with it.
+  $accent: hsl($hue, 30%, 30%);
+  $pale: hsl($hue, 30%, 80%);
+  $container: hsl($hue, 30%, 90%);
+  $dark-container: hsl($hue, 30%, 30%);
+  $on-container: hsl($hue, 30%, 12%);
+  $deep: hsl($hue, 26%, 10%);
+  $deep-ink: hsl($hue, 60%, 93%);
+  $deep-muted: hsl($hue, 28%, 78%);
+  $deep-line: hsl($hue, 24%, 33%);
+  @return (
+    // The page is the lifted seed and the cards are the seed near white, so
+    // body text stays crisp and the 1px border carries the separation.
+    background: light-dark($page, $deep),
+    surface: light-dark($page, $deep),
+    surface-container-lowest: light-dark(color.mix(#ffffff, $seed, 94%), hsl($hue, 26%, 7%)),
+    surface-container-low: light-dark(color.mix(#ffffff, $seed, 88%), hsl($hue, 26%, 11%)),
+    surface-container: light-dark(color.mix(#ffffff, $seed, 80%), hsl($hue, 26%, 14%)),
+    surface-container-high: light-dark(color.mix(#ffffff, $seed, 64%), hsl($hue, 26%, 17%)),
+    surface-container-highest: light-dark(color.mix(#ffffff, $seed, 52%), hsl($hue, 26%, 20%)),
+    surface-variant: light-dark(color.mix(#ffffff, $seed, 55%), hsl($hue, 24%, 23%)),
+    on-background: light-dark(hsl($hue, 40%, 14%), $deep-ink),
+    on-surface: light-dark(hsl($hue, 40%, 14%), $deep-ink),
+    on-surface-variant: light-dark(hsl($hue, 22%, 27%), $deep-muted),
+    outline: light-dark(hsl($hue, 28%, 46%), hsl($hue, 24%, 55%)),
+    outline-variant: light-dark(hsl($hue, 40%, 64%), $deep-line),
+    inverse-surface: light-dark(hsl($hue, 30%, 15%), hsl($hue, 60%, 92%)),
+    inverse-on-surface: light-dark(hsl($hue, 55%, 94%), hsl($hue, 30%, 14%)),
+    primary: light-dark($accent, $pale),
+    on-primary: light-dark(#ffffff, hsl($hue, 30%, 20%)),
+    primary-container: light-dark($container, $dark-container),
+    on-primary-container: light-dark($on-container, $pale),
+    primary-fixed: light-dark($container, $container),
+    primary-fixed-dim: light-dark($pale, $pale),
+    on-primary-fixed: light-dark($on-container, $on-container),
+    on-primary-fixed-variant: light-dark($dark-container, $dark-container),
+    inverse-primary: light-dark($pale, $accent),
+    surface-tint: light-dark($accent, $pale),
+    // Secondary and tertiary follow primary: these themes are one hue, and the
+    // app's only secondary surface is a single badge.
+    secondary: light-dark($accent, $pale),
+    on-secondary: light-dark(#ffffff, hsl($hue, 30%, 20%)),
+    secondary-container: light-dark($container, $dark-container),
+    on-secondary-container: light-dark($on-container, $pale),
+    tertiary: light-dark($accent, $pale),
+    on-tertiary: light-dark(#ffffff, hsl($hue, 30%, 20%)),
+    tertiary-container: light-dark($container, $dark-container),
+    on-tertiary-container: light-dark($on-container, $pale),
+    tertiary-fixed: light-dark($container, $container),
+    tertiary-fixed-dim: light-dark($pale, $pale),
+    on-tertiary-fixed: light-dark($on-container, $on-container),
+    on-tertiary-fixed-variant: light-dark($dark-container, $dark-container),
+  );
+}
+
 html {
   height: 100%;
   // Material's system tokens are `light-dark()` pairs. Dark is the shipped
@@ -244,6 +401,10 @@ html[data-accent='rose'] {
   );
 }
 
+html[data-accent='pastel-rose'] {
+  @include mat.theme-overrides(pastel-scheme(#ffb7ce));
+}
+
 html[data-accent='arcane'] {
   @include mat.theme(
     (
@@ -252,6 +413,10 @@ html[data-accent='arcane'] {
       ),
     )
   );
+}
+
+html[data-accent='pastel-arcane'] {
+  @include mat.theme-overrides(pastel-scheme(#e4c1f9));
 }
 
 html[data-accent='grove'] {
@@ -264,6 +429,10 @@ html[data-accent='grove'] {
   );
 }
 
+html[data-accent='pastel-grove'] {
+  @include mat.theme-overrides(pastel-scheme(#d0e8b5));
+}
+
 html[data-accent='storm'] {
   @include mat.theme(
     (
@@ -272,6 +441,10 @@ html[data-accent='storm'] {
       ),
     )
   );
+}
+
+html[data-accent='pastel-storm'] {
+  @include mat.theme-overrides(pastel-scheme(#c3e4f7));
 }
 
 html[data-accent='dawn'] {
@@ -284,11 +457,29 @@ html[data-accent='dawn'] {
   );
 }
 
+html[data-accent='pastel-dawn'] {
+  @include mat.theme-overrides(pastel-scheme(#fff1b5));
+}
+
 html[data-accent='tome'] {
   @include mat.theme(
     (
       color: (
         primary: $tome-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='pastel-tome'] {
+  @include mat.theme-overrides(pastel-scheme(#f5e6d3));
+}
+
+html[data-accent='blood-moon'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: $blood-moon-palette,
       ),
     )
   );

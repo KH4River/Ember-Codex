@@ -50,6 +50,15 @@ describe('the settings repository', () => {
     });
   });
 
+  it('round-trips a pastel theme as a shipped accent, not an unknown row', async () => {
+    await writeUiAccent(port, 'pastel-grove');
+    expect(await readSettings(port)).toEqual({
+      uiLocale: 'en',
+      uiScheme: 'dark',
+      uiAccent: 'pastel-grove',
+    });
+  });
+
   it('round-trips the system mode and a utility theme', async () => {
     await writeUiScheme(port, 'system');
     await writeUiAccent(port, 'high-contrast');
