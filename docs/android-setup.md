@@ -136,6 +136,43 @@ adb install android\app\build\outputs\apk\debug\app-debug.apk
 
 The first command rebuilds the web app and copies it into the Android project. The second rebuilds the APK. Skipping either installs the previous build, and you will spend the afternoon debugging code you already fixed.
 
+## Release signing
+
+A debug APK is signed with the SDK's debug key. A release APK needs your own
+key, and the app reads it from `android/keystore.properties` when that file
+exists. Without the file, `assembleRelease` still builds and signs with the
+debug key, which is useful for testing and not for distribution.
+
+1. Create a keystore once and store it outside the repository:
+
+   ```powershell
+   New-Item -ItemType Directory -Force android\keystore
+   keytool -genkeypair -v -keystore android\keystore\ember-codex-release.jks `
+     -alias ember-codex -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+2. Copy the template and fill in the passwords:
+
+   ```powershell
+   Copy-Item android\keystore.properties.example android\keystore.properties
+   ```
+
+3. Build the signed release:
+
+   ```powershell
+   npm run cap:sync
+   .\android\gradlew.bat -p android assembleRelease
+   ```
+
+The APK is at `android\app\build\outputs\apk\release\app-release.apk`.
+
+`android/keystore.properties` and every `*.jks`/`*.keystore` file are ignored by
+git. Never commit the keystore or its passwords; back the keystore up separately,
+because a store key cannot be replaced for an installed app.
+
+`storeFile` is resolved from `android/app`, so the template's
+`../keystore/ember-codex-release.jks` points at `android/keystore/`.
+
 ## Troubleshooting
 
 **`adb` is not recognised** — close the terminal and open a new one. The PATH change needs it.
@@ -180,4 +217,4 @@ native plugin would remove the data layer from the webview entirely.
 
 ## iOS
 
-Not covered. Apple ships the iOS SDK only through Xcode, which needs macOS, so the iOS shell cannot be built or run from any other platform.
+Not covered. Apple ships the iOS SDK only through Xcode, which needs macOS, so the iOS shell cannot be built or run from any other platform. Desktop packaging, release signing and the test suite are summarised in `docs/distribution.md`.
