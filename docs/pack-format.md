@@ -30,6 +30,7 @@ tool choice and an unknown choice kind. Import it to see every mechanism.
 | `format` | Always `ember-codex.pack` |
 | `formatVersion` | `1`. New collections join version 1 until the format breaks; another number imports with a warning |
 | `source.key` | The prefix every row in this file is stored under. Two packs cannot share it |
+| `source.locale` | The edition the pack declares: `en` (the default) or `es`. A translated pack keeps the key and slugs of the one it replaces |
 | `license` | Omitted means original content. Set it and `attribution` becomes required |
 | `attribution` | Recorded and shown; nothing verifies the claim |
 
@@ -310,9 +311,15 @@ An item has `key`, `name`, `weight` (pounds), `costCp`,
 `requiresAttunement`, and optional `description`, `isMagicalItem`, `ammunition`,
 `weapon`, `armour`, `effects`, `damageModifiers` and `actions`. A weapon declares
 `category`, `damageDice`, optional `damageType`, `masteryProperty`,
-`versatileDice`, `attackBonus`, `damageBonus`, `thrownRange`, `ammunition` and
-`properties`. Armour declares `armourType`, `baseAc`, optional `maxDexBonus`
-and `stealthDisadvantage`.
+`versatileDice`, `attackBonus`, `damageBonus`, `thrownRange`, `range`,
+`ammunition` and `properties`. `range` is `{ "normal": 20, "long": 60 }` in feet:
+`normal` is a melee weapon's reach or a ranged weapon's first number, and `long`
+is the second number only a ranged weapon has. `thrownRange` has the same
+shape for the thrown use, and a bare number is read as its normal range so a
+pack written before the pair still imports. The action table prints the range
+as written, notes the thrown pair beside it, and a weapon without one shows a
+dash rather than a guess. Armour declares `armourType`, `baseAc`, optional
+`maxDexBonus` and `stealthDisadvantage`.
 
 `isMagicalItem` is what the inventory sorts on. Omitted means mundane; an
 attunement requirement does not imply it, because a magic rope asks for no
