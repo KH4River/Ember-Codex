@@ -20,7 +20,7 @@ import {
 } from './featureChoices';
 import {
   buildGrantPlan,
-  featCategoryFor,
+  featCategoriesFor,
   grantKindLabel,
   grantPlanProblems,
   type ExpectedGrantSlot,
@@ -324,8 +324,8 @@ function eligibleFeats(
   kind: string,
   character: Character,
 ): FeatChoice[] {
-  const category = featCategoryFor(kind);
-  if (category === null) return [];
+  const categories = featCategoriesFor(kind);
+  if (categories.length === 0) return [];
   const scores = scoresOf(character);
   const taken = new Set(
     character.grantPicks
@@ -334,7 +334,7 @@ function eligibleFeats(
   );
   return options.feats.filter(
     (feat) =>
-      feat.category === category &&
+      categories.includes(feat.category) &&
       !taken.has(feat.ref) &&
       feat.prerequisites.every(
         (prereq) => (scores[prereq.ability] ?? 10) >= prereq.minScore,

@@ -109,7 +109,10 @@ function choiceWarnings(
 
   const pool = new Set(choice.options.map((option) => optionKey(option)));
   for (const pick of picks) {
-    const key = payloadKey(pick.payload);
+    const key =
+      choice.kind === 'metamagic' && 'valueText' in pick.payload
+        ? `metamagic:${pick.payload.valueText}`
+        : payloadKey(pick.payload);
     if (choice.options.length > 0 && !pool.has(key)) {
       warnings.push(t({ key: 'problem.choice.outsidePool', values: { label, key } }));
     }

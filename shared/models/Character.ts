@@ -504,6 +504,8 @@ export interface FeatureChoiceOption {
   name: string;
   description: string | null;
   text: string | null;
+  /** A metamagic option's point cost; null for every other kind. */
+  cost?: number | null;
 }
 
 export interface FeatureChoiceDetail {
@@ -512,6 +514,10 @@ export interface FeatureChoiceDetail {
   choose: number;
   counts: ClassLevelCount[];
   options: FeatureChoiceOption[];
+  /** A spell choice's list; null means the owning class's. */
+  pool?: 'class_spell' | 'spellbook' | 'any_class' | null;
+  minSpellLevel?: number | null;
+  maxSpellLevel?: number | null;
 }
 
 /** A creation step's choice. Refs are resolved by the repository. */
@@ -586,6 +592,9 @@ export interface ClassOptions {
   spells: SpellChoice[];
   weapons: WeaponChoice[];
   invocations?: InvocationChoice[];
+  /** Other classes whose lists this one prepares from, once the character's
+   *  class level reaches `level` (the 2024 Bard's Magical Secrets). */
+  preparedPool?: { level: number; classRef: Ref }[];
 }
 
 export interface SpeciesVariantChoice {

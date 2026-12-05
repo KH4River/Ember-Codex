@@ -47,7 +47,7 @@ import {
 import { expectedCount, featureChoiceProjections } from './featureChoices';
 import {
   buildGrantPlan,
-  featCategoryFor,
+  featCategoriesFor,
   featureFeatRefs,
   grantKindLabel,
   type ExpectedGrantSlot,
@@ -418,10 +418,10 @@ function legalFeats(
   scores: Readonly<Record<AbilityCode, number>>,
   usedFeats: ReadonlySet<Ref>,
 ): FeatChoice[] {
-  const category = featCategoryFor(slot.kind);
+  const categories = featCategoriesFor(slot.kind);
   return options.feats.filter(
     (feat) =>
-      feat.category === category &&
+      categories.includes(feat.category) &&
       !usedFeats.has(feat.ref) &&
       feat.prerequisites.every(
         (prereq) => (scores[prereq.ability] ?? 10) >= prereq.minScore,

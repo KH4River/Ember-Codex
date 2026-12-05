@@ -26,6 +26,7 @@ const effect = (overrides: Partial<ActiveEffect>): ActiveEffect => ({
   spell: null,
   feature: null,
   item: null,
+  effect: null,
   name: 'Bless',
   durationKind: 'rounds',
   durationAmount: 10,

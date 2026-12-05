@@ -5,14 +5,19 @@ import type {
   ArmourType,
   AttackProficiency,
   CastingProgression,
+  DamageRelation,
   MasteryProperty,
   PackAbilityDamage,
   PackDuration,
+  PackMetamagicEffect,
+  PackRollCondition,
   Ref,
+  SenseKind,
+  SpeedKind,
   WeaponCategory,
   WeaponProperty,
 } from './ContentPack';
-export type { AttackProficiency, PackAbilityDamage } from './ContentPack';
+export type { AttackProficiency, PackAbilityDamage, SenseKind, SpeedKind } from './ContentPack';
 import type {
   ArmourChoice,
   Character,
@@ -50,8 +55,30 @@ export type ResourceRecoveryEvent =
 
 export interface PackResourceRecovery {
   event: ResourceRecoveryEvent;
-  /** Omitted means all. */
+  /** Omitted means all. Ignored when `terms` is present. */
   amount?: number;
+  /** A term sum: Sorcerous Restoration is half the Sorcerer level. */
+  terms?: PackResourceTerm[];
+}
+
+export type RestTrigger = 'short_rest' | 'long_rest' | 'initiative';
+export type RestUse = 'short_rest' | 'long_rest';
+
+/** The amount a `spend` or `regain` step moves: a constant or a term. */
+export type PackStepAmountKind =
+  | 'constant'
+  | 'class_level'
+  | 'character_level'
+  | 'half_level'
+  | 'ability_modifier'
+  | 'proficiency_bonus';
+
+/** A value added to a heal or damage step, beside its dice. */
+export interface PackStepBonus {
+  kind: PackStepAmountKind;
+  amount?: number;
+  ability?: AbilityCode;
+  class?: Ref;
 }
 
 export interface PackResource {
@@ -86,8 +113,6 @@ export type PackAbilityStep =
       damage: PackAbilityDamage[];
       label?: string;
     }
-  | { kind: 'damage'; dice: string; type: Ref; label?: string }
-  | { kind: 'heal'; dice: string; label?: string }
   | { kind: 'save'; ability: AbilityCode; dc?: number; dcAbility?: AbilityCode; label?: string }
   | {
       kind: 'check';
@@ -99,22 +124,101 @@ export type PackAbilityStep =
   | {
       kind: 'apply_effect';
       name: string;
+      /** The content effect whose modifiers apply while this window is open. */
+      effect?: Ref;
       duration?: PackDuration;
       condition?: Ref;
       concentration?: boolean;
       note?: string;
     }
+  | {
+      kind: 'damage';
+      dice: string;
+      type: Ref;
+      label?: string;
+      bonus?: PackStepBonus;
+    }
+  | { kind: 'heal'; dice: string; label?: string; bonus?: PackStepBonus }
   | { kind: 'spend'; resource: Ref; amount: number }
-  | { kind: 'regain'; resource: Ref; amount: number }
+  | {
+      kind: 'regain';
+      resource: Ref;
+      /** A constant, or omitted when `amountKind` names a term. */
+      amount?: number;
+      amountKind?: PackStepAmountKind;
+      amountAbility?: AbilityCode;
+      amountClass?: Ref;
+    }
   | { kind: 'note'; text: string };
 
 export interface PackAbilityAction {
   key: string;
   name: string;
   activation: 'action' | 'bonus_action' | 'reaction' | 'free' | 'manual';
+  /** The rest boundary that runs this action, if any. */
+  trigger?: RestTrigger;
+  /** Its own uses, tracked with the same counters a resource uses. */
+  oncePer?: RestUse;
+  /** A rest action that gives spell slots back instead of rolling. */
+  slotRestore?: PackActionSlotRestore;
+  /** A reaction that halves or reduces incoming damage. */
+  mitigation?: PackActionMitigation;
+  /** A reaction that rerolls a failed save with a bonus. */
+  reroll?: PackActionReroll;
   note?: string;
   costs?: PackAbilityCost[];
   steps?: PackAbilityStep[];
+}
+
+/** When the reduction applies: a hit, any damage, or a fall. */
+export type MitigationTrigger = 'hit' | 'damage' | 'fall';
+
+/** `half` halves the incoming damage; `reduce` subtracts the dice and value. */
+export type MitigationOperation = 'half' | 'reduce';
+
+export interface PackActionMitigation {
+  trigger: MitigationTrigger;
+  operation: MitigationOperation;
+  /** The dice the reduction rolls, as written (Deflect Attacks: `1d10`). */
+  dice?: string;
+  /** The ability modifier the reduction adds (Deflect Attacks: DEX). */
+  ability?: AbilityCode;
+  /** The class whose level the reduction adds. */
+  class?: Ref;
+  /** Scales the class level; Slow Fall is 5 × the Monk level. Omitted means 1. */
+  multiplier?: number;
+}
+
+/** The base a reroll's bonus is read from. Mirrors `PackStepAmountKind`. */
+export type RerollBonusKind =
+  | 'constant'
+  | 'class_level'
+  | 'character_level'
+  | 'half_level'
+  | 'ability_modifier'
+  | 'proficiency_bonus';
+
+export interface PackActionReroll {
+  trigger: 'save_failed';
+  bonusKind: RerollBonusKind;
+  /** `constant` only. */
+  amount?: number;
+  /** `ability_modifier` only. */
+  ability?: AbilityCode;
+  /** `class_level` and `half_level`. */
+  class?: Ref;
+}
+
+export interface PackActionSlotRestore {
+  pool: 'spellcasting' | 'pact';
+  /** `half_level` reads `class`; `half_max` halves the pool's maximum;
+   *  `all` restores the whole pool. */
+  budgetKind: 'half_level' | 'half_max' | 'all';
+  class?: Ref;
+  /** Omitted means down. */
+  rounding?: 'down' | 'up';
+  /** The highest slot level the action can recover. */
+  maxSlotLevel?: number;
 }
 
 // ---- Character state ----
@@ -127,11 +231,20 @@ export interface CharacterResource {
   longRestGeneration: number;
 }
 
+/** A feature action's own uses, on the same generation counters as a resource. */
+export interface CharacterActionUse {
+  action: Ref;
+  shortRestGeneration: number;
+  longRestGeneration: number;
+}
+
 export interface ActiveEffect {
   id: number;
   spell: Ref | null;
   feature: Ref | null;
   item: Ref | null;
+  /** The content effect whose rows apply while this window is open. */
+  effect: Ref | null;
   name: string;
   durationKind: PackDuration['kind'];
   durationAmount: number | null;
@@ -217,9 +330,46 @@ export interface ActionStep {
   note: string | null;
   duration: PackDuration | null;
   condition: Ref | null;
+  /** The content effect an `apply_effect` step starts. */
+  effect: Ref | null;
   concentration: boolean;
   resource: Ref | null;
   amount: number | null;
+  /** A `regain` step's term, when it is not a constant. */
+  amountKind?: PackStepAmountKind | null;
+  amountAbility?: AbilityCode | null;
+  amountClass?: Ref | null;
+  /** A heal or damage step's added value, beside its dice. */
+  valueBonus?: PackStepBonus | null;
+}
+
+/** An action that gives spell slots back at a rest. */
+export interface SheetSlotRestore {
+  pool: 'spellcasting' | 'pact';
+  budgetKind: 'half_level' | 'half_max' | 'all';
+  classRef: Ref | null;
+  rounding: 'down' | 'up';
+  maxSlotLevel: number | null;
+}
+
+/** A reaction that halves or reduces incoming damage. */
+export interface SheetActionMitigation {
+  trigger: MitigationTrigger;
+  operation: MitigationOperation;
+  dice: string | null;
+  ability: AbilityCode | null;
+  classRef: Ref | null;
+  /** The class level multiplier; Slow Fall is 5. */
+  multiplier: number;
+}
+
+/** A reaction that rerolls a failed save, with the bonus the roll adds. */
+export interface SheetActionReroll {
+  trigger: 'save_failed';
+  bonusKind: RerollBonusKind;
+  amount: number | null;
+  ability: AbilityCode | null;
+  classRef: Ref | null;
 }
 
 export interface ActionDetail {
@@ -234,6 +384,21 @@ export interface ActionDetail {
   owner: Ref;
   costs: ActionCost[];
   steps: ActionStep[];
+  /** The rest boundary this action runs at, if any. */
+  trigger?: RestTrigger | null;
+  /** Its own uses, tracked with the same counters a resource uses. */
+  oncePer?: RestUse | null;
+  /** An action that restores slots instead of rolling. */
+  slotRestore?: SheetSlotRestore | null;
+  /** An action that halves or reduces incoming damage. */
+  mitigation?: SheetActionMitigation | null;
+  /** The Metamagic options a spell action may use, when the character knows
+   *  the feature. */
+  metamagics?: SheetMetamagicContent[];
+  /** The option chosen for this cast; a copy, not content. */
+  metamagic?: SheetMetamagicContent | null;
+  /** An action that rerolls a failed save. */
+  reroll?: SheetActionReroll | null;
   /** Weapon and unarmed rows: the reach or the normal/long pair, in feet. */
   range?: ActionRange | null;
   /** Spell rows: the pack's own words ("120 feet", "Self"), because a spell's
@@ -275,7 +440,10 @@ export type EffectRollKind =
   | 'flat'
   | 'dice'
   | 'reroll_higher'
-  | 'reroll_lower';
+  | 'reroll_lower'
+  | 'proficiency'
+  | 'ability'
+  | 'level';
 
 export interface SheetEffectAbilityModifier {
   ability: AbilityCode;
@@ -286,15 +454,36 @@ export interface SheetEffectAbilityModifier {
   setsToPersonalMax: boolean;
 }
 
+/** A base AC formula or a flat AC bonus, as the sheet reads it. */
+export interface SheetEffectArmourClass {
+  kind: 'formula' | 'bonus';
+  base: number;
+  /** The abilities a formula adds; empty for a bonus. */
+  abilities: AbilityCode[];
+  requiresNoArmour: boolean;
+  requiresNoShield: boolean;
+  /** Skips medium and heavy armour but allows light armour (Bladesong). */
+  requiresNoHeavyArmour: boolean;
+}
+
 export interface SheetEffectRollModifier {
+  /** The content row, used to remember a limited rider's spent state. */
+  id: number;
   scope: EffectRollScope;
-  /** The scope's own ability filter; null means any ability. */
+  /** The row's own ability filter; null means any ability. */
   ability: AbilityCode | null;
   kind: EffectRollKind;
   amount: number;
   dice: string | null;
   damageType: Ref | null;
   trigger: string | null;
+  /** `ability` only: the ability whose modifier the row scales. */
+  basis: AbilityCode | null;
+  multiplier: { numerator: number; denominator: number };
+  /** Null means always; the bases are skipped without a context otherwise. */
+  when: PackRollCondition | null;
+  /** A rider that fires once per turn or once per rest. */
+  limit: 'none' | 'turn' | 'rest';
 }
 
 export type EffectConditionRelation = 'resistant' | 'immune' | 'vulnerable';
@@ -304,10 +493,33 @@ export interface SheetEffectConditionModifier {
   relation: EffectConditionRelation;
 }
 
+export interface SheetEffectDamageModifier {
+  damageType: Ref;
+  relation: DamageRelation;
+}
+
 export interface SheetEffectRecharge {
   interval: 'short_rest' | 'long_rest' | 'permanent';
   max: number;
   shortRestReturns: number | null;
+}
+
+/** One movement mode an effect adds, as a delta from the creature's Speed. */
+export interface SheetEffectSpeed {
+  kind: SpeedKind;
+  delta: number;
+}
+
+/** One sense and its range in feet. */
+export interface SheetSense {
+  kind: SenseKind;
+  rangeFeet: number;
+}
+
+/** A standard action this effect moves to another activation. */
+export interface SheetActionOverride {
+  action: string;
+  activation: 'action' | 'bonus_action' | 'reaction' | 'free';
 }
 
 /** One effect a character owns, flattened whatever the owner was. An effect
@@ -318,13 +530,23 @@ export interface SheetEffect {
   /** The content row that carries the effect. */
   source: Ref;
   name: string;
-  speedDelta: number;
-  darkvision: number | null;
+  speeds: SheetEffectSpeed[];
+  senses: SheetSense[];
   abilityModifiers: SheetEffectAbilityModifier[];
+  armourClass: SheetEffectArmourClass | null;
   rollModifiers: SheetEffectRollModifier[];
+  /** True when only an open active row makes this effect apply: a timed
+   *  feature's effect must not stay on after its window closes. */
+  requiresActive: boolean;
   critThreshold: number | null;
   weaponProperties: WeaponProperty[];
   conditionModifiers: SheetEffectConditionModifier[];
+  damageModifiers: SheetEffectDamageModifier[];
+  saveProficiencies: AbilityCode[];
+  /** Standard actions the effect takes with a different activation. */
+  actionOverrides: SheetActionOverride[];
+  /** Actions the window adds on top of the turn's own. */
+  extraActions: number;
   recharge: SheetEffectRecharge | null;
 }
 
@@ -347,6 +569,8 @@ export interface SheetData {
   /** The text behind each condition name, for the sheet's explanation. */
   conditionContent: SheetConditionInfo[];
   uses: CharacterEffectUses[];
+  /** A feature action's once-per-rest uses. */
+  actionUses: CharacterActionUse[];
   spellSlots: CharacterSpellSlotSpend[];
   rollLog: CharacterRollLogEntry[];
   /** Content the derived panel needs: the ability behind each skill, the
@@ -357,6 +581,8 @@ export interface SheetData {
   items: SheetItemContent[];
   spells: SheetSpellContent[];
   features: SheetFeatureContent[];
+  metamagics?: SheetMetamagicContent[];
+  spellFreeCasts?: SheetSpellFreeCast[];
   effects: SheetEffect[];
   training: SheetTraining;
   speed: number | null;
@@ -473,6 +699,32 @@ export interface SheetFeatureContent {
   ownerName: string;
   /** The feature's own level; null for a species, variant or background one. */
   level: number | null;
+  /** The spells this feature's picks cast without a slot, if any. */
+  freeCast?: 'at_will' | 'short_rest' | 'long_rest' | null;
+  /** The pool that tracks a once-per-rest free cast; null for at-will. */
+  freeCastResource?: Ref | null;
+  /** The feature offers a Metamagic option choice. */
+  metamagic?: boolean;
+}
+
+/** A Metamagic option the character can apply to a spell. `resource` is the
+ *  pool its `cost` is spent from; null means the sheet only prints the cost. */
+export interface SheetMetamagicContent {
+  ref: Ref;
+  name: string;
+  description: string | null;
+  cost: number;
+  resource: Ref | null;
+  effect?: PackMetamagicEffect | null;
+}
+
+/** A fixed spell a feature casts without a slot at a rest boundary. */
+export interface SheetSpellFreeCast {
+  feature: Ref;
+  spell: Ref;
+  interval: 'short_rest' | 'long_rest';
+  /** The one-use pool; null for an at-will free cast. */
+  resource?: Ref | null;
 }
 
 export interface SheetTraining {
@@ -497,6 +749,8 @@ export interface SheetClassContent {
   level: number;
   /** The die a short rest spends for this class. */
   hitDie: number;
+  /** The unarmed damage die this class substitutes, at the reached level. */
+  martialDie?: number | null;
   spellcastingAbility: AbilityCode | null;
   castingProgression: CastingProgression;
 }
@@ -511,10 +765,20 @@ export interface SheetDerived {
   initiative: number;
   speed: number | null;
   speedBase: number | null;
+  /** Every mode the character has: walk, plus each mode an effect names. */
+  speeds: SheetSpeed[];
+  /** The highest range for each sense the character has. */
+  senses: SheetSense[];
   saves: SavingThrowSummary[];
   skills: SkillSummary[];
   passives: PassiveSummary[];
   spellcasting: SpellcastingSummary[];
+}
+
+/** One movement mode as the derived panel prints it. */
+export interface SheetSpeed {
+  kind: SpeedKind;
+  value: number;
 }
 
 export interface SavingThrowSummary {
@@ -558,6 +822,8 @@ export interface SheetCombatSave {
   combat: CombatState;
   conditions: CharacterCondition[];
   uses: CharacterEffectUses[];
+  /** A feature action's once-per-rest uses. */
+  actionUses: CharacterActionUse[];
   spellSlots: CharacterSpellSlotSpend[];
   rollLog: CharacterRollLogEntry[];
   armourClassOverride: number | null;

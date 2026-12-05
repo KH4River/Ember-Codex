@@ -57,6 +57,7 @@ const healStep = {
   note: null,
   duration: null,
   condition: null,
+  effect: null,
   concentration: false,
   resource: null,
   amount: null,

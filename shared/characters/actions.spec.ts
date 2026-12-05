@@ -6,11 +6,12 @@ import type {
   ActionDetail,
   ActionStep,
   SheetClassContent,
+  SheetEffect,
   SheetItemContent,
   SheetSpellContent,
   SheetWeaponContent,
 } from '../models/Sheet';
-import { actionNeedsRow, actionProducesRoll, deriveActions, spellCastAt } from './actions';
+import { actionNeedsRow, actionProducesRoll, deriveActions, mitigationFlat, rerollBonus, spellCastAt } from './actions';
 import type { ActionInput } from './actions';
 import { emptyCharacter } from './emptyCharacter';
 
@@ -179,6 +180,13 @@ describe('derived actions', () => {
     });
     expect(render(unarmed.steps[1].label)).toContain('DC 13');
     expect(render(unarmed.steps[2].label)).toContain('DC 13');
+  });
+
+  it('uses the best martial die a class grants', () => {
+    const derived = deriveActions(input({ classes: [mage({ martialDie: 8 })] }));
+    const unarmed = actionFor(derived, 'core/unarmed-strike');
+
+    expect(unarmed.steps[0].damage).toEqual([{ dice: '1d8', type: 'bludgeoning' }]);
   });
 
   it('derives a weapon attack with the ability, proficiency and damage the rules name', () => {
@@ -425,6 +433,52 @@ describe('derived actions', () => {
     expect(cast.steps.some((step) => step.concentration)).toBe(false);
   });
 
+  it('starts the effect a spell carries instead of a bare concentration note', () => {
+    const ward: SheetEffect = {
+      ref: 'test/ward',
+      source: 'test/spell',
+      name: 'Ward',
+      speeds: [],
+      senses: [],
+      abilityModifiers: [],
+      armourClass: {
+        kind: 'bonus',
+        base: 5,
+        abilities: [],
+        requiresNoArmour: false,
+        requiresNoShield: false,
+        requiresNoHeavyArmour: false,
+      },
+      rollModifiers: [],
+      requiresActive: true,
+      critThreshold: null,
+      weaponProperties: [],
+      conditionModifiers: [],
+      damageModifiers: [],
+      saveProficiencies: [],
+      actionOverrides: [],
+      extraActions: 0,
+      recharge: null,
+    };
+    const derived = deriveActions(
+      input({
+        classes: [mage()],
+        spells: [spell({ name: 'Shield', duration: '1 round' })],
+        effects: [ward],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/spell:test/mage');
+    expect(cast.steps).toEqual([
+      expect.objectContaining({
+        kind: 'apply_effect',
+        effect: 'test/ward',
+        duration: { kind: 'rounds', amount: 1, expiresOn: 'turn_end' },
+        concentration: false,
+      }),
+    ]);
+  });
+
   it('logs the save DC a spell produces instead of rolling the character’s save', () => {
     const derived = deriveActions(
       input({
@@ -526,6 +580,205 @@ describe('derived actions', () => {
     ).toEqual([0, 0, 0]);
   });
 
+  it('casts a spell the character picked for a free-cast feature without a slot', () => {
+    const owner = character({
+      featureChoices: [
+        {
+          feature: 'test/spell-mastery',
+          choiceKey: 'mastery-1',
+          pickNo: 1,
+          payload: { spell: 'test/mastered' },
+        },
+      ],
+    });
+    const derived = deriveActions(
+      input({
+        character: owner,
+        classes: [mage()],
+        spells: [spell({ ref: 'test/mastered', level: 1 })],
+        features: [
+          {
+            ref: 'test/spell-mastery',
+            name: 'Spell Mastery',
+            description: null,
+            ownerKind: 'class',
+            owner: 'test/mage',
+            ownerName: 'Mage',
+            level: 18,
+            freeCast: 'at_will',
+          },
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/mastered:test/mage');
+    expect(cast.costs).toEqual([]);
+  });
+
+  it('names the Metamagic options the character picked', () => {
+    const owner = character({
+      featureChoices: [
+        {
+          feature: 'test/metamagic',
+          choiceKey: 'metamagic',
+          pickNo: 1,
+          payload: { valueText: 'test/quickened' },
+        },
+      ],
+    });
+    const derived = deriveActions(
+      input({
+        character: owner,
+        classes: [mage()],
+        spells: [spell({ ref: 'test/bolt', level: 1 })],
+        features: [
+          {
+            ref: 'test/metamagic',
+            name: 'Metamagic',
+            description: null,
+            ownerKind: 'class',
+            owner: 'test/mage',
+            ownerName: 'Mage',
+            level: 2,
+            metamagic: true,
+          },
+        ],
+        metamagics: [
+          {
+            ref: 'test/quickened',
+            name: 'Quickened Spell',
+            description: null,
+            cost: 2,
+            resource: 'test/sorcery-points',
+          },
+          {
+            ref: 'test/subtle',
+            name: 'Subtle Spell',
+            description: null,
+            cost: 1,
+            resource: 'test/sorcery-points',
+          },
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/bolt:test/mage');
+    expect(cast.metamagics).toEqual([
+      {
+        ref: 'test/quickened',
+        name: 'Quickened Spell',
+        description: null,
+        cost: 2,
+        resource: 'test/sorcery-points',
+      },
+    ]);
+  });
+
+  it('casts a fixed free spell without a slot once its feature is owned', () => {
+    const derived = deriveActions(
+      input({
+        classes: [mage()],
+        spells: [spell({ ref: 'test/smite', level: 1 })],
+        features: [
+          {
+            ref: 'test/smite-feature',
+            name: 'Smite',
+            description: null,
+            ownerKind: 'class',
+            owner: 'test/mage',
+            ownerName: 'Mage',
+            level: 2,
+          },
+        ],
+        spellFreeCasts: [
+          { feature: 'test/smite-feature', spell: 'test/smite', interval: 'long_rest' },
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/smite:test/mage');
+    expect(cast.costs).toEqual([]);
+  });
+
+  it('spends a use from the pool behind a chosen free cast', () => {
+    const owner = character({
+      featureChoices: [
+        {
+          feature: 'test/signature',
+          choiceKey: 'signature',
+          pickNo: 1,
+          payload: { spell: 'test/signature-spell' },
+        },
+      ],
+    });
+    const derived = deriveActions(
+      input({
+        character: owner,
+        classes: [mage()],
+        spells: [spell({ ref: 'test/signature-spell', level: 3 })],
+        features: [
+          {
+            ref: 'test/signature',
+            name: 'Signature Spells',
+            description: null,
+            ownerKind: 'class',
+            owner: 'test/mage',
+            ownerName: 'Mage',
+            level: 20,
+            freeCast: 'short_rest',
+            freeCastResource: 'test/signature-pool',
+          },
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/signature-spell:test/mage');
+    expect(cast.costs).toEqual([
+      expect.objectContaining({
+        kind: 'resource',
+        resource: 'test/signature-pool',
+        amount: 1,
+      }),
+    ]);
+  });
+
+  it('spends a use from the pool behind a fixed free cast', () => {
+    const derived = deriveActions(
+      input({
+        classes: [mage()],
+        spells: [spell({ ref: 'test/smite', level: 1 })],
+        features: [
+          {
+            ref: 'test/smite-feature',
+            name: 'Smite',
+            description: null,
+            ownerKind: 'class',
+            owner: 'test/mage',
+            ownerName: 'Mage',
+            level: 2,
+          },
+        ],
+        spellFreeCasts: [
+          {
+            feature: 'test/smite-feature',
+            spell: 'test/smite',
+            interval: 'long_rest',
+            resource: 'test/smite-pool',
+          },
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/smite:test/mage');
+    expect(cast.costs).toEqual([
+      expect.objectContaining({
+        kind: 'resource',
+        resource: 'test/smite-pool',
+        amount: 1,
+      }),
+    ]);
+  });
+
   it('uses the cantrip scaling at or below the character level', () => {
     const owner = character({
       classes: [{ class: 'test/fighter', level: 5, subclass: null }],
@@ -606,6 +859,7 @@ describe('which actions get a row', () => {
     note: null,
     duration: null,
     condition: null,
+    effect: null,
     concentration: false,
     resource: null,
     amount: null,
@@ -653,5 +907,125 @@ describe('which actions get a row', () => {
 
     expect(actionProducesRoll(spend)).toBe(false);
     expect(actionNeedsRow(spend)).toBe(true);
+  });
+
+  it('keeps a reaction that only mitigates or rerolls', () => {
+    const dodge = action({
+      activation: 'reaction',
+      steps: [],
+      mitigation: {
+        trigger: 'hit',
+        operation: 'half',
+        dice: null,
+        ability: null,
+        classRef: null,
+        multiplier: 1,
+      },
+    });
+    const indomitable = action({
+      activation: 'reaction',
+      steps: [],
+      reroll: {
+        trigger: 'save_failed',
+        bonusKind: 'class_level',
+        amount: null,
+        ability: null,
+        classRef: 'test/fighter',
+      },
+    });
+
+    expect(actionProducesRoll(dodge)).toBe(false);
+    expect(actionNeedsRow(dodge)).toBe(true);
+    expect(actionNeedsRow(indomitable)).toBe(true);
+  });
+
+  it('reads a reaction’s flat value from its ability and class level', () => {
+    const context = {
+      classLevel: (ref: string): number => {
+        if (ref === 'test/monk') return 6;
+        if (ref === 'test/fighter') return 5;
+        return 0;
+      },
+      characterLevel: 9,
+      abilityModifier: (ability: AbilityCode): number => {
+        if (ability === 'DEX') return 3;
+        if (ability === 'WIS') return 2;
+        return 0;
+      },
+      proficiencyBonus: 4,
+    };
+
+    expect(
+      mitigationFlat(
+        {
+          trigger: 'hit',
+          operation: 'reduce',
+          dice: '1d10',
+          ability: 'DEX',
+          classRef: 'test/monk',
+          multiplier: 1,
+        },
+        context,
+      ),
+    ).toBe(9);
+    expect(
+      mitigationFlat(
+        {
+          trigger: 'fall',
+          operation: 'reduce',
+          dice: null,
+          ability: null,
+          classRef: 'test/monk',
+          multiplier: 5,
+        },
+        context,
+      ),
+    ).toBe(30);
+  });
+
+  it('reads a reroll bonus from its kind and references', () => {
+    const context = {
+      classLevel: (ref: string): number => (ref === 'test/fighter' ? 5 : 0),
+      characterLevel: 9,
+      abilityModifier: (ability: AbilityCode): number => (ability === 'WIS' ? 2 : 0),
+      proficiencyBonus: 4,
+    };
+
+    expect(
+      rerollBonus(
+        {
+          trigger: 'save_failed',
+          bonusKind: 'class_level',
+          amount: null,
+          ability: null,
+          classRef: 'test/fighter',
+        },
+        context,
+      ),
+    ).toBe(5);
+    expect(
+      rerollBonus(
+        {
+          trigger: 'save_failed',
+          bonusKind: 'ability_modifier',
+          amount: null,
+          ability: 'WIS',
+          classRef: null,
+        },
+        context,
+      ),
+    ).toBe(2);
+    expect(
+      rerollBonus(
+        {
+          trigger: 'save_failed',
+          bonusKind: 'proficiency_bonus',
+          amount: null,
+          ability: null,
+          classRef: null,
+        },
+        context,
+      ),
+    ).toBe(4);
   });
 });

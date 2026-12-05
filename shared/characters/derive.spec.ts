@@ -1,5 +1,5 @@
 import { characterFixture } from '../testing/character-fixture';
-import type { SheetData, SheetEffect } from '../models/Sheet';
+import type { SheetData, SheetEffect, SheetEffectRollModifier, SheetItemContent } from '../models/Sheet';
 
 import {
   abilityModifier,
@@ -10,6 +10,7 @@ import {
   derivedHpMaxForClasses,
   effectRollBonus,
   effectiveAbilityScore,
+  liveEffects,
 } from './derive';
 
 function effect(overrides: Partial<SheetEffect> = {}): SheetEffect {
@@ -17,13 +18,19 @@ function effect(overrides: Partial<SheetEffect> = {}): SheetEffect {
     ref: 'test/effect',
     source: 'test/source',
     name: 'Test Effect',
-    speedDelta: 0,
-    darkvision: null,
+    speeds: [],
+    senses: [],
     abilityModifiers: [],
+    armourClass: null,
     rollModifiers: [],
+    requiresActive: false,
     critThreshold: null,
     weaponProperties: [],
     conditionModifiers: [],
+    damageModifiers: [],
+    saveProficiencies: [],
+    actionOverrides: [],
+    extraActions: 0,
     recharge: null,
     ...overrides,
   };
@@ -46,6 +53,7 @@ function basicSheet(overrides: Partial<SheetData> = {}): SheetData {
     conditions: [],
     conditionContent: [],
     uses: [],
+    actionUses: [],
     spellSlots: [],
     rollLog: [],
     skills: [],
@@ -59,6 +67,43 @@ function basicSheet(overrides: Partial<SheetData> = {}): SheetData {
     useDetails: [],
     spellSlotMax: [],
     ...overrides,
+  };
+}
+
+function rollModifier(overrides: Partial<SheetEffectRollModifier> = {}): SheetEffectRollModifier {
+  return {
+    scope: 'ability_check',
+    ability: null,
+    kind: 'flat',
+    amount: 0,
+    dice: null,
+    damageType: null,
+    trigger: null,
+    id: 0,
+    limit: 'none',
+    basis: null,
+    multiplier: { numerator: 1, denominator: 1 },
+    when: null,
+    ...overrides,
+  };
+}
+
+function armourItem(
+  ref: string,
+  type: 'medium' | 'shield',
+  baseAc: number,
+  maxDexBonus: number | null,
+): SheetItemContent {
+  return {
+    ref,
+    name: ref,
+    weight: 0,
+    costCp: 0,
+    requiresAttunement: false,
+    isMagicalItem: false,
+    hasEffects: false,
+    armour: { type, baseAc, maxDexBonus, stealthDisadvantage: false },
+    weapon: null,
   };
 }
 
@@ -119,6 +164,7 @@ describe('derived character values', () => {
       conditions: [],
       conditionContent: [],
       uses: [],
+      actionUses: [],
       spellSlots: [],
       rollLog: [],
       skills: [
@@ -208,7 +254,7 @@ describe('derived character values', () => {
   it('adds a speed effect to the species base, below a manual override', () => {
     const sheet = basicSheet({
       speed: 30,
-      effects: [effect({ speedDelta: 5 })],
+      effects: [effect({ speeds: [{ kind: 'walk', delta: 5 }] })],
     });
 
     expect(deriveSheet(sheet).speed).toBe(35);
@@ -222,6 +268,42 @@ describe('derived character values', () => {
     });
     expect(overridden.speed).toBe(25);
     expect(overridden.speedBase).toBe(35);
+  });
+
+  it('adds a movement mode to the walk speed and keeps the highest sense', () => {
+    const sheet = basicSheet({
+      speed: 30,
+      effects: [
+        effect({
+          speeds: [
+            { kind: 'walk', delta: 10 },
+            { kind: 'fly', delta: 20 },
+            { kind: 'climb', delta: 0 },
+          ],
+          senses: [{ kind: 'darkvision', rangeFeet: 60 }],
+        }),
+        effect({
+          ref: 'test/effect-two',
+          name: 'Second Effect',
+          senses: [
+            { kind: 'darkvision', rangeFeet: 120 },
+            { kind: 'blindsight', rangeFeet: 30 },
+          ],
+        }),
+      ],
+    });
+
+    const derived = deriveSheet(sheet);
+
+    expect(derived.speeds).toEqual([
+      { kind: 'walk', value: 40 },
+      { kind: 'fly', value: 60 },
+      { kind: 'climb', value: 40 },
+    ]);
+    expect(derived.senses).toEqual([
+      { kind: 'darkvision', rangeFeet: 120 },
+      { kind: 'blindsight', rangeFeet: 30 },
+    ]);
   });
 
   it('keeps the derived armour class under a manual override', () => {
@@ -295,6 +377,11 @@ describe('derived character values', () => {
             dice: null,
             damageType: null,
             trigger: null,
+            id: 0,
+            limit: 'none',
+            basis: null,
+            multiplier: { numerator: 1, denominator: 1 },
+            when: null,
           },
         ],
       }),
@@ -315,6 +402,11 @@ describe('derived character values', () => {
           dice: null,
           damageType: null,
           trigger: null,
+          id: 0,
+          limit: 'none',
+          basis: null,
+          multiplier: { numerator: 1, denominator: 1 },
+          when: null,
         },
       ],
     });
@@ -328,6 +420,11 @@ describe('derived character values', () => {
           dice: null,
           damageType: null,
           trigger: null,
+          id: 0,
+          limit: 'none',
+          basis: null,
+          multiplier: { numerator: 1, denominator: 1 },
+          when: null,
         },
       ],
     });
@@ -335,5 +432,279 @@ describe('derived character values', () => {
     expect(effectRollBonus([advantage], ['initiative'], null).mode).toBe('advantage');
     expect(effectRollBonus([advantage, disadvantage], ['initiative'], null).mode).toBe('normal');
     expect(criticalThreshold([effect({ critThreshold: 19 })])).toBe(19);
+  });
+
+  it('adds half the proficiency bonus only where the check lacks it (Jack of All Trades)', () => {
+    const jack = effect({
+      rollModifiers: [
+        {
+          scope: 'ability_check',
+          ability: null,
+          kind: 'proficiency',
+          amount: 0,
+          dice: null,
+          damageType: null,
+          trigger: null,
+          id: 0,
+          limit: 'none',
+          basis: null,
+          multiplier: { numerator: 1, denominator: 2 },
+          when: { kind: 'not_proficient' },
+        },
+      ],
+    });
+    const sheet = basicSheet({
+      effects: [jack],
+      skills: [
+        { ref: 'my-homebrew/stealth', name: 'Stealth', ability: 'DEX' },
+        { ref: 'my-homebrew/arcana', name: 'Arcana', ability: 'INT' },
+      ],
+    });
+
+    const derived = deriveSheet(sheet);
+    const stealth = derived.skills.find((skill) => skill.ref === 'my-homebrew/stealth');
+    const arcana = derived.skills.find((skill) => skill.ref === 'my-homebrew/arcana');
+
+    // Level 5 gives a proficiency bonus of 3, so half of it is 1.
+    expect(stealth?.modifier).toBe(abilityModifier(15) + 3);
+    expect(arcana?.modifier).toBe(abilityModifier(10) + 1);
+    expect(derived.saves.find((save) => save.ability === 'DEX')?.modifier).toBe(
+      abilityModifier(15),
+    );
+  });
+
+  it('scales an ability or level basis by its fraction, and skips a conditional row without a context', () => {
+    const context = {
+      proficiencyBonus: 3,
+      proficient: false,
+      abilityScores: { STR: 17, DEX: 15, CON: 14, INT: 10, WIS: 13, CHA: 8 },
+      level: 5,
+    };
+    const abilityBasis = effect({
+      rollModifiers: [
+        {
+          scope: 'ability_check',
+          ability: 'STR',
+          kind: 'ability',
+          amount: 0,
+          dice: null,
+          damageType: null,
+          trigger: null,
+          id: 0,
+          limit: 'none',
+          basis: 'STR',
+          multiplier: { numerator: 1, denominator: 2 },
+          when: null,
+        },
+      ],
+    });
+    const levelBasis = effect({
+      rollModifiers: [
+        {
+          scope: 'ability_check',
+          ability: null,
+          kind: 'level',
+          amount: 0,
+          dice: null,
+          damageType: null,
+          trigger: null,
+          id: 0,
+          limit: 'none',
+          basis: null,
+          multiplier: { numerator: 1, denominator: 2 },
+          when: null,
+        },
+      ],
+    });
+
+    expect(effectRollBonus([abilityBasis], ['ability_check'], 'STR', context).modifier).toBe(1);
+    expect(effectRollBonus([levelBasis], ['ability_check'], 'STR', context).modifier).toBe(2);
+    expect(effectRollBonus([abilityBasis], ['ability_check'], 'STR')).toEqual({
+      modifier: 0,
+      mode: 'normal',
+      dice: [],
+      notes: [],
+      usedTurn: [],
+      usedRest: [],
+    });
+  });
+
+  it('applies a timed effect only while its active row is open', () => {
+    const rage = effect({
+      ref: 'test/rage',
+      requiresActive: true,
+      rollModifiers: [
+        {
+          scope: 'save',
+          ability: 'STR',
+          kind: 'advantage',
+          amount: 0,
+          dice: null,
+          damageType: null,
+          trigger: null,
+          id: 0,
+          limit: 'none',
+          basis: null,
+          multiplier: { numerator: 1, denominator: 1 },
+          when: null,
+        },
+      ],
+    });
+    const open = basicSheet({
+      effects: [rage],
+      activeEffects: [
+        {
+          id: 1,
+          spell: null,
+          feature: null,
+          item: null,
+          effect: 'test/rage',
+          name: 'Rage',
+          durationKind: 'minutes',
+          durationAmount: 1,
+          remaining: 10,
+          expiresOn: 'turn_end',
+          concentration: false,
+          note: null,
+          startedRound: 0,
+        },
+      ],
+    });
+    const closed = basicSheet({ effects: [rage], activeEffects: [] });
+
+    expect(effectRollBonus(liveEffects(open), ['save'], 'STR').mode).toBe('advantage');
+    expect(effectRollBonus(liveEffects(closed), ['save'], 'STR').mode).toBe('normal');
+  });
+
+  it('takes the best unarmored formula, and ignores it in body armour', () => {
+    const monk = effect({
+      armourClass: {
+        kind: 'formula',
+        base: 10,
+        abilities: ['DEX', 'WIS'],
+        requiresNoArmour: true,
+        requiresNoShield: true,
+        requiresNoHeavyArmour: false,
+      },
+    });
+    const sheet = basicSheet({ effects: [monk] });
+
+    // DEX 15 (+2) and WIS 13 (+1) beat the unarmored default of 12.
+    expect(deriveSheet(sheet).armourClass).toBe(13);
+
+    const armoured = deriveSheet({
+      ...sheet,
+      character: {
+        ...sheet.character,
+        items: [{ item: 'pack/chain-shirt', quantity: 1, equipped: true, attuned: false }],
+      },
+      items: [armourItem('pack/chain-shirt', 'medium', 13, 2)],
+    });
+    expect(armoured.armourClass).toBe(15);
+  });
+
+  it('adds a flat AC bonus and honours each formula shield gate', () => {
+    const shieldSpell = effect({
+      armourClass: {
+        kind: 'bonus',
+        base: 5,
+        abilities: [],
+        requiresNoArmour: false,
+        requiresNoShield: false,
+        requiresNoHeavyArmour: false,
+      },
+    });
+    expect(deriveSheet(basicSheet({ effects: [shieldSpell] })).armourClass).toBe(17);
+
+    const monk = effect({
+      armourClass: {
+        kind: 'formula',
+        base: 10,
+        abilities: ['DEX', 'WIS'],
+        requiresNoArmour: true,
+        requiresNoShield: true,
+        requiresNoHeavyArmour: false,
+      },
+    });
+    const barbarian = effect({
+      armourClass: {
+        kind: 'formula',
+        base: 10,
+        abilities: ['DEX', 'CON'],
+        requiresNoArmour: true,
+        requiresNoShield: false,
+        requiresNoHeavyArmour: false,
+      },
+    });
+    const withShield = basicSheet({
+      effects: [monk, barbarian],
+      character: {
+        ...characterFixture,
+        items: [{ item: 'pack/shield', quantity: 1, equipped: true, attuned: false }],
+      },
+      items: [armourItem('pack/shield', 'shield', 2, null)],
+    });
+
+    // Barbarian 10 + DEX 2 + CON 2 = 14 and keeps the shield's +2; the Monk
+    // formula is skipped because a shield is wielded.
+    expect(deriveSheet(withShield).armourClass).toBe(16);
+  });
+
+  it('spends a turn-limited rider once per turn', () => {
+    const rider = effect({
+      rollModifiers: [
+        rollModifier({ id: 7, scope: 'weapon_damage', kind: 'flat', amount: 2, limit: 'turn' }),
+      ],
+    });
+
+    const first = effectRollBonus([rider], ['weapon_damage'], 'STR');
+    expect(first.modifier).toBe(2);
+    expect(first.usedTurn).toEqual([7]);
+
+    const second = effectRollBonus([rider], ['weapon_damage'], 'STR', undefined, {
+      turn: new Set([7]),
+      rest: new Set(),
+    });
+    expect(second.modifier).toBe(0);
+    expect(second.usedTurn).toEqual([]);
+  });
+
+  it('marks a save proficient when a live effect grants it', () => {
+    const sheet = basicSheet({
+      effects: [effect({ saveProficiencies: ['WIS'] })],
+    });
+
+    expect(deriveSheet(sheet).saves.find((save) => save.ability === 'WIS')?.proficient).toBe(
+      true,
+    );
+  });
+
+  it('adds a spell save DC and attack bonus from a live effect', () => {
+    const effects = [
+      effect({
+        rollModifiers: [
+          rollModifier({ scope: 'spell_save_dc', kind: 'flat', amount: 1 }),
+          rollModifier({ scope: 'spell_attack', kind: 'flat', amount: 2 }),
+        ],
+      }),
+    ];
+    const sheet = basicSheet({
+      effects,
+      classes: [
+        {
+          ref: 'test/mage',
+          name: 'Mage',
+          level: 1,
+          hitDie: 6,
+          spellcastingAbility: 'INT',
+          castingProgression: 'full',
+        },
+      ],
+    });
+
+    const casting = deriveSheet(sheet).spellcasting[0];
+    // Character level 5 gives PB 3; INT 10 is +0.
+    expect(casting.saveDc).toBe(8 + 3 + 1);
+    expect(casting.attackBonus).toBe(3 + 2);
   });
 });

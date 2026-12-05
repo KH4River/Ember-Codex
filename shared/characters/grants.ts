@@ -40,13 +40,15 @@ export interface GrantSelection {
 
 
 
-/** What kind of feat each grant kind offers. Weapon mastery picks a weapon, so
- *  it has no feat category. */
-const FEAT_CATEGORY_BY_KIND = {
-  asi_or_feat: 'general',
-  epic_boon: 'epic_boon',
-  fighting_style: 'fighting_style',
-} as const satisfies Record<string, FeatCategory>;
+/** What kind of feat each grant kind offers. An Ability Score Improvement
+ *  takes a General or an Origin feat; a Fighting Style or an Epic Boon takes
+ *  only its own category. Weapon mastery picks a weapon, so it has no feat
+ *  pool. */
+const FEAT_CATEGORIES_BY_KIND = {
+  asi_or_feat: ['general', 'origin'],
+  epic_boon: ['epic_boon'],
+  fighting_style: ['fighting_style'],
+} as const satisfies Record<string, readonly FeatCategory[]>;
 
 export function grantKindLabel(
   kind: string,
@@ -56,11 +58,11 @@ export function grantKindLabel(
   return kind.replace(/_/g, ' ');
 }
 
-export function featCategoryFor(kind: string): FeatCategory | null {
-  if (kind in FEAT_CATEGORY_BY_KIND) {
-    return FEAT_CATEGORY_BY_KIND[kind as keyof typeof FEAT_CATEGORY_BY_KIND];
+export function featCategoriesFor(kind: string): readonly FeatCategory[] {
+  if (kind in FEAT_CATEGORIES_BY_KIND) {
+    return FEAT_CATEGORIES_BY_KIND[kind as keyof typeof FEAT_CATEGORIES_BY_KIND];
   }
-  return null;
+  return [];
 }
 
 /** A feat whose name is also a feature the class gains at this level is that

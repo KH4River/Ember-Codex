@@ -13,18 +13,24 @@ import type {
   ActionDetail,
   ActionStep,
   AttackProficiency,
+  RerollBonusKind,
+  SheetActionMitigation,
+  SheetActionReroll,
   SheetClassContent,
   SheetEffect,
   SheetFeatureContent,
   SheetItemContent,
+  SheetMetamagicContent,
   SheetResource,
   SheetSpellContent,
   SheetSpellDamage,
+  SheetSpellFreeCast,
   SheetSpellScaling,
   SheetTraining,
   SheetWeaponContent,
 } from '../models/Sheet';
 import { durationFromProse, isInstantaneous } from './combat';
+import type { ResourceContext } from './combat';
 import { abilityModifier, effectiveAbilityScore } from './derive';
 
 /** What every character can do, derived from the rules and the equip list.
@@ -56,6 +62,10 @@ export interface ActionInput {
   resources?: readonly SheetResource[];
   /** The owned features, whose prose says what action a pool costs. */
   features?: readonly SheetFeatureContent[];
+  /** The Metamagic options installed, filtered by the character's picks. */
+  metamagics?: readonly SheetMetamagicContent[];
+  /** Fixed spells a feature casts without a slot. */
+  spellFreeCasts?: readonly SheetSpellFreeCast[];
 }
 
 /** The character owns the core actions, not a pack. */
@@ -136,6 +146,12 @@ const STANDARD_ACTIONS: readonly StandardDefinition[] = [
     noteKey: 'action.standard.opportunity.note',
   },
 ];
+
+/** The standard action keys a pack may move to another activation. The SQL
+ *  CHECK names the same set; an effect override outside it is a typo. */
+export const STANDARD_ACTION_KEYS: readonly string[] = STANDARD_ACTIONS.map(
+  (entry) => entry.key,
+);
 
 const MASTERY_LINES: Record<MasteryProperty, MessageKey> = {
   cleave: 'action.mastery.cleave.line',
@@ -222,10 +238,13 @@ export function actionProducesRoll(action: ActionDetail): boolean {
 
 /** An action earns its own row when it rolls something or spends something.
  *  Dash, Dodge and the other log-only standard actions do not: eleven rows of
- *  buttons that only write a note bury the two rows the player presses. */
+ *  buttons that only write a note bury the two rows the player presses. A
+ *  reaction has no step of its own, so its mitigation or reroll is the roll. */
 export function actionNeedsRow(action: ActionDetail): boolean {
   if (actionProducesRoll(action)) return true;
   if (action.costs.length > 0) return true;
+  if (action.mitigation !== undefined && action.mitigation !== null) return true;
+  if (action.reroll !== undefined && action.reroll !== null) return true;
   return action.steps.some((step) => step.kind === 'spend' || step.kind === 'regain');
 }
 
@@ -249,6 +268,10 @@ function standardActions(): ActionDetail[] {
 function unarmedActions(input: ActionInput): ActionDetail[] {
   const strength = modifierOf(input.character, 'STR', input.effects ?? []);
   const dc = 8 + strength + input.proficiencyBonus;
+  const martialDie = input.classes.reduce(
+    (best, entry) => Math.max(best, entry.martialDie ?? 0),
+    0,
+  );
   return [
     {
       ref: `${CORE}/unarmed-strike`,
@@ -267,7 +290,7 @@ function unarmedActions(input: ActionInput): ActionDetail[] {
         attackStep({
           ability: 'STR',
           proficiency: 'weapon',
-          damageDice: '1',
+          damageDice: martialDie > 0 ? `1d${martialDie}` : '1',
           damageType: 'bludgeoning',
           damageBonus: strength,
           label: message('action.unarmed.damage'),
@@ -523,6 +546,7 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
       note: null,
       duration: null,
       condition: null,
+      effect: null,
       concentration: false,
       resource: null,
       amount: null,
@@ -541,12 +565,24 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     }
   }
   if (spell.heal !== null) steps.push(healStep(spell.heal));
-  if (spell.concentration && !isInstantaneous(spell.duration)) {
+  // A spell's own effect starts when the spell is cast, and the active row is
+  // what makes its rows live. It replaces the generic concentration note: the
+  // effect carries the same window and a name.
+  const spellEffects = (input.effects ?? []).filter((effect) => effect.source === spell.ref);
+  for (const effect of spellEffects) {
+    steps.push(spellEffectStep(effect, spell));
+  }
+  if (
+    spell.concentration &&
+    !isInstantaneous(spell.duration) &&
+    spellEffects.length === 0
+  ) {
     steps.push(concentrationStep(spell.name, durationFromProse(spell.duration)));
   }
   if (steps.length === 0) steps.push(noteStep(message('action.spell.cast', { name: spell.name })));
 
-  const costs = spellCosts(spell, caster);
+  const freeCast = freeCastFor(input, spell) ?? freeSpellFor(input, spell);
+  const costs = freeCast === null ? spellCosts(spell, caster) : freeCastCosts(freeCast);
   return {
     ref: `spell:${spell.ref}:${spell.classRef ?? 'granted'}`,
     key: spell.ref,
@@ -554,7 +590,7 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     source: 'spell',
     group: 'magic',
     activation: activationOf(spell.castingTime),
-    note: spellNote(spell, caster, ability),
+    note: spellNote(spell, caster, ability, freeCast?.interval ?? null),
     ownerKind: 'spell',
     owner: spell.ref,
     costs,
@@ -563,12 +599,82 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     slotLevel: spell.level,
     slotPool: slotPoolOf(costs),
     scaling: spell.scaling,
+    metamagics: knownMetamagics(input),
   };
 }
 
 function slotPoolOf(costs: readonly ActionCost[]): 'spellcasting' | 'pact' | null {
   const cost = costs.find((entry) => entry.kind === 'spell_slot');
   return cost?.pool ?? null;
+}
+
+/** The free-cast rule a feature grants to the spell the character picked. A
+ *  pick that is not a spell, or a feature without the rule, costs a slot. */
+interface FreeCastUse {
+  interval: 'at_will' | 'short_rest' | 'long_rest';
+  /** The one-use pool; null for an at-will free cast. */
+  resource: Ref | null;
+}
+
+function freeCastFor(
+  input: ActionInput,
+  spell: SheetSpellContent,
+): FreeCastUse | null {
+  const pick = input.character.featureChoices.find(
+    (entry) => 'spell' in entry.payload && entry.payload.spell === spell.ref,
+  );
+  if (pick === undefined) return null;
+  const feature = (input.features ?? []).find((entry) => entry.ref === pick.feature);
+  if (feature?.freeCast === undefined || feature.freeCast === null) return null;
+  return {
+    interval: feature.freeCast,
+    resource: feature.freeCastResource ?? null,
+  };
+}
+
+/** A feature's fixed free cast, once the feature is owned. The row names the
+ *  spell; the resource, when present, tracks the once-per-rest use. */
+function freeSpellFor(
+  input: ActionInput,
+  spell: SheetSpellContent,
+): FreeCastUse | null {
+  const free = (input.spellFreeCasts ?? []).find((entry) => entry.spell === spell.ref);
+  if (free === undefined) return null;
+  const owned = (input.features ?? []).some((entry) => entry.ref === free.feature);
+  if (!owned) return null;
+  return { interval: free.interval, resource: free.resource ?? null };
+}
+
+/** A free cast costs no slot; a once-per-rest one spends a use from its pool.
+ *  The sheet tracks the use and still lets the player cast at zero. */
+function freeCastCosts(free: FreeCastUse): ActionCost[] {
+  if (free.resource === null) return [];
+  return [
+    {
+      kind: 'resource',
+      label: message('action.spell.freeCastUse'),
+      resource: free.resource,
+      level: null,
+      amount: 1,
+      pool: null,
+    },
+  ];
+}
+
+/** The Metamagic options the character picked from a feature that offers the
+ *  choice. A pick stores its ref in `valueText`. */
+function knownMetamagics(input: ActionInput): SheetMetamagicContent[] {
+  const features = new Set(
+    (input.features ?? [])
+      .filter((feature) => feature.metamagic === true)
+      .map((feature) => feature.ref),
+  );
+  const refs = new Set<string>();
+  for (const pick of input.character.featureChoices) {
+    if (!features.has(pick.feature)) continue;
+    if ('valueText' in pick.payload) refs.add(pick.payload.valueText);
+  }
+  return (input.metamagics ?? []).filter((option) => refs.has(option.ref));
 }
 
 /** The same spell cast from a chosen slot. The row keyed by that exact level
@@ -690,15 +796,23 @@ function spellNote(
   spell: SheetSpellContent,
   caster: SheetClassContent | undefined,
   ability: AbilityCode | null,
+  freeCast: 'at_will' | 'short_rest' | 'long_rest' | null = null,
 ): DisplayText | null {
   const notes: DisplayText = [];
   if (spell.granted) notes.push(...message('action.spell.granted'));
   if (spell.ritual) notes.push(...message('action.spell.ritual'));
+  if (freeCast !== null) notes.push(...message(FREE_CAST_KEYS[freeCast]));
   if (caster === undefined && ability !== null) {
     notes.push(...message('action.spell.castWith', { ability }));
   }
   return notes.length === 0 ? null : notes;
 }
+
+const FREE_CAST_KEYS: Record<'at_will' | 'short_rest' | 'long_rest', MessageKey> = {
+  at_will: 'action.spell.freeAtWill',
+  short_rest: 'action.spell.freeShortRest',
+  long_rest: 'action.spell.freeLongRest',
+};
 
 /** A cantrip's scaling is keyed by character level; take the highest row the
  *  character has reached. A leveled spell's scaling waits for a slot choice. */
@@ -756,6 +870,7 @@ function damageStep(damage: SheetSpellDamage): ActionStep {
     note: null,
     duration: null,
     condition: null,
+    effect: null,
     concentration: false,
     resource: null,
     amount: null,
@@ -776,6 +891,7 @@ function healStep(dice: string): ActionStep {
     note: null,
     duration: null,
     condition: null,
+    effect: null,
     concentration: false,
     resource: null,
     amount: null,
@@ -799,7 +915,31 @@ function concentrationStep(
     note: null,
     duration,
     condition: null,
+    effect: null,
     concentration: true,
+    resource: null,
+    amount: null,
+  };
+}
+
+/** A spell that ships its own effect starts that effect, not a bare note. The
+ *  effect stays off the sheet until this step creates the active row. */
+function spellEffectStep(effect: SheetEffect, spell: SheetSpellContent): ActionStep {
+  return {
+    kind: 'apply_effect',
+    label: text(effect.name),
+    ability: null,
+    proficiency: 'none',
+    bonus: 0,
+    damageBonus: 0,
+    dc: null,
+    damage: [],
+    dice: null,
+    note: null,
+    duration: durationFromProse(spell.duration),
+    condition: null,
+    effect: effect.ref,
+    concentration: spell.concentration,
     resource: null,
     amount: null,
   };
@@ -819,6 +959,7 @@ function attackStep(spec: AttackSpec): ActionStep {
     note: null,
     duration: null,
     condition: null,
+    effect: null,
     concentration: false,
     resource: null,
     amount: null,
@@ -839,8 +980,52 @@ function noteStep(value: DisplayText): ActionStep {
     note: null,
     duration: null,
     condition: null,
+    effect: null,
     concentration: false,
     resource: null,
     amount: null,
   };
 }
+
+/** The flat part of a reaction's reduction: Deflect Attacks adds the DEX
+ *  modifier and the Monk level, Slow Fall five times the Monk level. The dice
+ *  stay separate so the sheet rolls them. */
+export function mitigationFlat(
+  mitigation: SheetActionMitigation,
+  context: ResourceContext,
+): number {
+  let total = 0;
+  if (mitigation.ability !== null) {
+    total += context.abilityModifier(mitigation.ability);
+  }
+  if (mitigation.classRef !== null) {
+    total += context.classLevel(mitigation.classRef) * mitigation.multiplier;
+  }
+  return total;
+}
+
+/** The bonus a reroll adds to its new d20, read from the same terms a resource
+ *  maximum uses. A kind whose reference is missing contributes nothing. */
+export function rerollBonus(
+  reroll: SheetActionReroll,
+  context: ResourceContext,
+): number {
+  const read = REROLL_BONUS[reroll.bonusKind];
+  return read(reroll, context);
+}
+
+type RerollReader = (
+  reroll: SheetActionReroll,
+  context: ResourceContext,
+) => number;
+
+const REROLL_BONUS: Record<RerollBonusKind, RerollReader> = {
+  constant: (reroll) => reroll.amount ?? 0,
+  class_level: (reroll, context) => context.classLevel(reroll.classRef ?? ''),
+  character_level: (_reroll, context) => context.characterLevel,
+  half_level: (reroll, context) =>
+    Math.floor(context.classLevel(reroll.classRef ?? '') / 2),
+  ability_modifier: (reroll, context) =>
+    reroll.ability === null ? 0 : context.abilityModifier(reroll.ability),
+  proficiency_bonus: (_reroll, context) => context.proficiencyBonus,
+};

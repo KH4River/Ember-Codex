@@ -275,6 +275,22 @@ export function recoveredUses(
   return Math.max(0, spent - amount);
 }
 
+/** The uses a recovery restores, or null for "all". A term sum wins over the
+ *  fixed amount, which is how Sorcerous Restoration is half a level. */
+export function recoveryTotal(
+  recovery:
+    | { amount?: number; terms?: readonly PackResourceTerm[] }
+    | undefined,
+  context: ResourceContext,
+): number | null {
+  if (recovery === undefined) return null;
+  if (recovery.terms !== undefined && recovery.terms.length > 0) {
+    return resourceMax(recovery.terms, context);
+  }
+  if (recovery.amount === undefined) return null;
+  return Math.max(0, recovery.amount);
+}
+
 export interface DeathSaveCounts {
   successes: number;
   failures: number;

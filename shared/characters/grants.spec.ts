@@ -7,6 +7,7 @@ import type {
 
 import {
   buildGrantPlan,
+  featCategoriesFor,
   grantContentProblems,
   grantPlanProblems,
   syncGrants,
@@ -63,6 +64,13 @@ function bonus(ability: CharacterAsiBonus['ability'], amount: number): Character
 }
 
 describe('grant plan', () => {
+  it('offers General and Origin feats for an ability score improvement', () => {
+    expect(featCategoriesFor('asi_or_feat')).toEqual(['general', 'origin']);
+    expect(featCategoriesFor('epic_boon')).toEqual(['epic_boon']);
+    expect(featCategoriesFor('fighting_style')).toEqual(['fighting_style']);
+    expect(featCategoriesFor('weapon_mastery')).toEqual([]);
+  });
+
   it('opens one slot per pick the class level has reached', () => {
     expect(buildGrantPlan(classes, [fighter]).map((slot) => `${slot.kind}:${slot.pickNo}`)).toEqual([
       'fighting_style:1',
