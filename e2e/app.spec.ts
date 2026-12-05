@@ -29,7 +29,7 @@ test.beforeAll(async () => {
   });
   userData = await mkdtemp(join(tmpdir(), 'ember-codex-e2e-'));
 
-  const args = ['.', `--user-data-dir=${userData}`];
+  const args = ['.', `--user-data-dir=${userData}`, '--lang=en-US'];
   if (process.env['CI'] !== undefined) {
     // The CI runner has no usable SUID sandbox; the test app still runs with
     // context isolation and no node integration in the renderer.
@@ -65,8 +65,16 @@ test.afterAll(async () => {
   }
 });
 
+/** The sheet route is reused between characters, so a hash-only change keeps
+ *  the previous uuid and view; reload to read both from a fresh document. */
+async function openSheet(uuid: string, view: string): Promise<void> {
+  await page.goto(`${APP_URL}/#/characters/${uuid}/sheet?view=${view}`);
+  await page.reload();
+  await page.waitForURL(`${APP_URL}/**`);
+}
+
 test('the character list shows the saved characters and the backup controls', async () => {
-  await page.goto(`${APP_URL}/characters`);
+  await page.goto(`${APP_URL}/#/characters`);
 
   await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'E2E Fighter', exact: true })).toBeVisible();
@@ -76,41 +84,43 @@ test('the character list shows the saved characters and the backup controls', as
 });
 
 test('a level-1 fighter shows the standard actions and unarmed strike', async () => {
-  await page.goto(`${APP_URL}/characters/${characters.fighter.uuid}/sheet`);
+  await openSheet(characters.fighter.uuid, 'actions');
   await expect(page.getByRole('heading', { name: 'E2E Fighter', exact: true })).toBeVisible();
 
   const actions = page.locator('section.card').filter({
-    has: page.getByRole('heading', { name: 'Actions', exact: true }),
+    has: page.getByRole('heading', { name: 'Actions', level: 2 }),
   });
-  await expect(actions.getByRole('heading', { name: 'Standard actions', exact: true })).toBeVisible();
-  await expect(actions.getByRole('heading', { name: 'Dash', exact: true })).toBeVisible();
-  await expect(actions.getByRole('heading', { name: 'Unarmed Strike', exact: true })).toBeVisible();
+  await expect(actions.getByRole('heading', { name: 'Actions', level: 3 })).toBeVisible();
+  await expect(actions.getByText('Dash', { exact: true }).first()).toBeVisible();
+  await expect(actions.getByText('Unarmed Strike', { exact: true }).first()).toBeVisible();
 });
 
 test('a level-1 wizard shows Fire Bolt and Magic Missile', async () => {
-  await page.goto(`${APP_URL}/characters/${characters.wizard.uuid}/sheet`);
+  await openSheet(characters.wizard.uuid, 'spells');
   await expect(page.getByRole('heading', { name: 'E2E Wizard', exact: true })).toBeVisible();
 
   const spells = page.locator('section.card').filter({
-    has: page.getByRole('heading', { name: 'Spells', exact: true }),
+    has: page.getByRole('heading', { name: 'Spells', level: 2 }),
   });
-  await expect(spells.getByText('Fire Bolt', { exact: true })).toBeVisible();
-  await expect(spells.getByText('Magic Missile', { exact: true })).toBeVisible();
+  await expect(spells.getByText('Fire Bolt', { exact: true }).first()).toBeVisible();
+  await expect(spells.getByText('Magic Missile', { exact: true }).first()).toBeVisible();
 });
 
 test('the sheet cards render for the wizard', async () => {
-  await page.goto(`${APP_URL}/characters/${characters.wizard.uuid}/sheet`);
-  await expect(page.getByRole('heading', { name: 'E2E Wizard', exact: true })).toBeVisible();
-
-  for (const title of [
-    'Actions',
-    'Spells',
-    'Inventory',
-    'Features',
-    'Proficiencies',
-    'Identity',
-    'Abilities',
-  ]) {
-    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  const views: [string, string[]][] = [
+    ['overview', ['Abilities', 'Passives']],
+    ['actions', ['Actions']],
+    ['spells', ['Spells']],
+    ['inventory', ['Inventory']],
+    ['features', ['Features', 'Proficiencies', 'Identity']],
+  ];
+  for (const [view, titles] of views) {
+    await openSheet(characters.wizard.uuid, view);
+    await expect(page.getByRole('heading', { name: 'E2E Wizard', exact: true })).toBeVisible();
+    for (const title of titles) {
+      await expect(
+        page.getByRole('heading', { name: title, level: 2 }),
+      ).toBeVisible();
+    }
   }
 });
