@@ -8,6 +8,7 @@ import { GameDatabase } from './database';
 import { MainDatabaseApi } from './database-api';
 import { ElectronDatabasePort } from './database-port';
 import { registerDatabaseIpc, registerFileIpc } from './ipc';
+import { mainTranslate } from './messages';
 
 /** Where the Angular dev server runs. Must match the "serve" target. */
 const DEV_SERVER_URL = 'http://localhost:4200/';
@@ -23,7 +24,7 @@ const DEV_SERVER_POLL_MS = 250;
 /** Painted while the renderer is not ready. It is inline so the window never
  *  shows Chromium's connection-error page: waiting on a navigating `loadURL`
  *  meant the error page committed and `did-finish-load` fired for it. */
-const splashHtml = (hint: string): string => `<!doctype html>
+const splashHtml = (hint: string, loading: string): string => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -45,7 +46,7 @@ const splashHtml = (hint: string): string => `<!doctype html>
         width: 28px;
         height: 28px;
         border: 3px solid light-dark(#c6d7e3, #2c3a45);
-        border-top-color: light-dark(#00639b, #7fc8ff);
+        border-top-color: light-dark(#9c3624, #ffb4a1);
         border-radius: 50%;
         animation: spin 0.9s linear infinite;
       }
@@ -55,7 +56,7 @@ const splashHtml = (hint: string): string => `<!doctype html>
   </head>
   <body>
     <div class="splash">
-      <div class="spinner" role="status" aria-label="Loading"></div>
+      <div class="spinner" role="status" aria-label="${loading}"></div>
       <div class="name">Ember Codex</div>
       <div class="hint">${hint}</div>
     </div>
@@ -97,8 +98,11 @@ const waitForDevServer = async (url: string, timeoutMs: number): Promise<boolean
   return false;
 };
 
-const showSplash = (win: BrowserWindow, hint = 'Starting the app...'): void => {
-  const url = `data:text/html;charset=utf-8,${encodeURIComponent(splashHtml(hint))}`;
+const showSplash = (win: BrowserWindow, hint?: string): void => {
+  const t = mainTranslate();
+  const url = `data:text/html;charset=utf-8,${encodeURIComponent(
+    splashHtml(hint ?? t({ key: 'splash.starting' }), t({ key: 'splash.loading' })),
+  )}`;
   void win.loadURL(url);
 };
 
@@ -115,7 +119,7 @@ const loadDevServer = async (win: BrowserWindow): Promise<void> => {
   }
   if (!up) {
     console.error(`gave up waiting for ${DEV_SERVER_URL} -- is "npm run serve" running?`);
-    showSplash(win, 'The dev server did not start. Check the terminal for errors.');
+    showSplash(win, mainTranslate()({ key: 'splash.devServerFailed' }));
     return;
   }
   try {
@@ -123,7 +127,7 @@ const loadDevServer = async (win: BrowserWindow): Promise<void> => {
   } catch (error) {
     console.error(`could not load ${DEV_SERVER_URL}`, error);
     if (!win.isDestroyed()) {
-      showSplash(win, 'The app could not be loaded. Check the terminal for errors.');
+      showSplash(win, mainTranslate()({ key: 'splash.loadFailed' }));
     }
   }
 };
@@ -153,13 +157,26 @@ const createWindow = () => {
 
   // open Angular app with hot module reloading in development mode
   // and in production build when in prod mode
-  if (!app.isPackaged) {
-    console.log(`waiting for the dev server at ${DEV_SERVER_URL}`);
-    showSplash(win);
-    void loadDevServer(win);
+  if (app.isPackaged) {
+    const index = join(
+      app.getAppPath(),
+      'angular',
+      'dist',
+      'ember-codex',
+      'browser',
+      'index.html',
+    );
+    void win.loadFile(index).catch((error) => {
+      console.error('could not load the packaged app', error);
+      if (!win.isDestroyed()) {
+        showSplash(win, mainTranslate()({ key: 'splash.loadFailed' }));
+      }
+    });
+    return;
   }
-
-  // TODO: add logic for production (when app is packaged)
+  console.log(`waiting for the dev server at ${DEV_SERVER_URL}`);
+  showSplash(win);
+  void loadDevServer(win);
 };
 
 app.whenReady().then(async () => {
@@ -172,7 +189,10 @@ app.whenReady().then(async () => {
     await ensureSrdContent(port);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    dialog.showErrorBox('Ember Codex', `The database could not be opened: ${message}`);
+    dialog.showErrorBox(
+      'Ember Codex',
+      mainTranslate()({ key: 'error.databaseOpen', values: { detail: message } }),
+    );
     app.quit();
     return;
   }

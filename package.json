@@ -1,14 +1,15 @@
 {
   "name": "ember-codex",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "main": "electron/build/electron/app.js",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "ng": "ng",
-    "electron": "npm run build:electron && concurrently --kill-others \"cd angular && ng serve\" \"electron .\"",
+    "electron": "npm run build:electron && concurrently --kill-others \"cd angular && ng serve\" \"tsc -p electron/tsconfig.json -w --preserveWatchOutput\" \"electron .\"",
     "build:electron": "node -e \"require('node:fs').rmSync('electron/build',{recursive:true,force:true})\" && tsc -p electron/tsconfig.json",
     "cap:add:android": "npm run build && cap add android",
     "cap:open:android": "cap open android",
@@ -16,6 +17,9 @@
     "cap:sync": "npm run build && cap sync",
     "serve": "cd angular && ng serve",
     "build": "cd angular && ng build",
+    "package": "npm run build && npm run build:electron && electron-builder",
+    "package:dir": "npm run build && npm run build:electron && electron-builder --dir",
+    "e2e": "playwright test",
     "generate:migrations": "node tools/generate-migrations.mjs",
     "generate:srd": "node tools/generate-srd-pack.mjs",
     "watch": "cd angular && ng build --watch --configuration development",
@@ -62,8 +66,11 @@
     "@angular/build": "^21.2.26",
     "@angular/cli": "^21.2.26",
     "@angular/compiler-cli": "^21.2.25",
+    "@playwright/test": "^1.65.1",
     "electron": "^44.7.0",
+    "electron-builder": "^26.18.0",
     "jsdom": "^27.1.0",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "~5.9.2",
     "vitest": "^4.0.8"
   },
