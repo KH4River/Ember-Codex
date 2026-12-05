@@ -1,8 +1,8 @@
 <section class="features">
   @if (features().length === 0) {
-    <p class="empty">This class declares no feature text.</p>
+    <p class="empty">{{ locale.t({ key: 'creation.classFeatures.none' }) }}</p>
   } @else if (plainFeatures().length > 0) {
-    <h4>Features</h4>
+    <h4>{{ locale.t({ key: 'creation.classFeatures.title' }) }}</h4>
     @for (feature of plainFeatures(); track feature.ref) {
       <article class="feature">
         <button

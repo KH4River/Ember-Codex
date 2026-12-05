@@ -1,9 +1,17 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
 import { ABILITY_SCORE_MAX } from '@/characters/abilityScores';
+import type { MessageRef } from '@/i18n/messages';
+import { LocaleService } from '@/locale/locale.service';
+import {
+  abilityShortLabel as abilityShortLabelFn,
+  languageLabel as languageLabelFn,
+  skillLabel as skillLabelFn,
+  toolLabel as toolLabelFn,
+} from '@/locale/vocabulary';
 import type {
   BackgroundChoice,
   CharacterAbility,
@@ -13,6 +21,8 @@ import type {
   FeatureDetail,
 } from '@/models/Character';
 import type { AbilityCode } from '@/models/ContentPack';
+
+type Translate = (message: MessageRef) => string;
 
 type Distribution = '2/1' | '1/1/1';
 
@@ -43,6 +53,26 @@ export class CharacterCreatorBackground {
   originFeatsChanged = output<CharacterOriginFeat[]>();
 
   private readonly preferredDistribution = signal<Distribution | null>(null);
+  protected readonly locale = inject(LocaleService);
+  private readonly t: Translate = (message) => this.locale.t(message);
+  /** The three grants name rules vocabulary, so the catalogue speaks for the
+   *  standard ones and a pack's own tool or language keeps its name. */
+  skillLabel(choice: ContentChoice): string {
+    return skillLabelFn(choice.ref, choice.name, this.t);
+  }
+
+  toolLabel(choice: ContentChoice): string {
+    return toolLabelFn(choice.ref, choice.name, this.t);
+  }
+
+  languageLabel(choice: ContentChoice): string {
+    return languageLabelFn(choice.ref, choice.name, this.t);
+  }
+
+  abilityShort(code: AbilityCode): string {
+    return abilityShortLabelFn(code, code, this.t);
+  }
+
   readonly warning = signal<string | null>(null);
 
   readonly distribution = computed<Distribution>(() => {
@@ -244,7 +274,10 @@ export class CharacterCreatorBackground {
 
   private refuse(): void {
     this.warning.set(
-      `A background bonus cannot raise a score above ${ABILITY_SCORE_MAX}.`,
+      this.locale.t({
+        key: 'creation.background.bonusCap',
+        values: { max: ABILITY_SCORE_MAX },
+      }),
     );
   }
 }

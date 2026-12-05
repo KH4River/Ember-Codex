@@ -1,6 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
+
+import { LocaleService } from '@/locale/locale.service';
 
 @Component({
   selector: 'app-homepage',
@@ -8,4 +10,6 @@ import { MatButtonModule } from '@angular/material/button';
   templateUrl: './homepage.html',
   styleUrl: './homepage.scss',
 })
-export class Homepage {}
+export class Homepage {
+  protected readonly locale = inject(LocaleService);
+}

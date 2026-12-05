@@ -1,9 +1,10 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
+import { LocaleService } from '@/locale/locale.service';
 import type { ClassChoice } from '@/models/Character';
 
 /** The class and subclass choices come from imported content, so the selector
@@ -15,9 +16,11 @@ import type { ClassChoice } from '@/models/Character';
   styleUrl: './character-creator-class-selector.scss',
 })
 export class CharacterCreatorClassSelector {
+  protected readonly locale = inject(LocaleService);
+
   classes = input.required<ClassChoice[]>();
   /** A heading that distinguishes one class row from another. */
-  heading = input('Class and level');
+  heading = input('');
   /** The row can be dropped while another class remains. */
   removable = input(false);
   selected = input<string | null>(null);
@@ -34,6 +37,11 @@ export class CharacterCreatorClassSelector {
     const chosen = this.classes().find((entry) => entry.ref === this.selected());
     if (chosen === undefined) return [];
     return chosen.subclasses.filter((entry) => entry.unlockLevel <= this.level());
+  });
+
+  readonly headingLabel = computed(() => {
+    if (this.heading() !== '') return this.heading();
+    return this.locale.t({ key: 'creation.class.defaultHeading' });
   });
 
   /** The level at which the chosen class opens its subclass, when it is not

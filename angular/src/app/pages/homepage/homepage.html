@@ -1,38 +1,14 @@
 <div class="page home">
   <section class="hero card">
-    <p class="eyebrow">Offline character creator</p>
+    <p class="eyebrow">{{ locale.t({ key: 'home.eyebrow' }) }}</p>
     <h1 class="title">Ember Codex</h1>
     <p class="description">
-      Build a 2024 character step by step. Everything stays on this device, so the
-      sheet is there when the table is not online.
+      {{ locale.t({ key: 'home.description' }) }}
     </p>
     <div class="action-list">
-      <a matButton="filled" routerLink="/character/new">Create a character</a>
-      <a matButton="outlined" routerLink="/characters">Saved characters</a>
-      <a mat-button routerLink="/packs">Manage packs</a>
+      <a matButton="filled" routerLink="/character/new">{{ locale.t({ key: 'home.create' }) }}</a>
+      <a matButton="outlined" routerLink="/characters">{{ locale.t({ key: 'home.saved' }) }}</a>
+      <a mat-button routerLink="/packs">{{ locale.t({ key: 'home.manage' }) }}</a>
     </div>
-  </section>
-
-  <section class="feature-grid">
-    <article class="feature card">
-      <h2>Step by step</h2>
-      <p class="muted">
-        Class and level, background, species, abilities, equipment, then the
-        details. Each step only offers what the chosen content allows.
-      </p>
-    </article>
-    <article class="feature card">
-      <h2>Contents included</h2>
-      <p class="muted">
-        The SRD 5.2.1 core is ready on first launch. Additional homebrew arrives as
-        a pack you import.
-      </p>
-    </article>
-    <article class="feature card">
-      <h2>One file to move</h2>
-      <p class="muted">
-        Export a character as a single JSON file and import it on another database.
-      </p>
-    </article>
   </section>
 </div>

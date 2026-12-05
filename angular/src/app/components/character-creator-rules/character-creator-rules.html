@@ -1,82 +1,88 @@
 <div class="fields">
   <section class="field">
-    <h3>Leveling type</h3>
-    <p class="hint">Milestone levels when the DM says; XP levels from experience.</p>
+    <h3>{{ locale.t({ key: 'creation.rules.leveling' }) }}</h3>
+    <p class="hint">{{ locale.t({ key: 'creation.rules.levelingHint' }) }}</p>
     <mat-button-toggle-group
-      aria-label="Leveling type"
+      [attr.aria-label]="locale.t({ key: 'creation.rules.leveling' })"
       [value]="rules().levelingType"
       (change)="updateRule('levelingType', $event.value)"
     >
-      <mat-button-toggle value="xp">XP</mat-button-toggle>
-      <mat-button-toggle value="milestone">Milestone</mat-button-toggle>
+      <mat-button-toggle value="xp">
+        {{ locale.t({ key: 'creation.rules.xp' }) }}
+      </mat-button-toggle>
+      <mat-button-toggle value="milestone">
+        {{ locale.t({ key: 'creation.rules.milestone' }) }}
+      </mat-button-toggle>
     </mat-button-toggle-group>
   </section>
 
   <section class="field">
-    <h3>Hit points</h3>
+    <h3>{{ locale.t({ key: 'creation.rules.hp' }) }}</h3>
     <p class="hint">
-      Fixed uses half the hit die plus one per level after 1st. Rolled is settled
-      at the table.
+      {{ locale.t({ key: 'creation.rules.hpHint' }) }}
     </p>
     <mat-button-toggle-group
-      aria-label="HP type"
+      [attr.aria-label]="locale.t({ key: 'creation.rules.hpType' })"
       [value]="rules().hpType"
       (change)="updateRule('hpType', $event.value)"
     >
-      <mat-button-toggle value="fixed">Fixed</mat-button-toggle>
-      <mat-button-toggle value="rolled">Rolled</mat-button-toggle>
+      <mat-button-toggle value="fixed">
+        {{ locale.t({ key: 'creation.rules.fixed' }) }}
+      </mat-button-toggle>
+      <mat-button-toggle value="rolled">
+        {{ locale.t({ key: 'creation.rules.rolled' }) }}
+      </mat-button-toggle>
     </mat-button-toggle-group>
   </section>
 
   <section class="field">
-    <h3>Multiclassing</h3>
-    <p class="hint">Refuse a second class the character does not qualify for.</p>
+    <h3>{{ locale.t({ key: 'creation.rules.multiclassing' }) }}</h3>
+    <p class="hint">
+      {{ locale.t({ key: 'creation.rules.multiclassingHint' }) }}
+    </p>
     <mat-slide-toggle
       [checked]="rules().obeyMulticlassRequirements"
       (change)="updateRule('obeyMulticlassRequirements', $event.checked)"
     >
-      Obey multiclass requirements
+      {{ locale.t({ key: 'creation.rules.obeyMulticlass' }) }}
     </mat-slide-toggle>
   </section>
 
   <section class="field">
-    <h3>Strict rules</h3>
+    <h3>{{ locale.t({ key: 'creation.rules.strict' }) }}</h3>
     <p class="hint">
-      Off by default: an incomplete choice is kept and reported. Turn it on to
-      block saving until every rule finding is resolved.
+      {{ locale.t({ key: 'creation.rules.strictHint' }) }}
     </p>
     <mat-slide-toggle
       [checked]="rules().strictRules"
       (change)="updateRule('strictRules', $event.checked)"
     >
-      Block saving on unresolved choices
+      {{ locale.t({ key: 'creation.rules.blockSaving' }) }}
     </mat-slide-toggle>
   </section>
 
   <section class="field">
-    <h3>Custom equipment</h3>
+    <h3>{{ locale.t({ key: 'creation.rules.custom' }) }}</h3>
     <p class="hint">
-      Off by default: equipment comes from the class and background packages.
-      Turn it on to buy extra gear and record what it cost.
+      {{ locale.t({ key: 'creation.rules.customHint' }) }}
     </p>
     <mat-slide-toggle
       [checked]="rules().allowCustomEquipment"
       (change)="updateRule('allowCustomEquipment', $event.checked)"
     >
-      Allow custom purchases
+      {{ locale.t({ key: 'creation.rules.allowCustom' }) }}
     </mat-slide-toggle>
   </section>
 
   @if (editing()) {
     <section class="field">
-      <h3>Manual overrides</h3>
+      <h3>{{ locale.t({ key: 'creation.rules.overrides' }) }}</h3>
       <p class="hint">
-        Only for a homebrew formula the sheet cannot derive. Leave a field empty
-        to use the derived value; the sheet marks a value the player typed.
+        {{ locale.t({ key: 'creation.rules.overridesHint' }) }}
       </p>
       <div class="override-row">
         <label class="override">
-          <span>Armour class</span>
+          <span>{{ locale.t({ key: 'creation.rules.armourClass' }) }}</span>
           <input
             type="number"
             min="0"
@@ -85,7 +91,7 @@
           />
         </label>
         <label class="override">
-          <span>Speed (ft)</span>
+          <span>{{ locale.t({ key: 'creation.rules.speed' }) }}</span>
           <input
             type="number"
             min="0"

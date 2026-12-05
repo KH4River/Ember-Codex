@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 
 import type {
   CharacterCantrip,
@@ -10,6 +10,7 @@ import type {
 } from '@/models/Character';
 import { proseSections, type ProseSection } from '@/characters/prose';
 import { buildSpellPlan } from '@/characters/spells';
+import { LocaleService } from '@/locale/locale.service';
 
 export interface SpellSelection {
   spells: CharacterSpell[];
@@ -36,6 +37,8 @@ export class CharacterCreatorSpells {
    *  book. */
   bookSpells = input<readonly string[]>([]);
   spellsChanged = output<SpellSelection>();
+
+  protected readonly locale = inject(LocaleService);
 
   readonly warning = signal<string | null>(null);
 
@@ -95,7 +98,7 @@ export class CharacterCreatorSpells {
   }
 
   levelLabel(level: number): string {
-    if (level === 0) return 'Cantrip';
+    if (level === 0) return this.locale.t({ key: 'creation.spells.cantrip' });
     return String(level);
   }
 
@@ -140,7 +143,13 @@ export class CharacterCreatorSpells {
     if (current.some(owned)) return;
     if (this.classCantrips().length >= this.plan().cantripCap) {
       this.warning.set(
-        `A ${this.classChoice().name} knows at most ${this.plan().cantripCap} cantrips. Remove one first.`,
+        this.locale.t({
+          key: 'creation.spells.cantripCap',
+          values: {
+            class: this.classChoice().name,
+            cap: this.plan().cantripCap,
+          },
+        }),
       );
       return;
     }
@@ -168,13 +177,25 @@ export class CharacterCreatorSpells {
     if (this.isPrepared(ref)) return;
     if (this.plan().spellbook && !this.inBook(ref)) {
       this.warning.set(
-        `${this.spellName(ref)} is not in the ${this.classChoice().name} spellbook. Add it on the class step first.`,
+        this.locale.t({
+          key: 'creation.spells.notInBook',
+          values: {
+            spell: this.spellName(ref),
+            class: this.classChoice().name,
+          },
+        }),
       );
       return;
     }
     if (this.preparedCount() >= this.plan().preparedCap) {
       this.warning.set(
-        `A ${this.classChoice().name} can prepare at most ${this.plan().preparedCap} spells. Unprepare one first.`,
+        this.locale.t({
+          key: 'creation.spells.preparedCap',
+          values: {
+            class: this.classChoice().name,
+            cap: this.plan().preparedCap,
+          },
+        }),
       );
       return;
     }

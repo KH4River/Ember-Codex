@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
+import { LocaleService } from '@/locale/locale.service';
 import type { SpeciesChoice, SpeciesDetail } from '@/models/Character';
 
 import { CharacterCreatorSpecies } from './character-creator-species';
@@ -134,5 +135,17 @@ describe('CharacterCreatorSpecies', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('not in an installed pack');
+  });
+
+  it('names the size in the UI language', async () => {
+    const fixture = await create();
+    await TestBed.inject(LocaleService).setLocale('es');
+    fixture.componentRef.setInput('species', 'my-homebrew/elf');
+    fixture.componentRef.setInput('detail', detail);
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.sizeLabel('medium')).toBe('Mediano');
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Mediano');
   });
 });

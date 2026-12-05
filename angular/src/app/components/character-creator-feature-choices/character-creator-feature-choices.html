@@ -1,7 +1,7 @@
 <section class="step">
-  <h3>Feature choices</h3>
+  <h3>{{ locale.t({ key: 'creation.featureChoices.title' }) }}</h3>
   @if (features().length === 0) {
-    <p class="empty">This step has no feature choices.</p>
+    <p class="empty">{{ locale.t({ key: 'creation.featureChoices.none' }) }}</p>
   } @else {
     @for (feature of features(); track feature.ref) {
       @if ((feature.choices ?? []).length > 0) {
@@ -13,14 +13,23 @@
               <header class="choice-head">
                 <h5>{{ choiceTitle(choice) }}</h5>
                 <span class="count">
-                  {{ picksFor(feature.ref, choice.key).length }} of
-                  {{ expected(choice) }} chosen
+                  {{
+                    locale.t({
+                      key: 'creation.featureChoices.count',
+                      values: {
+                        actual: picksFor(feature.ref, choice.key).length,
+                        expected: expected(choice),
+                      },
+                    })
+                  }}
                 </span>
               </header>
 
               @if (picksFor(feature.ref, choice.key).length > 0) {
                 <p class="picks">
-                  <span class="picks-label">Chosen</span>
+                  <span class="picks-label">
+                    {{ locale.t({ key: 'creation.featureChoices.chosen' }) }}
+                  </span>
                   @for (pick of picksFor(feature.ref, choice.key); track pick.pickNo) {
                     <span class="pick">{{ pickName(choice, pick) }}</span>
                   }

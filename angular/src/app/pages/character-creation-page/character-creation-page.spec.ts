@@ -113,7 +113,8 @@ describe('CharacterCreationPage', () => {
     fixture.detectChanges();
 
     expect(component.choosingMode()).toBe(false);
-    expect(element.textContent).toContain('No classes are installed');
+    // The rules step is the first tab now; the class step follows it.
+    expect(element.querySelector('app-character-creator-rules')).not.toBeNull();
   });
 
   it('opens the steps when step by step is chosen', () => {

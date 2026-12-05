@@ -25,7 +25,13 @@ import {
   grantPlanProblems,
   type ExpectedGrantSlot,
 } from './grants';
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import { multiclassRequirementProblems } from './multiclass';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
@@ -121,6 +127,7 @@ export function planLevelUp(
   subclass: SubclassChoice | null,
   classOptions: ClassOptions,
   classChoices: readonly ClassChoice[] = [classChoice],
+  t: Translate = defaultTranslate,
 ): LevelUpPlan {
   const entry = character.classes.find((candidate) => candidate.class === classChoice.ref);
   const fromLevel = entry?.level ?? 0;
@@ -133,6 +140,7 @@ export function planLevelUp(
     toLevel,
     characterLevel,
     classChoices,
+    t,
   );
 
   const constitution = abilityModifier(effectiveAbilityScore(character, 'CON'));
@@ -194,17 +202,22 @@ function levelProblems(
   toLevel: number,
   characterLevel: number,
   classChoices: readonly ClassChoice[],
+  t: Translate,
 ): string[] {
   const problems: string[] = [];
   if (entry === undefined) {
-    problems.push(`the character has no ${classChoice.name} level to raise`);
+    problems.push(
+      t({ key: 'problem.level.noClass', values: { class: classChoice.name } }),
+    );
     return problems;
   }
   if (characterLevel >= 20) {
-    problems.push('a character cannot rise above level 20');
+    problems.push(t({ key: 'problem.level.total' }));
   }
   if (toLevel > 20) {
-    problems.push(`${classChoice.name} cannot rise above class level 20`);
+    problems.push(
+      t({ key: 'problem.level.class', values: { class: classChoice.name } }),
+    );
   }
   const nextClasses = character.classes.map((candidate) => {
     if (candidate.class !== classChoice.ref) return candidate;
@@ -216,6 +229,7 @@ function levelProblems(
       classChoices,
       scoresOf(character),
       character.rules.obeyMulticlassRequirements,
+      t,
     ),
   );
   return problems;
@@ -344,18 +358,23 @@ export function applyLevelUp(
   character: Character,
   plan: LevelUpPlan,
   selection: LevelUpSelection = {},
+  t: Translate = defaultTranslate,
 ): Character {
   if (plan.problems.length > 0) throw new Error(plan.problems.join('; '));
   const index = character.classes.findIndex((entry) => entry.class === plan.classRef);
-  if (index < 0) throw new Error(`the character has no ${plan.className} level to raise`);
+  if (index < 0) {
+    throw new Error(t({ key: 'problem.level.noClass', values: { class: plan.className } }));
+  }
   const entry = character.classes[index];
-  if (entry === undefined) throw new Error(`the character has no ${plan.className} level to raise`);
+  if (entry === undefined) {
+    throw new Error(t({ key: 'problem.level.noClass', values: { class: plan.className } }));
+  }
 
-  const subclassRef = resolvedSubclass(plan, entry.subclass, selection.subclass);
+  const subclassRef = resolvedSubclass(plan, entry.subclass, selection.subclass, t);
   const subclass = plan.classChoice.subclasses.find((choice) => choice.ref === subclassRef) ?? null;
-  const hitPointGain = hitPointGainFor(character, plan, selection.hpRoll);
-  const grants = grantRows(plan, character, selection);
-  const spells = spellRows(plan, character, selection);
+  const hitPointGain = hitPointGainFor(character, plan, selection.hpRoll, t);
+  const grants = grantRows(plan, character, selection, t);
+  const spells = spellRows(plan, character, selection, t);
   const featureChoices = resolvedFeatureChoices(
     character,
     plan,
@@ -390,7 +409,7 @@ export function applyLevelUp(
     cantrips: synced.cantrips,
     featureChoices,
   };
-  validateNext(next, plan, subclass);
+  validateNext(next, plan, subclass, t);
   return next;
 }
 
@@ -398,14 +417,27 @@ function resolvedSubclass(
   plan: LevelUpPlan,
   current: Ref | null,
   selected: Ref | null | undefined,
+  t: Translate,
 ): Ref | null {
   if (selected !== undefined && selected !== null) {
     const allowed = plan.subclass?.choices.some((choice) => choice.ref === selected) ?? false;
-    if (!allowed) throw new Error(`"${selected}" is not a ${plan.className} subclass at level ${plan.toLevel}`);
+    if (!allowed) {
+      throw new Error(
+        t({
+          key: 'problem.levelUp.subclassNotAllowed',
+          values: { ref: selected, class: plan.className, level: plan.toLevel },
+        }),
+      );
+    }
     return selected;
   }
   if (plan.subclass?.required === true && current === null) {
-    throw new Error(`choose a subclass for ${plan.className} at level ${plan.toLevel}`);
+    throw new Error(
+      t({
+        key: 'problem.levelUp.subclassRequired',
+        values: { class: plan.className, level: plan.toLevel },
+      }),
+    );
   }
   return current;
 }
@@ -414,13 +446,19 @@ function hitPointGainFor(
   character: Character,
   plan: LevelUpPlan,
   roll: number | null | undefined,
+  t: Translate,
 ): number {
   if (character.rules.hpType !== 'rolled') return plan.hitPoints.fixed;
   if (roll === null || roll === undefined) {
-    throw new Error(`roll a d${plan.hitDie} for the ${plan.className} hit points`);
+    throw new Error(
+      t({
+        key: 'problem.levelUp.hpRollRequired',
+        values: { die: plan.hitDie, class: plan.className },
+      }),
+    );
   }
   if (!Number.isInteger(roll) || roll < 1 || roll > plan.hitDie) {
-    throw new Error(`the hit point roll must be 1 to ${plan.hitDie}`);
+    throw new Error(t({ key: 'problem.levelUp.hpRollRange', values: { die: plan.hitDie } }));
   }
   return plan.hitPoints.rolled(roll);
 }
@@ -429,12 +467,13 @@ function grantRows(
   plan: LevelUpPlan,
   character: Character,
   selection: LevelUpSelection,
+  t: Translate,
 ): { picks: CharacterGrantPick[]; bonuses: CharacterAsiBonus[] } {
   const picks: CharacterGrantPick[] = [];
   const bonuses: CharacterAsiBonus[] = [];
   for (const slot of plan.grantSlots) {
     if (slot.kind === 'asi_or_feat') {
-      const result = asiRows(plan, slot, selection.asi ?? null);
+      const result = asiRows(plan, slot, selection.asi ?? null, t);
       picks.push(result.pick);
       bonuses.push(...result.bonuses);
       continue;
@@ -445,12 +484,19 @@ function grantRows(
     if (chosen === undefined) {
       if (contentCanFill(plan, slot, character)) {
         throw new Error(
-          `choose ${grantKindLabel(slot.kind)} at ${slot.className} level ${slot.level}`,
+          t({
+            key: 'problem.levelUp.grantRequired',
+            values: {
+              kind: grantKindLabel(slot.kind, t),
+              class: slot.className,
+              level: slot.level,
+            },
+          }),
         );
       }
       continue;
     }
-    picks.push(grantPick(plan, slot, chosen.feat ?? null, chosen.item ?? null));
+    picks.push(grantPick(plan, slot, chosen.feat ?? null, chosen.item ?? null, t));
   }
   return { picks, bonuses };
 }
@@ -468,19 +514,25 @@ function asiRows(
   plan: LevelUpPlan,
   slot: ExpectedGrantSlot,
   choice: AsiOrFeatChoice | null,
+  t: Translate,
 ): { pick: CharacterGrantPick; bonuses: CharacterAsiBonus[] } {
-  const where = `${slot.className} level ${slot.level}`;
+  const where = t({
+    key: 'problem.levelUp.where',
+    values: { class: slot.className, level: slot.level },
+  });
   if (choice === null) {
-    throw new Error(`choose an ability score improvement or a feat at ${where}`);
+    throw new Error(t({ key: 'problem.levelUp.asiRequired', values: { where } }));
   }
   if (choice.kind === 'feat') {
     if (!plan.asi.featPool.some((feat) => feat.ref === choice.feat)) {
-      throw new Error(`"${choice.feat}" is not a legal feat at ${where}`);
+      throw new Error(
+        t({ key: 'problem.levelUp.featNotLegal', values: { feat: choice.feat, where } }),
+      );
     }
-    return { pick: grantPick(plan, slot, choice.feat, null), bonuses: [] };
+    return { pick: grantPick(plan, slot, choice.feat, null, t), bonuses: [] };
   }
-  const bonuses = bonusRows(slot, choice.bonuses);
-  return { pick: grantPick(plan, slot, null, null), bonuses };
+  const bonuses = bonusRows(slot, choice.bonuses, t);
+  return { pick: grantPick(plan, slot, null, null, t), bonuses };
 }
 
 /** 2024 Ability Score Improvement: +2 to one score, or +1 to two different
@@ -488,16 +540,20 @@ function asiRows(
 function bonusRows(
   slot: ExpectedGrantSlot,
   bonuses: readonly { ability: AbilityCode; bonus: number }[],
+  t: Translate,
 ): CharacterAsiBonus[] {
-  const where = `${slot.className} level ${slot.level}`;
+  const where = t({
+    key: 'problem.levelUp.where',
+    values: { class: slot.className, level: slot.level },
+  });
   const twoTo = bonuses.length === 1 && bonuses[0]?.bonus === 2;
   const oneToOne = bonuses.length === 2 && bonuses.every((entry) => entry.bonus === 1);
   if (!twoTo && !oneToOne) {
-    throw new Error(`increase one ability by 2 or two abilities by 1 at ${where}`);
+    throw new Error(t({ key: 'problem.levelUp.asiShape', values: { where } }));
   }
   const distinct = new Set(bonuses.map((entry) => entry.ability));
   if (distinct.size !== bonuses.length) {
-    throw new Error(`use a different ability for each bonus at ${where}`);
+    throw new Error(t({ key: 'problem.levelUp.asiDistinct', values: { where } }));
   }
   return bonuses.map((entry) => ({
     class: slot.class,
@@ -513,15 +569,31 @@ function grantPick(
   slot: ExpectedGrantSlot,
   feat: Ref | null,
   item: Ref | null,
+  t: Translate,
 ): CharacterGrantPick {
   if (slot.kind === 'weapon_mastery') {
     if (item !== null && !plan.options.weapons.some((weapon) => weapon.ref === item)) {
-      throw new Error(`choose a ${plan.className} mastery weapon instead of "${item}"`);
+      throw new Error(
+        t({
+          key: 'problem.levelUp.masteryWeapon',
+          values: { class: plan.className, item },
+        }),
+      );
     }
     return { class: slot.class, level: slot.level, kind: slot.kind, pickNo: slot.pickNo, feat: null, item };
   }
   if (feat !== null && !(plan.featPools[slot.kind] ?? []).some((entry) => entry.ref === feat)) {
-    throw new Error(`"${feat}" is not a legal ${grantKindLabel(slot.kind)} at ${slot.className} level ${slot.level}`);
+    throw new Error(
+      t({
+        key: 'problem.levelUp.grantNotLegal',
+        values: {
+          feat,
+          kind: grantKindLabel(slot.kind, t),
+          class: slot.className,
+          level: slot.level,
+        },
+      }),
+    );
   }
   return { class: slot.class, level: slot.level, kind: slot.kind, pickNo: slot.pickNo, feat, item: null };
 }
@@ -530,9 +602,10 @@ function spellRows(
   plan: LevelUpPlan,
   character: Character,
   selection: LevelUpSelection,
+  t: Translate,
 ): { spells: CharacterSpell[]; cantrips: CharacterCantrip[] } {
-  const cantrips = cantripRows(plan, character, selection.cantrips ?? []);
-  const spells = preparedRows(plan, character, selection.preparedSpells ?? []);
+  const cantrips = cantripRows(plan, character, selection.cantrips ?? [], t);
+  const spells = preparedRows(plan, character, selection.preparedSpells ?? [], t);
   return { spells, cantrips };
 }
 
@@ -540,6 +613,7 @@ function cantripRows(
   plan: LevelUpPlan,
   character: Character,
   refs: readonly Ref[],
+  t: Translate,
 ): CharacterCantrip[] {
   const existing = new Set(
     character.cantrips
@@ -551,13 +625,25 @@ function cantripRows(
     if (existing.has(ref) || rows.some((row) => row.spell === ref)) continue;
     const spell = plan.options.spells.find((candidate) => candidate.ref === ref);
     if (spell === undefined || spell.level !== 0) {
-      throw new Error(`${ref} is not a ${plan.className} cantrip`);
+      throw new Error(
+        t({
+          key: 'problem.levelUp.cantripNotLegal',
+          values: { ref, class: plan.className },
+        }),
+      );
     }
     rows.push({ spell: ref, class: plan.classRef });
   }
   if (rows.length > plan.cantrips.gained) {
     throw new Error(
-      `choose at most ${plan.cantrips.gained} new ${plan.className} cantrip(s) at level ${plan.toLevel}`,
+      t({
+        key: 'problem.levelUp.cantripLimit',
+        values: {
+          count: plan.cantrips.gained,
+          class: plan.className,
+          level: plan.toLevel,
+        },
+      }),
     );
   }
   return rows;
@@ -567,6 +653,7 @@ function preparedRows(
   plan: LevelUpPlan,
   character: Character,
   refs: readonly Ref[],
+  t: Translate,
 ): CharacterSpell[] {
   const existing = new Set(
     character.spells
@@ -578,16 +665,33 @@ function preparedRows(
     if (existing.has(ref) || rows.some((row) => row.spell === ref)) continue;
     const spell = plan.options.spells.find((candidate) => candidate.ref === ref);
     if (spell === undefined || spell.level < 1 || spell.level > plan.maxSpellLevel) {
-      throw new Error(`${ref} is not a ${plan.className} spell at this level`);
+      throw new Error(
+        t({
+          key: 'problem.levelUp.spellNotLegal',
+          values: { ref, class: plan.className },
+        }),
+      );
     }
     if (plan.prepared.spellbook && !plan.prepared.book.includes(ref)) {
-      throw new Error(`add "${ref}" to the ${plan.className} spellbook before preparing it`);
+      throw new Error(
+        t({
+          key: 'problem.levelUp.spellbook',
+          values: { ref, class: plan.className },
+        }),
+      );
     }
     rows.push({ spell: ref, class: plan.classRef, prepared: true, inSpellbook: plan.prepared.spellbook });
   }
   if (rows.length > plan.prepared.gained) {
     throw new Error(
-      `choose at most ${plan.prepared.gained} new ${plan.className} prepared spell(s) at level ${plan.toLevel}`,
+      t({
+        key: 'problem.levelUp.preparedLimit',
+        values: {
+          count: plan.prepared.gained,
+          class: plan.className,
+          level: plan.toLevel,
+        },
+      }),
     );
   }
   return rows;
@@ -633,6 +737,7 @@ function validateNext(
   next: Character,
   plan: LevelUpPlan,
   subclass: SubclassChoice | null,
+  t: Translate,
 ): void {
   const problems: string[] = [];
   problems.push(
@@ -641,12 +746,20 @@ function validateNext(
       next.grantPicks,
       next.asiBonuses,
       false,
+      t,
     ),
   );
   const spellPlan = buildSpellPlan(plan.classChoice, plan.toLevel, subclass ?? undefined);
-  problems.push(...spellPlanProblems(spellPlan, next.spells, next.cantrips, plan.classRef));
+  problems.push(...spellPlanProblems(spellPlan, next.spells, next.cantrips, plan.classRef, t));
   problems.push(
-    ...spellContentProblems(spellPlan, next.spells, next.cantrips, plan.classRef, plan.options),
+    ...spellContentProblems(
+      spellPlan,
+      next.spells,
+      next.cantrips,
+      plan.classRef,
+      plan.options,
+      t,
+    ),
   );
   problems.push(
     ...multiclassRequirementProblems(
@@ -654,6 +767,7 @@ function validateNext(
       plan.classChoices,
       scoresOf(next),
       next.rules.obeyMulticlassRequirements,
+      t,
     ),
   );
   if (problems.length > 0) throw new Error(problems.join('; '));

@@ -1,14 +1,13 @@
 <section class="step">
-  <h3>Background</h3>
+  <h3>{{ locale.t({ key: 'creation.background.title' }) }}</h3>
   <p class="hint">
-    The background sets three ability bonuses, an Origin feat, and its skill
-    and tool proficiencies.
+    {{ locale.t({ key: 'creation.background.hint' }) }}
   </p>
   @if (backgrounds().length === 0) {
-    <p class="empty">No backgrounds are installed. Import a content pack first.</p>
+    <p class="empty">{{ locale.t({ key: 'creation.background.none' }) }}</p>
   } @else {
     <mat-form-field subscriptSizing="dynamic">
-      <mat-label>Background</mat-label>
+      <mat-label>{{ locale.t({ key: 'creation.background.label' }) }}</mat-label>
       <mat-select [value]="background()" (selectionChange)="choseBackground($event.value)">
         @for (choice of backgrounds(); track choice.ref) {
           <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
@@ -19,10 +18,9 @@
 </section>
 
 <section class="step">
-  <h3>Background ability bonuses</h3>
+  <h3>{{ locale.t({ key: 'creation.background.asiTitle' }) }}</h3>
   <p class="hint">
-    Apply +2/+1 to two of the background's abilities, or +1/+1/+1 to all
-    three. These bonuses cannot raise a score above 20.
+    {{ locale.t({ key: 'creation.background.asiHint' }) }}
   </p>
   @if (warning(); as message) {
     <p class="warning" role="alert">{{ message }}</p>
@@ -30,21 +28,20 @@
   @if (hasLegacyDistribution()) {
     <div class="warning" role="status">
       <p>
-        This character was saved with the old +2/+1/+1 distribution, which the
-        2024 rules do not allow. It was kept as written. Choose a legal shape:
+        {{ locale.t({ key: 'creation.background.legacy' }) }}
       </p>
       <div class="distribution">
         <button matButton="outlined" type="button" (click)="repairAsPlusTwoOne()">
-          Keep +2/+1
+          {{ locale.t({ key: 'creation.background.keep' }) }}
         </button>
         <button matButton="outlined" type="button" (click)="repairAsEven()">
-          Use +1/+1/+1
+          {{ locale.t({ key: 'creation.background.even' }) }}
         </button>
       </div>
     </div>
   }
   @if (backgroundAbilities().length === 0) {
-    <p class="empty">Choose a background first.</p>
+    <p class="empty">{{ locale.t({ key: 'creation.background.chooseFirst' }) }}</p>
   } @else {
     <div class="distribution">
       <label>
@@ -78,13 +75,13 @@
             [disabled]="!isBackgroundAbility(ability) && !canAddBackgroundAbility(ability)"
             (change)="toggleBackgroundAbility(ability, $any($event.target).checked)"
           />
-          {{ ability }}
+          {{ abilityShort(ability) }}
         </label>
       }
     </div>
 
     @if (distribution() === '2/1' && backgroundAsi().length === 2) {
-      <p class="hint">Which ability gets the +2?</p>
+      <p class="hint">{{ locale.t({ key: 'creation.background.whichPlusTwo' }) }}</p>
       <div class="checklist">
         @for (entry of backgroundAsi(); track entry.ability) {
           <label>
@@ -95,7 +92,7 @@
               [disabled]="!canTakeBackgroundBonus(entry.ability, 2)"
               (change)="setPlusTwo(entry.ability)"
             />
-            {{ entry.ability }}
+            {{ abilityShort(entry.ability) }}
           </label>
         }
       </div>
@@ -104,24 +101,24 @@
 </section>
 
 <section class="step">
-  <h3>Background grants</h3>
-  <p class="hint">These proficiencies come from the background.</p>
+  <h3>{{ locale.t({ key: 'creation.background.grantsTitle' }) }}</h3>
+  <p class="hint">{{ locale.t({ key: 'creation.background.grantsHint' }) }}</p>
   @if (grantedSkills().length === 0 && grantedTools().length === 0) {
-    <p class="empty">This background grants no fixed skills or tools.</p>
+    <p class="empty">{{ locale.t({ key: 'creation.background.noGrants' }) }}</p>
   } @else {
     @if (grantedSkills().length > 0) {
-      <h4>Skills</h4>
+      <h4>{{ locale.t({ key: 'creation.background.skills' }) }}</h4>
       <ul class="grants">
         @for (skill of grantedSkills(); track skill.ref) {
-          <li>{{ skill.name }}</li>
+          <li>{{ skillLabel(skill) }}</li>
         }
       </ul>
     }
     @if (grantedTools().length > 0) {
-      <h4>Tools</h4>
+      <h4>{{ locale.t({ key: 'creation.background.tools' }) }}</h4>
       <ul class="grants">
         @for (tool of grantedTools(); track tool.ref) {
-          <li>{{ tool.name }}</li>
+          <li>{{ toolLabel(tool) }}</li>
         }
       </ul>
     }
@@ -129,9 +126,9 @@
 </section>
 
 <section class="step">
-  <h3>Background features</h3>
+  <h3>{{ locale.t({ key: 'creation.background.featuresTitle' }) }}</h3>
   @if (features().length === 0) {
-    <p class="empty">This background lists no features.</p>
+    <p class="empty">{{ locale.t({ key: 'creation.background.noFeatures' }) }}</p>
   } @else {
     <ul class="grants">
       @for (feature of features(); track feature.ref) {
@@ -145,25 +142,27 @@
 </section>
 
 <section class="step">
-  <h3>Languages</h3>
+  <h3>{{ locale.t({ key: 'creation.background.languagesTitle' }) }}</h3>
   @if (languages().length === 0) {
-    <p class="empty">This background lists no languages.</p>
+    <p class="empty">{{ locale.t({ key: 'creation.background.noLanguages' }) }}</p>
   } @else {
     <ul class="grants">
       @for (language of languages(); track language.ref) {
-        <li>{{ language.name }}</li>
+        <li>{{ languageLabel(language) }}</li>
       }
     </ul>
   }
 </section>
 
 <section class="step">
-  <h3>Origin feat</h3>
+  <h3>{{ locale.t({ key: 'creation.background.originFeatTitle' }) }}</h3>
   <div class="feat-line">
     <mat-form-field subscriptSizing="dynamic">
-      <mat-label>Origin feat</mat-label>
+      <mat-label>{{ locale.t({ key: 'creation.background.originFeatLabel' }) }}</mat-label>
       <mat-select [value]="originFeat()" (selectionChange)="choseOriginFeat($event.value)">
-        <mat-option [value]="null">No feat</mat-option>
+        <mat-option [value]="null">
+          {{ locale.t({ key: 'creation.background.noFeat' }) }}
+        </mat-option>
         @for (feat of originFeatChoices(); track feat.ref) {
           <mat-option [value]="feat.ref">{{ feat.name }}</mat-option>
         }
@@ -173,7 +172,7 @@
       <button
         type="button"
         class="info-button"
-        [attr.aria-label]="'Explain ' + feat.name"
+        [attr.aria-label]="locale.t({ key: 'creation.grants.explain', values: { name: feat.name } })"
         [attr.aria-expanded]="originFeatInfoOpen()"
         (click)="toggleOriginFeatInfo()"
       >
@@ -184,7 +183,12 @@
   @if (originFeatInfoOpen() && selectedOriginFeat(); as feat) {
     <div class="info-popover" role="note">
       <strong>{{ feat.name }}</strong>
-      <p>{{ feat.description ?? 'No description is installed for this feat.' }}</p>
+      <p>
+        {{
+          feat.description ??
+            locale.t({ key: 'creation.grants.noDescription' })
+        }}
+      </p>
     </div>
   }
 </section>

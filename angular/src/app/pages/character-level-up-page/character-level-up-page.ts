@@ -12,7 +12,9 @@ import type {
   ClassOptions,
   SubclassChoice,
 } from '@/models/Character';
-import type { Ref } from '@/models/ContentPack';
+import type { AbilityCode, Ref } from '@/models/ContentPack';
+import type { MessageKey } from '@/i18n/en';
+import { LocaleService } from '@/locale/locale.service';
 import type {
   AsiOrFeatChoice,
   LevelUpGrantChoice,
@@ -42,6 +44,7 @@ interface GrantReviewRow {
   styleUrl: './character-level-up-page.scss',
 })
 export class CharacterLevelUpPage implements OnInit {
+  protected readonly locale = inject(LocaleService);
   private readonly levelUp = inject(LevelUpService);
 
   readonly uuid = input.required<string>();
@@ -178,7 +181,7 @@ export class CharacterLevelUpPage implements OnInit {
     const plan = this.plan();
     if (plan === null) return [];
     return plan.grantSlots.map((slot) => ({
-      label: grantKindLabel(slot.kind),
+      label: grantKindLabel(slot.kind, (message) => this.locale.t(message)),
       value: this.grantLabel(plan, slot.kind, slot.pickNo, slot.level),
     }));
   });
@@ -241,12 +244,15 @@ export class CharacterLevelUpPage implements OnInit {
       await this.levelUp.save(context, plan, this.selection(plan));
       this.snapshot.set(before);
       this.notice.set(
-        `${plan.className} advanced to level ${plan.toLevel}. The last level can be undone.`,
+        this.locale.t({
+          key: 'levelUp.notice.advanced',
+          values: { class: plan.className, level: plan.toLevel },
+        }),
       );
       this.reviewing.set(false);
       await this.reload();
     } catch (error) {
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     } finally {
       this.busy.set(false);
     }
@@ -261,10 +267,10 @@ export class CharacterLevelUpPage implements OnInit {
     try {
       await this.levelUp.undo(snapshot);
       this.snapshot.set(null);
-      this.notice.set('Restored the character to the state before the level-up.');
+      this.notice.set(this.locale.t({ key: 'levelUp.notice.undone' }));
       await this.reload();
     } catch (error) {
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     } finally {
       this.busy.set(false);
     }
@@ -332,19 +338,26 @@ export class CharacterLevelUpPage implements OnInit {
   private grantLabel(plan: LevelUpPlan, kind: string, pickNo: number, level: number): string {
     if (kind === 'asi_or_feat') {
       const asi = this.asiChoice();
-      if (asi === null) return 'open';
+      if (asi === null) return this.openSlot();
       if (asi.kind === 'feat') return this.featName(asi.feat);
       return asi.bonuses
-        .map((bonus) => `${bonus.ability} +${bonus.bonus}`)
+        .map(
+          (bonus) =>
+            `${this.locale.t({ key: ABILITY_SHORT[bonus.ability] })} +${bonus.bonus}`,
+        )
         .join(', ');
     }
     const pick = this.grantSelection()?.grantPicks.find(
       (entry) => entry.level === level && entry.kind === kind && entry.pickNo === pickNo,
     );
-    if (pick === undefined) return 'open';
+    if (pick === undefined) return this.openSlot();
     if (pick.item !== null) return this.weaponName(pick.item);
     if (pick.feat !== null) return this.featName(pick.feat);
-    return 'open';
+    return this.openSlot();
+  }
+
+  private openSlot(): string {
+    return this.locale.t({ key: 'levelUp.slotOpen' });
   }
 
   private featName(ref: Ref): string {
@@ -361,7 +374,12 @@ export class CharacterLevelUpPage implements OnInit {
       const context = await this.levelUp.load(this.uuid());
       this.context.set(context);
       if (context === null) {
-        this.problems.set([`no character with uuid "${this.uuid()}" is stored`]);
+        this.problems.set([
+          this.locale.t({
+            key: 'levelUp.problem.missingCharacter',
+            values: { uuid: this.uuid() },
+          }),
+        ]);
         return;
       }
       const current = context.character.classes.find(
@@ -379,7 +397,7 @@ export class CharacterLevelUpPage implements OnInit {
       this.hpRoll.set(null);
       this.reviewing.set(false);
     } catch (error) {
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     } finally {
       this.busy.set(false);
     }
@@ -391,7 +409,17 @@ function contentAvailable(plan: LevelUpPlan, kind: string): boolean {
   return (plan.featPools[kind] ?? []).length > 0;
 }
 
-function errorMessage(error: unknown): string {
+/** An ASI row names the ability, so the same short label the sheet uses. */
+const ABILITY_SHORT: Record<AbilityCode, MessageKey> = {
+  STR: 'ability.short.STR',
+  DEX: 'ability.short.DEX',
+  CON: 'ability.short.CON',
+  INT: 'ability.short.INT',
+  WIS: 'ability.short.WIS',
+  CHA: 'ability.short.CHA',
+};
+
+function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message;
-  return 'the level-up could not be saved';
+  return fallback;
 }

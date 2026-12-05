@@ -1,3 +1,5 @@
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import type {
   BackgroundDetail,
   CharacterSkill,
@@ -8,6 +10,10 @@ import type {
   ProficiencyPlan,
   SubclassChoice,
 } from '../models/Character';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 
 /** The grants and counted choices the creation step must obey. The view uses
  *  the plan to draw locked rows and limited pools; the importer uses the same
@@ -136,6 +142,7 @@ function problemsFor(
   choice: ProficiencyPlan['skillChoice'],
   selected: readonly string[],
   owned: readonly string[],
+  t: Translate,
 ): string[] {
   const problems: string[] = [];
   const selectedSet = new Set(selected);
@@ -144,7 +151,12 @@ function problemsFor(
 
   for (const entry of granted) {
     if (!selectedSet.has(entry.ref)) {
-      problems.push(`the ${kind} "${entry.ref}" is granted but missing`);
+      problems.push(
+        t({
+          key: 'problem.proficiency.grantedMissing',
+          values: { kind, ref: entry.ref },
+        }),
+      );
     }
   }
 
@@ -152,7 +164,9 @@ function problemsFor(
   if (choice === null) {
     for (const ref of chosen) {
       if (ownedRefs.has(ref)) continue;
-      problems.push(`"${ref}" is not granted by the chosen creation options`);
+      problems.push(
+        t({ key: 'problem.proficiency.notGranted', values: { ref } }),
+      );
     }
     return problems;
   }
@@ -160,23 +174,34 @@ function problemsFor(
   const pool = new Set(choice.from.map((entry) => entry.ref));
   for (const ref of chosen) {
     if (!pool.has(ref) && !ownedRefs.has(ref)) {
-      problems.push(`"${ref}" is not one of the creation's ${kind} choices`);
+      problems.push(
+        t({
+          key: 'problem.proficiency.notInChoices',
+          values: { ref, kind },
+        }),
+      );
     }
   }
   const inPool = chosen.filter((ref) => pool.has(ref));
   if (inPool.length !== choice.choose) {
     problems.push(
-      `the creation options require ${choice.choose} ${kind} ${choicesWord(
-        choice.choose,
-      )}, but the character has ${inPool.length}`,
+      t({
+        key: 'problem.proficiency.count',
+        values: {
+          required: choice.choose,
+          kind,
+          word: choicesWord(choice.choose, t),
+          actual: inPool.length,
+        },
+      }),
     );
   }
   return problems;
 }
 
-function choicesWord(count: number): string {
-  if (count === 1) return 'choice';
-  return 'choices';
+function choicesWord(count: number, t: Translate): string {
+  if (count === 1) return t({ key: 'problem.word.choice' });
+  return t({ key: 'problem.word.choices' });
 }
 
 /** Everything an import must refuse before BEGIN, in words a player can act
@@ -185,6 +210,7 @@ export function proficiencyProblems(
   plan: ProficiencyPlan,
   selected: Selected,
   owned: OwnedProficiencies = NO_OWNED,
+  t: Translate = defaultTranslate,
 ): string[] {
   return [
     ...problemsFor(
@@ -193,6 +219,7 @@ export function proficiencyProblems(
       plan.skillChoice,
       selected.skills.map((entry) => entry.skill),
       owned.skills,
+      t,
     ),
     ...problemsFor(
       'tool',
@@ -200,6 +227,7 @@ export function proficiencyProblems(
       plan.toolChoice,
       selected.tools.map((entry) => entry.tool),
       owned.tools,
+      t,
     ),
   ];
 }

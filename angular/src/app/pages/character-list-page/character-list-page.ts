@@ -7,12 +7,16 @@ import type { BundleRestoreReport } from '@/api/backupBundle';
 import { BackupService } from '@/characters/backup.service';
 import { CharactersService } from '@/characters/characters.service';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
+import type { MessageRef } from '@/i18n/messages';
 import type { CharacterSummary } from '@/models/Character';
+import { LocaleService } from '@/locale/locale.service';
 
 interface PendingImport {
   contents: string;
   installed: CharacterSummary;
 }
+
+type Translate = (message: MessageRef) => string;
 
 /** The characters stored on this device. Import asks replace or keep-both by
  *  uuid, never by name; export writes one file per character and one bundle for
@@ -26,6 +30,9 @@ interface PendingImport {
 export class CharacterListPage {
   private readonly charactersService = inject(CharactersService);
   private readonly backupService = inject(BackupService);
+  protected readonly locale = inject(LocaleService);
+  /** The catalogue bound here, so the restore helpers take a `Translate`. */
+  private readonly t: Translate = (message) => this.locale.t(message);
 
   readonly characters = signal<CharacterSummary[]>([]);
   readonly problems = signal<string[]>([]);
@@ -73,7 +80,9 @@ export class CharacterListPage {
   async exportCharacter(character: CharacterSummary): Promise<void> {
     await this.busyDuring(async () => {
       if (await this.charactersService.export(character.uuid, character.name)) {
-        this.notice.set(`Exported "${character.name}".`);
+        this.notice.set(
+          this.locale.t({ key: 'list.notice.exported', values: { name: character.name } }),
+        );
       }
     });
   }
@@ -82,7 +91,7 @@ export class CharacterListPage {
   async exportBackup(): Promise<void> {
     await this.busyDuring(async () => {
       if (await this.backupService.exportAll()) {
-        this.notice.set('Saved every character and installed pack to one backup file.');
+        this.notice.set(this.locale.t({ key: 'list.notice.backup' }));
       }
     });
   }
@@ -97,8 +106,8 @@ export class CharacterListPage {
         this.problems.set(outcome.problems);
         return;
       }
-      this.warnings.set(refusalLines(outcome.report));
-      this.notice.set(restoreSummary(outcome.report));
+      this.warnings.set(refusalLines(outcome.report, this.t));
+      this.notice.set(restoreSummary(outcome.report, this.t));
       await this.load();
     });
   }
@@ -115,7 +124,7 @@ export class CharacterListPage {
     await this.busyDuring(async () => {
       await this.charactersService.remove(character.uuid);
       this.confirmingRemoval.set(null);
-      this.notice.set(`Removed "${character.name}".`);
+      this.notice.set(this.locale.t({ key: 'list.notice.removed', values: { name: character.name } }));
       await this.load();
     });
   }
@@ -148,7 +157,12 @@ export class CharacterListPage {
       return;
     }
     this.pendingImport.set(null);
-    this.notice.set(`Imported "${result.outcome.character.name}".`);
+    this.notice.set(
+      this.locale.t({
+        key: 'list.notice.imported',
+        values: { name: result.outcome.character.name },
+      }),
+    );
     await this.load();
   }
 
@@ -156,7 +170,7 @@ export class CharacterListPage {
     try {
       this.characters.set(await this.charactersService.list());
     } catch (error) {
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     }
   }
 
@@ -168,37 +182,40 @@ export class CharacterListPage {
     try {
       await work();
     } catch (error) {
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     } finally {
       this.busy.set(false);
     }
   }
 }
 
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message;
-  return 'the character operation failed';
+  return fallback;
 }
 
 /** A refusal names the item and the importer's own reason, so the player can
  *  install the missing pack or fix the file. */
-function refusalLines(report: BundleRestoreReport): string[] {
-  const lines: string[] = [];
-  for (const refusal of [...report.packs.refused, ...report.characters.refused]) {
-    lines.push(`Refused "${refusal.name}": ${refusal.reason}`);
-  }
-  return lines;
+function refusalLines(report: BundleRestoreReport, t: Translate): string[] {
+  return [...report.packs.refused, ...report.characters.refused].map((refusal) =>
+    t({
+      key: 'list.restore.refused',
+      values: { name: refusal.name, reason: refusal.reason },
+    }),
+  );
 }
 
-function restoreSummary(report: BundleRestoreReport): string {
-  const characters = countLabel(report.characters.added.length, 'character');
-  const packs = countLabel(report.packs.added.length, 'pack');
-  return `Restored ${characters} and ${packs}.`;
+function restoreSummary(report: BundleRestoreReport, t: Translate): string {
+  return t({
+    key: 'list.restore.summary',
+    values: {
+      characters: countLabel(report.characters.added.length, 'character', t),
+      packs: countLabel(report.packs.added.length, 'pack', t),
+    },
+  });
 }
 
-function countLabel(count: number, noun: string): string {
-  if (count === 1) {
-    return `1 ${noun}`;
-  }
-  return `${count} ${noun}s`;
+function countLabel(count: number, kind: 'character' | 'pack', t: Translate): string {
+  if (count === 1) return t({ key: `list.count.${kind}.one` });
+  return t({ key: `list.count.${kind}.many`, values: { count } });
 }

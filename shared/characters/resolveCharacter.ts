@@ -1,3 +1,5 @@
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import type { DatabasePort } from '../db/DatabasePort';
 import {
   listClasses,
@@ -30,6 +32,10 @@ import {
   spellContentProblems,
   spellPlanProblems,
 } from './spells';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 
 /** Every content reference a character names, resolved to this database's ids.
  *  Resolution happens before BEGIN, so a missing pack or a missing row leaves
@@ -130,9 +136,12 @@ function totalLevelWarning(character: Character, resolver: ReferenceResolver): v
   if (total <= 20) return;
   const classes = character.classes
     .map((entry) => `${entry.class} ${entry.level}`)
-    .join(' and ');
+    .join(', ');
   resolver.warnings.push(
-    `character "${character.name}" has ${total} levels across ${classes}; the 2024 ceiling is 20`,
+    resolver.t({
+      key: 'problem.character.totalLevels',
+      values: { name: character.name, total, classes },
+    }),
   );
 }
 
@@ -146,6 +155,7 @@ class ReferenceResolver {
   constructor(
     private readonly port: DatabasePort,
     private readonly characterName: string,
+    readonly t: Translate,
   ) {}
 
   async keyedRef(table: KeyedTable, value: string | null): Promise<Reference> {
@@ -165,11 +175,21 @@ class ReferenceResolver {
     this.missing.add(cacheKey);
     if (resolution.reason === 'no-such-pack') {
       this.blockers.push(
-        `character "${this.characterName}" uses "${value}"; install pack "${resolution.source}" first`,
+        this.t({
+          key: 'problem.ref.installPack',
+          values: {
+            name: this.characterName,
+            ref: value,
+            pack: resolution.source ?? '',
+          },
+        }),
       );
     } else {
       this.blockers.push(
-        `character "${this.characterName}" uses "${value}"; no such ${prose(table)} is installed`,
+        this.t({
+          key: 'problem.ref.noSuchInstalled',
+          values: { name: this.characterName, ref: value, table: prose(table) },
+        }),
       );
     }
     return { found: false };
@@ -195,7 +215,10 @@ class ReferenceResolver {
     if (!this.missing.has(cacheKey)) {
       this.missing.add(cacheKey);
       this.blockers.push(
-        `character "${this.characterName}" uses "${value}"; no such ${prose(table)} exists`,
+        this.t({
+          key: 'problem.ref.noSuchExists',
+          values: { name: this.characterName, ref: value, table: prose(table) },
+        }),
       );
     }
     return { found: false };
@@ -203,7 +226,12 @@ class ReferenceResolver {
 
   /** A required choice the file left out. */
   missingChoice(label: string): Reference {
-    this.blockers.push(`character "${this.characterName}" has no ${label}`);
+    this.blockers.push(
+      this.t({
+        key: 'problem.ref.noChoice',
+        values: { name: this.characterName, label },
+      }),
+    );
     return { found: false };
   }
 }
@@ -211,8 +239,9 @@ class ReferenceResolver {
 export async function resolveCharacter(
   port: DatabasePort,
   character: Character,
+  t: Translate = defaultTranslate,
 ): Promise<CharacterResolution> {
-  const resolver = new ReferenceResolver(port, character.name);
+  const resolver = new ReferenceResolver(port, character.name, t);
   const resolved = await resolveAll(port, resolver, character);
   if (resolver.blockers.length > 0) throw new CharacterImportError(resolver.blockers);
   return { resolved, warnings: resolver.warnings };
@@ -230,12 +259,12 @@ async function resolveAll(
 ): Promise<ResolvedCharacter> {
   const species =
     character.species.trim() === ''
-      ? resolver.missingChoice('species')
+      ? resolver.missingChoice(resolver.t({ key: 'field.species' }))
       : await resolver.keyedRef('species', character.species);
   const variant = await resolver.keyedRef('species_variant', character.variant);
   const background =
     character.background.trim() === ''
-      ? resolver.missingChoice('background')
+      ? resolver.missingChoice(resolver.t({ key: 'field.background' }))
       : await resolver.keyedRef('background', character.background);
 
   await validateVariant(port, resolver, character.name, species, variant);
@@ -294,7 +323,10 @@ async function validateVariant(
   );
   if (row === undefined) {
     resolver.blockers.push(
-      `character "${characterName}" chose a variant that does not belong to its species`,
+      resolver.t({
+        key: 'problem.character.variant',
+        values: { name: characterName },
+      }),
     );
   }
 }
@@ -312,9 +344,14 @@ async function validateBackgroundAsi(
   const rows = character.backgroundAsi;
   if (rows.length === 0) return;
 
-  const distributionProblem = backgroundAsiProblem(rows);
+  const distributionProblem = backgroundAsiProblem(rows, resolver.t);
   if (distributionProblem !== null) {
-    resolver.warnings.push(`character "${character.name}" ${distributionProblem}`);
+    resolver.warnings.push(
+      resolver.t({
+        key: 'problem.character.warning',
+        values: { name: character.name, problem: distributionProblem },
+      }),
+    );
   }
   if (!background.found) return;
 
@@ -328,12 +365,30 @@ async function validateBackgroundAsi(
   for (const row of rows) {
     if (!allowed.has(row.ability)) {
       resolver.warnings.push(
-        `character "${character.name}" takes a background bonus to ${row.ability}, which the background does not offer`,
+        resolver.t({
+          key: 'problem.character.warning',
+          values: {
+            name: character.name,
+            problem: resolver.t({
+              key: 'problem.background.notOffered',
+              values: { ability: row.ability },
+            }),
+          },
+        }),
       );
     }
     if (effectiveAbilityScore(character, row.ability) > 20) {
       resolver.warnings.push(
-        `character "${character.name}" has a background bonus that raises ${row.ability} above 20`,
+        resolver.t({
+          key: 'problem.character.warning',
+          values: {
+            name: character.name,
+            problem: resolver.t({
+              key: 'problem.background.above20',
+              values: { ability: row.ability },
+            }),
+          },
+        }),
       );
     }
   }
@@ -343,22 +398,23 @@ async function validateBackgroundAsi(
  *  the resolver prefixes with the character's name. */
 export function backgroundAsiProblem(
   rows: Readonly<Character['backgroundAsi']>,
+  t: Translate = defaultTranslate,
 ): string | null {
   const abilities = new Set(rows.map((row) => row.ability));
   if (abilities.size !== rows.length) {
-    return 'applies two background bonuses to the same ability';
+    return t({ key: 'problem.background.sameAbility' });
   }
   if (rows.length === 2) {
     const twos = rows.filter((row) => row.bonus === 2).length;
     const ones = rows.filter((row) => row.bonus === 1).length;
     if (twos === 1 && ones === 1) return null;
-    return 'must apply its two background bonuses as +2/+1';
+    return t({ key: 'problem.background.twoShape' });
   }
   if (rows.length === 3) {
     if (rows.every((row) => row.bonus === 1)) return null;
-    return 'must apply its background bonuses as +2/+1 or +1/+1/+1';
+    return t({ key: 'problem.background.threeShape' });
   }
-  return 'must apply its background bonuses as +2/+1 or +1/+1/+1';
+  return t({ key: 'problem.background.threeShape' });
 }
 
 async function validateProficiencies(
@@ -391,8 +447,13 @@ async function validateProficiencies(
           tools: character.tools.map((entry) => entry.tool),
         }
       : projected;
-  for (const problem of proficiencyProblems(plan, character, owned)) {
-    resolver.blockers.push(`character "${character.name}" ${problem}`);
+  for (const problem of proficiencyProblems(plan, character, owned, resolver.t)) {
+    resolver.blockers.push(
+      resolver.t({
+        key: 'problem.character.warning',
+        values: { name: character.name, problem },
+      }),
+    );
   }
 }
 
@@ -434,13 +495,25 @@ async function validateClassChoices(
       choices,
       scores,
       character.rules.obeyMulticlassRequirements,
+      resolver.t,
     ),
-    ...grantPlanProblems(plan, character.grantPicks, character.asiBonuses, false),
-    ...grantContentProblems(character.grantPicks, options, scores),
-    ...spellProblems(character, choices, options),
+    ...grantPlanProblems(
+      plan,
+      character.grantPicks,
+      character.asiBonuses,
+      false,
+      resolver.t,
+    ),
+    ...grantContentProblems(character.grantPicks, options, scores, resolver.t),
+    ...spellProblems(character, choices, options, resolver.t),
   ];
   for (const problem of problems) {
-    resolver.blockers.push(`character "${character.name}" must ${problem}`);
+    resolver.blockers.push(
+      resolver.t({
+        key: 'problem.character.must',
+        values: { name: character.name, problem },
+      }),
+    );
   }
 }
 
@@ -448,6 +521,7 @@ function spellProblems(
   character: Character,
   choices: readonly ClassChoice[],
   options: ReadonlyMap<Ref, ClassOptions>,
+  t: Translate = defaultTranslate,
 ): string[] {
   const problems: string[] = [];
   for (const entry of character.classes) {
@@ -462,32 +536,46 @@ function spellProblems(
       subclass,
     );
     problems.push(
-      ...spellPlanProblems(plan, character.spells, character.cantrips, entry.class),
+      ...spellPlanProblems(
+        plan,
+        character.spells,
+        character.cantrips,
+        entry.class,
+        t,
+      ),
       ...spellContentProblems(
         plan,
         character.spells,
         character.cantrips,
         entry.class,
         classOptions,
+        t,
       ),
     );
   }
-  problems.push(...straySpellClasses(character));
+  problems.push(...straySpellClasses(character, t));
   return problems;
 }
 
 /** A spell row must name a class the character actually has. */
-function straySpellClasses(character: Character): string[] {
+function straySpellClasses(character: Character, t: Translate): string[] {
   const known = new Set(character.classes.map((entry) => entry.class));
   const problems: string[] = [];
   for (const row of character.spells) {
     if (!known.has(row.class)) {
-      problems.push(`use a class the character has for spell "${row.spell}"`);
+      problems.push(
+        t({ key: 'problem.spell.strayClass', values: { spell: row.spell } }),
+      );
     }
   }
   for (const row of character.cantrips) {
     if (!known.has(row.class)) {
-      problems.push(`use a class the character has for cantrip "${row.spell}"`);
+      problems.push(
+        t({
+          key: 'problem.spell.strayCantripClass',
+          values: { spell: row.spell },
+        }),
+      );
     }
   }
   return problems;
@@ -577,7 +665,10 @@ async function featureChoices(
     );
     if (choice === undefined) {
       resolver.blockers.push(
-        `character "${character.name}" picks a choice "${pick.choiceKey}" the feature does not declare`,
+        resolver.t({
+          key: 'problem.featureChoice.undeclared',
+          values: { name: character.name, choice: pick.choiceKey },
+        }),
       );
       continue;
     }
@@ -705,7 +796,14 @@ async function grantPicks(
     );
     if (slot === undefined) {
       resolver.blockers.push(
-        `character "${character.name}" takes "${pick.kind}" at class level ${pick.level}, but that class opens no such slot`,
+        resolver.t({
+          key: 'problem.grant.slotMissing',
+          values: {
+            name: character.name,
+            kind: pick.kind,
+            level: pick.level,
+          },
+        }),
       );
       continue;
     }
@@ -737,7 +835,14 @@ async function asiBonuses(
     if (!classId.found) continue;
     if (!asiPicks.has(`${bonus.class}:${bonus.level}:${bonus.pickNo}`)) {
       resolver.blockers.push(
-        `character "${character.name}" has an ability bonus at class level ${bonus.level} pick ${bonus.pickNo} with no asi_or_feat pick`,
+        resolver.t({
+          key: 'problem.grant.asiWithoutPick',
+          values: {
+            name: character.name,
+            level: bonus.level,
+            pick: bonus.pickNo,
+          },
+        }),
       );
       continue;
     }
@@ -807,7 +912,10 @@ async function grantedSpells(
     );
     if (grant === undefined || grant.replaceable !== 1) {
       resolver.blockers.push(
-        `character "${character.name}" swaps in "${granted.spell}", but the feature does not grant it as a replaceable spell`,
+        resolver.t({
+          key: 'problem.grantedSpell.notReplaceable',
+          values: { name: character.name, spell: granted.spell },
+        }),
       );
       continue;
     }
@@ -957,7 +1065,14 @@ async function damageModifiers(
     const owners = [speciesId, variantId, featureId, itemId].filter((owner) => owner.found);
     if (owners.length > 1) {
       resolver.blockers.push(
-        `character "${character.name}" gives "${modifier.damageType}" ${modifier.relation} from more than one source`,
+        resolver.t({
+          key: 'problem.damage.duplicateSource',
+          values: {
+            name: character.name,
+            type: modifier.damageType,
+            relation: modifier.relation,
+          },
+        }),
       );
       continue;
     }

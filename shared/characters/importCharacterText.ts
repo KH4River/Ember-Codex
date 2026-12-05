@@ -1,5 +1,13 @@
 import type { DatabasePort } from '../db/DatabasePort';
 import { getCharacterSummary } from '../db/repositories/characters';
+import { EN } from '../i18n/en';
+import {
+  isLocale,
+  translate,
+  type Locale,
+  type MessageRef,
+} from '../i18n/messages';
+import { serverTranslator } from '../i18n/server';
 import type { Character, CharacterSummary } from '../models/Character';
 import { CharacterValidationError } from './errors';
 import { writeResolvedCharacter, type CharacterWriteMode } from './saveCharacter';
@@ -10,10 +18,16 @@ import { validateCharacterStructure, type CharacterStructureResult } from './val
  *  extractor that emits a character file. Choosing replace or keep-both is the
  *  only decision it leaves open, and it never guesses. */
 
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
+
 export interface CharacterImportTextOptions {
   /** Omit to have a stored uuid reported as `needs-mode`; writing itself
    *  defaults to replace when a mode is supplied. */
   mode?: CharacterWriteMode;
+  /** The catalogue the returned warnings speak. */
+  locale?: Locale;
 }
 
 export type CharacterImportOutcome =
@@ -36,11 +50,18 @@ export async function importCharacterText(
   contents: string,
   options: CharacterImportTextOptions = {},
 ): Promise<CharacterImportOutcome> {
-  const { character, warnings: structureWarnings } = parseCharacter(contents);
+  let locale: Locale = 'en';
+  if (isLocale(options.locale)) locale = options.locale;
+  const t = serverTranslator(locale);
+  const { character, warnings: structureWarnings } = parseCharacter(contents, t);
 
   // References first: a missing pack is a blocker even when the uuid also
   // collides, because installing the pack comes before choosing a mode.
-  const { resolved, warnings: referenceWarnings } = await resolveCharacter(port, character);
+  const { resolved, warnings: referenceWarnings } = await resolveCharacter(
+    port,
+    character,
+    t,
+  );
   const warnings = [...structureWarnings, ...referenceWarnings];
 
   if (options.mode === undefined) {
@@ -56,16 +77,22 @@ export async function importCharacterText(
   return { status: 'imported', character: { ...character, uuid }, uuid, warnings };
 }
 
-function parseCharacter(contents: string): CharacterStructureResult {
+function parseCharacter(
+  contents: string,
+  t: Translate = defaultTranslate,
+): CharacterStructureResult {
   let input: unknown;
   try {
     input = JSON.parse(contents);
   } catch (error) {
     throw new CharacterValidationError([
-      `a character file must be valid JSON: ${describeError(error)}`,
+      t({
+        key: 'problem.import.invalidJson',
+        values: { detail: describeError(error) },
+      }),
     ]);
   }
-  return validateCharacterStructure(input);
+  return validateCharacterStructure(input, t);
 }
 
 function describeError(error: unknown): string {

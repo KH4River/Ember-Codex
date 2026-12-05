@@ -1,6 +1,7 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 
 import { proseSections, type ProseSection } from '@/characters/prose';
+import { LocaleService } from '@/locale/locale.service';
 import type { FeatureDetail } from '@/models/Character';
 
 /** A class feature's rules text, including the prepared-spell change cadence
@@ -12,6 +13,8 @@ import type { FeatureDetail } from '@/models/Character';
   styleUrl: './character-creator-class-features.scss',
 })
 export class CharacterCreatorClassFeatures {
+  protected readonly locale = inject(LocaleService);
+
   features = input.required<FeatureDetail[]>();
 
   readonly plainFeatures = computed(() =>

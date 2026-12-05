@@ -3,20 +3,18 @@
 }
 
 <section class="step">
-  <h3>Starting packages</h3>
+  <h3>{{ locale.t({ key: 'creation.equipment.startingPackages' }) }}</h3>
   @if (manualFallback()) {
     <p class="empty">
-      This pack declares no starting package. Add the items the character
-      carries below; custom purchases are open for this character.
+      {{ locale.t({ key: 'creation.equipment.manualFallback' }) }}
     </p>
   } @else {
     <p class="hint">
-      Choose one class package and one background package. Package items are
-      free, and the gold shown is the package's own.
+      {{ locale.t({ key: 'creation.equipment.packageHint' }) }}
     </p>
     @if (classPackages().length > 0) {
       <div class="package-group">
-        <h4>Class</h4>
+        <h4>{{ locale.t({ key: 'creation.equipment.class' }) }}</h4>
         <div class="package-list">
           @for (pkg of classPackages(); track pkg.ref) {
             <label class="package">
@@ -29,7 +27,14 @@
               <span class="package-body">
                 <strong>{{ pkg.name }}</strong>
                 <span class="muted">{{ contentsLabel(pkg) }}</span>
-                <span class="muted">Money: {{ moneyLabel(pkg) }}</span>
+                <span class="muted">
+                  {{
+                    locale.t({
+                      key: 'creation.equipment.money',
+                      values: { money: moneyLabel(pkg) },
+                    })
+                  }}
+                </span>
               </span>
             </label>
           }
@@ -38,7 +43,7 @@
     }
     @if (backgroundPackages().length > 0) {
       <div class="package-group">
-        <h4>Background</h4>
+        <h4>{{ locale.t({ key: 'creation.equipment.background' }) }}</h4>
         <div class="package-list">
           @for (pkg of backgroundPackages(); track pkg.ref) {
             <label class="package">
@@ -51,7 +56,14 @@
               <span class="package-body">
                 <strong>{{ pkg.name }}</strong>
                 <span class="muted">{{ contentsLabel(pkg) }}</span>
-                <span class="muted">Money: {{ moneyLabel(pkg) }}</span>
+                <span class="muted">
+                  {{
+                    locale.t({
+                      key: 'creation.equipment.money',
+                      values: { money: moneyLabel(pkg) },
+                    })
+                  }}
+                </span>
               </span>
             </label>
           }
@@ -63,19 +75,29 @@
 
 @if (missingPackages().length > 0) {
   <p class="warning" role="status">
-    Still to choose: {{ missingPackages().join(' and ') }}.
+    {{
+      locale.t({
+        key: 'creation.equipment.stillToChoose',
+        values: { packages: missingPackagesLabel() },
+      })
+    }}
   </p>
 }
 
 @if (selectedChoices().length > 0) {
   <section class="step">
-    <h3>Package choices</h3>
+    <h3>{{ locale.t({ key: 'creation.equipment.packageChoices' }) }}</h3>
     @for (pkg of selectedPackages(); track pkg.ref) {
       @for (entry of pkg.entries; track entry.entryNo) {
         @if (entry.kind === 'choice') {
           <div class="choice">
             <p class="hint">
-              {{ pkg.name }}: choose {{ entry.quantity }} from this list.
+              {{
+                locale.t({
+                  key: 'creation.equipment.chooseFrom',
+                  values: { package: pkg.name, quantity: entry.quantity ?? 0 },
+                })
+              }}
             </p>
             <div class="checklist">
               @for (option of entry.from; track option.ref) {
@@ -97,7 +119,7 @@
 }
 
 <section class="step">
-  <h3>Custom purchases</h3>
+  <h3>{{ locale.t({ key: 'creation.equipment.customPurchases' }) }}</h3>
   <label class="toggle">
     <input
       type="checkbox"
@@ -105,20 +127,34 @@
       [disabled]="manualFallback()"
       (change)="setCustomEquipment($any($event.target).checked)"
     />
-    Allow items beyond the packages
+    {{ locale.t({ key: 'creation.equipment.allowCustom' }) }}
   </label>
   @if (customAllowed()) {
-    <p class="hint">Gold left after purchases: {{ goldLabel() }}.</p>
+    <p class="hint">
+      {{
+        locale.t({
+          key: 'creation.equipment.goldLeft',
+          values: { gold: goldLabel() },
+        })
+      }}
+    </p>
     <input
       class="filter"
       type="search"
-      placeholder="Search items…"
-      aria-label="Search items"
+      [placeholder]="locale.t({ key: 'creation.equipment.search' })"
+      [attr.aria-label]="locale.t({ key: 'creation.equipment.searchLabel' })"
       [value]="itemFilter()"
       (input)="itemFilter.set($any($event.target).value)"
     />
     @if (filteredItems().length === 0) {
-      <p class="empty">No items match “{{ itemFilter() }}”.</p>
+      <p class="empty">
+        {{
+          locale.t({
+            key: 'creation.equipment.noMatches',
+            values: { filter: itemFilter() },
+          })
+        }}
+      </p>
     } @else {
       <div class="checklist item-list">
         @for (item of filteredItems(); track item.ref) {
@@ -130,7 +166,7 @@
             <input
               type="number"
               [min]="packageQuantity(item.ref)"
-              [attr.aria-label]="'Quantity of ' + item.name"
+              [attr.aria-label]="locale.t({ key: 'creation.equipment.quantityOf', values: { name: item.name } })"
               [value]="totalQuantity(item.ref)"
               (change)="setItemQuantity(item.ref, $any($event.target).value)"
             />
@@ -140,22 +176,32 @@
     }
   } @else {
     <p class="hint">
-      The list holds the packages' content. Turn custom purchases on to buy
-      extra gear.
+      {{ locale.t({ key: 'creation.equipment.customOffHint' }) }}
     </p>
   }
 </section>
 
 <section class="step">
-  <h3>Carried items</h3>
+  <h3>{{ locale.t({ key: 'creation.equipment.carried' }) }}</h3>
   <p class="hint">
-    Equipped items count on the sheet. Only items that require attunement can
-    be attuned, and at most {{ attunementCap }} can be attuned at once.
+    {{
+      locale.t({
+        key: 'creation.equipment.carriedHint',
+        values: { cap: attunementCap },
+      })
+    }}
   </p>
   @if (items().length === 0) {
-    <p class="empty">No items carried yet.</p>
+    <p class="empty">{{ locale.t({ key: 'creation.equipment.noneCarried' }) }}</p>
   } @else {
-    <p class="hint">{{ attunedCount() }} of {{ attunementCap }} items attuned.</p>
+    <p class="hint">
+      {{
+        locale.t({
+          key: 'creation.equipment.attunedCount',
+          values: { attuned: attunedCount(), cap: attunementCap },
+        })
+      }}
+    </p>
     <div class="carried-list">
       @for (entry of carriedItems(); track entry.item.item) {
         <div class="carried">
@@ -166,7 +212,7 @@
               [checked]="entry.item.equipped"
               (change)="setEquipped(entry.item.item, $any($event.target).checked)"
             />
-            Equipped
+            {{ locale.t({ key: 'creation.equipment.equipped' }) }}
           </label>
           @if (entry.detail?.requiresAttunement === true) {
             <label class="toggle">
@@ -175,7 +221,7 @@
                 [checked]="entry.item.attuned"
                 (change)="setAttuned(entry.item.item, $any($event.target).checked)"
               />
-              Attuned
+              {{ locale.t({ key: 'creation.equipment.attuned' }) }}
             </label>
           }
         </div>

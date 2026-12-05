@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 
 import type {
   CharacterItem,
@@ -9,6 +9,8 @@ import type {
   StartingEquipmentEntry,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
+import type { MessageRef } from '@/i18n/messages';
+import { LocaleService } from '@/locale/locale.service';
 import {
   choiceEntries,
   choiceKey,
@@ -55,6 +57,9 @@ export class CharacterCreatorEquipment {
   readonly itemFilter = signal('');
   readonly warning = signal<string | null>(null);
   readonly attunementCap = ATTUNEMENT_CAP;
+  protected readonly locale = inject(LocaleService);
+  private readonly translate = (message: MessageRef): string =>
+    this.locale.t(message);
   /** A nested pick lives here while the step is open; the character stores
    *  only the resulting items. */
   private readonly picks = signal<Record<string, readonly Ref[]>>({});
@@ -91,15 +96,25 @@ export class CharacterCreatorEquipment {
       this.classPackages().length > 0 &&
       !this.selectedPackages().some((pkg) => pkg.ownerKind === 'class')
     ) {
-      missing.push('a class package');
+      missing.push(this.locale.t({ key: 'creation.equipment.missingClass' }));
     }
     if (
       this.backgroundPackages().length > 0 &&
       !this.selectedPackages().some((pkg) => pkg.ownerKind === 'background')
     ) {
-      missing.push('a background package');
+      missing.push(
+        this.locale.t({ key: 'creation.equipment.missingBackground' }),
+      );
     }
     return missing;
+  });
+
+  readonly missingPackagesLabel = computed(() => {
+    const missing = this.missingPackages();
+    if (missing.length === 2) {
+      return this.locale.t({ key: 'creation.equipment.missingBoth' });
+    }
+    return missing[0] ?? '';
   });
 
   /** The package portion of the carried list, computed once per change rather
@@ -127,7 +142,9 @@ export class CharacterCreatorEquipment {
     () => this.items().filter((entry) => entry.attuned).length,
   );
 
-  readonly goldLabel = computed(() => formatCp(this.goldCp()));
+  readonly goldLabel = computed(() =>
+    formatCp(this.goldCp(), this.translate),
+  );
 
   isSelected(ref: Ref): boolean {
     return this.startingOptions().includes(ref);
@@ -135,26 +152,45 @@ export class CharacterCreatorEquipment {
 
   moneyLabel(pkg: StartingEquipmentDetail): string {
     const money = packageMoney(pkg);
-    if (money === 0) return 'no gold';
-    return formatCp(money);
+    if (money === 0) {
+      return this.locale.t({ key: 'creation.equipment.noGold' });
+    }
+    return formatCp(money, this.translate);
   }
 
   moneyLabelFor(item: ItemDetail): string {
-    if (item.costCp === 0) return 'free';
-    return `${formatCp(item.costCp)} each`;
+    if (item.costCp === 0) {
+      return this.locale.t({ key: 'creation.equipment.free' });
+    }
+    return this.locale.t({
+      key: 'creation.equipment.each',
+      values: { cost: formatCp(item.costCp, this.translate) },
+    });
   }
 
   contentsLabel(pkg: StartingEquipmentDetail): string {
     const parts: string[] = [];
     for (const entry of pkg.entries) {
       if (entry.kind === 'item' && entry.name !== null) {
-        parts.push(`${entry.name} x${entry.quantity ?? 1}`);
+        parts.push(
+          this.locale.t({
+            key: 'creation.equipment.itemCount',
+            values: { name: entry.name, quantity: entry.quantity ?? 1 },
+          }),
+        );
       }
       if (entry.kind === 'choice') {
-        parts.push(`choose ${entry.quantity ?? 0}`);
+        parts.push(
+          this.locale.t({
+            key: 'creation.equipment.chooseCount',
+            values: { quantity: entry.quantity ?? 0 },
+          }),
+        );
       }
     }
-    if (parts.length === 0) return 'no item';
+    if (parts.length === 0) {
+      return this.locale.t({ key: 'creation.equipment.noItem' });
+    }
     return parts.join(', ');
   }
 
@@ -184,7 +220,12 @@ export class CharacterCreatorEquipment {
       ? uniqueRefs([...current, ref])
       : current.filter((entryRef) => entryRef !== ref);
     if (next.length > (entry.quantity ?? 0)) {
-      this.warning.set(`${pkg.name} asks for only ${entry.quantity} of those.`);
+      this.warning.set(
+        this.locale.t({
+          key: 'creation.equipment.packageQuantity',
+          values: { package: pkg.name, quantity: entry.quantity ?? 0 },
+        }),
+      );
       return;
     }
     this.picks.set({ ...this.picks(), [key]: next });
@@ -225,11 +266,11 @@ export class CharacterCreatorEquipment {
     }
     const floor = this.packageQuantity(ref);
     if (quantity < floor) {
-      this.warning.set('Package items stay on the character; drop them from the sheet.');
+      this.warning.set(this.locale.t({ key: 'creation.equipment.packageFloor' }));
       return;
     }
     if (!this.customAllowed()) {
-      this.warning.set('Turn on custom purchases to buy items beyond the packages.');
+      this.warning.set(this.locale.t({ key: 'creation.equipment.customOff' }));
       return;
     }
     const detail = this.detailFor(ref);
@@ -239,7 +280,13 @@ export class CharacterCreatorEquipment {
     const remaining = Math.max(0, this.packageGold() - purchaseTotal(purchases));
     if (added * unit > remaining) {
       this.warning.set(
-        `That purchase costs ${formatCp(added * unit)}; only ${formatCp(remaining)} is left.`,
+        this.locale.t({
+          key: 'creation.equipment.cost',
+          values: {
+            cost: formatCp(added * unit, this.translate),
+            remaining: formatCp(remaining, this.translate),
+          },
+        }),
       );
       return;
     }
@@ -260,7 +307,10 @@ export class CharacterCreatorEquipment {
     if (existing === undefined) return;
     if (attuned && !existing.attuned && this.attunedCount() >= ATTUNEMENT_CAP) {
       this.warning.set(
-        `A character can be attuned to at most ${ATTUNEMENT_CAP} items. Unattune one first.`,
+        this.locale.t({
+          key: 'creation.equipment.attunementCap',
+          values: { cap: ATTUNEMENT_CAP },
+        }),
       );
       return;
     }
@@ -403,9 +453,20 @@ export class CharacterCreatorEquipment {
 }
 
 /** Coins are stored in copper; the step shows gold when it divides evenly. */
-function formatCp(copper: number): string {
-  if (copper % 100 === 0) return `${copper / 100} gp`;
-  return `${copper} cp`;
+function formatCp(
+  copper: number,
+  t: (message: MessageRef) => string,
+): string {
+  if (copper % 100 === 0) {
+    return t({
+      key: 'creation.currency.gp',
+      values: { amount: copper / 100 },
+    });
+  }
+  return t({
+    key: 'creation.currency.cp',
+    values: { amount: copper },
+  });
 }
 
 function uniqueRefs(refs: readonly Ref[]): Ref[] {

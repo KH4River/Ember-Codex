@@ -1,9 +1,9 @@
 <div class="page creation">
   <header class="card creation-head">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <a mat-button routerLink="/characters">Characters</a>
+    <nav class="breadcrumb" [attr.aria-label]="locale.t({ key: 'creation.breadcrumb' })">
+      <a mat-button routerLink="/characters">{{ locale.t({ key: 'creation.crumb.characters' }) }}</a>
       <span aria-hidden="true">/</span>
-      <span>{{ uuid() ? 'Edit character' : 'New character' }}</span>
+      <span>{{ crumbLabel() }}</span>
     </nav>
     @if (showSteps()) {
       <app-character-creator-summary
@@ -19,13 +19,12 @@
   @if (!contentLoading() && !hasContent()) {
     <div class="notice" role="alert">
       <div>
-        <strong>No character content is installed.</strong>
+        <strong>{{ locale.t({ key: 'creation.noContent.title' }) }}</strong>
         <p class="hint">
-          Species, backgrounds and classes come from content packs, so the
-          selectors stay empty until one is imported.
+          {{ locale.t({ key: 'creation.noContent.body' }) }}
         </p>
       </div>
-      <a matButton="filled" routerLink="/packs">Install a content pack</a>
+      <a matButton="filled" routerLink="/packs">{{ locale.t({ key: 'creation.noContent.install' }) }}</a>
     </div>
   }
 
@@ -36,15 +35,23 @@
   @if (draft(); as unfinished) {
     <section class="card mode-panel">
       <div>
-        <h2 class="card-title">Resume the unfinished character?</h2>
+        <h2 class="card-title">{{ locale.t({ key: 'creation.draft.title' }) }}</h2>
         <p class="muted">
-          "{{ unfinished.character.name || 'Unnamed' }}" was being created when the
-          app closed.
+          {{
+            locale.t({
+              key: 'creation.draft.body',
+              values: { name: draftName(unfinished.character) },
+            })
+          }}
         </p>
       </div>
       <div class="actions">
-        <button matButton="filled" type="button" (click)="resumeDraft()">Resume</button>
-        <button mat-button type="button" (click)="discardDraft()">Discard</button>
+        <button matButton="filled" type="button" (click)="resumeDraft()">
+          {{ locale.t({ key: 'creation.draft.resume' }) }}
+        </button>
+        <button mat-button type="button" (click)="discardDraft()">
+          {{ locale.t({ key: 'creation.draft.discard' }) }}
+        </button>
       </div>
     </section>
   }
@@ -67,7 +74,7 @@
       <div class="build-mode">
         <span class="pill">{{ modeLabel() }}</span>
         <button mat-button type="button" (click)="changeMode()">
-          Change build method
+          {{ locale.t({ key: 'creation.changeMode' }) }}
         </button>
       </div>
     }
@@ -97,7 +104,17 @@
     @if (showSteps()) {
       <div class="card tabs-card">
         <mat-tab-group animationDuration="150ms" disablePagination>
-          <mat-tab label="1. Class & Levels">
+          <mat-tab [label]="locale.t({ key: 'creation.tab.rules' })">
+            <div class="tab-panel">
+              <app-character-creator-rules
+                [rules]="creationRules()"
+                [editing]="!isNew()"
+                (ruleUpdated)="updateRules($event)"
+              />
+            </div>
+          </mat-tab>
+
+          <mat-tab [label]="locale.t({ key: 'creation.tab.class' })">
             <div class="tab-panel">
               @if (character().classes.length === 0) {
                 <app-character-creator-class-selector
@@ -105,7 +122,7 @@
                   [selected]="null"
                   [subclass]="null"
                   [level]="1"
-                  heading="First class"
+                  [heading]="locale.t({ key: 'creation.firstClass' })"
                   (classChanged)="chooseFirstClass($event)"
                 />
               }
@@ -117,7 +134,7 @@
                     [selected]="entry.class"
                     [subclass]="entry.subclass"
                     [level]="entry.level"
-                    [heading]="'Class ' + (i + 1)"
+                    [heading]="locale.t({ key: 'creation.classN', values: { n: i + 1 } })"
                     [removable]="character().classes.length > 1"
                     (classChanged)="updateClassAt(i, $event)"
                     (subclassChanged)="updateSubclassAt(i, $event)"
@@ -181,20 +198,21 @@
                     (click)="addClass()"
                     [disabled]="!canAddClass()"
                   >
-                    Add another class
+                    {{ locale.t({ key: 'creation.addClass' }) }}
                   </button>
-                  <span class="hint">Total level {{ totalLevel() }} of 20.</span>
+                  <span class="hint">
+                    {{ locale.t({ key: 'creation.totalLevel', values: { total: totalLevel() } }) }}
+                  </span>
                 } @else {
                   <span class="hint">
-                    A second class is added explicitly, and each class keeps its own
-                    level and choices.
+                    {{ locale.t({ key: 'creation.secondClassHint' }) }}
                   </span>
                 }
               </div>
             </div>
           </mat-tab>
 
-          <mat-tab label="2. Background">
+          <mat-tab [label]="locale.t({ key: 'creation.tab.background' })">
             <div class="tab-panel">
               <app-character-creator-background
                 [backgrounds]="origins().backgrounds"
@@ -228,7 +246,7 @@
             </div>
           </mat-tab>
 
-          <mat-tab label="3. Species">
+          <mat-tab [label]="locale.t({ key: 'creation.tab.species' })">
             <div class="tab-panel">
               <app-character-creator-species
                 [choices]="origins().species"
@@ -253,7 +271,7 @@
             </div>
           </mat-tab>
 
-          <mat-tab label="4. Abilities">
+          <mat-tab [label]="locale.t({ key: 'creation.tab.abilities' })">
             <div class="tab-panel">
               <app-character-creator-abilities
                 [abilities]="character().abilities"
@@ -267,24 +285,22 @@
               @if (derivedHp(); as max) {
                 <section class="card vitals">
                   <div class="vital">
-                    <span class="vital-label">Hit points</span>
+                    <span class="vital-label">{{ locale.t({ key: 'creation.hp' }) }}</span>
                     <strong>{{ character().hp.current }} / {{ max }}</strong>
                   </div>
                   <div class="vital">
-                    <span class="vital-label">Temporary</span>
+                    <span class="vital-label">{{ locale.t({ key: 'creation.tempHp' }) }}</span>
                     <strong>{{ character().hp.temp }}</strong>
                   </div>
                   <p class="hint">
-                    Class hit die, CON and level. Levels after 1 use the fixed value
-                    (half the die + 1 + CON); rolled hit points are adjusted after
-                    creation.
+                    {{ locale.t({ key: 'creation.hpHint' }) }}
                   </p>
                 </section>
               }
             </div>
           </mat-tab>
 
-          <mat-tab label="5. Equipment">
+          <mat-tab [label]="locale.t({ key: 'creation.tab.equipment' })">
             <div class="tab-panel">
               <app-character-creator-equipment
                 [content]="content()"
@@ -301,7 +317,7 @@
             </div>
           </mat-tab>
 
-          <mat-tab label="6. Details">
+          <mat-tab [label]="locale.t({ key: 'creation.tab.details' })">
             <div class="tab-panel">
               <app-character-creator-details
                 [content]="content()"
@@ -322,34 +338,29 @@
             </div>
           </mat-tab>
 
-          <mat-tab label="Rules">
-            <div class="tab-panel">
-              <app-character-creator-rules
-                [rules]="creationRules()"
-                [editing]="!isNew()"
-                (ruleUpdated)="updateRules($event)"
-              />
-            </div>
-          </mat-tab>
         </mat-tab-group>
       </div>
 
       <footer class="action-bar">
         <div class="action-status">
           @if (!hasContent()) {
-            <span class="muted">Install a content pack before saving a character.</span>
+            <span class="muted">{{ locale.t({ key: 'creation.installBeforeSave' }) }}</span>
           } @else if (!canSave()) {
-            <span class="muted">Still needed: {{ missing().join(', ') }}.</span>
+            <span class="muted">
+              {{ locale.t({ key: 'creation.stillNeeded', values: { missing: missing().join(', ') } }) }}
+            </span>
           } @else if (softFindings().length > 0) {
-            <span class="muted">Unresolved: {{ softFindings().join(', ') }}.</span>
+            <span class="muted">
+              {{ locale.t({ key: 'creation.unresolved', values: { missing: softFindings().join(', ') } }) }}
+            </span>
           } @else {
-            <span class="ready">Everything required is set.</span>
+            <span class="ready">{{ locale.t({ key: 'creation.ready' }) }}</span>
           }
         </div>
 
         @if (canSave()) {
           <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
-            {{ busy() ? 'Saving…' : saveLabel() }}
+            {{ saveButtonLabel() }}
           </button>
         }
       </footer>

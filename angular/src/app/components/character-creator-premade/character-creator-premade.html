@@ -1,17 +1,15 @@
 <section class="card premade">
   <div class="premade-head">
-    <h2 class="card-title">Premade characters</h2>
+    <h2 class="card-title">{{ locale.t({ key: 'creation.premade.title' }) }}</h2>
     <p class="hint">
-      A content pack supplies the level-1 starting character: class, species and
-      background. The app fills the rest, and every step stays editable before
-      you save.
+      {{ locale.t({ key: 'creation.premade.body' }) }}
     </p>
   </div>
 
   @if (premades().length > 0) {
     <div class="premade-picker">
       <mat-form-field class="field" subscriptSizing="dynamic">
-        <mat-label>Premade</mat-label>
+        <mat-label>{{ locale.t({ key: 'creation.premade.label' }) }}</mat-label>
         <mat-select
           [value]="selectedPremade()"
           (selectionChange)="choosePremade($event.value)"
@@ -30,7 +28,7 @@
         (click)="usePremade()"
         [disabled]="!canUsePremade() || busy()"
       >
-        Use premade
+        {{ locale.t({ key: 'creation.premade.use' }) }}
       </button>
     </div>
 
@@ -43,7 +41,7 @@
       </p>
     }
   } @else {
-    <p class="hint">No installed content pack supplies a premade.</p>
+    <p class="hint">{{ locale.t({ key: 'creation.premade.none' }) }}</p>
   }
 
   @if (notes().length > 0) {

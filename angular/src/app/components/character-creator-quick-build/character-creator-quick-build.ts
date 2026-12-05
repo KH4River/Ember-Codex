@@ -1,9 +1,10 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
+import { LocaleService } from '@/locale/locale.service';
 import type { ClassChoice, SpeciesChoice } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
 
@@ -26,6 +27,8 @@ export interface QuickBuildChoice {
   styleUrl: './character-creator-quick-build.scss',
 })
 export class CharacterCreatorQuickBuild {
+  protected readonly locale = inject(LocaleService);
+
   classes = input.required<ClassChoice[]>();
   species = input.required<SpeciesChoice[]>();
   name = input<string>('');

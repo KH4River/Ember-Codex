@@ -26,7 +26,13 @@ import type {
 } from '../models/Character';
 import { ABILITY_CODES, ABILITY_METHODS } from '../models/Character';
 import type { DamageRelation } from '../models/ContentPack';
+import { EN, type MessageKey } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import { CharacterValidationError } from './errors';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 
 /** Phase 1 of importing a character: the file's shape, entirely before any
  *  reference lookup or transaction. A missing collection means "none", the
@@ -77,9 +83,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function describe(value: unknown): string {
-  if (value === null) return 'null';
-  if (Array.isArray(value)) return 'an array';
+function describe(value: unknown, t: Translate): string {
+  if (value === null) return t({ key: 'value.null' });
+  if (Array.isArray(value)) return t({ key: 'value.array' });
   return typeof value;
 }
 
@@ -89,8 +95,17 @@ class CharacterReader {
 
   private readonly data: Record<string, unknown>;
 
-  constructor(input: Record<string, unknown>) {
+  constructor(
+    input: Record<string, unknown>,
+    readonly t: Translate = defaultTranslate,
+  ) {
     this.data = input;
+  }
+
+  /** The display noun a message names, so the sentence is catalogue text while
+   *  a JSON path stays an identifier. */
+  label(key: MessageKey): string {
+    return this.t({ key });
   }
 
   warn(message: string): void {
@@ -103,7 +118,12 @@ class CharacterReader {
     const value = this.data[key];
     if (value === undefined && !required) return {};
     if (!isObject(value)) {
-      this.problems.push(`"${key}" must be an object, got ${describe(value)}`);
+      this.problems.push(
+        this.t({
+          key: 'problem.validation.object',
+          values: { key, type: describe(value, this.t) },
+        }),
+      );
       return {};
     }
     return value;
@@ -112,7 +132,12 @@ class CharacterReader {
   string(source: Record<string, unknown>, key: string, label: string): string {
     const value = source[key];
     if (typeof value !== 'string') {
-      this.problems.push(`${label} must be a string, got ${describe(value)}`);
+      this.problems.push(
+        this.t({
+          key: 'problem.validation.string',
+          values: { label, type: describe(value, this.t) },
+        }),
+      );
       return '';
     }
     return value;
@@ -120,7 +145,11 @@ class CharacterReader {
 
   requiredString(source: Record<string, unknown>, key: string, label: string): string {
     const value = this.string(source, key, label);
-    if (value.trim() === '') this.problems.push(`${label} cannot be empty`);
+    if (value.trim() === '') {
+      this.problems.push(
+        this.t({ key: 'problem.validation.empty', values: { label } }),
+      );
+    }
     return value;
   }
 
@@ -128,7 +157,12 @@ class CharacterReader {
     const value = source[key];
     if (value === undefined || value === null) return null;
     if (typeof value !== 'string') {
-      this.problems.push(`${label} must be a string or null, got ${describe(value)}`);
+      this.problems.push(
+        this.t({
+          key: 'problem.validation.stringOrNull',
+          values: { label, type: describe(value, this.t) },
+        }),
+      );
       return null;
     }
     return value;
@@ -137,7 +171,12 @@ class CharacterReader {
   boolean(source: Record<string, unknown>, key: string, label: string): boolean {
     const value = source[key];
     if (typeof value !== 'boolean') {
-      this.problems.push(`${label} must be true or false, got ${describe(value)}`);
+      this.problems.push(
+        this.t({
+          key: 'problem.validation.boolean',
+          values: { label, type: describe(value, this.t) },
+        }),
+      );
       return false;
     }
     return value;
@@ -146,7 +185,12 @@ class CharacterReader {
   integer(source: Record<string, unknown>, key: string, label: string, fallback: number): number {
     const value = source[key];
     if (typeof value !== 'number' || !Number.isInteger(value)) {
-      this.problems.push(`${label} must be an integer, got ${describe(value)}`);
+      this.problems.push(
+        this.t({
+          key: 'problem.validation.integer',
+          values: { label, type: describe(value, this.t) },
+        }),
+      );
       return fallback;
     }
     return value;
@@ -160,7 +204,12 @@ class CharacterReader {
     const value = source[key];
     if (value === undefined || value === null) return null;
     if (typeof value !== 'number' || !Number.isInteger(value)) {
-      this.problems.push(`${label} must be an integer or null, got ${describe(value)}`);
+      this.problems.push(
+        this.t({
+          key: 'problem.validation.integerOrNull',
+          values: { label, type: describe(value, this.t) },
+        }),
+      );
       return null;
     }
     return value;
@@ -170,13 +219,23 @@ class CharacterReader {
     const value = this.data[key];
     if (value === undefined) return [];
     if (!Array.isArray(value)) {
-      this.problems.push(`"${key}" must be an array of ${label}, got ${describe(value)}`);
+      this.problems.push(
+        this.t({
+          key: 'problem.validation.array',
+          values: { key, label, type: describe(value, this.t) },
+        }),
+      );
       return [];
     }
     const result: string[] = [];
     value.forEach((entry, index) => {
       if (typeof entry !== 'string' || entry.trim() === '') {
-        this.problems.push(`"${key}"[${index}] must be a non-empty string`);
+        this.problems.push(
+          this.t({
+            key: 'problem.validation.nonEmptyString',
+            values: { key, index },
+          }),
+        );
         return;
       }
       result.push(entry);
@@ -188,13 +247,23 @@ class CharacterReader {
     const value = this.data[key];
     if (value === undefined) return [];
     if (!Array.isArray(value)) {
-      this.problems.push(`"${key}" must be an array of ${label}, got ${describe(value)}`);
+      this.problems.push(
+        this.t({
+          key: 'problem.validation.array',
+          values: { key, label, type: describe(value, this.t) },
+        }),
+      );
       return [];
     }
     const rows: Record<string, unknown>[] = [];
     value.forEach((row, index) => {
       if (!isObject(row)) {
-        this.problems.push(`"${key}"[${index}] must be an object, got ${describe(row)}`);
+        this.problems.push(
+          this.t({
+            key: 'problem.validation.objectRow',
+            values: { key, index, type: describe(row, this.t) },
+          }),
+        );
         return;
       }
       rows.push(row);
@@ -211,7 +280,16 @@ class CharacterReader {
   ): T {
     const value = source[key];
     if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {
-      this.problems.push(`${label} must be one of ${allowed.join(', ')}, got ${JSON.stringify(value)}`);
+      this.problems.push(
+        this.t({
+          key: 'problem.validation.oneOf',
+          values: {
+            label,
+            allowed: allowed.join(', '),
+            value: JSON.stringify(value),
+          },
+        }),
+      );
       return fallback;
     }
     return value as T;
@@ -228,46 +306,68 @@ export interface CharacterStructureResult {
   warnings: string[];
 }
 
-export function validateCharacterStructure(input: unknown): CharacterStructureResult {
+export function validateCharacterStructure(
+  input: unknown,
+  t: Translate = defaultTranslate,
+): CharacterStructureResult {
   if (!isObject(input)) {
     throw new CharacterValidationError([
-      `a character file must be a JSON object, got ${describe(input)}`,
+      t({
+        key: 'problem.validation.notObject',
+        values: { type: describe(input, t) },
+      }),
     ]);
   }
   if (input['format'] !== 'ember-codex.character') {
     throw new CharacterValidationError([
-      `"format" must be "ember-codex.character", got ${JSON.stringify(input['format'])}`,
+      t({
+        key: 'problem.validation.format',
+        values: { value: JSON.stringify(input['format']) },
+      }),
     ]);
   }
   const warnings: string[] = [];
   const formatVersion = input['formatVersion'];
   if (typeof formatVersion !== 'number') {
     throw new CharacterValidationError([
-      `"formatVersion" must be 1, got ${JSON.stringify(formatVersion)}`,
+      t({
+        key: 'problem.validation.formatVersion',
+        values: { value: JSON.stringify(formatVersion) },
+      }),
     ]);
   }
   if (formatVersion !== 1) {
     warnings.push(
-      `this file declares formatVersion ${formatVersion}; reading its known fields best-effort`,
+      t({
+        key: 'problem.validation.oldFormat',
+        values: { version: formatVersion },
+      }),
     );
   }
 
   for (const key of Object.keys(input)) {
     if (key !== 'format' && key !== 'formatVersion' && key !== 'character') {
-      warnings.push(`ignored unknown top-level key "${key}"`);
+      warnings.push(
+        t({ key: 'problem.validation.unknownTopLevel', values: { key } }),
+      );
     }
   }
 
   const raw = input['character'];
   if (!isObject(raw)) {
     throw new CharacterValidationError([
-      `"character" must be an object, got ${describe(raw)}`,
+      t({
+        key: 'problem.validation.character',
+        values: { type: describe(raw, t) },
+      }),
     ]);
   }
-  const reader = new CharacterReader(raw);
+  const reader = new CharacterReader(raw, t);
   for (const key of Object.keys(raw)) {
     if (!(CHARACTER_KEYS as readonly string[]).includes(key)) {
-      reader.warn(`ignored unknown character key "${key}"`);
+      reader.warn(
+        t({ key: 'problem.validation.unknownCharacter', values: { key } }),
+      );
     }
   }
 
@@ -277,60 +377,91 @@ export function validateCharacterStructure(input: unknown): CharacterStructureRe
 }
 
 function readCharacter(reader: CharacterReader, raw: Record<string, unknown>): Character {
-  const uuid = reader.requiredString(raw, 'uuid', 'the uuid');
+  const uuid = reader.requiredString(raw, 'uuid', reader.label('field.uuid'));
   if (uuid !== '' && !UUID_PATTERN.test(uuid)) {
-    reader.problems.push(`"uuid" must be a canonical 36-character uuid, got "${uuid}"`);
+    reader.problems.push(
+      reader.t({ key: 'problem.validation.uuid', values: { uuid } }),
+    );
   }
 
   return {
     uuid,
-    name: reader.requiredString(raw, 'name', 'the name'),
+    name: reader.requiredString(raw, 'name', reader.label('field.name')),
     image: readImage(reader, reader.object('image', false)),
-    species: reader.requiredString(raw, 'species', 'the species reference'),
-    variant: reader.nullableString(raw, 'variant', 'the variant reference'),
-    background: reader.requiredString(raw, 'background', 'the background reference'),
+    species: reader.requiredString(raw, 'species', reader.label('field.speciesRef')),
+    variant: reader.nullableString(raw, 'variant', reader.label('field.variantRef')),
+    background: reader.requiredString(raw, 'background', reader.label('field.backgroundRef')),
     experiencePoints: readExperiencePoints(reader, raw),
     hp: readHp(reader, reader.object('hp')),
-    inspiration: reader.boolean(raw, 'inspiration', 'inspiration'),
+    inspiration: reader.boolean(raw, 'inspiration', reader.label('field.inspiration')),
     rests: readRests(reader, reader.object('rests', false)),
     identity: readIdentity(reader, reader.object('identity', false)),
     rules: readRules(reader, reader.object('rules', false)),
-    abilities: reader.rows('abilities', 'abilities').map((row) => readAbility(reader, row)),
+    abilities: reader
+      .rows('abilities', reader.label('field.abilities'))
+      .map((row) => readAbility(reader, row)),
     backgroundAsi: reader
-      .rows('backgroundAsi', 'background bonuses')
+      .rows('backgroundAsi', reader.label('field.backgroundAsi'))
       .map((row) => readBackgroundAsi(reader, row)),
-    skills: reader.rows('skills', 'skills').map((row) => readSkill(reader, row)),
+    skills: reader
+      .rows('skills', reader.label('field.skills'))
+      .map((row) => readSkill(reader, row)),
     featureChoices: reader
-      .rows('featureChoices', 'feature choices')
+      .rows('featureChoices', reader.label('field.featureChoices'))
       .map((row) => readFeatureChoice(reader, row)),
-    tools: reader.rows('tools', 'tools').map((row) => readTool(reader, row)),
-    languages: reader.rows('languages', 'languages').map((row) => readLanguage(reader, row)),
-    classes: reader.rows('classes', 'classes').map((row) => readClass(reader, row)),
+    tools: reader
+      .rows('tools', reader.label('field.tools'))
+      .map((row) => readTool(reader, row)),
+    languages: reader
+      .rows('languages', reader.label('field.languages'))
+      .map((row) => readLanguage(reader, row)),
+    classes: reader
+      .rows('classes', reader.label('field.classes'))
+      .map((row) => readClass(reader, row)),
     grantPicks: reader
-      .rows('grantPicks', 'grant picks')
+      .rows('grantPicks', reader.label('field.grantPicks'))
       .map((row) => readGrantPick(reader, row)),
-    asiBonuses: reader.rows('asiBonuses', 'asi bonuses').map((row) => readAsiBonus(reader, row)),
+    asiBonuses: reader
+      .rows('asiBonuses', reader.label('field.asiBonuses'))
+      .map((row) => readAsiBonus(reader, row)),
     originFeats: reader
-      .rows('originFeats', 'origin feats')
+      .rows('originFeats', reader.label('field.originFeats'))
       .map((row) => readOriginFeat(reader, row)),
-    epicBoons: reader.rows('epicBoons', 'epic boons').map((row) => readEpicBoon(reader, row)),
-    invocations: reader.strings('invocations', 'invocation references'),
+    epicBoons: reader
+      .rows('epicBoons', reader.label('field.epicBoons'))
+      .map((row) => readEpicBoon(reader, row)),
+    invocations: reader.strings('invocations', reader.label('field.invocations')),
     grantedSpells: reader
-      .rows('grantedSpells', 'granted spells')
+      .rows('grantedSpells', reader.label('field.grantedSpells'))
       .map((row) => readGrantedSpell(reader, row)),
-    spells: reader.rows('spells', 'spells').map((row) => readSpell(reader, row)),
-    cantrips: reader.rows('cantrips', 'cantrips').map((row) => readCantrip(reader, row)),
-    items: reader.rows('items', 'items').map((row) => readItem(reader, row)),
+    spells: reader
+      .rows('spells', reader.label('field.spells'))
+      .map((row) => readSpell(reader, row)),
+    cantrips: reader
+      .rows('cantrips', reader.label('field.cantrips'))
+      .map((row) => readCantrip(reader, row)),
+    items: reader
+      .rows('items', reader.label('field.items'))
+      .map((row) => readItem(reader, row)),
     goldCp: reader.integer(raw, 'goldCp', '"goldCp"', 0),
-    startingOptions: reader.strings('startingOptions', 'starting option references'),
-    purchases: reader.rows('purchases', 'purchases').map((row) => readPurchase(reader, row)),
-    conditions: reader.rows('conditions', 'conditions').map((row) => readCondition(reader, row)),
-    effects: reader.rows('effects', 'effects').map((row) => readEffect(reader, row)),
+    startingOptions: reader.strings(
+      'startingOptions',
+      reader.label('field.startingOptions'),
+    ),
+    purchases: reader
+      .rows('purchases', reader.label('field.purchases'))
+      .map((row) => readPurchase(reader, row)),
+    conditions: reader
+      .rows('conditions', reader.label('field.conditions'))
+      .map((row) => readCondition(reader, row)),
+    effects: reader
+      .rows('effects', reader.label('field.effects'))
+      .map((row) => readEffect(reader, row)),
     damageModifiers: reader
-      .rows('damageModifiers', 'damage modifiers')
+      .rows('damageModifiers', reader.label('field.damageModifiers'))
       .map((row) => readDamageModifier(reader, row)),
     spellSlotSpends: reader
-      .rows('spellSlotSpends', 'spell slot spends')
+      .rows('spellSlotSpends', reader.label('field.spellSlotSpends'))
       .map((row) => readSpellSlotSpend(reader, row)),
   };
 }
@@ -355,7 +486,11 @@ function readExperiencePoints(
   raw: Record<string, unknown>,
 ): number | null {
   if (raw['experiencePoints'] === undefined) return 0;
-  return reader.integerOrNull(raw, 'experiencePoints', 'the experience points');
+  return reader.integerOrNull(
+    raw,
+    'experiencePoints',
+    reader.label('field.experiencePoints'),
+  );
 }
 
 function readRests(reader: CharacterReader, raw: Record<string, unknown>): Character['rests'] {
@@ -487,12 +622,17 @@ function readFeatureChoicePayload(
   value: unknown,
 ): CharacterFeatureChoicePayload {
   if (!isObject(value)) {
-    reader.problems.push(`"featureChoices.payload" must be an object, got ${describe(value)}`);
+    reader.problems.push(
+      reader.t({
+        key: 'problem.validation.payloadObject',
+        values: { type: describe(value, reader.t) },
+      }),
+    );
     return { valueText: '' };
   }
   const keys = Object.keys(value);
   if (keys.length !== 1) {
-    reader.problems.push('"featureChoices.payload" must name exactly one pick');
+    reader.problems.push(reader.t({ key: 'problem.validation.payloadOne' }));
     return { valueText: '' };
   }
   const key = keys[0];
@@ -528,7 +668,12 @@ function readFeatureChoicePayload(
     if (key === 'feature') return { feature: ref };
     return { invocation: ref };
   }
-  reader.problems.push(`"featureChoices.payload" names an unknown pick "${key}"`);
+  reader.problems.push(
+    reader.t({
+      key: 'problem.validation.payloadUnknown',
+      values: { key },
+    }),
+  );
   return { valueText: typeof payload === 'string' ? payload : '' };
 }
 
@@ -730,7 +875,10 @@ function readPool(reader: CharacterReader, value: unknown): 'spellcasting' | 'pa
   if (value === undefined) return 'spellcasting';
   if (value === 'spellcasting' || value === 'pact') return value;
   reader.problems.push(
-    `"spellSlotSpends.pool" must be spellcasting or pact, got ${JSON.stringify(value)}`,
+    reader.t({
+      key: 'problem.validation.pool',
+      values: { value: JSON.stringify(value) },
+    }),
   );
   return 'spellcasting';
 }

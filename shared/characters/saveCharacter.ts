@@ -7,11 +7,17 @@ import {
   writeCharacterRows,
 } from '../db/repositories/characters';
 import type { DatabasePort } from '../db/DatabasePort';
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import type { Character } from '../models/Character';
 import { resolveCharacter, type ResolvedCharacter } from './resolveCharacter';
 
 /** Writes one character inside one transaction: nineteen tables, so a partial
  *  character is worse than none. The caller has already validated the file. */
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 
 export type CharacterWriteMode = 'replace' | 'keep-both';
 
@@ -39,8 +45,9 @@ export async function saveCharacter(
   port: DatabasePort,
   character: Character,
   options: WriteCharacterOptions = {},
+  t: Translate = defaultTranslate,
 ): Promise<string> {
-  const { resolved } = await resolveCharacter(port, character);
+  const { resolved } = await resolveCharacter(port, character, t);
   return writeResolvedCharacter(port, character, resolved, options);
 }
 

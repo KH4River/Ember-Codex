@@ -1,16 +1,15 @@
 <div class="page characters">
   <header class="page-header">
     <div>
-      <h1 class="page-title">Characters</h1>
+      <h1 class="page-title">{{ locale.t({ key: 'list.title' }) }}</h1>
       <p class="page-subtitle">
-        The characters stored on this device. Open one to edit it, or move it to
-        another database as a JSON file.
+        {{ locale.t({ key: 'list.subtitle' }) }}
       </p>
     </div>
     <div class="actions">
-      <a matButton="filled" routerLink="/character/new">Create a character</a>
+      <a matButton="filled" routerLink="/character/new">{{ locale.t({ key: 'list.create' }) }}</a>
       <button matButton="outlined" type="button" (click)="importPicked()" [disabled]="busy()">
-        Import character
+        {{ locale.t({ key: 'list.import' }) }}
       </button>
     </div>
   </header>
@@ -37,18 +36,17 @@
 
   <section class="card backup-panel">
     <div>
-      <h2 class="card-title">Backup and restore</h2>
+      <h2 class="card-title">{{ locale.t({ key: 'list.backup.title' }) }}</h2>
       <p class="muted">
-        One file holds every character and every installed pack. A single
-        character still exports on its own card.
+        {{ locale.t({ key: 'list.backup.body' }) }}
       </p>
     </div>
     <div class="actions">
       <button matButton="filled" type="button" (click)="exportBackup()" [disabled]="busy()">
-        Back up everything
+        {{ locale.t({ key: 'list.backup.do' }) }}
       </button>
       <button matButton="outlined" type="button" (click)="restoreBackup()" [disabled]="busy()">
-        Restore a backup
+        {{ locale.t({ key: 'list.backup.restore' }) }}
       </button>
     </div>
   </section>
@@ -56,21 +54,23 @@
   @if (pendingImport(); as pending) {
     <section class="card mode-panel">
       <div>
-        <h2 class="card-title">That character is already stored</h2>
-        <p class="muted">"{{ pending.installed.name }}" already exists on this device.</p>
+        <h2 class="card-title">{{ locale.t({ key: 'list.exists.title' }) }}</h2>
+        <p class="muted">
+          {{ locale.t({ key: 'list.exists.body', values: { name: pending.installed.name } }) }}
+        </p>
       </div>
       <div class="actions">
         <button matButton="filled" type="button" (click)="replaceInstalled()" [disabled]="busy()">
-          Replace it
+          {{ locale.t({ key: 'list.replace' }) }}
         </button>
         <button matButton="outlined" type="button" (click)="keepBoth()" [disabled]="busy()">
-          Keep both
+          {{ locale.t({ key: 'list.keepBoth' }) }}
         </button>
         <button mat-button type="button" (click)="cancelImport()" [disabled]="busy()">
-          Cancel
+          {{ locale.t({ key: 'list.cancel' }) }}
         </button>
       </div>
-      <p class="hint">Keeping both writes a new uuid; the stored character stays as it is.</p>
+      <p class="hint">{{ locale.t({ key: 'list.keepBothHint' }) }}</p>
     </section>
   }
 
@@ -85,30 +85,36 @@
             <h2>
               <a [routerLink]="['/character', character.uuid]">{{ character.name }}</a>
             </h2>
-            <span class="pill">Level {{ character.level }}</span>
+            <span class="pill">
+              {{ locale.t({ key: 'list.level', values: { level: character.level } }) }}
+            </span>
           </div>
           <p class="muted meta">{{ character.species }} · {{ character.background }}</p>
         </div>
 
         <div class="actions card-actions">
-          <a matButton="outlined" [routerLink]="['/characters', character.uuid, 'sheet']">Sheet</a>
+          <a matButton="outlined" [routerLink]="['/characters', character.uuid, 'sheet']">
+            {{ locale.t({ key: 'list.sheet' }) }}
+          </a>
           <button mat-button type="button" (click)="exportCharacter(character)" [disabled]="busy()">
-            Export
+            {{ locale.t({ key: 'list.export' }) }}
           </button>
           <button mat-button type="button" (click)="askToRemove(character)" [disabled]="busy()">
-            Remove
+            {{ locale.t({ key: 'list.remove' }) }}
           </button>
         </div>
 
         @if (confirmingRemoval()?.uuid === character.uuid) {
           <div class="confirm">
-            <p>Remove {{ character.name }}?</p>
+            <p>
+              {{ locale.t({ key: 'list.confirmRemove', values: { name: character.name } }) }}
+            </p>
             <div class="actions">
               <button matButton="filled" type="button" (click)="remove(character)" [disabled]="busy()">
-                Remove
+                {{ locale.t({ key: 'list.remove' }) }}
               </button>
               <button mat-button type="button" (click)="cancelRemoval()" [disabled]="busy()">
-                Cancel
+                {{ locale.t({ key: 'list.cancel' }) }}
               </button>
             </div>
           </div>
@@ -116,8 +122,10 @@
       </article>
     } @empty {
       <div class="empty-state">
-        <p>No characters are stored yet.</p>
-        <a matButton="filled" routerLink="/character/new">Create your first character</a>
+        <p>{{ locale.t({ key: 'list.empty' }) }}</p>
+        <a matButton="filled" routerLink="/character/new">
+          {{ locale.t({ key: 'list.createFirst' }) }}
+        </a>
       </div>
     }
   </div>

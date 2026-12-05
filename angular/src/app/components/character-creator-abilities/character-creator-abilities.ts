@@ -15,6 +15,10 @@ import {
 } from '@/characters/abilityScores';
 import { abilityModifier, effectiveAbilityScoreFor } from '@/characters/derive';
 import { AbilitiesService } from '@/data/abilities.service';
+import type { MessageKey } from '@/i18n/en';
+import type { MessageRef } from '@/i18n/messages';
+import { LocaleService } from '@/locale/locale.service';
+import { abilityLabel, abilityShortLabel } from '@/locale/vocabulary';
 import type {
   AbilityMethod,
   CharacterAbility,
@@ -25,19 +29,20 @@ import type { AbilityCode } from '@/models/ContentPack';
 
 interface MethodOption {
   readonly value: AbilityMethod;
-  readonly label: string;
+  readonly labelKey: MessageKey;
 }
 
 const METHOD_OPTIONS: readonly MethodOption[] = [
-  { value: 'standard', label: 'Standard array' },
-  { value: 'point-buy', label: 'Point buy' },
-  { value: 'manual', label: 'Manual / rolled' },
+  { value: 'standard', labelKey: 'creation.abilities.method.standard' },
+  { value: 'point-buy', labelKey: 'creation.abilities.method.pointBuy' },
+  { value: 'manual', labelKey: 'creation.abilities.method.manual' },
 ];
 
 /**
- * The six scores and the saving throws the class grants. The names are read
- * from the seeded ability table; the values live on the character the page
- * holds. The generation method decides how the values may be entered.
+ * The six scores and the saving throws the class grants. The ability codes are
+ * closed vocabulary, so the catalogue names them; the values live on the
+ * character the page holds. The generation method decides how the values may
+ * be entered.
  */
 @Component({
   selector: 'app-character-creator-abilities',
@@ -46,6 +51,8 @@ const METHOD_OPTIONS: readonly MethodOption[] = [
 })
 export class CharacterCreatorAbilities {
   private readonly abilitiesService = inject(AbilitiesService);
+  protected readonly locale = inject(LocaleService);
+  private readonly t = (message: MessageRef): string => this.locale.t(message);
 
   abilities = input.required<CharacterAbility[]>();
   backgroundAsi = input<CharacterBackgroundAsi[]>([]);
@@ -78,7 +85,11 @@ export class CharacterCreatorAbilities {
   }
 
   nameOf(code: string): string {
-    return this.names()[code] ?? code;
+    return abilityLabel(code, this.names()[code] ?? code, this.t);
+  }
+
+  shortName(code: string): string {
+    return abilityShortLabel(code, code, this.t);
   }
 
   toggle(ability: AbilityCode): void {
@@ -94,7 +105,7 @@ export class CharacterCreatorAbilities {
   }
 
   explanation(ability: AbilityCode): string {
-    return ABILITY_EXPLANATION[ability];
+    return this.locale.t({ key: ABILITY_EXPLANATION[ability] });
   }
 
   modifier(score: number): string {
@@ -228,7 +239,11 @@ export class CharacterCreatorAbilities {
       for (const ability of abilities) names[ability.code] = ability.name;
       this.names.set(names);
     } catch (cause) {
-      this.error.set(cause instanceof Error ? cause.message : 'Database unavailable');
+      this.error.set(
+        cause instanceof Error
+          ? cause.message
+          : this.locale.t({ key: 'creation.abilities.databaseUnavailable' }),
+      );
     }
   }
 }
@@ -252,11 +267,11 @@ function bonusOf(
 }
 
 /** One line per ability, shown only when the player asks for it. */
-const ABILITY_EXPLANATION: Record<AbilityCode, string> = {
-  STR: 'Bodily power: lifting, carrying, shoving, and melee attacks with most weapons.',
-  DEX: 'Agility: ranged and finesse attacks, armour class, initiative and Stealth.',
-  CON: 'Endurance: hit points, endurance checks and concentration saves.',
-  INT: 'Reasoning and memory: Arcana, History, Investigation and some spellcasting.',
-  WIS: 'Awareness and insight: Perception, Insight, Survival and some spellcasting.',
-  CHA: 'Force of personality: Deception, Intimidation, Persuasion and some spellcasting.',
+const ABILITY_EXPLANATION: Record<AbilityCode, MessageKey> = {
+  STR: 'creation.abilities.explain.STR',
+  DEX: 'creation.abilities.explain.DEX',
+  CON: 'creation.abilities.explain.CON',
+  INT: 'creation.abilities.explain.INT',
+  WIS: 'creation.abilities.explain.WIS',
+  CHA: 'creation.abilities.explain.CHA',
 };

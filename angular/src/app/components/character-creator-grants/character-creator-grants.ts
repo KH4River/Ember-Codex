@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 
 import {
   ABILITY_CODES,
@@ -9,6 +9,8 @@ import {
   type FeatChoice,
 } from '@/models/Character';
 import type { AbilityCode } from '@/models/ContentPack';
+import { LocaleService } from '@/locale/locale.service';
+import { abilityShortLabel } from '@/locale/vocabulary';
 import {
   buildGrantPlan,
   featCategoryFor,
@@ -29,11 +31,6 @@ type AsiMode = 'plus-two' | 'two-ones';
 
 const ASI_CHOICE = '__asi';
 
-/** The app's own wording when the pack ships no Ability Score Improvement
- *  feat, so the option still explains itself. */
-const ASI_TEXT =
-  'Increase one ability score by 2, or increase two ability scores by 1. This increase cannot raise a score above 20, and the feat can be taken more than once.';
-
 /** The rules text a small "?" opens for the chosen feat. */
 interface InfoEntry {
   name: string;
@@ -53,6 +50,8 @@ const FEAT_KINDS = new Set(['asi_or_feat', 'epic_boon', 'fighting_style']);
   styleUrl: './character-creator-grants.scss',
 })
 export class CharacterCreatorGrants {
+  protected readonly locale = inject(LocaleService);
+
   classChoice = input.required<ClassChoice>();
   level = input.required<number>();
   options = input<ClassOptions>({ feats: [], spells: [], weapons: [] });
@@ -83,7 +82,18 @@ export class CharacterCreatorGrants {
   );
 
   kindLabel(kind: string): string {
-    return grantKindLabel(kind);
+    return grantKindLabel(kind, (message) => this.locale.t(message));
+  }
+
+  abilityShort(code: AbilityCode): string {
+    return abilityShortLabel(code, code, (message) => this.locale.t(message));
+  }
+
+  abilityLabel(index: number): string {
+    if (index === 0) {
+      return this.locale.t({ key: 'creation.grants.firstAbility' });
+    }
+    return this.locale.t({ key: 'creation.grants.secondAbility' });
   }
 
   /** The feat that carries the name of a feature this class gains at this
@@ -103,11 +113,16 @@ export class CharacterCreatorGrants {
     return [...this.featureFeats()][0] ?? null;
   }
 
-  /** The feats this slot's category offers. Weapon mastery has no feat pool. */
+  /** The feats this slot's category offers. Weapon mastery has no feat pool,
+   *  and the pack's own ASI feat is dropped: the app's ASI branch is the one
+   *  way to take the improvement, so the list cannot offer it twice. */
   kindFeats(kind: string): FeatChoice[] {
     const category = featCategoryFor(kind);
     if (category === null) return [];
-    return this.options().feats.filter((feat) => feat.category === category);
+    return this.options().feats.filter(
+      (feat) =>
+        feat.category === category && !this.featureFeats().has(feat.ref),
+    );
   }
 
   /** A pick with no feat is the ASI branch; a pick naming the feature's own
@@ -120,8 +135,10 @@ export class CharacterCreatorGrants {
 
   asiChoice(row: GrantRow): string {
     if (row.pick === null) return '';
-    if (row.pick.feat !== null) return row.pick.feat;
-    return this.asiFeatRef() ?? ASI_CHOICE;
+    if (row.pick.feat !== null && !this.featureFeats().has(row.pick.feat)) {
+      return row.pick.feat;
+    }
+    return ASI_CHOICE;
   }
 
   /** The rules text of what this row currently holds, or null when nothing is
@@ -133,7 +150,10 @@ export class CharacterCreatorGrants {
     if (row.pick.feat !== null) return this.featInfo(row.pick.feat);
     const asiRef = this.asiFeatRef();
     if (asiRef !== null) return this.featInfo(asiRef);
-    return { name: 'Ability Score Improvement', text: ASI_TEXT };
+    return {
+      name: this.locale.t({ key: 'creation.grants.asi' }),
+      text: this.locale.t({ key: 'creation.grants.asiText' }),
+    };
   }
 
   private featInfo(ref: string): InfoEntry | null {
@@ -141,7 +161,9 @@ export class CharacterCreatorGrants {
     if (feat === undefined) return null;
     return {
       name: feat.name,
-      text: feat.description ?? 'No description is installed for this feat.',
+      text:
+        feat.description ??
+        this.locale.t({ key: 'creation.grants.noDescription' }),
     };
   }
 

@@ -45,4 +45,10 @@ describe('exporting a character', () => {
       exportCharacter(port, '00000000-0000-4000-8000-000000000000'),
     ).rejects.toThrow(/no character/);
   });
+
+  it('refuses it in the language it is given', async () => {
+    await expect(
+      exportCharacter(port, '00000000-0000-4000-8000-000000000000', 'es'),
+    ).rejects.toThrow('no hay ningún personaje guardado con el uuid "00000000-0000-4000-8000-000000000000"');
+  });
 });

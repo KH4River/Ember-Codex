@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import type { BundleRestoreReport } from '@/api/backupBundle';
 import { BackupService } from '@/characters/backup.service';
 import { CharactersService } from '@/characters/characters.service';
+import { LocaleService } from '@/locale/locale.service';
 
 import { CharacterListPage } from './character-list-page';
 
@@ -47,6 +48,22 @@ describe('CharacterListPage', () => {
       'Refused "Bram": install pack "my-homebrew" first',
     ]);
     expect(component.problems()).toEqual([]);
+  });
+
+  it('reports the restore in the UI language', async () => {
+    const { backup } = setup();
+    await TestBed.inject(LocaleService).setLocale('es');
+    backup.restore.mockResolvedValue({ status: 'restored', report });
+    const fixture = TestBed.createComponent(CharacterListPage);
+    const component = fixture.componentInstance;
+    await fixture.whenStable();
+
+    await component.restoreBackup();
+
+    expect(component.notice()).toBe('Se restauraron 1 personaje y 1 paquete.');
+    expect(component.warnings()).toEqual([
+      'Se rechazó "Bram": install pack "my-homebrew" first',
+    ]);
   });
 
   it('shows an invalid bundle as problems instead of a warning', async () => {

@@ -1,10 +1,16 @@
 import { ABILITY_CODES } from '../models/Character';
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import type {
   AbilityMethod,
   Character,
   CharacterAbility,
 } from '../models/Character';
 import type { AbilityCode } from '../models/ContentPack';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 
 /** The 2024 Player's Handbook ability-score methods and their limits. The
  *  values here are the rules, so both the creation page and its validation
@@ -117,7 +123,7 @@ function rollDie(random: RandomSource): number {
   return Math.min(6, Math.max(1, Math.floor(random() * 6) + 1));
 }
 
-type ScoreProblems = (scores: readonly number[]) => string[];
+type ScoreProblems = (scores: readonly number[], t: Translate) => string[];
 
 const SCORE_PROBLEMS: Record<AbilityMethod, ScoreProblems> = {
   standard: standardArrayProblems,
@@ -131,36 +137,42 @@ const SCORE_PROBLEMS: Record<AbilityMethod, ScoreProblems> = {
 export function abilityScoreProblems(
   character: Character,
   method: AbilityMethod,
+  t: Translate = defaultTranslate,
 ): string[] {
   const scores = character.abilities.map((entry) => entry.base);
-  const problems = SCORE_PROBLEMS[method](scores);
+  const problems = SCORE_PROBLEMS[method](scores, t);
   if (backgroundCapExceeded(character)) {
-    problems.push(`ability scores no higher than ${ABILITY_SCORE_MAX}`);
+    problems.push(t({ key: 'problem.ability.cap', values: { max: ABILITY_SCORE_MAX } }));
   }
   return problems;
 }
 
-function standardArrayProblems(scores: readonly number[]): string[] {
+function standardArrayProblems(scores: readonly number[], t: Translate): string[] {
   if (matchesStandardArray(scores)) return [];
-  return ['the standard array (15, 14, 13, 12, 10, 8) used once each'];
+  return [t({ key: 'problem.ability.standardArray' })];
 }
 
-function pointBuyProblems(scores: readonly number[]): string[] {
+function pointBuyProblems(scores: readonly number[], t: Translate): string[] {
   const spent = pointBuySpent(scores);
   if (spent === null) {
-    return [`point-buy scores from ${POINT_BUY_MIN} to ${POINT_BUY_MAX}`];
+    return [
+      t({
+        key: 'problem.ability.pointBuyRange',
+        values: { min: POINT_BUY_MIN, max: POINT_BUY_MAX },
+      }),
+    ];
   }
   if (spent > POINT_BUY_BUDGET) {
-    return [`no more than ${POINT_BUY_BUDGET} point-buy points spent`];
+    return [t({ key: 'problem.ability.pointBuyBudget', values: { budget: POINT_BUY_BUDGET } })];
   }
   return [];
 }
 
-function manualScoreProblems(scores: readonly number[]): string[] {
+function manualScoreProblems(scores: readonly number[], t: Translate): string[] {
   if (scores.every((score) => Number.isInteger(score) && score >= 1 && score <= ABILITY_SCORE_MAX)) {
     return [];
   }
-  return [`ability scores from 1 to ${ABILITY_SCORE_MAX}`];
+  return [t({ key: 'problem.ability.range', values: { max: ABILITY_SCORE_MAX } })];
 }
 
 function backgroundCapExceeded(character: Character): boolean {

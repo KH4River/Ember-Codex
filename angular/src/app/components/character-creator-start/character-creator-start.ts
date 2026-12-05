@@ -1,5 +1,7 @@
-import { Component, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+
+import { LocaleService } from '@/locale/locale.service';
 
 /** How a new character enters the creation page. Step by step is the ordinary
  *  tabbed flow; the other two produce a level-1 character first. */
@@ -14,6 +16,8 @@ export type CreationMode = 'step-by-step' | 'quick-build' | 'premade';
   styleUrl: './character-creator-start.scss',
 })
 export class CharacterCreatorStart {
+  protected readonly locale = inject(LocaleService);
+
   hasPremades = input(false);
 
   modeChosen = output<CreationMode>();

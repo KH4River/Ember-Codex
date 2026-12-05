@@ -1,20 +1,28 @@
 <section class="spells-card">
   <div class="section-head">
-    <h3>{{ classChoice().name }} spells</h3>
+    <h3>
+      {{
+        locale.t({
+          key: 'creation.spells.title',
+          values: { class: classChoice().name },
+        })
+      }}
+    </h3>
     <p class="hint">
-      Cantrips are known; leveled spells are prepared. Granted spells are always
-      available.
+      {{ locale.t({ key: 'creation.spells.hint' }) }}
     </p>
   </div>
 
   @if (grantedSpells().length > 0) {
-    <h4>Granted spells</h4>
+    <h4>{{ locale.t({ key: 'creation.spells.granted' }) }}</h4>
     <ul class="granted">
       @for (grant of grantedSpells(); track grant.spell) {
         <li>
           {{ grant.name }}
           @if (grant.replaceable) {
-            <span class="badge">Replaceable</span>
+            <span class="badge">
+              {{ locale.t({ key: 'creation.species.replaceable' }) }}
+            </span>
           }
         </li>
       }
@@ -28,13 +36,18 @@
 
     @if (plan().cantripCap > 0) {
       <h4>
-        Cantrips
+        {{ locale.t({ key: 'creation.spells.cantripsTitle' }) }}
         <span class="count">
-          {{ classCantrips().length }} of {{ plan().cantripCap }}
+          {{
+            locale.t({
+              key: 'creation.spells.count',
+              values: { actual: classCantrips().length, cap: plan().cantripCap },
+            })
+          }}
         </span>
       </h4>
       @if (cantripChoices().length === 0) {
-        <p class="empty">No cantrips are installed for this class.</p>
+        <p class="empty">{{ locale.t({ key: 'creation.spells.noCantrips' }) }}</p>
       } @else {
         <div class="checklist">
           @for (spell of cantripChoices(); track spell.ref) {
@@ -54,10 +67,14 @@
               >
                 <span class="spell-name">{{ spell.name }}</span>
                 @if (spell.concentration) {
-                  <span class="spell-tag">Concentration</span>
+                  <span class="spell-tag">
+                    {{ locale.t({ key: 'creation.spells.concentration' }) }}
+                  </span>
                 }
                 @if (spell.ritual) {
-                  <span class="spell-tag">Ritual</span>
+                  <span class="spell-tag">
+                    {{ locale.t({ key: 'creation.spells.ritual' }) }}
+                  </span>
                 }
                 @if (spell.components !== '') {
                   <span class="spell-tag">{{ spell.components }}</span>
@@ -87,20 +104,38 @@
     @if (plan().maxSpellLevel > 0) {
       @if (plan().spellbook) {
         <h4>
-          Spellbook
-          <span class="count">{{ bookChoices().length }} chosen on the class step</span>
+          {{ locale.t({ key: 'creation.spells.bookTitle' }) }}
+          <span class="count">
+            {{
+              locale.t({
+                key: 'creation.spells.bookCount',
+                values: { count: bookChoices().length },
+              })
+            }}
+          </span>
         </h4>
         @if (bookChoices().length === 0) {
           <p class="empty">
-            Pick the {{ classChoice().name }} spellbook spells on the class step;
-            they appear here.
+            {{
+              locale.t({
+                key: 'creation.spells.bookEmpty',
+                values: { class: classChoice().name },
+              })
+            }}
           </p>
         } @else {
           <ul class="granted">
             @for (spell of bookChoices(); track spell.ref) {
               <li>
                 {{ spell.name }}
-                <span class="level">Level {{ spell.level }}</span>
+                <span class="level">
+                  {{
+                    locale.t({
+                      key: 'creation.featureChoices.level',
+                      values: { level: spell.level },
+                    })
+                  }}
+                </span>
               </li>
             }
           </ul>
@@ -108,13 +143,18 @@
       }
 
       <h4>
-        Prepared spells
+        {{ locale.t({ key: 'creation.spells.preparedTitle' }) }}
         <span class="count">
-          {{ preparedCount() }} of {{ plan().preparedCap }}
+          {{
+            locale.t({
+              key: 'creation.spells.count',
+              values: { actual: preparedCount(), cap: plan().preparedCap },
+            })
+          }}
         </span>
       </h4>
       @if (preparedChoices().length === 0) {
-        <p class="empty">No leveled spells are installed for this class.</p>
+        <p class="empty">{{ locale.t({ key: 'creation.spells.noPrepared' }) }}</p>
       } @else {
         <div class="checklist">
           @for (spell of preparedChoices(); track spell.ref) {
@@ -137,16 +177,22 @@
               >
                 <span class="spell-name">{{ spell.name }}</span>
                 @if (spell.concentration) {
-                  <span class="spell-tag">Concentration</span>
+                  <span class="spell-tag">
+                    {{ locale.t({ key: 'creation.spells.concentration' }) }}
+                  </span>
                 }
                 @if (spell.ritual) {
-                  <span class="spell-tag">Ritual</span>
+                  <span class="spell-tag">
+                    {{ locale.t({ key: 'creation.spells.ritual' }) }}
+                  </span>
                 }
                 @if (spell.components !== '') {
                   <span class="spell-tag">{{ spell.components }}</span>
                 }
                 @if (plan().spellbook && !inBook(spell.ref)) {
-                  <span class="muted">not in the book</span>
+                  <span class="muted">
+                    {{ locale.t({ key: 'creation.spells.notInBookTag' }) }}
+                  </span>
                 }
                 <span class="expand" aria-hidden="true">
                   {{ isExpanded('prepared', spell.ref) ? '−' : '+' }}
@@ -169,14 +215,28 @@
         </div>
       }
 
-      <h4>Spell slots</h4>
+      <h4>{{ locale.t({ key: 'creation.spells.slotsTitle' }) }}</h4>
       <ul class="slots">
         @for (slot of plan().slots; track slot.slotLevel) {
-          <li>Level {{ slot.slotLevel }}: {{ slot.count }} slots</li>
+          <li>
+            {{
+              locale.t({
+                key: 'creation.spells.slot',
+                values: { level: slot.slotLevel, count: slot.count },
+              })
+            }}
+          </li>
         }
       </ul>
     }
   } @else if (grantedSpells().length === 0) {
-    <p class="empty">This class casts no spells at level {{ level() }}.</p>
+    <p class="empty">
+      {{
+        locale.t({
+          key: 'creation.spells.none',
+          values: { level: level() },
+        })
+      }}
+    </p>
   }
 </section>

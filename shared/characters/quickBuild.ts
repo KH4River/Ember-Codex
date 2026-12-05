@@ -1,3 +1,5 @@
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import type { AbilityCode, Ref } from '../models/ContentPack';
 import type {
   BackgroundDetail,
@@ -34,6 +36,10 @@ import {
   effectiveAbilityScoreFor,
 } from './derive';
 import { emptyCharacter } from './emptyCharacter';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 import {
   packageSelection,
   packagesForOwner,
@@ -81,6 +87,7 @@ export interface QuickBuildResult {
 export function quickBuildCharacter(
   request: QuickBuildRequest,
   sources: QuickBuildSources,
+  t: Translate = defaultTranslate,
 ): QuickBuildResult | null {
   const classChoice = sources.classes.find((entry) => entry.ref === request.classRef);
   if (classChoice === undefined) return null;
@@ -93,15 +100,13 @@ export function quickBuildCharacter(
     sources.content.backgrounds,
     random,
   );
-  notes.push(backgroundNote(background));
+  notes.push(backgroundNote(background, t));
 
   const priority = classScorePriority(classChoice);
   const subclass = classChoice.subclasses.find((entry) => entry.unlockLevel <= 1);
   const base = emptyCharacter(request.uuid, request.name);
   const abilities = assignStandardArrayByPriority(base.abilities, priority);
-  notes.push(
-    "Assigned the standard array, with the class's primary abilities first.",
-  );
+  notes.push(t({ key: 'quick.standardArray' }));
 
   const backgroundAsi = chooseBackgroundAsi(background, priority, random);
   const scoresBeforeGrants = scoresFor(abilities, backgroundAsi, []);
@@ -116,6 +121,7 @@ export function quickBuildCharacter(
     priority,
     classChoice.features ?? [],
     random,
+    t,
   );
 
   const scores = scoresFor(abilities, backgroundAsi, grants.bonuses);
@@ -131,6 +137,7 @@ export function quickBuildCharacter(
     sources.options,
     sources.content,
     random,
+    t,
   );
   const originFeats = chooseOriginFeat(background, sources.content, random);
   const choiceFeatures = [
@@ -157,6 +164,7 @@ export function quickBuildCharacter(
     random,
     notes,
     originFeats.map((entry) => entry.feat),
+    t,
   );
   const book = spellbookPicks(choices, choiceFeatures);
   const spells = chooseSpells(
@@ -165,6 +173,7 @@ export function quickBuildCharacter(
     sources.options,
     book,
     random,
+    t,
   );
 
   const character: Character = {
@@ -251,11 +260,12 @@ function chooseBackground(
   return pick(backgrounds, random);
 }
 
-function backgroundNote(background: BackgroundDetail | undefined): string {
-  if (background === undefined) {
-    return 'No background is installed; choose one before saving.';
-  }
-  return `Chose the background "${background.name}".`;
+function backgroundNote(
+  background: BackgroundDetail | undefined,
+  t: Translate,
+): string {
+  if (background === undefined) return t({ key: 'quick.background.none' });
+  return t({ key: 'quick.background.chosen', values: { name: background.name } });
 }
 
 function orderByPriority(
@@ -324,6 +334,7 @@ function chooseGrants(
   priority: readonly AbilityCode[],
   features: readonly { name: string; level: number | null }[],
   random?: RandomSource,
+  t: Translate = defaultTranslate,
 ): GrantChoices {
   const picks: CharacterGrantPick[] = [];
   const bonuses: CharacterAsiBonus[] = [];
@@ -339,7 +350,7 @@ function chooseGrants(
       );
       if (weapon === undefined) {
         notes.push(
-          `No mastery weapon is installed for ${slot.className}; the slot is left open.`,
+          t({ key: 'quick.mastery.missing', values: { class: slot.className } }),
         );
         picks.push(emptyPick(slot));
         continue;
@@ -373,7 +384,10 @@ function chooseGrants(
         });
       }
       notes.push(
-        `No general feat matched the ability scores, so two ability scores improved at ${slot.className} level ${slot.level}.`,
+        t({
+          key: 'quick.feat.missing',
+          values: { class: slot.className, level: slot.level },
+        }),
       );
       continue;
     }
@@ -381,7 +395,13 @@ function chooseGrants(
     const feat = pick(legalFeats(options, slot, scores, usedFeats), random);
     if (feat === undefined) {
       notes.push(
-        `No ${grantKindLabel(slot.kind)} content is installed for ${slot.className}; the slot is left open.`,
+        t({
+          key: 'quick.grant.missing',
+          values: {
+            kind: grantKindLabel(slot.kind, t),
+            class: slot.className,
+          },
+        }),
       );
       picks.push(emptyPick(slot));
       continue;
@@ -446,6 +466,7 @@ function chooseSpells(
   options: ClassOptions,
   book: readonly Ref[],
   random?: RandomSource,
+  t: Translate = defaultTranslate,
 ): SpellChoices {
   const plan = buildSpellPlan(classChoice, 1, subclass);
   const choices = optionsWithSubclassSpells(options, subclass);
@@ -464,12 +485,26 @@ function chooseSpells(
   const notes: string[] = [];
   if (cantrips.length < plan.cantripCap) {
     notes.push(
-      `Only ${cantrips.length} of ${plan.cantripCap} ${classChoice.name} cantrips are available.`,
+      t({
+        key: 'quick.cantrips.short',
+        values: {
+          actual: cantrips.length,
+          cap: plan.cantripCap,
+          class: classChoice.name,
+        },
+      }),
     );
   }
   if (spells.length < plan.preparedCap) {
     notes.push(
-      `Only ${spells.length} of ${plan.preparedCap} ${classChoice.name} prepared spells are available.`,
+      t({
+        key: 'quick.spells.short',
+        values: {
+          actual: spells.length,
+          cap: plan.preparedCap,
+          class: classChoice.name,
+        },
+      }),
     );
   }
 
@@ -559,6 +594,7 @@ function chooseEquipment(
   options: ClassOptions,
   content: CreationContent,
   random?: RandomSource,
+  t: Translate = defaultTranslate,
 ): EquipmentSelection {
   const classPool = packagesForOwner(content, 'class', classChoice.ref);
   const backgroundPool =
@@ -566,7 +602,7 @@ function chooseEquipment(
       ? []
       : packagesForOwner(content, 'background', background.ref);
   if (classPool.length === 0 && backgroundPool.length === 0) {
-    return fallbackEquipment(classChoice, options, content, random);
+    return fallbackEquipment(classChoice, options, content, random, t);
   }
 
   const chosen: StartingEquipmentDetail[] = [];
@@ -576,14 +612,21 @@ function chooseEquipment(
   if (backgroundPackage !== undefined) chosen.push(backgroundPackage);
 
   const selection = packageSelection(chosen, content, {});
-  const names: string[] = [];
-  for (const pkg of chosen) names.push(pkg.name);
+  const names = chosen.map((pkg) => pkg.name);
   return {
     items: selection.items,
     goldCp: selection.goldCp,
     startingOptions: selection.startingOptions,
-    notes: [`Chose ${names.join(' and ')}.`],
+    notes: [chosenEquipmentNote(names, t)],
   };
+}
+
+function chosenEquipmentNote(names: readonly string[], t: Translate): string {
+  const [first, second] = names;
+  if (second !== undefined) {
+    return t({ key: 'quick.equipment.chosenBoth', values: { first, second } });
+  }
+  return t({ key: 'quick.equipment.chosenOne', values: { name: first ?? '' } });
 }
 
 /** The pre-package behaviour, kept for content that declares no starting
@@ -594,6 +637,7 @@ function fallbackEquipment(
   options: ClassOptions,
   content: CreationContent,
   random?: RandomSource,
+  t: Translate = defaultTranslate,
 ): EquipmentSelection {
   const armour = pick(
     content.items.filter(
@@ -621,17 +665,23 @@ function fallbackEquipment(
       items,
       goldCp: 0,
       startingOptions: [],
-      notes: [
-        'No usable starting armour or weapon is installed; add equipment on the Equipment step.',
-      ],
+      notes: [t({ key: 'quick.equipment.none' })],
     };
   }
   return {
     items,
     goldCp: 0,
     startingOptions: [],
-    notes: [`Equipped ${names.join(' and ')}; the pack describes no starting kit.`],
+    notes: [fallbackEquipmentNote(names, t)],
   };
+}
+
+function fallbackEquipmentNote(names: readonly string[], t: Translate): string {
+  const [first, second] = names;
+  if (second !== undefined) {
+    return t({ key: 'quick.equipment.fallbackBoth', values: { first, second } });
+  }
+  return t({ key: 'quick.equipment.fallbackOne', values: { name: first ?? '' } });
 }
 
 function chooseOriginFeat(
@@ -682,6 +732,7 @@ function chooseFeatureChoices(
   random: RandomSource | undefined,
   notes: string[],
   unavailableOriginFeats: readonly Ref[] = [],
+  t: Translate = defaultTranslate,
 ): CharacterFeatureChoice[] {
   const choices: CharacterFeatureChoice[] = [];
   for (const feature of features) {
@@ -709,7 +760,15 @@ function chooseFeatureChoices(
       }
       if (payloads.length < count) {
         notes.push(
-          `${feature.name} offers ${payloads.length} of ${count} "${choice.key}" picks; the rest are left open.`,
+          t({
+            key: 'quick.choice.short',
+            values: {
+              feature: feature.name,
+              actual: payloads.length,
+              expected: count,
+              choice: choice.key,
+            },
+          }),
         );
       }
     }

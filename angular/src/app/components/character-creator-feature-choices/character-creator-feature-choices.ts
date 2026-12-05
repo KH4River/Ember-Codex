@@ -1,8 +1,14 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 
 import { ABILITY_CODES, type CharacterFeatureChoice, type CharacterSkill, type ContentChoice, type FeatureChoiceDetail, type FeatureChoiceOption, type FeatureDetail, type SpellChoice } from '@/models/Character';
 import { expectedCount } from '@/characters/featureChoices';
+import type { MessageKey } from '@/i18n/en';
+import type { MessageRef } from '@/i18n/messages';
+import { LocaleService } from '@/locale/locale.service';
+import { languageLabel, skillLabel, toolLabel } from '@/locale/vocabulary';
 import type { AbilityCode, Ref } from '@/models/ContentPack';
+
+type Translate = (message: MessageRef) => string;
 
 /** One row in a choice list: a pick control, a name, and the text the row
  *  reveals. A text-only option has no ref and no control. */
@@ -15,17 +21,17 @@ interface ChoiceRow {
   text: string | null;
 }
 
-const CHOICE_TITLES: Record<string, string> = {
-  ability: 'Ability score',
-  skill: 'Skill',
-  skill_expertise: 'Expertise',
-  spell: 'Spell',
-  spellbook: 'Spellbook',
-  tool: 'Tool',
-  language: 'Language',
-  origin_feat: 'Origin feat',
-  invocation: 'Invocation',
-  feature_option: 'Option',
+const CHOICE_TITLES: Record<string, MessageKey> = {
+  ability: 'choice.ability',
+  skill: 'choice.skill',
+  skill_expertise: 'choice.skillExpertise',
+  spell: 'choice.spell',
+  spellbook: 'choice.spellbook',
+  tool: 'choice.tool',
+  language: 'choice.language',
+  origin_feat: 'choice.originFeat',
+  invocation: 'choice.invocation',
+  feature_option: 'choice.featureOption',
 };
 
 /** Kinds whose open pool is answered from installed content. An empty pool is
@@ -49,6 +55,9 @@ const POOL_KINDS = new Set([
   styleUrl: './character-creator-feature-choices.scss',
 })
 export class CharacterCreatorFeatureChoices {
+  protected readonly locale = inject(LocaleService);
+  private readonly t: Translate = (message) => this.locale.t(message);
+
   features = input.required<FeatureDetail[]>();
   level = input.required<number>();
   choices = input.required<CharacterFeatureChoice[]>();
@@ -91,8 +100,8 @@ export class CharacterCreatorFeatureChoices {
   }
 
   choiceTitle(choice: FeatureChoiceDetail): string {
-    const title = CHOICE_TITLES[choice.kind];
-    if (title !== undefined) return title;
+    const key = CHOICE_TITLES[choice.kind];
+    if (key !== undefined) return this.locale.t({ key });
     return titleCase(choice.kind);
   }
 
@@ -148,7 +157,10 @@ export class CharacterCreatorFeatureChoices {
     if (choice.kind !== 'origin_feat') return rows;
     return rows.map((row) =>
       this.excludedFeats().includes(row.ref)
-        ? { ...row, note: 'Already chosen elsewhere' }
+        ? {
+            ...row,
+            note: this.locale.t({ key: 'creation.featureChoices.alreadyChosen' }),
+          }
         : row,
     );
   }
@@ -176,10 +188,10 @@ export class CharacterCreatorFeatureChoices {
   poolMessage(choice: FeatureChoiceDetail): string | null {
     if (this.rows(choice).length > 0) return null;
     if (choice.kind === 'spell' || choice.kind === 'spellbook') {
-      return 'No spells are installed for this class.';
+      return this.locale.t({ key: 'creation.featureChoices.noSpells' });
     }
     if (POOL_KINDS.has(choice.kind)) return null;
-    return 'This pack leaves the pool open. Record the pick on the sheet; the choice is kept as written.';
+    return this.locale.t({ key: 'creation.featureChoices.openPool' });
   }
 
   toggleRow(feature: Ref, key: string, target: string): void {
@@ -225,16 +237,32 @@ export class CharacterCreatorFeatureChoices {
         kind,
         ref: spell.ref,
         name: spell.name,
-        note: `Level ${spell.level}`,
+        note: this.locale.t({
+          key: 'creation.featureChoices.level',
+          values: { level: spell.level },
+        }),
         text: spell.description,
       }));
     }
-    if (kind === 'skill') return contentRows(this.skills(), 'skill');
-    if (kind === 'tool') return contentRows(this.tools(), 'tool');
-    if (kind === 'language') return contentRows(this.languages(), 'language');
-    if (kind === 'origin_feat') return contentRows(this.originFeats(), 'origin_feat');
-    if (kind === 'invocation') return contentRows(this.invocations(), 'invocation');
+    if (kind === 'skill') return this.contentRows(this.skills(), 'skill');
+    if (kind === 'tool') return this.contentRows(this.tools(), 'tool');
+    if (kind === 'language') return this.contentRows(this.languages(), 'language');
+    if (kind === 'origin_feat') return this.contentRows(this.originFeats(), 'origin_feat');
+    if (kind === 'invocation') return this.contentRows(this.invocations(), 'invocation');
     return [];
+  }
+
+  /** Skill, tool and language pools name rules vocabulary: the catalogue speaks
+   *  for the standard entries and a pack's own entry keeps its name. */
+  private contentRows(entries: readonly ContentChoice[], kind: string): ChoiceRow[] {
+    return entries.map((entry) => poolRow(kind, entry.ref, this.contentName(kind, entry)));
+  }
+
+  private contentName(kind: string, entry: ContentChoice): string {
+    if (kind === 'skill') return skillLabel(entry.ref, entry.name, this.t);
+    if (kind === 'tool') return toolLabel(entry.ref, entry.name, this.t);
+    if (kind === 'language') return languageLabel(entry.ref, entry.name, this.t);
+    return entry.name;
   }
 }
 
@@ -252,10 +280,6 @@ function namedRow(choice: FeatureChoiceDetail, option: FeatureChoiceOption): Cho
 
 function poolRow(kind: string, ref: string, name: string): ChoiceRow {
   return { target: ref, kind, ref, name, note: null, text: null };
-}
-
-function contentRows(entries: readonly ContentChoice[], kind: string): ChoiceRow[] {
-  return entries.map((entry) => poolRow(kind, entry.ref, entry.name));
 }
 
 function rowKey(feature: Ref, key: string, target: string): string {

@@ -1,3 +1,6 @@
+import { EN } from '../i18n/en';
+import type { MessageKey } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import type { AbilityCode, FeatCategory, Ref } from '../models/ContentPack';
 import type {
   CharacterAsiBonus,
@@ -6,6 +9,17 @@ import type {
   ClassOptions,
   GrantKind,
 } from '../models/Character';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
+
+const KIND_KEYS: Record<GrantKind, MessageKey> = {
+  asi_or_feat: 'grant.asiOrFeat',
+  epic_boon: 'grant.epicBoon',
+  fighting_style: 'grant.fightingStyle',
+  weapon_mastery: 'grant.weaponMastery',
+};
 
 /** The picks a class and level expect, and the problems with what is stored.
  *  Picks are incremental: a slot row opens `opens` picks at its class level,
@@ -24,12 +38,7 @@ export interface GrantSelection {
   asiBonuses: CharacterAsiBonus[];
 }
 
-const KIND_LABEL: Record<GrantKind, string> = {
-  asi_or_feat: 'ability score improvement or feat',
-  epic_boon: 'epic boon',
-  fighting_style: 'fighting style',
-  weapon_mastery: 'weapon mastery',
-};
+
 
 /** What kind of feat each grant kind offers. Weapon mastery picks a weapon, so
  *  it has no feat category. */
@@ -39,8 +48,11 @@ const FEAT_CATEGORY_BY_KIND = {
   fighting_style: 'fighting_style',
 } as const satisfies Record<string, FeatCategory>;
 
-export function grantKindLabel(kind: string): string {
-  if (kind in KIND_LABEL) return KIND_LABEL[kind as GrantKind];
+export function grantKindLabel(
+  kind: string,
+  t: Translate = defaultTranslate,
+): string {
+  if (kind in KIND_KEYS) return t({ key: KIND_KEYS[kind as GrantKind] });
   return kind.replace(/_/g, ' ');
 }
 
@@ -122,8 +134,11 @@ function bonusesFor(
   return bonuses.filter((entry) => bonusSlotKey(entry) === bonusSlotKey(slot));
 }
 
-function slotName(slot: ExpectedGrantSlot): string {
-  return `${slot.className} level ${slot.level}`;
+function slotName(slot: ExpectedGrantSlot, t: Translate): string {
+  return t({
+    key: 'problem.grant.slot',
+    values: { class: slot.className, level: slot.level },
+  });
 }
 
 /** Problems with the stored picks, as actions that read after "must". The
@@ -135,6 +150,7 @@ export function grantPlanProblems(
   picks: readonly CharacterGrantPick[],
   asiBonuses: readonly CharacterAsiBonus[],
   requireComplete = true,
+  t: Translate = defaultTranslate,
 ): string[] {
   const problems: string[] = [];
   const expected = new Map(plan.map((slot) => [slotKey(slot), slot]));
@@ -144,16 +160,19 @@ export function grantPlanProblems(
     const slot = expected.get(slotKey(pick));
     if (slot === undefined) {
       problems.push(
-        `replace the ${grantKindLabel(pick.kind)} pick at class level ${pick.level}, which no slot opens`,
+        t({
+          key: 'problem.grant.noSlot',
+          values: { kind: grantKindLabel(pick.kind, t), level: pick.level },
+        }),
       );
       continue;
     }
     matched.add(slotKey(pick));
-    problems.push(...branchProblems(slot, pick, asiBonuses));
+    problems.push(...branchProblems(slot, pick, asiBonuses, t));
   }
 
-  if (requireComplete) problems.push(...missingSlots(plan, matched));
-  problems.push(...duplicateFeats(picks, expected));
+  if (requireComplete) problems.push(...missingSlots(plan, matched, t));
+  problems.push(...duplicateFeats(picks, expected, t));
   return problems;
 }
 
@@ -161,16 +180,24 @@ function branchProblems(
   slot: ExpectedGrantSlot,
   pick: CharacterGrantPick,
   asiBonuses: readonly CharacterAsiBonus[],
+  t: Translate,
 ): string[] {
   if (slot.kind === 'asi_or_feat') {
-    return asiBranchProblems(slot, pick, bonusesFor(slot, asiBonuses));
+    return asiBranchProblems(slot, pick, bonusesFor(slot, asiBonuses), t);
   }
   if (slot.kind === 'weapon_mastery') {
-    if (pick.item === null) return [`choose a weapon for the weapon mastery at ${slotName(slot)}`];
+    if (pick.item === null) {
+      return [t({ key: 'problem.grant.weaponMastery', values: { slot: slotName(slot, t) } })];
+    }
     return [];
   }
   if (pick.feat === null) {
-    return [`choose a feat for the ${grantKindLabel(slot.kind)} at ${slotName(slot)}`];
+    return [
+      t({
+        key: 'problem.grant.chooseFeat',
+        values: { kind: grantKindLabel(slot.kind, t), slot: slotName(slot, t) },
+      }),
+    ];
   }
   return [];
 }
@@ -179,30 +206,37 @@ function asiBranchProblems(
   slot: ExpectedGrantSlot,
   pick: CharacterGrantPick,
   bonuses: readonly CharacterAsiBonus[],
+  t: Translate,
 ): string[] {
   if (pick.feat !== null && bonuses.length > 0) {
-    return [`choose only one of a feat and ability bonuses at ${slotName(slot)}`];
+    return [t({ key: 'problem.grant.oneBranch', values: { slot: slotName(slot, t) } })];
   }
   if (pick.feat !== null) return [];
   if (bonuses.length === 0) {
-    return [`choose an ability score improvement or a feat at ${slotName(slot)}`];
+    return [
+      t({ key: 'problem.grant.chooseAsiAt', values: { slot: slotName(slot, t) } }),
+    ];
   }
 
   const problems: string[] = [];
   const total = bonuses.reduce((sum, entry) => sum + entry.bonus, 0);
   if (total !== 2) {
-    problems.push(`make the ability bonuses total 2 at ${slotName(slot)}`);
+    problems.push(t({ key: 'problem.grant.totalTwo', values: { slot: slotName(slot, t) } }));
   }
   const distinct = new Set(bonuses.map((entry) => entry.ability));
   if (distinct.size !== bonuses.length) {
-    problems.push(`use a different ability for each bonus at ${slotName(slot)}`);
+    problems.push(t({ key: 'problem.grant.distinct', values: { slot: slotName(slot, t) } }));
   }
   return problems;
 }
 
 /** One message per group of missing picks, because three identical weapon
  *  mastery lines say less than one line naming the count. */
-function missingSlots(plan: readonly ExpectedGrantSlot[], matched: ReadonlySet<string>): string[] {
+function missingSlots(
+  plan: readonly ExpectedGrantSlot[],
+  matched: ReadonlySet<string>,
+  t: Translate,
+): string[] {
   const missing = new Map<string, { slot: ExpectedGrantSlot; count: number }>();
   for (const slot of plan) {
     if (matched.has(slotKey(slot))) continue;
@@ -217,32 +251,52 @@ function missingSlots(plan: readonly ExpectedGrantSlot[], matched: ReadonlySet<s
 
   const problems: string[] = [];
   for (const { slot, count } of missing.values()) {
-    problems.push(missingSlotMessage(slot, count));
+    problems.push(missingSlotMessage(slot, count, t));
   }
   return problems;
 }
 
-function missingSlotMessage(slot: ExpectedGrantSlot, count: number): string {
+function missingSlotMessage(
+  slot: ExpectedGrantSlot,
+  count: number,
+  t: Translate,
+): string {
   if (slot.kind === 'asi_or_feat' && count === 1) {
-    return `choose an ability score improvement or a feat at ${slotName(slot)}`;
+    return t({ key: 'problem.grant.chooseAsiAt', values: { slot: slotName(slot, t) } });
   }
-  const picks = count === 1 ? 'pick' : 'picks';
-  return `choose ${count} ${grantKindLabel(slot.kind)} ${picks} at ${slotName(slot)}`;
+  const word = t({
+    key: count === 1 ? 'problem.grant.pickOne' : 'problem.grant.pickMany',
+  });
+  return t({
+    key: 'problem.grant.chooseMany',
+    values: {
+      count,
+      kind: grantKindLabel(slot.kind, t),
+      word,
+      slot: slotName(slot, t),
+    },
+  });
 }
 
 function duplicateFeats(
   picks: readonly CharacterGrantPick[],
   expected: ReadonlyMap<string, ExpectedGrantSlot>,
+  t: Translate,
 ): string[] {
   const problems: string[] = [];
   const seen = new Map<Ref, string>();
   for (const pick of picks) {
     if (pick.feat === null) continue;
     const slot = expected.get(slotKey(pick));
-    const where = slot === undefined ? `class level ${pick.level}` : slotName(slot);
+    const where =
+      slot === undefined
+        ? t({ key: 'problem.grant.classLevel', values: { level: pick.level } })
+        : slotName(slot, t);
     const first = seen.get(pick.feat);
     if (first !== undefined) {
-      problems.push(`take feat "${pick.feat}" only once (also at ${first})`);
+      problems.push(
+        t({ key: 'problem.grant.duplicateFeat', values: { feat: pick.feat, first } }),
+      );
       continue;
     }
     seen.set(pick.feat, where);
@@ -277,19 +331,23 @@ export function grantContentProblems(
   picks: readonly CharacterGrantPick[],
   options: ReadonlyMap<Ref, ClassOptions>,
   scores: Readonly<Record<AbilityCode, number>>,
+  t: Translate = defaultTranslate,
 ): string[] {
   const problems: string[] = [];
   for (const pick of picks) {
     const classOptions = options.get(pick.class);
     if (classOptions === undefined) continue;
     if (pick.feat !== null) {
-      problems.push(...featProblems(pick, classOptions, scores));
+      problems.push(...featProblems(pick, classOptions, scores, t));
     }
     if (pick.kind === 'weapon_mastery' && pick.item !== null) {
       const eligible = classOptions.weapons.some((weapon) => weapon.ref === pick.item);
       if (!eligible) {
         problems.push(
-          `choose a mastery weapon for class "${pick.class}" instead of "${pick.item}"`,
+          t({
+            key: 'problem.grant.masteryWeapon',
+            values: { class: pick.class, item: pick.item },
+          }),
         );
       }
     }
@@ -301,11 +359,14 @@ function featProblems(
   pick: CharacterGrantPick,
   options: ClassOptions,
   scores: Readonly<Record<AbilityCode, number>>,
+  t: Translate,
 ): string[] {
+  const featRef = pick.feat;
+  if (featRef === null) return [];
   const problems: string[] = [];
-  const feat = options.feats.find((entry) => entry.ref === pick.feat);
+  const feat = options.feats.find((entry) => entry.ref === featRef);
   if (feat === undefined) {
-    problems.push(`install feat "${pick.feat}" or choose another`);
+    problems.push(t({ key: 'problem.grant.installFeat', values: { feat: featRef } }));
     return problems;
   }
 
@@ -313,7 +374,15 @@ function featProblems(
     const score = scores[prereq.ability] ?? 10;
     if (score < prereq.minScore) {
       problems.push(
-        `raise ${prereq.ability} to ${prereq.minScore} for feat "${feat.ref}", or choose another (currently ${score})`,
+        t({
+          key: 'problem.grant.raiseAbility',
+          values: {
+            ability: prereq.ability,
+            min: prereq.minScore,
+            feat: feat.ref,
+            score,
+          },
+        }),
       );
     }
   }

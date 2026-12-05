@@ -1,5 +1,8 @@
-import { Component, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 
+import type { MessageRef } from '@/i18n/messages';
+import { LocaleService } from '@/locale/locale.service';
+import { conditionLabel, languageLabel, skillLabel, toolLabel } from '@/locale/vocabulary';
 import type {
   CharacterCondition,
   CharacterIdentity,
@@ -9,6 +12,8 @@ import type {
   CreationContent,
   ProficiencyPlan,
 } from '@/models/Character';
+
+type Translate = (message: MessageRef) => string;
 
 type IdentityField = keyof CharacterIdentity;
 
@@ -22,6 +27,9 @@ type IdentityField = keyof CharacterIdentity;
   styleUrl: './character-creator-details.scss',
 })
 export class CharacterCreatorDetails {
+  protected readonly locale = inject(LocaleService);
+  private readonly t: Translate = (message) => this.locale.t(message);
+
   content = input.required<CreationContent>();
   plan = input.required<ProficiencyPlan>();
   skills = input.required<CharacterSkill[]>();
@@ -132,12 +140,26 @@ export class CharacterCreatorDetails {
       .map((entry) => ({ ref: entry.tool, name: this.toolName(entry.tool) }));
   }
 
+  /** The standard vocabulary is named by the catalogue; a pack skill keeps its
+   *  own name. */
   skillName(ref: string): string {
-    return this.content().skills.find((entry) => entry.ref === ref)?.name ?? ref;
+    const name = this.content().skills.find((entry) => entry.ref === ref)?.name ?? ref;
+    return skillLabel(ref, name, this.t);
   }
 
   toolName(ref: string): string {
-    return this.content().tools.find((entry) => entry.ref === ref)?.name ?? ref;
+    const name = this.content().tools.find((entry) => entry.ref === ref)?.name ?? ref;
+    return toolLabel(ref, name, this.t);
+  }
+
+  languageName(ref: string): string {
+    const name = this.content().languages.find((entry) => entry.ref === ref)?.name ?? ref;
+    return languageLabel(ref, name, this.t);
+  }
+
+  conditionName(ref: string): string {
+    const name = this.content().conditions.find((entry) => entry.ref === ref)?.name ?? ref;
+    return conditionLabel(ref, name, this.t);
   }
 
   isCondition(ref: string): boolean {

@@ -255,14 +255,12 @@ describe('CharacterCreatorGrants', () => {
     ]);
   });
 
-  it('lists the ASI feat once and routes it to the ASI branch', async () => {
+  it('offers the improvement once, as the app option, not as a feat', async () => {
     const fixture = await create(4);
     const component = fixture.componentInstance;
 
-    expect(component.kindFeats('asi_or_feat').map((feat) => feat.name)).toEqual([
-      'Alert',
-      'Ability Score Improvement',
-    ]);
+    // The pack's own ASI feat is the branch, so it is not also a feat choice.
+    expect(component.kindFeats('asi_or_feat').map((feat) => feat.name)).toEqual(['Alert']);
     expect(component.asiFeatRef()).toBe('pack/ability-score-improvement');
 
     const asiSelect = Array.from(
@@ -273,8 +271,8 @@ describe('CharacterCreatorGrants', () => {
     if (asiSelect === undefined) throw new Error('the ASI picker is not rendered');
     expect(Array.from(asiSelect.options).map((option) => option.textContent?.trim())).toEqual([
       'Choose an Ability Score Improvement or a feat',
-      'Alert',
       'Ability Score Improvement',
+      'Alert',
     ]);
   });
 
@@ -306,7 +304,9 @@ describe('CharacterCreatorGrants', () => {
     const component = fixture.componentInstance;
     const row = component.rows().find((entry) => entry.slot.kind === 'asi_or_feat');
     if (row === undefined) throw new Error('the ASI row is not rendered');
-    expect(component.asiChoice(row)).toBe('pack/ability-score-improvement');
+    // The stored feat reads back as the app's own ASI option, so the picker
+    // shows one improvement rather than a feat that happens to mean one.
+    expect(component.asiChoice(row)).toBe('__asi');
     expect(component.isAsiBranch(row)).toBe(true);
   });
 

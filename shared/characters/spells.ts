@@ -1,3 +1,5 @@
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import type {
   CharacterCantrip,
   CharacterFeatureChoice,
@@ -12,6 +14,10 @@ import type {
   SubclassChoice,
 } from '../models/Character';
 import type { AbilityCode, Ref } from '../models/ContentPack';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 
 /** What one class level allows a caster to know and prepare, and the slots it
  *  can spend. The 2024 tables publish a prepared total that already includes
@@ -256,6 +262,7 @@ export function spellPlanProblems(
   spells: readonly CharacterSpell[],
   cantrips: readonly CharacterCantrip[],
   classRef: Ref,
+  t: Translate = defaultTranslate,
 ): string[] {
   const problems: string[] = [];
   const classCantrips = cantrips.filter(
@@ -263,7 +270,14 @@ export function spellPlanProblems(
   );
   if (classCantrips.length > plan.cantripCap) {
     problems.push(
-      `keep at most ${plan.cantripCap} ${plan.className} cantrips (currently ${classCantrips.length})`,
+      t({
+        key: 'problem.spell.cantripCap',
+        values: {
+          cap: plan.cantripCap,
+          class: plan.className,
+          count: classCantrips.length,
+        },
+      }),
     );
   }
   const prepared = spells.filter(
@@ -272,7 +286,14 @@ export function spellPlanProblems(
   ).length;
   if (prepared > plan.preparedCap) {
     problems.push(
-      `keep at most ${plan.preparedCap} prepared ${plan.className} spells (currently ${prepared})`,
+      t({
+        key: 'problem.spell.preparedCap',
+        values: {
+          cap: plan.preparedCap,
+          class: plan.className,
+          count: prepared,
+        },
+      }),
     );
   }
   if (plan.spellbook) {
@@ -284,7 +305,10 @@ export function spellPlanProblems(
         !entry.inSpellbook,
     )) {
       problems.push(
-        `add "${row.spell}" to the ${plan.className} spellbook before preparing it`,
+        t({
+          key: 'problem.spell.notInBook',
+          values: { spell: row.spell, class: plan.className },
+        }),
       );
     }
   }
@@ -299,6 +323,7 @@ export function spellContentProblems(
   cantrips: readonly CharacterCantrip[],
   classRef: Ref,
   options: ClassOptions,
+  t: Translate = defaultTranslate,
 ): string[] {
   const problems: string[] = [];
   const listed = new Map(options.spells.map((spell) => [spell.ref, spell]));
@@ -308,13 +333,19 @@ export function spellContentProblems(
     const spell = listed.get(row.spell);
     if (spell === undefined) {
       problems.push(
-        `choose a ${plan.className} cantrip instead of "${row.spell}", which the class does not list`,
+        t({
+          key: 'problem.spell.notListedCantrip',
+          values: { class: plan.className, spell: row.spell },
+        }),
       );
       continue;
     }
     if (spell.level !== 0) {
       problems.push(
-        `use a cantrip in the ${plan.className} cantrip slot instead of "${row.spell}"`,
+        t({
+          key: 'problem.spell.notCantrip',
+          values: { class: plan.className, spell: row.spell },
+        }),
       );
     }
   }
@@ -323,22 +354,32 @@ export function spellContentProblems(
     if (row.granted === true) continue;
     const spell = listed.get(row.spell);
     if (spell === undefined) {
-      problems.push(`add "${row.spell}" to the ${plan.className} spell list first`);
+      problems.push(
+        t({ key: 'problem.spell.notListed', values: { class: plan.className, spell: row.spell } }),
+      );
       continue;
     }
     if (spell.level === 0) {
-      problems.push(`prepare a leveled spell instead of cantrip "${row.spell}"`);
+      problems.push(
+        t({ key: 'problem.spell.cantripPrepared', values: { spell: row.spell } }),
+      );
       continue;
     }
     if (plan.maxSpellLevel === 0) {
       problems.push(
-        `remove "${row.spell}"; the ${plan.className} has no spell slots at this level`,
+        t({
+          key: 'problem.spell.noSlots',
+          values: { spell: row.spell, class: plan.className },
+        }),
       );
       continue;
     }
     if (spell.level > plan.maxSpellLevel) {
       problems.push(
-        `choose a ${plan.className} spell of level ${plan.maxSpellLevel} or lower instead of "${row.spell}"`,
+        t({
+          key: 'problem.spell.tooHigh',
+          values: { class: plan.className, max: plan.maxSpellLevel, spell: row.spell },
+        }),
       );
     }
   }

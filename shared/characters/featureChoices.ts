@@ -4,8 +4,14 @@ import type {
   FeatureChoiceDetail,
   FeatureDetail,
 } from '../models/Character';
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import type { Ref } from '../models/ContentPack';
 import { FEATURE_CHOICE_KINDS } from '../models/ContentPack';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 
 /** One feature the character owns, with the level that gates its choices: the
  *  class level for a class feature, the character level otherwise. `classRef`
@@ -28,22 +34,24 @@ const KNOWN_KINDS = new Set<string>(FEATURE_CHOICE_KINDS);
 export function featureChoiceProblems(
   character: Character,
   scopes: readonly FeatureScope[],
+  t: Translate = defaultTranslate,
 ): FeatureChoiceValidation {
   const warnings: string[] = [];
   const seen = new Set<string>();
   for (const scope of scopes) {
     for (const choice of scope.feature.choices ?? []) {
       const picks = picksFor(character, scope.feature.ref, choice.key);
-      warnings.push(
-        ...choiceWarnings(character, scope, choice, picks),
-      );
+      warnings.push(...choiceWarnings(character, scope, choice, picks, t));
       seen.add(`${scope.feature.ref}:${choice.key}`);
     }
   }
   for (const pick of character.featureChoices) {
     if (seen.has(`${pick.feature}:${pick.choiceKey}`)) continue;
     warnings.push(
-      `the choice "${pick.choiceKey}" on feature "${pick.feature}" is kept but the feature is not on this character`,
+      t({
+        key: 'problem.choice.detached',
+        values: { choice: pick.choiceKey, feature: pick.feature },
+      }),
     );
   }
   return { warnings };
@@ -64,34 +72,46 @@ function choiceWarnings(
   scope: FeatureScope,
   choice: FeatureChoiceDetail,
   picks: readonly CharacterFeatureChoice[],
+  t: Translate,
 ): string[] {
   const warnings: string[] = [];
-  const label = `the choice "${choice.key}" on ${scope.feature.name}`;
+  const label = t({
+    key: 'problem.choice.label',
+    values: { choice: choice.key, feature: scope.feature.name },
+  });
   if (!KNOWN_KINDS.has(choice.kind)) {
-    warnings.push(`${label} uses the unknown kind "${choice.kind}"; it is kept read-only`);
+    warnings.push(t({ key: 'problem.choice.unknownKind', values: { label, kind: choice.kind } }));
     return warnings;
   }
 
   const expected = expectedCount(choice, scope.level);
   if (picks.length < expected) {
-    warnings.push(`${label} needs ${expected} pick(s) but has ${picks.length}`);
+    warnings.push(
+      t({
+        key: 'problem.choice.needs',
+        values: { label, expected, actual: picks.length },
+      }),
+    );
   }
   if (picks.length > expected) {
     warnings.push(
-      `${label} allows ${expected} pick(s) but has ${picks.length}; every pick is kept`,
+      t({
+        key: 'problem.choice.allows',
+        values: { label, expected, actual: picks.length },
+      }),
     );
   }
 
   const unique = new Set(picks.map((pick) => payloadKey(pick.payload)));
   if (unique.size !== picks.length) {
-    warnings.push(`${label} repeats a pick`);
+    warnings.push(t({ key: 'problem.choice.repeats', values: { label } }));
   }
 
   const pool = new Set(choice.options.map((option) => optionKey(option)));
   for (const pick of picks) {
     const key = payloadKey(pick.payload);
     if (choice.options.length > 0 && !pool.has(key)) {
-      warnings.push(`${label} keeps a pick outside its pool: ${key}`);
+      warnings.push(t({ key: 'problem.choice.outsidePool', values: { label, key } }));
     }
     if (choice.kind === 'skill_expertise') {
       const skill = skillOf(pick);
@@ -99,7 +119,7 @@ function choiceWarnings(
         (entry) => entry.skill === skill && entry.proficient,
       );
       if (!proficient) {
-        warnings.push(`${label} gives Expertise in ${skill}, which is not proficient`);
+        warnings.push(t({ key: 'problem.choice.expertise', values: { label, skill } }));
       }
     }
   }

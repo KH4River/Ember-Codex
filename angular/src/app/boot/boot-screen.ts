@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 
+import { LocaleService } from '@/locale/locale.service';
 import { BootService } from './boot.service';
 
 /**
@@ -16,4 +17,5 @@ import { BootService } from './boot.service';
 })
 export class BootScreen {
   protected readonly boot = inject(BootService);
+  protected readonly locale = inject(LocaleService);
 }

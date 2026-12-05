@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatButtonModule } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { CharacterCreatorAbilities } from '@/components/character-creator-abilities/character-creator-abilities';
 import { CharacterCreatorBackground } from '@/components/character-creator-background/character-creator-background';
@@ -22,6 +22,8 @@ import { CharacterCreatorSpells, type SpellSelection } from '@/components/charac
 import { CharacterCreatorStart, type CreationMode } from '@/components/character-creator-start/character-creator-start';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
+import type { MessageKey } from '@/i18n/en';
+import { LocaleService } from '../../locale/locale.service';
 import {
   CharacterDraftService,
   type CharacterDraft,
@@ -52,6 +54,7 @@ import {
   type GrantSelection,
 } from '@/characters/grants';
 import { classPrereqText, multiclassRequirementProblems } from '@/characters/multiclass';
+import type { MessageRef } from '@/i18n/messages';
 import { originFeatPool } from '@/characters/originFeats';
 import {
   buildProficiencyPlanFor,
@@ -129,6 +132,8 @@ import type { AbilityCode } from '@/models/ContentPack';
 export class CharacterCreationPage implements OnInit {
   private readonly characters = inject(CharactersService);
   private readonly drafts = inject(CharacterDraftService);
+  private readonly router = inject(Router);
+  protected readonly locale = inject(LocaleService);
   private speciesRequest = 0;
 
   /** The edit route passes the uuid it loaded. A new character has none. */
@@ -277,7 +282,12 @@ export class CharacterCreationPage implements OnInit {
   );
 
   readonly featureWarnings = computed(
-    () => featureChoiceProblems(this.character(), this.featureScopes()).warnings,
+    () =>
+      featureChoiceProblems(
+        this.character(),
+        this.featureScopes(),
+        (message) => this.locale.t(message),
+      ).warnings,
   );
 
   /** Skills and tools a feature choice owns. The Details step shows them
@@ -298,6 +308,8 @@ export class CharacterCreationPage implements OnInit {
       this.grantPlan(),
       this.character().grantPicks,
       this.character().asiBonuses,
+      true,
+      (message) => this.locale.t(message),
     ),
   );
 
@@ -310,13 +322,20 @@ export class CharacterCreationPage implements OnInit {
       const subclass = this.subclassChoiceFor(entry);
       const plan = buildSpellPlan(choice, entry.level, subclass);
       problems.push(
-        ...spellPlanProblems(plan, character.spells, character.cantrips, choice.ref),
+        ...spellPlanProblems(
+          plan,
+          character.spells,
+          character.cantrips,
+          choice.ref,
+          (message) => this.locale.t(message),
+        ),
         ...spellContentProblems(
           plan,
           character.spells,
           character.cantrips,
           choice.ref,
           this.spellOptionsFor(entry),
+          (message) => this.locale.t(message),
         ),
       );
     }
@@ -352,6 +371,7 @@ export class CharacterCreationPage implements OnInit {
       this.classes(),
       this.abilityScores(),
       this.creationRules().obeyMulticlassRequirements,
+      (message) => this.locale.t(message),
     ),
   );
 
@@ -385,17 +405,32 @@ export class CharacterCreationPage implements OnInit {
     () => !this.isNew() || this.mode() === 'step-by-step' || this.hasGenerated(),
   );
 
+  readonly crumbLabel = computed(() =>
+    this.locale.t({
+      key: this.uuid() ? 'creation.crumb.edit' : 'creation.crumb.new',
+    }),
+  );
+
+  draftName(character: Character): string {
+    if (character.name !== '') return character.name;
+    return this.locale.t({ key: 'creation.draft.unnamed' });
+  }
+
   readonly modeLabel = computed(() => {
     const mode = this.mode();
     if (mode === null) return '';
-    return MODE_LABELS[mode];
+    return this.locale.t({ key: MODE_LABELS[mode] });
   });
 
   /** Findings that do not stop a save under the default rules. A player who
    *  wants a rules-clean character turns strict rules on, which blocks them. */
   readonly softFindings = computed(() => [
     ...this.featureWarnings(),
-    ...equipmentProblems(this.character(), this.content()),
+    ...equipmentProblems(
+      this.character(),
+      this.content(),
+      (message) => this.locale.t(message),
+    ),
   ]);
 
   readonly missing = computed(() => {
@@ -404,12 +439,14 @@ export class CharacterCreationPage implements OnInit {
         this.character(),
         this.creationRules().abilityMethod,
         this.totalLevel(),
+        (message) => this.locale.t(message),
       ),
       ...this.subclassProblems(),
       ...proficiencyProblems(
         this.proficiencyPlan(),
         this.character(),
         featureChoiceProjections(this.character().featureChoices),
+        (message) => this.locale.t(message),
       ),
       ...this.grantProblems(),
       ...this.spellProblems(),
@@ -423,8 +460,15 @@ export class CharacterCreationPage implements OnInit {
 
   /** The button names what the player is about to accept. */
   readonly saveLabel = computed(() => {
-    if (this.softFindings().length === 0) return 'Save character';
-    return 'Save with unresolved choices';
+    if (this.softFindings().length === 0) {
+      return this.locale.t({ key: 'creation.save' });
+    }
+    return this.locale.t({ key: 'creation.saveUnresolved' });
+  });
+
+  readonly saveButtonLabel = computed(() => {
+    if (this.busy()) return this.locale.t({ key: 'creation.saving' });
+    return this.saveLabel();
   });
 
   /** The save button is a promise the page can keep: it appears only when the
@@ -460,7 +504,7 @@ export class CharacterCreationPage implements OnInit {
     this.mode.set(draft.mode as CreationMode);
     this.hasGenerated.set(true);
     this.draft.set(null);
-    this.notice.set('Resumed the unfinished character.');
+    this.notice.set(this.locale.t({ key: 'creation.notice.resumed' }));
     void this.loadSpeciesDetail(draft.character.species);
     for (const entry of draft.character.classes) void this.loadClassOptions(entry.class);
   }
@@ -522,7 +566,12 @@ export class CharacterCreationPage implements OnInit {
     if (this.character().classes.length < 2) return null;
     const choice = this.classChoiceFor(entry.class);
     if (choice === undefined || choice.multiclassPrereqs.length === 0) return null;
-    return `Multiclassing requires ${classPrereqText(choice)}.`;
+    return this.locale.t({
+      key: 'creation.multiclassRequires',
+      values: {
+        requirement: classPrereqText(choice, (message) => this.locale.t(message)),
+      },
+    });
   }
 
   /** A class with no cantrips and no spell slots at this level has no spell
@@ -640,9 +689,13 @@ export class CharacterCreationPage implements OnInit {
     if (this.busy()) return;
     const name = this.character().name.trim();
     const problems: string[] = [];
-    if (name === '') problems.push('still needed: a name');
-    if (choice.classRef === '') problems.push('still needed: a class');
-    if (choice.speciesRef === '') problems.push('still needed: a species');
+    if (name === '') problems.push(this.locale.t({ key: 'creation.quick.needName' }));
+    if (choice.classRef === '') {
+      problems.push(this.locale.t({ key: 'creation.quick.needClass' }));
+    }
+    if (choice.speciesRef === '') {
+      problems.push(this.locale.t({ key: 'creation.quick.needSpecies' }));
+    }
     if (problems.length > 0) {
       this.problems.set(problems);
       return;
@@ -671,10 +724,14 @@ export class CharacterCreationPage implements OnInit {
           options,
           species,
         },
+        (message) => this.locale.t(message),
       );
       if (result === null) {
         this.problems.set([
-          `no installed class matches "${choice.classRef}"; install its pack first`,
+          this.locale.t({
+            key: 'creation.quick.noClass',
+            values: { ref: choice.classRef },
+          }),
         ]);
         return;
       }
@@ -682,11 +739,11 @@ export class CharacterCreationPage implements OnInit {
       this.creationRules.update((rules) => ({ ...rules, abilityMethod: 'standard' }));
       this.hasGenerated.set(true);
       this.quickBuildNotes.set(result.notes);
-      let message = 'Rolled a character to review.';
-      if (random === undefined) message = 'Built a character to review.';
+      let message = this.locale.t({ key: 'creation.quick.rolled' });
+      if (random === undefined) message = this.locale.t({ key: 'creation.quick.built' });
       this.notice.set(message);
     } catch (error) {
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     } finally {
       this.busy.set(false);
     }
@@ -1181,7 +1238,14 @@ export class CharacterCreationPage implements OnInit {
     const character = this.character();
     const problems = this.missing();
     if (problems.length > 0) {
-      this.problems.set(problems.map((problem) => `still needed: ${problem}`));
+      this.problems.set(
+        problems.map((problem) =>
+          this.locale.t({
+            key: 'creation.problem.stillNeeded',
+            values: { problem },
+          }),
+        ),
+      );
       return;
     }
 
@@ -1194,13 +1258,12 @@ export class CharacterCreationPage implements OnInit {
       this.character.set({ ...toSave, uuid });
       this.drafts.clear();
       this.draft.set(null);
-      this.notice.set(
-        this.uuid() === undefined || this.uuid() === ''
-          ? 'Saved the character.'
-          : 'Saved your changes.',
-      );
+      // Saved is not the end of the job: the sheet is where the character is
+      // read next, so every save lands there, a new one and an edit alike.
+      await this.router.navigate(['/characters', uuid, 'sheet']);
+      return;
     } catch (error) {
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     } finally {
       this.busy.set(false);
     }
@@ -1219,7 +1282,7 @@ export class CharacterCreationPage implements OnInit {
       this.content.set(content);
       this.premades.set(premades);
     } catch (error) {
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     } finally {
       this.contentLoading.set(false);
     }
@@ -1229,7 +1292,12 @@ export class CharacterCreationPage implements OnInit {
     try {
       const saved = await this.characters.load(uuid);
       if (saved === null) {
-        this.problems.set([`no character with uuid "${uuid}" is stored`]);
+        this.problems.set([
+          this.locale.t({
+            key: 'creation.problem.noCharacter',
+            values: { uuid },
+          }),
+        ]);
         return;
       }
       this.character.set(saved);
@@ -1239,7 +1307,7 @@ export class CharacterCreationPage implements OnInit {
         void this.loadClassOptions(entry.class);
       }
     } catch (error) {
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     }
   }
 
@@ -1253,7 +1321,7 @@ export class CharacterCreationPage implements OnInit {
     } catch (error) {
       if (!this.character().classes.some((entry) => entry.class === ref)) return;
       this.classOptions.update((all) => ({ ...all, [ref]: emptyClassOptions() }));
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     }
   }
 
@@ -1274,7 +1342,7 @@ export class CharacterCreationPage implements OnInit {
     } catch (error) {
       if (request !== this.speciesRequest) return null;
       this.speciesDetail.set(null);
-      this.problems.set([errorMessage(error)]);
+      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
       return null;
     }
   }
@@ -1292,10 +1360,10 @@ function initialRules(): CharacterCreationRules {
   };
 }
 
-const MODE_LABELS: Record<CreationMode, string> = {
-  'step-by-step': 'Step by step',
-  'quick-build': 'Quick build',
-  premade: 'Premade',
+const MODE_LABELS: Record<CreationMode, MessageKey> = {
+  'step-by-step': 'creation.mode.step',
+  'quick-build': 'creation.mode.quick',
+  premade: 'creation.mode.premade',
 };
 
 function emptyContent(): CreationContent {
@@ -1356,21 +1424,26 @@ function rulesOf(character: Character): CharacterCreationRules {
   };
 }
 
+type Translate = (message: MessageRef) => string;
+
 function missingRequirements(
   character: Character,
   method: AbilityMethod,
   totalLevel: number,
+  t: Translate,
 ): string[] {
   const problems: string[] = [];
-  if (character.name.trim() === '') problems.push('a name');
-  if (character.species.trim() === '') problems.push('a species');
-  if (character.background.trim() === '') problems.push('a background');
-  if (character.classes.length === 0) problems.push('a class');
-  if (totalLevel > 20) problems.push('a total level of 20 or less');
-  if (!legalBackgroundAsi(character.backgroundAsi)) {
-    problems.push('a legal background bonus (+2/+1 or +1/+1/+1)');
+  if (character.name.trim() === '') problems.push(t({ key: 'problem.missing.name' }));
+  if (character.species.trim() === '') problems.push(t({ key: 'problem.missing.species' }));
+  if (character.background.trim() === '') {
+    problems.push(t({ key: 'problem.missing.background' }));
   }
-  problems.push(...abilityScoreProblems(character, method));
+  if (character.classes.length === 0) problems.push(t({ key: 'problem.missing.class' }));
+  if (totalLevel > 20) problems.push(t({ key: 'problem.missing.totalLevel' }));
+  if (!legalBackgroundAsi(character.backgroundAsi)) {
+    problems.push(t({ key: 'problem.missing.backgroundAsi' }));
+  }
+  problems.push(...abilityScoreProblems(character, method, t));
   return problems;
 }
 
@@ -1397,9 +1470,9 @@ function subclassRequirement(
   return [];
 }
 
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message;
-  return 'the character could not be saved';
+  return fallback;
 }
 
 function mergeSkills(

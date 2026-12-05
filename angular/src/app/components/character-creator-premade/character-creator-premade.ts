@@ -1,8 +1,9 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
+import { LocaleService } from '@/locale/locale.service';
 import type { PremadeChoice } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
 
@@ -15,6 +16,8 @@ import type { Ref } from '@/models/ContentPack';
   styleUrl: './character-creator-premade.scss',
 })
 export class CharacterCreatorPremade {
+  protected readonly locale = inject(LocaleService);
+
   premades = input.required<PremadeChoice[]>();
   busy = input(false);
   notes = input<string[]>([]);

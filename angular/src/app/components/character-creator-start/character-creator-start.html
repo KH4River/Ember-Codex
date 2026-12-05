@@ -1,48 +1,44 @@
 <section class="card start">
   <div class="start-head">
-    <h2 class="card-title">How do you want to build?</h2>
+    <h2 class="card-title">{{ locale.t({ key: 'creation.start.title' }) }}</h2>
     <p class="hint">
-      Pick a starting point. Every route opens the same creation steps, and you
-      can change any of them before saving.
+      {{ locale.t({ key: 'creation.start.hint' }) }}
     </p>
   </div>
 
   <div class="options">
     <article class="option">
       <div>
-        <h3>Step by step</h3>
+        <h3>{{ locale.t({ key: 'creation.start.step.title' }) }}</h3>
         <p class="hint">
-          Choose the class, background, species, ability scores, equipment and
-          details yourself.
+          {{ locale.t({ key: 'creation.start.step.body' }) }}
         </p>
       </div>
       <button matButton="filled" type="button" (click)="choose('step-by-step')">
-        Build step by step
+        {{ locale.t({ key: 'creation.start.step.button' }) }}
       </button>
     </article>
 
     <article class="option">
       <div>
-        <h3>Quick build</h3>
+        <h3>{{ locale.t({ key: 'creation.start.quick.title' }) }}</h3>
         <p class="hint">
-          Pick a name, class and species, then let the app fill level 1 from the
-          installed content.
+          {{ locale.t({ key: 'creation.start.quick.body' }) }}
         </p>
       </div>
       <button matButton="outlined" type="button" (click)="choose('quick-build')">
-        Quick build
+        {{ locale.t({ key: 'creation.start.quick.button' }) }}
       </button>
     </article>
 
     <article class="option">
       <div>
-        <h3>Premade</h3>
+        <h3>{{ locale.t({ key: 'creation.start.premade.title' }) }}</h3>
         <p class="hint">
-          Start from a level-1 character a content pack supplies, then adjust any
-          step.
+          {{ locale.t({ key: 'creation.start.premade.body' }) }}
         </p>
         @if (!hasPremades()) {
-          <p class="hint">No installed pack includes a premade.</p>
+          <p class="hint">{{ locale.t({ key: 'creation.start.premade.none' }) }}</p>
         }
       </div>
       <button
@@ -51,7 +47,7 @@
         (click)="choose('premade')"
         [disabled]="!hasPremades()"
       >
-        Use a premade
+        {{ locale.t({ key: 'creation.start.premade.button' }) }}
       </button>
     </article>
   </div>

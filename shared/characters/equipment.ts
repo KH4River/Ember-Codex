@@ -7,7 +7,13 @@ import type {
   StartingEquipmentDetail,
   StartingEquipmentEntry,
 } from '../models/Character';
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import type { Ref } from '../models/ContentPack';
+
+type Translate = (message: MessageRef) => string;
+
+const defaultTranslate: Translate = (message) => translate(EN, message);
 
 /** Starting equipment is a choice between packages. The character keeps the
  *  package refs, the carried items, the gold and the purchase ledger; this
@@ -141,22 +147,26 @@ export function goldAfterPurchases(
 
 /** The findings the equipment step reports. They are warnings under the
  *  default rules and blockers only when strict rules are on. */
-export function equipmentProblems(character: Character, content: CreationContent): string[] {
+export function equipmentProblems(
+  character: Character,
+  content: CreationContent,
+  t: Translate = defaultTranslate,
+): string[] {
   const problems: string[] = [];
-  const selected = chosenPackages(character, content, problems);
+  const selected = chosenPackages(character, content, problems, t);
   const classPool = classPackages(content, character);
   const backgroundPool = backgroundPackages(content, character);
-  problems.push(...duplicateProblems(character, selected));
+  problems.push(...duplicateProblems(character, selected, t));
   if (classPool.length > 0 && !hasOwnerKind(selected, 'class')) {
-    problems.push('a class starting package');
+    problems.push(t({ key: 'problem.equipment.missingClassPackage' }));
   }
   if (backgroundPool.length > 0 && !hasOwnerKind(selected, 'background')) {
-    problems.push('a background starting package');
+    problems.push(t({ key: 'problem.equipment.missingBackgroundPackage' }));
   }
-  problems.push(...choiceProblems(selected, character));
+  problems.push(...choiceProblems(selected, character, t));
   const declared = classPool.length > 0 || backgroundPool.length > 0;
-  problems.push(...itemProblems(character, content, selected, declared));
-  problems.push(...moneyProblems(character, selected));
+  problems.push(...itemProblems(character, content, selected, declared, t));
+  problems.push(...moneyProblems(character, selected, t));
   return problems;
 }
 
@@ -164,12 +174,13 @@ function chosenPackages(
   character: Character,
   content: CreationContent,
   problems: string[],
+  t: Translate,
 ): StartingEquipmentDetail[] {
   const selected: StartingEquipmentDetail[] = [];
   for (const ref of character.startingOptions) {
     const pkg = content.startingEquipment.find((entry) => entry.ref === ref);
     if (pkg === undefined) {
-      problems.push(`the starting package "${ref}" is not installed`);
+      problems.push(t({ key: 'problem.equipment.packageMissing', values: { ref } }));
       continue;
     }
     selected.push(pkg);
@@ -187,16 +198,21 @@ function hasOwnerKind(
 function duplicateProblems(
   character: Character,
   selected: readonly StartingEquipmentDetail[],
+  t: Translate,
 ): string[] {
   const problems: string[] = [];
   const classes = selected.filter((entry) => entry.ownerKind === 'class');
-  if (classes.length > 1) problems.push('only one class starting package');
+  if (classes.length > 1) problems.push(t({ key: 'problem.equipment.oneClass' }));
   const backgrounds = selected.filter((entry) => entry.ownerKind === 'background');
-  if (backgrounds.length > 1) problems.push('only one background starting package');
+  if (backgrounds.length > 1) {
+    problems.push(t({ key: 'problem.equipment.oneBackground' }));
+  }
   const firstClass = character.classes[0];
   for (const pkg of classes) {
     if (firstClass !== undefined && pkg.owner !== firstClass.class) {
-      problems.push(`the class package "${pkg.name}" belongs to another class`);
+      problems.push(
+        t({ key: 'problem.equipment.wrongClass', values: { name: pkg.name } }),
+      );
     }
   }
   return problems;
@@ -205,6 +221,7 @@ function duplicateProblems(
 function choiceProblems(
   selected: readonly StartingEquipmentDetail[],
   character: Character,
+  t: Translate,
 ): string[] {
   const problems: string[] = [];
   for (const pkg of selected) {
@@ -214,7 +231,12 @@ function choiceProblems(
       );
       const wanted = entry.quantity ?? 0;
       if (carried.length < wanted) {
-        problems.push(`${pkg.name} asks for ${wanted} item(s) from its list`);
+        problems.push(
+          t({
+            key: 'problem.equipment.ask',
+            values: { package: pkg.name, count: wanted },
+          }),
+        );
       }
     }
   }
@@ -226,6 +248,7 @@ function itemProblems(
   content: CreationContent,
   selected: readonly StartingEquipmentDetail[],
   declared: boolean,
+  t: Translate,
 ): string[] {
   if (!declared) return [];
   const pool = packageRefs(selected);
@@ -234,10 +257,20 @@ function itemProblems(
     if (pool.has(item.item)) continue;
     if (character.purchases.some((purchase) => purchase.item === item.item)) continue;
     if (character.rules.allowCustomEquipment) {
-      problems.push(`"${itemName(item.item, content)}" has no recorded purchase`);
+      problems.push(
+        t({
+          key: 'problem.equipment.noPurchase',
+          values: { item: itemName(item.item, content) },
+        }),
+      );
       continue;
     }
-    problems.push(`"${itemName(item.item, content)}" is outside the starting packages`);
+    problems.push(
+      t({
+        key: 'problem.equipment.outside',
+        values: { item: itemName(item.item, content) },
+      }),
+    );
   }
   return problems;
 }
@@ -259,15 +292,19 @@ function packageRefs(
 function moneyProblems(
   character: Character,
   selected: readonly StartingEquipmentDetail[],
+  t: Translate,
 ): string[] {
   const problems: string[] = [];
   const gold = selected.reduce((sum, pkg) => sum + packageMoney(pkg), 0);
   const spent = purchaseTotal(character.purchases);
-  if (spent > gold) problems.push('the purchases cost more than the packages provide');
+  if (spent > gold) problems.push(t({ key: 'problem.equipment.overSpent' }));
   const expected = goldAfterPurchases(gold, character.purchases);
   if (character.goldCp !== expected) {
     problems.push(
-      `the character holds ${character.goldCp} cp but the packages leave ${expected} cp`,
+      t({
+        key: 'problem.equipment.goldMismatch',
+        values: { actual: character.goldCp, expected },
+      }),
     );
   }
   return problems;
