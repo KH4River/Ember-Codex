@@ -129,7 +129,7 @@ Interface text lives in the catalogues under `shared/i18n/`. The rules vocabular
 
 ## Themes
 
-The app ships black with an Ember accent. Settings separates the page **mode** (Black or White) from the accent **theme**: Ember, Rose, Arcane, Grove, Storm, Dawn and Tome. Both choices are remembered, applied before the page paints from renderer storage, mirrored into `app_setting.ui_scheme` and `app_setting.ui_accent`, and carried by a backup bundle as `settings.uiScheme` and `settings.uiAccent`. The Electron splash follows the OS until the page paints. A bundle without theme settings leaves the installed ones alone, and a bundle that knows only some of them restores those on their own.
+The app ships black with an Ember accent. Settings separates the page **mode** (Black, White or System) from the accent **theme**: Ember, Rose, Arcane, Grove, Storm, Dawn, Tome, Basic and High contrast. Both choices are remembered, applied before the page paints from renderer storage — System resolves through the OS setting and follows it when it changes — mirrored into `app_setting.ui_scheme` and `app_setting.ui_accent`, and carried by a backup bundle as `settings.uiScheme` and `settings.uiAccent`. The Electron splash follows the OS until the page paints. A bundle without theme settings leaves the installed ones alone, and a bundle that knows only some of them restores those on their own.
 
 
 ## Roadmap

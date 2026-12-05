@@ -42,6 +42,8 @@
             <mat-option value="storm">{{ locale.t({ key: 'theme.storm' }) }}</mat-option>
             <mat-option value="dawn">{{ locale.t({ key: 'theme.dawn' }) }}</mat-option>
             <mat-option value="tome">{{ locale.t({ key: 'theme.tome' }) }}</mat-option>
+            <mat-option value="basic">{{ locale.t({ key: 'theme.basic' }) }}</mat-option>
+            <mat-option value="high-contrast">{{ locale.t({ key: 'theme.highContrast' }) }}</mat-option>
           </mat-select>
         </mat-form-field>
         <p class="hint">{{ locale.t({ key: 'settings.themeHint' }) }}</p>
@@ -53,6 +55,7 @@
           <mat-select [value]="theme.scheme()" (selectionChange)="selectScheme($event.value)">
             <mat-option value="dark">{{ locale.t({ key: 'scheme.dark' }) }}</mat-option>
             <mat-option value="light">{{ locale.t({ key: 'scheme.light' }) }}</mat-option>
+            <mat-option value="system">{{ locale.t({ key: 'scheme.system' }) }}</mat-option>
           </mat-select>
         </mat-form-field>
         <p class="hint">{{ locale.t({ key: 'settings.modeHint' }) }}</p>

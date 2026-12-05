@@ -12,7 +12,9 @@ describe('SettingsPage', () => {
     switchTo: vi.fn<(locale: 'en' | 'es') => Promise<void>>(async () => undefined),
   };
   const themePreference = {
-    switchScheme: vi.fn<(scheme: 'dark' | 'light') => Promise<void>>(async () => undefined),
+    switchScheme: vi.fn<(scheme: 'dark' | 'light' | 'system') => Promise<void>>(
+      async () => undefined,
+    ),
     switchAccent: vi.fn<(accent: string) => Promise<void>>(async () => undefined),
   };
 
@@ -57,6 +59,17 @@ describe('SettingsPage', () => {
     expect(text).toContain('Black');
   });
 
+  it('shows the system mode and a utility theme when selected', async () => {
+    localStorage.setItem('ember-codex.ui-scheme', 'system');
+    localStorage.setItem('ember-codex.ui-accent', 'high-contrast');
+    const fixture = TestBed.createComponent(SettingsPage);
+    await fixture.whenStable();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    expect(text).toContain('System');
+    expect(text).toContain('High contrast');
+  });
+
   it('shows the credits the Spanish content requires', async () => {
     const fixture = TestBed.createComponent(SettingsPage);
     await fixture.whenStable();
@@ -79,17 +92,17 @@ describe('SettingsPage', () => {
     const fixture = TestBed.createComponent(SettingsPage);
     await fixture.whenStable();
 
-    fixture.componentInstance.selectScheme('light');
+    fixture.componentInstance.selectScheme('system');
 
-    expect(themePreference.switchScheme).toHaveBeenCalledWith('light');
+    expect(themePreference.switchScheme).toHaveBeenCalledWith('system');
   });
 
   it('switches the accent through the service that saves both copies', async () => {
     const fixture = TestBed.createComponent(SettingsPage);
     await fixture.whenStable();
 
-    fixture.componentInstance.selectAccent('rose');
+    fixture.componentInstance.selectAccent('high-contrast');
 
-    expect(themePreference.switchAccent).toHaveBeenCalledWith('rose');
+    expect(themePreference.switchAccent).toHaveBeenCalledWith('high-contrast');
   });
 });

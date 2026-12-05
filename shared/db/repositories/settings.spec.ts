@@ -50,6 +50,16 @@ describe('the settings repository', () => {
     });
   });
 
+  it('round-trips the system mode and a utility theme', async () => {
+    await writeUiScheme(port, 'system');
+    await writeUiAccent(port, 'high-contrast');
+    expect(await readSettings(port)).toEqual({
+      uiLocale: 'en',
+      uiScheme: 'system',
+      uiAccent: 'high-contrast',
+    });
+  });
+
   it('reads the brightness the first theme build stored under ui_theme', async () => {
     await port.run(
       `INSERT INTO app_setting (setting_key, value) VALUES ('ui_theme', 'light')

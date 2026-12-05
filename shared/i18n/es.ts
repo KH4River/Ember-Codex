@@ -302,7 +302,8 @@ export const ES = {
   'settings.themeField': 'Tema',
   'settings.schemeField': 'Modo',
   'settings.themeHint': 'El color de acento de los resaltados, enlaces y controles.',
-  'settings.modeHint': 'El brillo de la página, en negro o blanco. Todos los temas funcionan con ambos.',
+  'settings.modeHint':
+    'El brillo de la página: negro, blanco o el del sistema. Todos los temas funcionan con los tres.',
   'settings.credits': 'Créditos',
   'settings.creditsSrd':
     'Contenido en español: Documento de referencia del sistema 5.2.1 (SRD 5.2.1), © Wizards of the Coast LLC, CC-BY-4.0, traducción oficial al español.',
@@ -312,6 +313,7 @@ export const ES = {
   'locale.es': 'Español',
   'scheme.dark': 'Negro',
   'scheme.light': 'Blanco',
+  'scheme.system': 'Sistema',
   'theme.ember': 'Ember',
   'theme.rose': 'Rose',
   'theme.arcane': 'Arcano',
@@ -319,6 +321,8 @@ export const ES = {
   'theme.storm': 'Tormenta',
   'theme.dawn': 'Alba',
   'theme.tome': 'Tomo',
+  'theme.basic': 'Básico',
+  'theme.highContrast': 'Alto contraste',
   'sheet.levelUp': 'Subir de nivel',
   'sheet.edit': 'Editar',
   'sheet.manual': 'manual',
@@ -1229,6 +1233,7 @@ export const ES = {
   'boot.retry': 'Reintentar',
   'boot.loading': 'Cargando…',
   'boot.loadingLabel': 'Cargando',
+  'boot.preparing': 'Preparando',
   'home.eyebrow': 'Creador de personajes sin conexión',
   'home.description':
     'Crea un personaje de 2024. Todo se queda en este dispositivo.',

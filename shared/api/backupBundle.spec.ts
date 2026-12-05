@@ -136,6 +136,29 @@ describe('the backup bundle', () => {
     }
   });
 
+  it('carries the system mode and a utility theme', async () => {
+    await api.setUiScheme('system');
+    await api.setUiAccent('high-contrast');
+    const text = await api.exportBundle();
+    expect((JSON.parse(text) as { settings?: unknown }).settings).toEqual({
+      uiLocale: 'en',
+      uiScheme: 'system',
+      uiAccent: 'high-contrast',
+    });
+
+    const target = await freshApi();
+    try {
+      expect((await target.api.restoreBundle(text)).status).toBe('ok');
+      expect(await target.api.getSettings()).toEqual({
+        uiLocale: 'en',
+        uiScheme: 'system',
+        uiAccent: 'high-contrast',
+      });
+    } finally {
+      await target.port.close();
+    }
+  });
+
   it('keeps the installed settings when the bundle has no settings', async () => {
     await api.setUiLocale('es');
     await api.setUiScheme('light');

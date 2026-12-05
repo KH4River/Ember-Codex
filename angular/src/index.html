@@ -92,9 +92,9 @@
       // catalogue. The keys and the language/theme rules mirror LocaleService
       // and ThemeService: a stored choice wins, otherwise the browser's
       // ordered language list decides, while dark and Ember are shipped
-      // defaults. The splash only reads storage; the services also store the
-      // choice. These two sentences are the only shipped copy the catalogue
-      // cannot reach.
+      // defaults and a stored "system" resolves through matchMedia. The splash
+      // only reads storage; the services also store the choice. These two
+      // sentences are the only shipped copy the catalogue cannot reach.
       try {
         document.documentElement.setAttribute('data-scheme', pickScheme());
         document.documentElement.setAttribute('data-accent', pickAccent());
@@ -114,6 +114,12 @@
           if (stored === null) {
             stored = localStorage.getItem('ember-codex.ui-theme');
           }
+          if (stored === 'system') {
+            if (typeof window.matchMedia !== 'function') return 'dark';
+            return window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+          }
           if (stored === 'dark' || stored === 'light') return stored;
         } catch (error) {
           // Storage refused: the shipped black mode is the only choice left.
@@ -124,7 +130,17 @@
       function pickAccent() {
         try {
           var stored = localStorage.getItem('ember-codex.ui-accent');
-          var accents = ['ember', 'rose', 'arcane', 'grove', 'storm', 'dawn', 'tome'];
+          var accents = [
+            'ember',
+            'rose',
+            'arcane',
+            'grove',
+            'storm',
+            'dawn',
+            'tome',
+            'basic',
+            'high-contrast',
+          ];
           if (accents.indexOf(stored) !== -1) return stored;
         } catch (error) {
           // Storage refused: the shipped Ember theme is the only choice left.

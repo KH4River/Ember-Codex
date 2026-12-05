@@ -294,6 +294,89 @@ html[data-accent='tome'] {
   );
 }
 
+/* Basic is an ordinary neutral theme; High contrast is the accessibility
+   variant. Both override the system tokens directly so they do not inherit the
+   warm Ember surfaces or the error palette's surroundings. */
+html[data-accent='basic'] {
+  @include mat.theme-overrides(
+    (
+      primary: light-dark(#3f3f3f, #d6d6d6),
+      on-primary: light-dark(#ffffff, #1a1a1a),
+      primary-container: light-dark(#e3e3e3, #4a4a4a),
+      on-primary-container: light-dark(#1a1a1a, #e3e3e3),
+      primary-fixed: light-dark(#e3e3e3, #4a4a4a),
+      primary-fixed-dim: light-dark(#c6c6c6, #5e5e5e),
+      on-primary-fixed: light-dark(#1a1a1a, #e3e3e3),
+      on-primary-fixed-variant: light-dark(#4a4a4a, #c6c6c6),
+      secondary: light-dark(#5a5a5a, #c4c4c4),
+      on-secondary: light-dark(#ffffff, #1a1a1a),
+      secondary-container: light-dark(#e8e8e8, #3a3a3a),
+      on-secondary-container: light-dark(#1a1a1a, #e8e8e8),
+      tertiary: light-dark(#5a5a5a, #c4c4c4),
+      on-tertiary: light-dark(#ffffff, #1a1a1a),
+      tertiary-container: light-dark(#e8e8e8, #3a3a3a),
+      on-tertiary-container: light-dark(#1a1a1a, #e8e8e8),
+      background: light-dark(#fafafa, #121212),
+      on-background: light-dark(#1a1a1a, #e6e6e6),
+      surface: light-dark(#fafafa, #121212),
+      on-surface: light-dark(#1a1a1a, #e6e6e6),
+      surface-variant: light-dark(#e0e0e0, #303030),
+      on-surface-variant: light-dark(#4a4a4a, #b8b8b8),
+      surface-container-lowest: light-dark(#ffffff, #0d0d0d),
+      surface-container-low: light-dark(#f5f5f5, #171717),
+      surface-container: light-dark(#f0f0f0, #1c1c1c),
+      surface-container-high: light-dark(#e8e8e8, #262626),
+      surface-container-highest: light-dark(#e0e0e0, #303030),
+      outline: light-dark(#6e6e6e, #9a9a9a),
+      outline-variant: light-dark(#c8c8c8, #4a4a4a),
+      inverse-surface: light-dark(#2e2e2e, #e6e6e6),
+      inverse-on-surface: light-dark(#f5f5f5, #1a1a1a),
+      inverse-primary: light-dark(#d6d6d6, #3f3f3f),
+      surface-tint: light-dark(#3f3f3f, #d6d6d6),
+    )
+  );
+}
+
+html[data-accent='high-contrast'] {
+  @include mat.theme-overrides(
+    (
+      primary: light-dark(#000000, #ffffff),
+      on-primary: light-dark(#ffffff, #000000),
+      primary-container: light-dark(#e6e6e6, #1a1a1a),
+      on-primary-container: light-dark(#000000, #ffffff),
+      primary-fixed: light-dark(#e6e6e6, #1a1a1a),
+      primary-fixed-dim: light-dark(#b0b0b0, #4a4a4a),
+      on-primary-fixed: light-dark(#000000, #ffffff),
+      on-primary-fixed-variant: light-dark(#1a1a1a, #e6e6e6),
+      secondary: light-dark(#000000, #ffffff),
+      on-secondary: light-dark(#ffffff, #000000),
+      secondary-container: light-dark(#e6e6e6, #1a1a1a),
+      on-secondary-container: light-dark(#000000, #ffffff),
+      tertiary: light-dark(#000000, #ffffff),
+      on-tertiary: light-dark(#ffffff, #000000),
+      tertiary-container: light-dark(#e6e6e6, #1a1a1a),
+      on-tertiary-container: light-dark(#000000, #ffffff),
+      background: light-dark(#ffffff, #000000),
+      on-background: light-dark(#000000, #ffffff),
+      surface: light-dark(#ffffff, #000000),
+      on-surface: light-dark(#000000, #ffffff),
+      surface-variant: light-dark(#ffffff, #000000),
+      on-surface-variant: light-dark(#1a1a1a, #e6e6e6),
+      surface-container-lowest: light-dark(#ffffff, #000000),
+      surface-container-low: light-dark(#ffffff, #000000),
+      surface-container: light-dark(#ffffff, #000000),
+      surface-container-high: light-dark(#ffffff, #000000),
+      surface-container-highest: light-dark(#ffffff, #000000),
+      outline: light-dark(#000000, #ffffff),
+      outline-variant: light-dark(#000000, #ffffff),
+      inverse-surface: light-dark(#000000, #ffffff),
+      inverse-on-surface: light-dark(#ffffff, #000000),
+      inverse-primary: light-dark(#ffffff, #000000),
+      surface-tint: light-dark(#000000, #ffffff),
+    )
+  );
+}
+
 :root {
   --page-width: 1120px;
   --page-gutter: clamp(1rem, 4vw, 2rem);

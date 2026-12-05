@@ -302,7 +302,8 @@ export const EN = {
   'settings.themeField': 'Theme',
   'settings.schemeField': 'Mode',
   'settings.themeHint': 'The accent colour used for highlights, links and controls.',
-  'settings.modeHint': 'Black or white page brightness. Every theme works with both.',
+  'settings.modeHint':
+    'Page brightness: black, white, or the system setting. Every theme works with all three.',
   'settings.credits': 'Credits',
   'settings.creditsSrd':
     'Spanish content: System Reference Document 5.2.1, © Wizards of the Coast LLC, CC-BY-4.0, official Spanish translation.',
@@ -312,6 +313,7 @@ export const EN = {
   'locale.es': 'Español',
   'scheme.dark': 'Black',
   'scheme.light': 'White',
+  'scheme.system': 'System',
   'theme.ember': 'Ember',
   'theme.rose': 'Rose',
   'theme.arcane': 'Arcane',
@@ -319,6 +321,8 @@ export const EN = {
   'theme.storm': 'Storm',
   'theme.dawn': 'Dawn',
   'theme.tome': 'Tome',
+  'theme.basic': 'Basic',
+  'theme.highContrast': 'High contrast',
   'sheet.levelUp': 'Level up',
   'sheet.edit': 'Edit',
   'sheet.manual': 'manual',
@@ -1224,6 +1228,7 @@ export const EN = {
   'boot.retry': 'Try again',
   'boot.loading': 'Loading…',
   'boot.loadingLabel': 'Loading',
+  'boot.preparing': 'Preparing',
   'home.eyebrow': 'Offline character creator',
   'home.description':
     'Create a 2024 character. Everything stays on this device.',

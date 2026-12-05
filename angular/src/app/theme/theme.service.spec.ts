@@ -14,6 +14,7 @@ describe('ThemeService', () => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-scheme');
     document.documentElement.removeAttribute('data-accent');
+    vi.unstubAllGlobals();
   });
 
   it('opens in the shipped black Ember theme when this device has no stored choice', () => {
@@ -41,6 +42,31 @@ describe('ThemeService', () => {
     const service = TestBed.inject(ThemeService);
 
     expect(service.scheme()).toBe('light');
+  });
+
+  it('follows the operating system when the stored mode is system', () => {
+    let dark = true;
+    let listener: (() => void) | undefined;
+    const media = {
+      get matches() {
+        return dark;
+      },
+      addEventListener: vi.fn((_event: string, next: () => void) => {
+        listener = next;
+      }),
+      removeEventListener: vi.fn(),
+    };
+    vi.stubGlobal('matchMedia', vi.fn(() => media));
+    localStorage.setItem('ember-codex.ui-scheme', 'system');
+    const service = TestBed.inject(ThemeService);
+
+    expect(service.scheme()).toBe('system');
+    expect(document.documentElement.dataset['scheme']).toBe('dark');
+
+    dark = false;
+    listener?.();
+
+    expect(document.documentElement.dataset['scheme']).toBe('light');
   });
 
   it('stores the scheme switch and repaints the document', () => {
