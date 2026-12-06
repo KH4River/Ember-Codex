@@ -174,24 +174,24 @@ describe('CharacterCreatorSpells', () => {
     expect(text).toContain('Level 2: 2 slots');
   });
 
-  it('gives every row a level cell and one tag order', async () => {
+  it('gives each spell level its own title and keeps the tags in one order', async () => {
     const fixture = await create();
     const element = fixture.nativeElement as HTMLElement;
 
-    const levels = Array.from(element.querySelectorAll('.spell-level')).map((cell) =>
-      (cell.textContent ?? '').trim(),
-    );
-    expect(levels).toEqual(['Cantrip', 'Cantrip', '1', '2']);
+    expect(
+      Array.from(element.querySelectorAll('.spell-level-title')).map((title) =>
+        (title.textContent ?? '').trim(),
+      ),
+    ).toEqual(['Level 1', 'Level 2']);
 
     const rows = Array.from(element.querySelectorAll('.spell-row'));
+    expect(rows).toHaveLength(4);
+    const guidingBolt = rows.find((row) => row.textContent?.includes('Guiding Bolt'));
     expect(
-      rows.map((row) => row.children[1]?.classList.contains('spell-level')),
-    ).toEqual([true, true, true, true]);
-
-    const guidingBoltTags = Array.from(rows[2].querySelectorAll('.spell-tag')).map(
-      (tag) => (tag.textContent ?? '').trim(),
-    );
-    expect(guidingBoltTags).toEqual(['Concentration', 'Ritual', 'V, S']);
+      Array.from(guidingBolt?.querySelectorAll('.spell-tag') ?? []).map((tag) =>
+        (tag.textContent ?? '').trim(),
+      ),
+    ).toEqual(['Concentration', 'Ritual', 'V, S']);
   });
 
   it('reveals one description at a time and keeps it out of the DOM until asked', async () => {
@@ -258,6 +258,14 @@ describe('CharacterCreatorSpells', () => {
 
     expect(emitted).toBe(false);
     expect(fixture.componentInstance.warning()).toContain('at most 3 cantrips');
+
+    const boxes = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>(
+        '.checklist input',
+      ),
+    );
+    expect(boxes[0].disabled).toBe(false);
+    expect(boxes[1].disabled).toBe(true);
   });
 
   it('adds and removes a prepared spell, keeping another class untouched', async () => {
@@ -295,6 +303,14 @@ describe('CharacterCreatorSpells', () => {
 
     expect(emitted).toBe(false);
     expect(fixture.componentInstance.warning()).toContain('at most 4 spells');
+
+    const boxes = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>(
+        '.checklist input',
+      ),
+    );
+    expect(boxes[2].disabled).toBe(true);
+    expect(boxes[3].disabled).toBe(true);
   });
 
   it('says when a class casts no spells', async () => {

@@ -6,6 +6,7 @@ import type {
   ClassChoice,
   ClassOptions,
   GrantedSpellChoice,
+  SpellChoice,
   SubclassChoice,
 } from '@/models/Character';
 import { proseSections, type ProseSection } from '@/characters/prose';
@@ -71,6 +72,20 @@ export class CharacterCreatorSpells {
     ),
   );
 
+  /** One group per spell level, so the preparation list reads like the sheet's
+   *  Spells tab instead of one flat run of levels. */
+  readonly preparedGroups = computed(() => {
+    const groups = new Map<number, SpellChoice[]>();
+    for (const spell of this.preparedChoices()) {
+      const rows = groups.get(spell.level) ?? [];
+      rows.push(spell);
+      groups.set(spell.level, rows);
+    }
+    return [...groups.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([level, spells]) => ({ level, spells }));
+  });
+
   /** The book is chosen on the class step, so this is a read-only view of it. */
   readonly bookChoices = computed(() => {
     const book = new Set(this.bookSpells());
@@ -95,11 +110,6 @@ export class CharacterCreatorSpells {
 
   hasCantrip(ref: string): boolean {
     return this.classCantrips().some((entry) => entry.spell === ref);
-  }
-
-  levelLabel(level: number): string {
-    if (level === 0) return this.locale.t({ key: 'creation.spells.cantrip' });
-    return String(level);
   }
 
   sections(description: string | null): ProseSection[] {
