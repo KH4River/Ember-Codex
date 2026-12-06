@@ -739,6 +739,12 @@
   border-collapse: collapse;
 }
 
+/* The spells table carries six columns and the cast controls in its name
+   cell. It shrinks and wraps instead of asking a tablet to scroll it. */
+.action-table.spell-table {
+  min-width: 0;
+}
+
 .action-table th,
 .action-table td {
   padding: 0.45rem 0.5rem;
@@ -761,8 +767,10 @@
 
 .attack-cell {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
   font-weight: normal;
 }
 
@@ -770,10 +778,20 @@
   display: flex;
   flex-direction: column;
   gap: 0.05rem;
+  min-width: 0;
 }
 
 .attack-title strong {
   font: var(--mat-sys-title-small);
+  overflow-wrap: anywhere;
+}
+
+/* The two cast controls sit in the name cell; the cell wraps them rather than
+   widening the table past the card. */
+.metamagic-select {
+  min-width: 0;
+  max-width: 100%;
+  font: var(--mat-sys-label-small);
 }
 
 .attack-sub {
