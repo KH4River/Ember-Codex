@@ -27,6 +27,37 @@ describe('creation choices', () => {
     await port.close();
   });
 
+  it('carries a feat choice into the creation content', async () => {
+    await port.exec(`
+      INSERT INTO feat_choice
+        (feat_id, choice_key, kind, choose, ability_bonus, ability_max)
+      VALUES ((SELECT id FROM feat WHERE slug = 'alert'), 'ability', 'ability', 1, 1, 20);
+      INSERT INTO feat_choice_option (choice_id, option_no, ability_id)
+      VALUES ((SELECT id FROM feat_choice WHERE choice_key = 'ability'), 1,
+              (SELECT id FROM ability WHERE code = 'DEX'));
+    `);
+
+    const content = await listCreationContent(port);
+    const alert = content.feats?.find((feat) => feat.ref === 'my-homebrew/alert');
+
+    expect(alert?.choices).toEqual([
+      {
+        key: 'ability',
+        kind: 'ability',
+        choose: 1,
+        counts: [],
+        options: [{ kind: 'ability', ref: 'DEX', name: 'DEX', description: null, text: null }],
+        pool: null,
+        minSpellLevel: null,
+        maxSpellLevel: null,
+        abilityBonus: 1,
+        abilityMax: 20,
+        countBasis: 'level',
+        ritualOnly: false,
+      },
+    ]);
+  });
+
   it('offers species, their variants and backgrounds by pack reference', async () => {
     const origins = await listOrigins(port);
 

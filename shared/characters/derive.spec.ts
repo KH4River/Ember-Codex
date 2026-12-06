@@ -707,4 +707,36 @@ describe('derived character values', () => {
     expect(casting.saveDc).toBe(8 + 3 + 1);
     expect(casting.attackBonus).toBe(3 + 2);
   });
+
+  it('adds a feat ability choice to the score and respects the cap', () => {
+    const choice = {
+      feature: 'test/ritual-caster',
+      choiceKey: 'ability',
+      pickNo: 1,
+      payload: { ability: 'STR' as const },
+      bonus: 1,
+    };
+    expect(
+      effectiveAbilityScore(
+        {
+          ...characterFixture,
+          backgroundAsi: [],
+          asiBonuses: [],
+          featureChoices: [choice],
+        },
+        'STR',
+      ),
+    ).toBe(16);
+
+    const capped = {
+      ...characterFixture,
+      backgroundAsi: [],
+      asiBonuses: [],
+      abilities: characterFixture.abilities.map((entry) =>
+        entry.ability === 'STR' ? { ...entry, base: 20 } : entry,
+      ),
+      featureChoices: [choice],
+    };
+    expect(effectiveAbilityScore(capped, 'STR')).toBe(20);
+  });
 });

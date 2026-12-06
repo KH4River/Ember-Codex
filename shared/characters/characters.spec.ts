@@ -158,6 +158,38 @@ describe('saving and loading a character', () => {
     );
   });
 
+  it('stores a feat choice and reads its ability bonus back', async () => {
+    await port.exec(`
+      INSERT INTO feat_choice (feat_id, choice_key, kind, choose, ability_bonus)
+      VALUES ((SELECT id FROM feat WHERE slug = 'alert'), 'ability', 'ability', 1, 1);
+    `);
+    const character: Character = {
+      ...characterFixture,
+      featureChoices: [
+        ...characterFixture.featureChoices,
+        {
+          feature: 'my-homebrew/alert',
+          choiceKey: 'ability',
+          pickNo: 1,
+          payload: { ability: 'DEX' },
+          bonus: 1,
+        },
+      ],
+    };
+
+    await saveCharacter(port, character);
+
+    const loaded = await loadCharacter(port, character.uuid);
+    expect(
+      loaded?.featureChoices.find((pick) => pick.feature === 'my-homebrew/alert'),
+    ).toMatchObject({
+      choiceKey: 'ability',
+      payload: { ability: 'DEX' },
+      bonus: 1,
+    });
+    expect(await countRows('character_feat_choice')).toBe(1);
+  });
+
   it('writes a row in every character table', async () => {
     await saveCharacter(port, characterFixture);
 

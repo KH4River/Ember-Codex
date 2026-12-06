@@ -717,12 +717,46 @@ async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
   };
 }
 
+interface ChoiceReadTables {
+  choice: string;
+  count: string;
+  option: string;
+  owner: string;
+}
+
+const FEATURE_CHOICE_TABLES: ChoiceReadTables = {
+  choice: 'feature_choice',
+  count: 'feature_choice_count',
+  option: 'feature_choice_option',
+  owner: 'feature_id',
+};
+
+const FEAT_CHOICE_TABLES: ChoiceReadTables = {
+  choice: 'feat_choice',
+  count: 'feat_choice_count',
+  option: 'feat_choice_option',
+  owner: 'feat_id',
+};
+
 async function readFeatureChoices(
   port: DatabasePort,
 ): Promise<Map<number, FeatureChoiceDetail[]>> {
+  return readChoices(port, FEATURE_CHOICE_TABLES);
+}
+
+async function readFeatChoices(
+  port: DatabasePort,
+): Promise<Map<number, FeatureChoiceDetail[]>> {
+  return readChoices(port, FEAT_CHOICE_TABLES);
+}
+
+async function readChoices(
+  port: DatabasePort,
+  tables: ChoiceReadTables,
+): Promise<Map<number, FeatureChoiceDetail[]>> {
   const choices = await port.all<{
     id: number;
-    feature_id: number;
+    owner_id: number;
     key: string;
     kind: string;
     choose: number;
@@ -730,20 +764,25 @@ async function readFeatureChoices(
     pool_any_class: number;
     min_spell_level: number | null;
     max_spell_level: number | null;
+    ability_bonus: number | null;
+    ability_max: number | null;
+    count_basis: 'level' | 'proficiency';
+    ritual_only: number;
   }>(
-    `SELECT id, feature_id, choice_key AS key, kind, choose,
-            pool_kind AS pool, pool_any_class, min_spell_level, max_spell_level
-       FROM feature_choice
+    `SELECT id, ${tables.owner} AS owner_id, choice_key AS key, kind, choose,
+            pool_kind AS pool, pool_any_class, min_spell_level, max_spell_level,
+            ability_bonus, ability_max, count_basis, ritual_only
+       FROM ${tables.choice}
       ORDER BY choice_key`,
   );
   const counts = await port.all<{ choice_id: number; level: number; count: number }>(
-    'SELECT choice_id, level, count FROM feature_choice_count ORDER BY level',
+    `SELECT choice_id, level, count FROM ${tables.count} ORDER BY level`,
   );
-  const options = await readFeatureChoiceOptions(port);
+  const options = await readChoiceOptions(port, tables);
 
-  const byFeature = new Map<number, FeatureChoiceDetail[]>();
+  const byOwner = new Map<number, FeatureChoiceDetail[]>();
   for (const choice of choices) {
-    appendGroup(byFeature, choice.feature_id, {
+    appendGroup(byOwner, choice.owner_id, {
       key: choice.key,
       kind: choice.kind,
       choose: choice.choose,
@@ -754,13 +793,18 @@ async function readFeatureChoices(
       pool: choice.pool_any_class === 1 ? 'any_class' : choice.pool,
       minSpellLevel: choice.min_spell_level,
       maxSpellLevel: choice.max_spell_level,
+      abilityBonus: choice.ability_bonus,
+      abilityMax: choice.ability_max,
+      countBasis: choice.count_basis,
+      ritualOnly: choice.ritual_only === 1,
     });
   }
-  return byFeature;
+  return byOwner;
 }
 
-async function readFeatureChoiceOptions(
+async function readChoiceOptions(
   port: DatabasePort,
+  tables: ChoiceReadTables,
 ): Promise<Map<number, FeatureChoiceOption[]>> {
   const rows = await port.all<{
     choice_id: number;
@@ -804,7 +848,7 @@ async function readFeatureChoiceOptions(
             mmo.slug AS metamagic_owner, mm.description AS metamagic_description,
             mm.cost AS metamagic_cost,
             o.option_text
-       FROM feature_choice_option o
+       FROM ${tables.option} o
        LEFT JOIN skill s ON s.id = o.skill_id
        LEFT JOIN source so ON so.id = s.source_id
        LEFT JOIN tool t ON t.id = o.tool_id
@@ -1207,9 +1251,10 @@ async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
     description: string;
     min_level: number | null;
     repeatable: number;
+    prereq_text: string | null;
   }>(
     `SELECT f.id, f.slug, f.name, f.description, fc.code AS category,
-            f.min_level, f.repeatable, o.slug AS owner
+            f.min_level, f.repeatable, f.prereq_text, o.slug AS owner
        FROM feat f
        JOIN feat_category fc ON fc.id = f.category_id
        LEFT JOIN source o ON o.id = f.source_id
@@ -1241,19 +1286,25 @@ async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
       ORDER BY g.feat_id, g.group_no, o.slug, f.slug`,
   );
 
-  return rows.map((row) => ({
-    ref: reference(row.owner, row.slug),
-    name: row.name,
-    description: row.description,
-    category: row.category,
-    prerequisites: prereqRows
-      .filter((entry) => entry.feat_id === row.id)
-      .map((entry) => ({ ability: entry.ability, minScore: entry.minScore })),
-    minLevel: row.min_level,
-    repeatable: row.repeatable === 1,
-    featurePrereqs: featurePrereqsFor(featurePrereqRows, row.id),
-    prereqText: null,
-  }));
+  const featChoices = await readFeatChoices(port);
+
+  return rows.map((row) => {
+    const choices = featChoices.get(row.id) ?? [];
+    return {
+      ref: reference(row.owner, row.slug),
+      name: row.name,
+      description: row.description,
+      category: row.category,
+      prerequisites: prereqRows
+        .filter((entry) => entry.feat_id === row.id)
+        .map((entry) => ({ ability: entry.ability, minScore: entry.minScore })),
+      minLevel: row.min_level,
+      repeatable: row.repeatable === 1,
+      featurePrereqs: featurePrereqsFor(featurePrereqRows, row.id),
+      prereqText: row.prereq_text,
+      ...(choices.length > 0 ? { choices } : {}),
+    };
+  });
 }
 
 function featurePrereqsFor(
@@ -1684,6 +1735,7 @@ export async function listCreationContent(port: DatabasePort): Promise<CreationC
         name: feat.name,
         description: feat.description ?? null,
       })),
+    feats,
     startingEquipment,
   };
 }

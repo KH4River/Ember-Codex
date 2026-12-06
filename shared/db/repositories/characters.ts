@@ -233,6 +233,7 @@ export async function writeCharacterRows(
   await writeBackgroundAsi(port, characterId, resolved);
   await writeSkills(port, characterId, resolved);
   await writeFeatureChoices(port, characterId, resolved);
+  await writeFeatChoices(port, characterId, resolved);
   await writeTools(port, characterId, resolved);
   await writeLanguages(port, characterId, resolved);
   await writeClasses(port, characterId, resolved);
@@ -381,6 +382,36 @@ function choiceColumns(payload: ResolvedCharacter['featureChoices'][number]['pay
     return { names: ['invocation_id'], values: [payload.invocationId] };
   }
   return { names: ['value_text'], values: [payload.valueText] };
+}
+
+async function writeFeatChoices(
+  port: DatabasePort,
+  characterId: number,
+  resolved: ResolvedCharacter,
+): Promise<void> {
+  for (const choice of resolved.featChoices) {
+    const columns = featChoiceColumns(choice.payload);
+    await port.run(
+      `INSERT INTO character_feat_choice
+         (character_id, feat_id, choice_key, pick_no, ${columns.names.join(', ')})
+       VALUES (?, ?, ?, ?, ${columns.names.map(() => '?').join(', ')})`,
+      [characterId, choice.featId, choice.choiceKey, choice.pickNo, ...columns.values],
+    );
+  }
+}
+
+/** The owner column is already the feat, so the picked-feat payload is
+ *  `picked_feat_id`. Every other payload keeps the feature choice's name. */
+function featChoiceColumns(
+  payload: ResolvedCharacter['featChoices'][number]['payload'],
+): {
+  names: string[];
+  values: (number | string | null)[];
+} {
+  if ('featId' in payload) {
+    return { names: ['picked_feat_id'], values: [payload.featId] };
+  }
+  return choiceColumns(payload);
 }
 
 async function writeTools(
@@ -880,6 +911,7 @@ async function readFeatureChoices(
     invocation_slug: string | null;
     invocation_owner: string | null;
     value_text: string | null;
+    ability_bonus: number | null;
   }>(
     `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
             c.choice_key, c.pick_no,
@@ -891,10 +923,12 @@ async function readFeatureChoices(
             ab.code AS ability_code,
             of.slug AS option_feature_slug, ofo.slug AS option_feature_owner,
             inv.slug AS invocation_slug, invo.slug AS invocation_owner,
-            c.value_text
+            c.value_text, fc.ability_bonus
        FROM character_feature_choice c
        JOIN feature f ON f.id = c.feature_id
        LEFT JOIN source fo ON fo.id = f.source_id
+       LEFT JOIN feature_choice fc
+         ON fc.feature_id = c.feature_id AND fc.choice_key = c.choice_key
        LEFT JOIN skill s ON s.id = c.skill_id
        LEFT JOIN source so ON so.id = s.source_id
        LEFT JOIN tool t ON t.id = c.tool_id
@@ -914,11 +948,70 @@ async function readFeatureChoices(
       ORDER BY fo.slug, f.slug, c.choice_key, c.pick_no`,
     [characterId],
   );
-  return rows.map((row) => ({
+  const featRows = await port.all<{
+    feature_slug: string;
+    feature_owner: string | null;
+    choice_key: string;
+    pick_no: number;
+    skill_slug: string | null;
+    skill_owner: string | null;
+    tool_slug: string | null;
+    tool_owner: string | null;
+    language_slug: string | null;
+    language_owner: string | null;
+    feat_slug: string | null;
+    feat_owner: string | null;
+    spell_slug: string | null;
+    spell_owner: string | null;
+    ability_code: AbilityCode | null;
+    option_feature_slug: string | null;
+    option_feature_owner: string | null;
+    invocation_slug: string | null;
+    invocation_owner: string | null;
+    value_text: string | null;
+    ability_bonus: number | null;
+  }>(
+    `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
+            c.choice_key, c.pick_no,
+            s.slug AS skill_slug, so.slug AS skill_owner,
+            t.slug AS tool_slug, too.slug AS tool_owner,
+            l.slug AS language_slug, lo.slug AS language_owner,
+            ft.slug AS feat_slug, fto.slug AS feat_owner,
+            sp.slug AS spell_slug, spo.slug AS spell_owner,
+            ab.code AS ability_code,
+            of.slug AS option_feature_slug, ofo.slug AS option_feature_owner,
+            inv.slug AS invocation_slug, invo.slug AS invocation_owner,
+            c.value_text, fc.ability_bonus
+       FROM character_feat_choice c
+       JOIN feat f ON f.id = c.feat_id
+       LEFT JOIN source fo ON fo.id = f.source_id
+       LEFT JOIN feat_choice fc
+         ON fc.feat_id = c.feat_id AND fc.choice_key = c.choice_key
+       LEFT JOIN skill s ON s.id = c.skill_id
+       LEFT JOIN source so ON so.id = s.source_id
+       LEFT JOIN tool t ON t.id = c.tool_id
+       LEFT JOIN source too ON too.id = t.source_id
+       LEFT JOIN language l ON l.id = c.language_id
+       LEFT JOIN source lo ON lo.id = l.source_id
+       LEFT JOIN feat ft ON ft.id = c.picked_feat_id
+       LEFT JOIN source fto ON fto.id = ft.source_id
+       LEFT JOIN spell sp ON sp.id = c.spell_id
+       LEFT JOIN source spo ON spo.id = sp.source_id
+       LEFT JOIN ability ab ON ab.id = c.ability_id
+       LEFT JOIN feature of ON of.id = c.option_feature_id
+       LEFT JOIN source ofo ON ofo.id = of.source_id
+       LEFT JOIN invocation inv ON inv.id = c.invocation_id
+       LEFT JOIN source invo ON invo.id = inv.source_id
+      WHERE c.character_id = ?
+      ORDER BY fo.slug, f.slug, c.choice_key, c.pick_no`,
+    [characterId],
+  );
+  return [...rows, ...featRows].map((row) => ({
     feature: reference(row.feature_owner, row.feature_slug),
     choiceKey: row.choice_key,
     pickNo: row.pick_no,
     payload: readChoicePayload(row),
+    ...(row.ability_bonus === null ? {} : { bonus: row.ability_bonus }),
   }));
 }
 

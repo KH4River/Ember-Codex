@@ -132,6 +132,7 @@ const content: CreationContent = {
   languages: [],
   backgrounds: [scholar, soldier],
   originFeats: [{ ref: 'pack/alert', name: 'Alert' }],
+  feats: [],
   startingEquipment: [],
 };
 

@@ -182,6 +182,7 @@ const content: CreationContent = {
   languages: [],
   backgrounds: [],
   originFeats: [],
+  feats: [],
   startingEquipment: [fighterKit, fighterGold, wayfarerKit],
 };
 

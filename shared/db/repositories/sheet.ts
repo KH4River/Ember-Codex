@@ -1459,6 +1459,7 @@ interface SpellRolls {
   attack: SheetSpellContent['attack'];
   save: SheetSpellContent['save'];
   damage: SheetSpellContent['damage'];
+  damageTypeChoices: string[];
   heal: string | null;
   scaling: SheetSpellContent['scaling'];
 }
@@ -1467,6 +1468,7 @@ const NO_ROLLS: SpellRolls = {
   attack: null,
   save: null,
   damage: [],
+  damageTypeChoices: [],
   heal: null,
   scaling: [],
 };
@@ -1495,6 +1497,12 @@ async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRoll
     `SELECT d.spell_id, d.damage_no, d.dice, dt.slug AS type
        FROM spell_damage d JOIN damage_type dt ON dt.id = d.damage_type_id
       ORDER BY d.spell_id, d.damage_no`,
+  );
+  const typeChoices = await port.all<{ spell_id: number; type: string }>(
+    `SELECT sdt.spell_id, dt.slug AS type
+       FROM spell_damage_type sdt JOIN damage_type dt ON dt.id = sdt.damage_type_id
+      WHERE sdt.selection = 'choice'
+      ORDER BY sdt.spell_id, dt.slug`,
   );
   const heals = await port.all<{ spell_id: number; dice: string }>(
     'SELECT spell_id, dice FROM spell_heal',
@@ -1530,6 +1538,10 @@ async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRoll
   }
   for (const row of damages) {
     entryFor(row.spell_id).damage.push({ dice: row.dice, type: row.type });
+  }
+  for (const row of typeChoices) {
+    const types = entryFor(row.spell_id).damageTypeChoices;
+    if (!types.includes(row.type)) types.push(row.type);
   }
   for (const row of heals) {
     entryFor(row.spell_id).heal = row.dice;
@@ -1645,6 +1657,7 @@ function spellContent(
     attack: rolls.attack,
     save: rolls.save,
     damage: rolls.damage,
+    damageTypeChoices: rolls.damageTypeChoices,
     heal: rolls.heal,
     scaling: rolls.scaling,
   };

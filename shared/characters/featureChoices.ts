@@ -21,6 +21,8 @@ export interface FeatureScope {
   feature: FeatureDetail;
   level: number;
   classRef?: Ref | null;
+  /** The character's proficiency bonus, for a choice counted by it. */
+  proficiencyBonus?: number;
 }
 
 export interface FeatureChoiceValidation {
@@ -84,7 +86,7 @@ function choiceWarnings(
     return warnings;
   }
 
-  const expected = expectedCount(choice, scope.level);
+  const expected = expectedCount(choice, scope.level, scope.proficiencyBonus);
   if (picks.length < expected) {
     warnings.push(
       t({
@@ -157,14 +159,21 @@ function pickIsOpen(
       (entry) => entry.key === pick.choiceKey,
     );
     if (choice === undefined) return false;
-    return pick.pickNo >= 1 && pick.pickNo <= expectedCount(choice, scope.level);
+    return pick.pickNo >= 1 && pick.pickNo <= expectedCount(choice, scope.level, scope.proficiencyBonus);
   }
   return false;
 }
 
 /** The total at this level, not an increment: the row with the highest level at
- *  or below the owner's level wins. */
-export function expectedCount(choice: FeatureChoiceDetail, level: number): number {
+ *  or below the owner's level wins. A choice counted by the proficiency bonus
+ *  uses that instead; the default 2 is the level-1 bonus when a caller has no
+ *  character level to hand. */
+export function expectedCount(
+  choice: FeatureChoiceDetail,
+  level: number,
+  proficiencyBonus = 2,
+): number {
+  if (choice.countBasis === 'proficiency') return Math.max(0, proficiencyBonus);
   const reached = choice.counts
     .filter((entry) => entry.level <= level)
     .sort((left, right) => right.level - left.level);

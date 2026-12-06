@@ -60,6 +60,10 @@ export function effectiveAbilityScore(
     character.backgroundAsi,
     character.asiBonuses,
   );
+  const chosen = character.featureChoices
+    .filter((pick) => 'ability' in pick.payload && pick.payload.ability === ability)
+    .reduce((sum, pick) => sum + (pick.bonus ?? 0), 0);
+  if (chosen > 0) score = Math.min(20, score + chosen);
   for (const effect of effects) {
     for (const modifier of effect.abilityModifiers) {
       if (modifier.ability !== ability) continue;

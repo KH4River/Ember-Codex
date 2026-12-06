@@ -678,6 +678,8 @@ export interface SheetSpellContent {
   attack: { ability: AbilityCode | null; bonus: number } | null;
   save: { ability: AbilityCode } | null;
   damage: SheetSpellDamage[];
+  /** Types the caster may pick at cast time (Chromatic Orb, Dragon's Breath). */
+  damageTypeChoices?: string[];
   heal: string | null;
   scaling: SheetSpellScaling[];
 }

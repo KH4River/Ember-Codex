@@ -114,6 +114,20 @@ const USAGE_QUERIES: Record<KeyedTable, readonly UsageQuery[]> = {
              WHERE x.feat_id = ?`,
       via: 'character_feature_choice',
     },
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feat_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.feat_id = ?`,
+      via: 'character_feat_choice',
+    },
+    {
+      sql: `SELECT c.name AS character
+              FROM character_feat_choice x
+              JOIN player_character c ON c.id = x.character_id
+             WHERE x.picked_feat_id = ?`,
+      via: 'character_feat_choice',
+    },
   ],
   feature: [
     {

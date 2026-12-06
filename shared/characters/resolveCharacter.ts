@@ -65,6 +65,12 @@ export interface ResolvedCharacter {
     pickNo: number;
     payload: ResolvedFeatureChoicePayload;
   }[];
+  featChoices: {
+    featId: number;
+    choiceKey: string;
+    pickNo: number;
+    payload: ResolvedFeatureChoicePayload;
+  }[];
   tools: { toolId: number; proficient: boolean }[];
   languages: { languageId: number }[];
   classes: { classId: number; level: number; subclassId: number | null }[];
@@ -159,6 +165,36 @@ class ReferenceResolver {
   ) {}
 
   async keyedRef(table: KeyedTable, value: string | null): Promise<Reference> {
+    const resolution = await this.lookupKeyed(table, value);
+    if (resolution.found) return resolution;
+    if (value === null) return resolution;
+
+    const resolutionReason = await resolveReference(this.port, table, value, null);
+    if (!resolutionReason.found && resolutionReason.reason === 'no-such-pack') {
+      this.blockers.push(
+        this.t({
+          key: 'problem.ref.installPack',
+          values: {
+            name: this.characterName,
+            ref: value,
+            pack: resolutionReason.source ?? '',
+          },
+        }),
+      );
+    } else {
+      this.blockers.push(
+        this.t({
+          key: 'problem.ref.noSuchInstalled',
+          values: { name: this.characterName, ref: value, table: prose(table) },
+        }),
+      );
+    }
+    return { found: false };
+  }
+
+  /** A lookup that caches a miss without turning it into a blocker. The caller
+   *  decides what to say after it has tried every table the ref could name. */
+  async lookupKeyed(table: KeyedTable, value: string | null): Promise<Reference> {
     if (value === null) return { found: false };
 
     const cacheKey = `${table}:${value}`;
@@ -171,27 +207,7 @@ class ReferenceResolver {
       this.keyed.set(cacheKey, resolution.id);
       return { found: true, id: resolution.id };
     }
-
     this.missing.add(cacheKey);
-    if (resolution.reason === 'no-such-pack') {
-      this.blockers.push(
-        this.t({
-          key: 'problem.ref.installPack',
-          values: {
-            name: this.characterName,
-            ref: value,
-            pack: resolution.source ?? '',
-          },
-        }),
-      );
-    } else {
-      this.blockers.push(
-        this.t({
-          key: 'problem.ref.noSuchInstalled',
-          values: { name: this.characterName, ref: value, table: prose(table) },
-        }),
-      );
-    }
     return { found: false };
   }
 
@@ -273,6 +289,7 @@ async function resolveAll(
   totalLevelWarning(character, resolver);
   await validateProficiencies(port, resolver, character, background, resolvedClasses);
   await validateClassChoices(port, resolver, character);
+  const choiceRows = await featureChoices(port, resolver, character);
 
   return {
     speciesId: idOf(species),
@@ -281,7 +298,8 @@ async function resolveAll(
     abilities: await abilities(resolver, character),
     backgroundAsi: await backgroundAsi(resolver, character),
     skills: await skills(resolver, character),
-    featureChoices: await featureChoices(port, resolver, character),
+    featureChoices: choiceRows.feature,
+    featChoices: choiceRows.feat,
     tools: await tools(resolver, character),
     languages: await languages(resolver, character),
     classes: resolvedClasses,
@@ -653,15 +671,52 @@ async function featureChoices(
   port: DatabasePort,
   resolver: ReferenceResolver,
   character: Character,
-): Promise<ResolvedCharacter['featureChoices']> {
-  const rows: ResolvedCharacter['featureChoices'] = [];
+): Promise<{
+  feature: ResolvedCharacter['featureChoices'];
+  feat: ResolvedCharacter['featChoices'];
+}> {
+  const feature: ResolvedCharacter['featureChoices'] = [];
+  const feat: ResolvedCharacter['featChoices'] = [];
   for (const pick of character.featureChoices) {
-    const featureId = await resolver.keyedRef('feature', pick.feature);
-    if (!featureId.found) continue;
+    const featureId = await resolver.lookupKeyed('feature', pick.feature);
+    if (featureId.found) {
+      const choice = await port.get<{ present: number }>(
+        'SELECT 1 AS present FROM feature_choice WHERE feature_id = ? AND choice_key = ?',
+        [featureId.id, pick.choiceKey],
+      );
+      if (choice === undefined) {
+        resolver.blockers.push(
+          resolver.t({
+            key: 'problem.featureChoice.undeclared',
+            values: { name: character.name, choice: pick.choiceKey },
+          }),
+        );
+        continue;
+      }
+      const payload = await resolveChoicePayload(resolver, pick.payload);
+      if (payload === null) continue;
+      feature.push({
+        featureId: featureId.id,
+        choiceKey: pick.choiceKey,
+        pickNo: pick.pickNo,
+        payload,
+      });
+      continue;
+    }
 
+    const featId = await resolver.lookupKeyed('feat', pick.feature);
+    if (!featId.found) {
+      resolver.blockers.push(
+        resolver.t({
+          key: 'problem.featureChoice.undeclared',
+          values: { name: character.name, choice: pick.choiceKey },
+        }),
+      );
+      continue;
+    }
     const choice = await port.get<{ present: number }>(
-      'SELECT 1 AS present FROM feature_choice WHERE feature_id = ? AND choice_key = ?',
-      [featureId.id, pick.choiceKey],
+      'SELECT 1 AS present FROM feat_choice WHERE feat_id = ? AND choice_key = ?',
+      [featId.id, pick.choiceKey],
     );
     if (choice === undefined) {
       resolver.blockers.push(
@@ -672,17 +727,16 @@ async function featureChoices(
       );
       continue;
     }
-
     const payload = await resolveChoicePayload(resolver, pick.payload);
     if (payload === null) continue;
-    rows.push({
-      featureId: featureId.id,
+    feat.push({
+      featId: featId.id,
       choiceKey: pick.choiceKey,
       pickNo: pick.pickNo,
       payload,
     });
   }
-  return rows;
+  return { feature, feat };
 }
 
 async function resolveChoicePayload(

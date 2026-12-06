@@ -165,6 +165,8 @@ export interface CharacterFeatureChoice {
   choiceKey: string;
   pickNo: number;
   payload: CharacterFeatureChoicePayload;
+  /** An `ability` pick's content bonus, read back from the choice. */
+  bonus?: number;
 }
 
 /** character_tool */
@@ -403,6 +405,8 @@ export interface FeatChoice extends ContentChoice {
   repeatable?: boolean;
   featurePrereqs?: { choose: number; from: ContentChoice[] }[];
   prereqText?: string | null;
+  /** The feat's own picks: a score increase, a ritual list, a skill. */
+  choices?: FeatureChoiceDetail[];
 }
 
 export interface InvocationChoice extends ContentChoice {
@@ -518,6 +522,13 @@ export interface FeatureChoiceDetail {
   pool?: 'class_spell' | 'spellbook' | 'any_class' | null;
   minSpellLevel?: number | null;
   maxSpellLevel?: number | null;
+  /** An `ability` choice's score increase and the cap it respects. */
+  abilityBonus?: number | null;
+  abilityMax?: number | null;
+  /** Count by the proficiency bonus instead of the level table. */
+  countBasis?: 'level' | 'proficiency';
+  /** A spell choice that offers rituals only. */
+  ritualOnly?: boolean;
 }
 
 /** A creation step's choice. Refs are resolved by the repository. */
@@ -680,6 +691,8 @@ export interface CreationContent {
   /** Origin-category feats, for a background whose pool is "a feat of your
    *  choice". */
   originFeats: ContentChoice[];
+  /** Every installed feat, with the choices it opens. */
+  feats?: FeatChoice[];
   /** Every class and background package the installed packs declare. */
   startingEquipment: StartingEquipmentDetail[];
 }
