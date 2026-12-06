@@ -14,6 +14,7 @@ import type {
   SheetEffect,
   SheetFeatureContent,
   SheetSpellContent,
+  SkillSummary,
 } from '@/models/Sheet';
 import { CharactersService } from '@/characters/characters.service';
 import { LocaleService } from '@/locale/locale.service';
@@ -70,6 +71,7 @@ const spell = (overrides: Partial<SheetSpellContent> = {}): SheetSpellContent =>
   castingTime: '1 action',
   range: '60 feet',
   duration: 'Instantaneous',
+  durationRounds: null,
   components: 'V, S',
   description: null,
   classRef: 'test/mage',
@@ -83,6 +85,46 @@ const spell = (overrides: Partial<SheetSpellContent> = {}): SheetSpellContent =>
   heal: null,
   scaling: [],
   ...overrides,
+});
+
+/** A spell that both rolls damage and opens a concentration window: the row
+ *  the Cast button used to roll without ever starting the effect. */
+const damagingConcentration = (): { spell: SheetSpellContent; cast: ActionDetail } => ({
+  spell: spell({
+    ref: 'test/moonbeam',
+    name: 'Moonbeam',
+    classRef: 'test/mage',
+    concentration: true,
+    durationRounds: 10,
+  }),
+  cast: action({
+    ref: 'spell:test/moonbeam:test/mage',
+    name: text('Moonbeam'),
+    source: 'spell',
+    ownerKind: 'spell',
+    owner: 'test/moonbeam',
+    slotLevel: 1,
+    slotPool: 'spellcasting',
+    costs: [
+      {
+        kind: 'spell_slot',
+        label: text('Slot 1'),
+        resource: null,
+        level: 1,
+        amount: 1,
+        pool: 'spellcasting',
+      },
+    ],
+    steps: [
+      step({ kind: 'damage', damage: [{ dice: '2d10', type: 'radiant' }], dice: '2d10' }),
+      step({
+        kind: 'apply_effect',
+        label: text('Moonbeam'),
+        concentration: true,
+        duration: { kind: 'rounds', amount: 10, expiresOn: 'turn_end' },
+      }),
+    ],
+  }),
 });
 
 const feature = (overrides: Partial<SheetFeatureContent> = {}): SheetFeatureContent => ({
@@ -116,6 +158,28 @@ const sheetEffect = (overrides: Partial<SheetEffect> = {}): SheetEffect => ({
   recharge: null,
   ...overrides,
 });
+
+/** Jack of All Trades as the pack stores it: half proficiency on a skill check
+ *  that lacks proficiency. */
+const jackOfAllTrades = (): SheetEffect =>
+  sheetEffect({
+    rollModifiers: [
+      {
+        scope: 'skill_check',
+        ability: null,
+        kind: 'proficiency',
+        amount: 0,
+        dice: null,
+        damageType: null,
+        trigger: null,
+        id: 0,
+        limit: 'none',
+        basis: null,
+        multiplier: { numerator: 1, denominator: 2 },
+        when: { kind: 'not_proficient' },
+      },
+    ],
+  });
 
 const emberVeil = (name: string): ActiveEffect => ({
   id: 1,
@@ -506,6 +570,71 @@ describe('CharacterSheetPage', () => {
       'Sun Veil',
     ]);
     expect(component.pendingReplace()).toBeNull();
+  });
+
+  it('starts a damaging concentration spell in the same press as its cast', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const { spell: moon, cast } = damagingConcentration();
+    component.sheet.set(
+      sheetWith({
+        spells: [moon],
+        actions: [cast],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
+      }),
+    );
+
+    component.castSpell(moon, 1);
+
+    expect(component.sheet()?.concentration).toMatchObject({
+      name: 'Moonbeam',
+      remaining: 10,
+    });
+    expect(component.sheet()?.activeEffects.map((effect) => effect.name)).toEqual([
+      'Moonbeam',
+    ]);
+    expect(
+      component.sheet()?.spellSlots.find((slot) => slot.slotLevel === 1)?.spent,
+    ).toBe(1);
+    expect(component.sheet()?.rollLog.map((entry) => entry.label)).toEqual([
+      'Moonbeam damage',
+      'Applied: Moonbeam',
+    ]);
+  });
+
+  it('holds a damaging cast for the replacement answer, then applies both', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const { spell: moon, cast } = damagingConcentration();
+    component.sheet.set(
+      sheetWith({
+        spells: [moon],
+        actions: [cast],
+        concentration: concentrating('Ember Veil'),
+        activeEffects: [emberVeil('Ember Veil')],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
+      }),
+    );
+
+    component.castSpell(moon, 1);
+
+    expect(component.pendingReplace()).not.toBeNull();
+    expect(component.sheet()?.concentration?.name).toBe('Ember Veil');
+    expect(component.sheet()?.activeEffects.map((effect) => effect.name)).toEqual([
+      'Ember Veil',
+    ]);
+    expect(component.sheet()?.spellSlots).toEqual([]);
+    expect(component.sheet()?.rollLog).toEqual([]);
+
+    component.confirmReplace();
+
+    expect(component.sheet()?.concentration?.name).toBe('Moonbeam');
+    expect(component.sheet()?.activeEffects.map((effect) => effect.name)).toEqual([
+      'Moonbeam',
+    ]);
+    expect(
+      component.sheet()?.spellSlots.find((slot) => slot.slotLevel === 1)?.spent,
+    ).toBe(1);
   });
 
   it('gives an effect the content row that started it, and a core action nothing', () => {
@@ -929,7 +1058,7 @@ describe('CharacterSheetPage', () => {
     ).toBe(1);
   });
 
-  it('spends the chosen Metamagic points and logs the option', () => {
+  it('casts with a Metamagic option without changing the spell', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const cast = action({
@@ -955,18 +1084,25 @@ describe('CharacterSheetPage', () => {
         {
           ref: 'test/quickened-spell',
           name: 'Quickened Spell',
-          description: null,
+          description: 'Change the casting time to a Bonus Action.',
           cost: 2,
           resource: 'test/sorcery-points',
+          effect: { activation: 'bonus_action' },
         },
       ],
       steps: [step({ damage: [{ dice: '1d10', type: 'fire' }] })],
     });
+    const ember = spell({
+      ref: 'test/ember-bolt',
+      name: 'Ember Bolt',
+      level: 1,
+      classRef: 'test/mage',
+      castingTime: '1 action',
+      range: '60 feet',
+    });
     component.sheet.set(
       sheetWith({
-        spells: [
-          spell({ ref: 'test/ember-bolt', name: 'Ember Bolt', level: 1, classRef: 'test/mage' }),
-        ],
+        spells: [ember],
         actions: [cast],
         resources: [
           {
@@ -992,84 +1128,35 @@ describe('CharacterSheetPage', () => {
     show('spells');
 
     const element = fixture.nativeElement as HTMLElement;
-    const select = element.querySelector<HTMLSelectElement>('.metamagic-select');
-    expect(select).toBeTruthy();
-    select!.value = 'test/quickened-spell';
-    select!.dispatchEvent(new Event('change'));
+    const openPicker = [...element.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.includes('Cast with Metamagic'),
+    );
+    expect(openPicker).toBeTruthy();
+    openPicker?.click();
     fixture.detectChanges();
 
-    element.querySelector<HTMLButtonElement>('.cast-chip')?.click();
+    const picker = element.querySelector<HTMLElement>('.info-card');
+    expect(picker?.textContent).toContain('Quickened Spell');
+    expect(picker?.textContent).not.toContain('Change the casting time');
+
+    picker?.querySelector<HTMLButtonElement>('.metamagic-choice')?.click();
+    fixture.detectChanges();
+    expect(picker?.textContent).toContain('Change the casting time');
+    expect(component.spellTime(ember)).toBe('1 action');
+    expect(component.spellRange(ember)).toBe('60 feet');
+
+    picker?.querySelector<HTMLButtonElement>('.actions button')?.click();
     fixture.detectChanges();
 
     expect(component.sheet()?.resources[0].spent).toBe(2);
     expect(
-      component.sheet()?.rollLog.some(
-        (entry) => entry.messageKey === 'sheet.log.metamagic',
-      ),
+      component.sheet()?.rollLog.some((entry) => entry.messageKey === 'sheet.log.metamagic'),
     ).toBe(true);
+    expect(component.spellTime(ember)).toBe('1 action');
+    expect(component.metamagicCast()).toBeNull();
   });
 
-  it('applies the selected Metamagic to the spell row', () => {
-    open();
-    const cast = action({
-      ref: 'spell:test/ember-bolt:test/mage',
-      name: text('Ember Bolt'),
-      source: 'spell',
-      group: 'magic',
-      ownerKind: 'spell',
-      owner: 'test/ember-bolt',
-      slotLevel: 1,
-      slotPool: 'spellcasting',
-      costs: [],
-      metamagics: [
-        {
-          ref: 'test/quickened-spell',
-          name: 'Quickened Spell',
-          description: null,
-          cost: 2,
-          resource: null,
-          effect: { activation: 'bonus_action' },
-        },
-        {
-          ref: 'test/transmuted-spell',
-          name: 'Transmuted Spell',
-          description: null,
-          cost: 1,
-          resource: null,
-          effect: {
-            damageTypes: ['acid', 'cold', 'fire'],
-            rangeMultiplier: 2,
-            durationMultiplier: 2,
-            components: 'none',
-          },
-        },
-      ],
-      steps: [step({ damage: [{ dice: '1d10', type: 'fire' }] })],
-    });
-    const ember = spell({
-      ref: 'test/ember-bolt',
-      name: 'Ember Bolt',
-      level: 1,
-      classRef: 'test/mage',
-      range: '60 feet',
-      duration: '1 minute',
-      components: 'V, S',
-    });
-    component.sheet.set(sheetWith({ spells: [ember], actions: [cast] }));
-
-    component.setMetamagic(ember, 'test/quickened-spell');
-    expect(component.spellTime(ember)).toContain('Bonus');
-
-    component.setMetamagic(ember, 'test/transmuted-spell');
-    component.setDamageType(ember, 'cold');
-    expect(component.spellRange(ember)).toBe('120 feet');
-    expect(component.spellNotes(ember)).toContain('2 minutes');
-    expect(component.spellNotes(ember)).toContain('No components');
-    expect(component.selectedDamageType(ember)).toBe('cold');
-    expect(component.spellDamageText(ember, 1)).toContain('cold');
-  });
-
-  it('rolls a Seeking spell attack with advantage', () => {
+  it('rolls a spell attack from its hit cell', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const cast = action({
@@ -1082,16 +1169,6 @@ describe('CharacterSheetPage', () => {
       slotLevel: 1,
       slotPool: 'spellcasting',
       costs: [],
-      metamagics: [
-        {
-          ref: 'test/seeking-spell',
-          name: 'Seeking Spell',
-          description: null,
-          cost: 1,
-          resource: null,
-          effect: { attackMode: 'advantage' },
-        },
-      ],
       steps: [step({ kind: 'attack', proficiency: 'spell' })],
     });
     const ember = spell({
@@ -1100,15 +1177,19 @@ describe('CharacterSheetPage', () => {
       level: 1,
       classRef: 'test/mage',
     });
-    component.sheet.set(
-      sheetWith({ spells: [ember], actions: [cast] }),
-    );
+    component.sheet.set(sheetWith({ spells: [ember], actions: [cast] }));
+    show('spells');
 
-    component.setMetamagic(ember, 'test/seeking-spell');
-    component.castSpell(ember, 1);
+    const hit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.hit-cell .roll-box',
+    );
+    expect(hit).toBeTruthy();
+    hit?.click();
+    fixture.detectChanges();
 
     const entry = component.sheet()?.rollLog[0];
-    expect(entry?.detail).toContain('d20:');
+    expect(entry).toBeDefined();
+    expect(entry?.detail).toBe('natural 1');
   });
 
   it('tracks a free-cast pool and lets the player cast again at zero', () => {
@@ -1222,6 +1303,7 @@ describe('CharacterSheetPage', () => {
             requiresAttunement: false,
             isMagicalItem: false,
             hasEffects: false,
+            description: null,
             armour: {
               type: 'medium',
               baseAc: 13,
@@ -1376,6 +1458,7 @@ describe('CharacterSheetPage', () => {
             requiresAttunement: false,
             isMagicalItem: false,
             hasEffects: false,
+            description: null,
             armour: {
               type: 'heavy',
               baseAc: 18,
@@ -1613,6 +1696,83 @@ describe('CharacterSheetPage', () => {
     expect(grids[0].querySelectorAll('.ability')).toHaveLength(6);
   });
 
+  it('keeps the untrained-check bonus off the ability modifier', () => {
+    open();
+    component.sheet.set(sheetWith({ effects: [jackOfAllTrades()] }));
+
+    // The tile prints the score's modifier; the roll from it is the check that
+    // adds the bonus.
+    const strength = component.abilityGroups().find((row) => row.ability === 'STR');
+    expect(strength?.modifier).toBe(0);
+  });
+
+  it('adds the untrained bonus to skill checks and initiative, not to a raw check', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    component.sheet.set(sheetWith({ effects: [jackOfAllTrades()] }));
+
+    component.rollAbilityCheck('STR');
+    expect(component.rollDisplay()?.modifier).toBe(0);
+
+    expect(component.derived()?.initiative).toBe(1);
+    component.rollInitiative();
+    expect(component.rollDisplay()?.modifier).toBe(1);
+    expect(component.sheet()?.rollLog[1]?.total).toBe(2);
+  });
+
+  it('does not stack the skill bonus on an Alert initiative', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    component.sheet.set(
+      sheetWith({
+        effects: [
+          jackOfAllTrades(),
+          sheetEffect({
+            rollModifiers: [
+              {
+                scope: 'initiative',
+                ability: null,
+                kind: 'proficiency',
+                amount: 0,
+                dice: null,
+                damageType: null,
+                trigger: null,
+                id: 0,
+                limit: 'none',
+                basis: null,
+                multiplier: { numerator: 1, denominator: 1 },
+                when: null,
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+
+    expect(component.derived()?.initiative).toBe(2);
+    component.rollInitiative();
+    expect(component.rollDisplay()?.modifier).toBe(2);
+  });
+
+  it('adds the untrained bonus when rolling a skill', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    component.sheet.set(sheetWith({ effects: [jackOfAllTrades()] }));
+    const skill: SkillSummary = {
+      ref: 'test/skill',
+      name: 'Test Skill',
+      ability: 'STR',
+      proficient: false,
+      expertise: false,
+      modifier: 1,
+    };
+
+    component.rollSkill(skill);
+
+    expect(component.rollDisplay()?.modifier).toBe(1);
+    expect(component.sheet()?.rollLog[0]?.total).toBe(2);
+  });
+
   it('puts a healing item first, then magic and the dearest, and hides Attune where it cannot apply', () => {
     open();
     const carried = (
@@ -1644,6 +1804,7 @@ describe('CharacterSheetPage', () => {
             requiresAttunement: false,
             isMagicalItem: false,
             hasEffects: false,
+            description: null,
             armour: null,
             weapon: null,
           },
@@ -1655,6 +1816,7 @@ describe('CharacterSheetPage', () => {
             requiresAttunement: false,
             isMagicalItem: false,
             hasEffects: false,
+            description: null,
             armour: null,
             weapon: null,
           },
@@ -1666,6 +1828,7 @@ describe('CharacterSheetPage', () => {
             requiresAttunement: true,
             isMagicalItem: true,
             hasEffects: true,
+            description: null,
             armour: null,
             weapon: null,
           },
@@ -1677,6 +1840,7 @@ describe('CharacterSheetPage', () => {
             requiresAttunement: false,
             isMagicalItem: false,
             hasEffects: false,
+            description: null,
             armour: null,
             weapon: null,
           },
@@ -1730,6 +1894,11 @@ describe('CharacterSheetPage', () => {
     expect(element.querySelector('.death-saves')).not.toBeNull();
 
     component.rollDeathSave();
+    expect(component.rolling()).toBe(true);
+    expect(component.sheet()?.combat.deathSaveFailures).toBe(0);
+
+    vi.advanceTimersByTime(1000);
+    expect(component.rolling()).toBe(false);
     expect(component.sheet()?.combat.deathSaveFailures).toBe(2);
     expect(component.deathState()).toBe('Rolling');
 
@@ -1741,6 +1910,84 @@ describe('CharacterSheetPage', () => {
     component.heal();
     expect(component.sheet()?.character.hp.current).toBe(5);
     expect(component.sheet()?.combat.deathSaveFailures).toBe(0);
+  });
+
+  it('records the death save when the player dismisses the tumble', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    component.sheet.set(
+      sheetWith({
+        character: {
+          ...emptyCharacter('test-uuid', 'Seer'),
+          hp: { max: 10, current: 0, temp: 0 },
+        },
+      }),
+    );
+
+    component.rollDeathSave();
+    component.clearRoll();
+
+    expect(component.sheet()?.combat.deathSaveFailures).toBe(2);
+  });
+
+  it('stops the saves at three successes and restarts them when the stable character is hit', () => {
+    open();
+    component.sheet.set(
+      sheetWith({
+        character: {
+          ...emptyCharacter('test-uuid', 'Seer'),
+          hp: { max: 10, current: 0, temp: 0 },
+        },
+        combat: {
+          round: 0,
+          turn: 0,
+          active: false,
+          deathSaveSuccesses: 3,
+          deathSaveFailures: 0,
+        },
+      }),
+    );
+    show('overview');
+
+    const element = fixture.nativeElement as HTMLElement;
+    const roll = element.querySelector<HTMLButtonElement>('.death-saves .actions button');
+    expect(roll?.disabled).toBe(true);
+    component.rollDeathSave();
+    expect(component.sheet()?.combat.deathSaveFailures).toBe(0);
+
+    component.adjustDeathSave('failure', 1);
+    expect(component.sheet()?.combat.deathSaveSuccesses).toBe(0);
+    expect(component.sheet()?.combat.deathSaveFailures).toBe(1);
+    expect(component.deathOutcome()).toBe('rolling');
+  });
+
+  it('stops the saves at three failures', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    component.sheet.set(
+      sheetWith({
+        character: {
+          ...emptyCharacter('test-uuid', 'Seer'),
+          hp: { max: 10, current: 0, temp: 0 },
+        },
+        combat: {
+          round: 0,
+          turn: 0,
+          active: false,
+          deathSaveSuccesses: 0,
+          deathSaveFailures: 3,
+        },
+      }),
+    );
+    show('overview');
+
+    const element = fixture.nativeElement as HTMLElement;
+    const roll = element.querySelector<HTMLButtonElement>('.death-saves .actions button');
+    expect(roll?.disabled).toBe(true);
+
+    component.rollDeathSave();
+    expect(component.sheet()?.character.hp.current).toBe(0);
+    expect(component.sheet()?.combat.deathSaveFailures).toBe(3);
   });
 
   it('adds a death save failure when damage lands at 0 hit points', () => {

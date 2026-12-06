@@ -34,7 +34,6 @@ export const EN = {
   'sheet.log.reactionReroll': '{action}: reroll with {bonus}',
   'sheet.log.actionOverride': '{action}: {activation}',
   'sheet.log.metamagic': 'Cast with {name} ({cost} points).',
-  'sheet.log.metamagicNote': '{note}',
   'sheet.roll.effect.advantage': '{effect}: advantage',
   'sheet.roll.effect.disadvantage': '{effect}: disadvantage',
   'sheet.roll.effect.dice': '{effect}: {dice}',
@@ -248,10 +247,8 @@ export const EN = {
   'sheet.noDuration': 'No duration',
   'sheet.turnsLeft': '{value} left',
   'sheet.cast': 'Cast',
-  'sheet.metamagic.label': 'Metamagic',
-  'sheet.metamagic.none': 'No Metamagic',
+  'sheet.metamagic.castWith': 'Cast with Metamagic',
   'sheet.metamagic.cost': '{cost} points',
-  'sheet.metamagic.noComponents': 'No components',
   'sheet.metamagic.damageType': 'Damage type',
   'spells.cantripLabel': 'Cantrip',
   'sheet.noClass': 'No class',
@@ -395,6 +392,9 @@ export const EN = {
   'sheet.deathNote':
     'A natural 20 returns 1 hit point; a natural 1 counts as two failures. ' +
     'Healing above 0 ends the saves.',
+  'sheet.deathStableNote':
+    'Stable. The saves are over; the character regains 1 hit point after 1d4 hours.',
+  'sheet.deathDeadNote': 'Dead. The saves are over.',
   'sheet.passives': 'Passives',
   'sheet.noPassive': 'No passive score.',
   'sheet.rollLog': 'Roll log',

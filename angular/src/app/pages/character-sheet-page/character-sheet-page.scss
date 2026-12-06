@@ -345,7 +345,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.slot-track {
+.inline-row {
   display: flex;
   align-items: center;
   gap: 0.25rem;
@@ -709,6 +709,12 @@
   margin-block-end: 0.5rem;
 }
 
+/* The spells filters ride in the sticky header, where its own gap is the
+   spacing. */
+.sheet-header .action-filters {
+  margin-block-end: 0;
+}
+
 .filter-chip {
   padding: 0.2rem 0.6rem;
   border: 1px solid var(--line);
@@ -740,9 +746,34 @@
 }
 
 /* The spells table carries six columns and the cast controls in its name
-   cell. It shrinks and wraps instead of asking a tablet to scroll it. */
+   cell. Its width is fixed to the card and the text truncates, so a row stays
+   one line instead of scrolling or growing taller. */
 .action-table.spell-table {
   min-width: 0;
+  table-layout: fixed;
+}
+
+.action-table.spell-table th,
+.action-table.spell-table td {
+  overflow: hidden;
+}
+
+.spell-col-name {
+  width: 36%;
+}
+
+.spell-col-time,
+.spell-col-range {
+  width: 12%;
+}
+
+.spell-col-hit {
+  width: 10%;
+}
+
+.spell-col-damage,
+.spell-col-notes {
+  width: 15%;
 }
 
 .action-table th,
@@ -767,7 +798,6 @@
 
 .attack-cell {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
@@ -776,27 +806,81 @@
 
 .attack-title {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 0.05rem;
   min-width: 0;
+  overflow: hidden;
+}
+
+.attack-title .condition-name {
+  display: block;
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .attack-title strong {
   font: var(--mat-sys-title-small);
-  overflow-wrap: anywhere;
 }
 
-/* The two cast controls sit in the name cell; the cell wraps them rather than
-   widening the table past the card. */
-.metamagic-select {
+/* The spell's own damage-type choice stays on the title's line; a fixed basis
+   keeps the name's remaining width predictable, and the closed value clips. */
+.damage-type-select {
+  flex: 0 1 4.5rem;
+  width: 4.5rem;
   min-width: 0;
   max-width: 100%;
   font: var(--mat-sys-label-small);
 }
 
+.metamagic-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metamagic-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.metamagic-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.metamagic-choice:hover,
+.metamagic-choice.active {
+  border-color: var(--mat-sys-primary);
+}
+
 .attack-sub {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--muted);
   font: var(--mat-sys-label-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .range-cell {
@@ -1097,11 +1181,12 @@ button.roll-box:focus-visible {
 }
 
 .ability-save {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
   width: 100%;
-  padding: 0.2rem 0;
+  padding: 0.2rem 0.25rem;
   border: 0;
   border-block: 1px solid var(--line);
   background: none;
@@ -1115,12 +1200,6 @@ button.roll-box:focus-visible {
   color: var(--mat-sys-primary);
 }
 
-.ability-save-value {
-  margin-inline-start: auto;
-  font: var(--mat-sys-title-small);
-  font-variant-numeric: tabular-nums;
-}
-
 .ability-skills {
   display: flex;
   flex-direction: column;
@@ -1129,15 +1208,12 @@ button.roll-box:focus-visible {
   list-style: none;
 }
 
-/* The class, its ability and the numbers it casts with lead the spell list,
-   in the same card as the spells themselves. */
+/* The class, its ability and the numbers it casts with lead the spell list from
+   the sticky header. */
 .casting-strip {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem 1rem;
-  margin-block: 0.5rem;
-  padding-block-end: 0.55rem;
-  border-block-end: 1px solid var(--line);
 }
 
 .casting-inline {
@@ -1221,7 +1297,8 @@ button.roll-box:focus-visible {
   letter-spacing: 0.05em;
 }
 
-.skill-value {
+.skill-value,
+.ability-save-value {
   min-width: 2.4rem;
   font: var(--mat-sys-title-small);
   font-variant-numeric: tabular-nums;
@@ -1520,7 +1597,8 @@ button.roll-box:focus-visible {
     white-space: normal;
   }
 
-  .skill-value {
+  .skill-value,
+  .ability-save-value {
     min-width: 1.4rem;
   }
 
@@ -1534,7 +1612,8 @@ button.roll-box:focus-visible {
     min-width: 0;
   }
 
-  .action-table thead {
+  .action-table thead,
+  .action-table colgroup {
     display: none;
   }
 

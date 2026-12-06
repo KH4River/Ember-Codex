@@ -34,7 +34,6 @@ export const ES = {
   'sheet.log.reactionReroll': '{action}: repetición con {bonus}',
   'sheet.log.actionOverride': '{action}: {activation}',
   'sheet.log.metamagic': 'Lanzado con {name} ({cost} puntos).',
-  'sheet.log.metamagicNote': '{note}',
   'sheet.roll.effect.advantage': '{effect}: ventaja',
   'sheet.roll.effect.disadvantage': '{effect}: desventaja',
   'sheet.roll.effect.dice': '{effect}: {dice}',
@@ -248,10 +247,8 @@ export const ES = {
   'sheet.noDuration': 'Sin duración',
   'sheet.turnsLeft': 'Quedan {value}',
   'sheet.cast': 'Lanzar',
-  'sheet.metamagic.label': 'Metamagia',
-  'sheet.metamagic.none': 'Sin metamagia',
+  'sheet.metamagic.castWith': 'Lanzar con metamagia',
   'sheet.metamagic.cost': '{cost} puntos',
-  'sheet.metamagic.noComponents': 'Sin componentes',
   'sheet.metamagic.damageType': 'Tipo de daño',
   'spells.cantripLabel': 'Truco',
   'sheet.noClass': 'Sin clase',
@@ -395,6 +392,9 @@ export const ES = {
   'sheet.deathNote':
     'Un 20 natural devuelve 1 punto de golpe; un 1 natural cuenta como dos fallos. ' +
     'La curación por encima de 0 termina las salvaciones.',
+  'sheet.deathStableNote':
+    'Estable. Las salvaciones han terminado; recupera 1 punto de golpe tras 1d4 horas.',
+  'sheet.deathDeadNote': 'Muerto. Las salvaciones han terminado.',
   'sheet.passives': 'Pasivas',
   'sheet.noPassive': 'Sin puntuación pasiva.',
   'sheet.rollLog': 'Registro de tiradas',
