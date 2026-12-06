@@ -192,7 +192,8 @@ describe('importing a pack', () => {
         }),
       ).rejects.toBeInstanceOf(PackValidationError);
 
-      expect(await rowCount('source')).toBe(1); // only srd-lite
+      // The custom pack and the SRD: the refused pack wrote nothing.
+      expect(await rowCount('source')).toBe(2);
     });
 
     it('gives another pack its own row for the same slug', async () => {

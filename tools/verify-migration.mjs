@@ -317,8 +317,8 @@ if (checkedRefs === refLineCount && checkedRefs > 0 && badRefOps === 0) {
 // ---- Source licence provenance ----
 // Claiming CC-BY without the credit it demands is the one bad state, and the
 // CHECK is the only thing standing between a pack and that state. These rows
-// are deleted before the fixture is read, because the SELECT at the top of
-// the behavioural section takes the first source row with no WHERE clause.
+// are deleted before the fixture is read so the behavioural section starts
+// from the pack it inserts.
 
 expectFail('a licence claim without attribution is rejected', () =>
   ins(`INSERT INTO source (slug, name, version, license)
@@ -344,7 +344,7 @@ ins(
    VALUES ('srd-5.2.1', 'SRD', '5.2.1', 'CC-BY-4.0',
            'D&D System Reference Document 5.2.1, (c) Wizards of the Coast, CC-BY-4.0')`,
 );
-const src = q('SELECT id FROM source').id;
+const src = q(`SELECT id FROM source WHERE slug = 'srd-5.2.1'`).id;
 
 // The fixture must survive the round trip, since the rest of the harness
 // assumes the pack it belongs to carries its credit.
@@ -1879,6 +1879,80 @@ expectFail('a setting cannot be written without a value', () =>
 ins(`UPDATE app_setting SET value = 'es' WHERE setting_key = 'ui_locale'`);
 expect('a setting round-trips as text',
   q(`SELECT value FROM app_setting WHERE setting_key = 'ui_locale'`).value, 'es');
+
+// ---- 059: one pack holds the items a player writes ----
+// A custom item is an ordinary content row, so `item.source_id` stays NOT NULL
+// and every weapon, armour, effect and character row keeps pointing at a real
+// source. The pack is seeded by the migration so the first item has a home,
+// claims no credit, and exports and removes like any other pack. One query, so
+// a missing seed reports as a failed value rather than throwing halfway
+// through the section.
+const custom = q(
+  `SELECT COUNT(*) AS n, MAX(id) AS id, MAX(license) AS license, MAX(attribution) AS attribution
+     FROM source WHERE slug = 'ember-custom'`,
+);
+expect('the custom-items pack is seeded once', custom.n, 1);
+expect('the authored pack claims no licence or attribution',
+  [custom.license, custom.attribution], [null, null]);
+expectFail('a second source cannot take the pack’s slug', () =>
+  ins(`INSERT INTO source (slug, name, version) VALUES ('ember-custom', 'Impostor', '1')`));
+
+accepts('a player-written item hangs off the authored pack', () => {
+  ins(
+    `INSERT INTO item (source_id, slug, name, description)
+     VALUES (?, 'rusty-key', 'Rusty Key', 'Opens the cellar')`,
+    custom.id,
+  );
+  expect('the pack owns it, by the same (source_id, slug) key as any other',
+    q(`SELECT s.slug AS owner FROM item i JOIN source s ON s.id = i.source_id
+        WHERE i.slug = 'rusty-key'`).owner,
+    'ember-custom');
+  expect('name and description are the whole item',
+    q(`SELECT weight, cost_cp, requires_attunement, is_magical_item
+         FROM item WHERE slug = 'rusty-key'`),
+    { weight: 0, cost_cp: 0, requires_attunement: 0, is_magical_item: 0 });
+  ins(`DELETE FROM item WHERE slug = 'rusty-key'`);
+});
+
+// ---- 060: a spell's duration is a count the tracker can tick ----
+// The prose stays for display; the number is what an effect starts from, so a
+// pack in a language the parser does not read still gets a countdown. NULL is
+// the open-ended case: until dispelled, until rest, permanent.
+accepts('a spell stores its duration as rounds, or null when it never ticks', () => {
+  ins(
+    `INSERT INTO spell (source_id, slug, name, spell_level, school, casting_time,
+       spell_range, duration, duration_rounds)
+     VALUES (?, 'bless', 'Bless', 1, 'enchantment', '1 action', '30 feet',
+       'Concentration, up to 1 minute', 10)`,
+    src,
+  );
+  expect('the stored count is the number End turn ticks',
+    q(`SELECT duration_rounds FROM spell WHERE slug = 'bless'`).duration_rounds, 10);
+
+  ins(
+    `INSERT INTO spell (source_id, slug, name, spell_level, school, casting_time,
+       spell_range, duration)
+     VALUES (?, 'private-sanctum', 'Private Sanctum', 4, 'abjuration',
+       '10 minutes', '120 feet', 'Until dispelled')`,
+    src,
+  );
+  expect('an open-ended duration stores no count',
+    q(`SELECT duration_rounds FROM spell WHERE slug = 'private-sanctum'`).duration_rounds,
+    null);
+});
+expectFail('a duration cannot be zero rounds', () =>
+  ins(`UPDATE spell SET duration_rounds = 0 WHERE slug = 'private-sanctum'`));
+
+// ---- 061: a skill check is its own scope ----
+// Jack of All Trades adds to a skill check the character lacks; initiative is
+// treated as a skill check too, while a raw ability check keeps ability_check.
+expect('the skill-check scope is seeded once',
+  q(`SELECT COUNT(*) AS n FROM roll_scope WHERE code = 'skill_check'`).n, 1);
+accepts('a skill-check modifier is accepted', () =>
+  ins(`INSERT INTO effect_roll_modifier
+         (effect_id, scope_id, kind, multiplier_num, multiplier_den, when_kind)
+       VALUES (?, (SELECT id FROM roll_scope WHERE code = 'skill_check'),
+               'proficiency', 1, 2, 'not_proficient')`, jack));
 
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 8, 'asi_or_feat', 1)`, fighter);
 ins(`DELETE FROM player_character WHERE id = ?`, pc);

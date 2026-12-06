@@ -22,10 +22,18 @@ describe('pack sources', () => {
     await port.close();
   });
 
-  it('lists every installed pack ordered by slug', async () => {
+  it('lists every source ordered by slug, including the authored pack', async () => {
     await importPack(port, packFixture);
 
     expect(await listPacks(port)).toEqual([
+      {
+        slug: 'ember-custom',
+        name: 'Custom items',
+        version: '1',
+        locale: 'en',
+        importedAt: expect.any(String),
+        supersededBy: null,
+      },
       {
         slug: 'my-homebrew',
         name: 'My Homebrew',
@@ -61,6 +69,7 @@ describe('pack sources', () => {
 
     const packs = await listPacks(port);
     expect(packs.map((pack) => [pack.slug, pack.supersededBy])).toEqual([
+      ['ember-custom', null],
       ['my-homebrew', 'my-homebrew-2'],
       ['my-homebrew-2', null],
       ['srd-lite', null],

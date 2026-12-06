@@ -56,5 +56,8 @@
   "055_armour_class_heavy_gate.sql": "746ebdbed02213a0879db8486e42d90fb14c0dd81b27cf16ba6374a791a8c09e",
   "056_feat_prereq_text.sql": "da98ecdeaad6890afc595ece17cf58d346d32e9600e8f0ad3f1b3c745aaa4317",
   "057_feat_choices.sql": "5a87098be45b0cd16609c13d9075e874d0b046b3d68e34a40ba0f31e732a0134",
-  "058_class_spell_owner.sql": "78ac1a7276e4e04e6e25f949efc2c0766af94e11ce49f9defaf3393526503174"
+  "058_class_spell_owner.sql": "78ac1a7276e4e04e6e25f949efc2c0766af94e11ce49f9defaf3393526503174",
+  "059_custom_items.sql": "7f0c0c85bad71b4f96841159227fe1c28a394883e23d7df4443a05016596e178",
+  "060_spell_duration_rounds.sql": "7980569bb9503178f1ce805a588e205875c78b414487abe4c0df3c5cd00cea7d",
+  "061_skill_check_scope.sql": "bbb57993ff468d59901156d8229f360270f1b7e2200e752599ac43162f31f1ab"
 }

@@ -77,7 +77,8 @@ describe('removing a pack', () => {
     await importPack(port, packFixture);
 
     expect(await removePack(port, 'my-homebrew')).toEqual({ removed: true });
-    expect(await rowCount('source')).toBe(1);
+    // The custom pack and the SRD are all that is left.
+    expect(await rowCount('source')).toBe(2);
     expect(await rowCount('species')).toBe(0);
     expect(await rowCount('class')).toBe(0);
   });
@@ -101,7 +102,8 @@ describe('removing a pack', () => {
         'cannot remove pack "my-homebrew": item "ember-dagger" is used by character "Thia" (character_item)',
       ],
     });
-    expect(await rowCount('source')).toBe(2);
+    // Nothing went: the custom pack, the SRD and the pack.
+    expect(await rowCount('source')).toBe(3);
     expect(await rowCount('item')).toBe(1);
   });
 

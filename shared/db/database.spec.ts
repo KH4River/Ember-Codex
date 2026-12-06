@@ -71,7 +71,7 @@ describe('milestone levelling encoding', () => {
     await runMigrations(port, MIGRATIONS);
 
     await port.run(`INSERT INTO source (slug, name, version) VALUES ('test', 'Test', '1.0')`);
-    const src = (await port.get<{ id: number }>('SELECT id FROM source'))!.id;
+    const src = (await port.get<{ id: number }>(`SELECT id FROM source WHERE slug = 'test'`))!.id;
     await port.run(`INSERT INTO species (source_id, slug, name, size, speed) VALUES (?, 'elf', 'Elf', 'medium', 30)`, [src]);
     const species = (await port.get<{ id: number }>(`SELECT id FROM species WHERE slug = 'elf'`))!.id;
     await port.run(`INSERT INTO background (source_id, slug, name) VALUES (?, 'wayfarer', 'Wayfarer')`, [src]);

@@ -44,7 +44,7 @@ describe('importing pack text', () => {
     }
     expect(outcome.file.source.key).toBe('my-homebrew');
     expect(outcome.result.sourceSlug).toBe('my-homebrew');
-    expect(await sourceCount()).toBe(1);
+    expect(await sourceCount()).toBe(2); // the custom pack and the pack
   });
 
   it('reports an installed key as needs-mode and writes nothing', async () => {
@@ -82,7 +82,7 @@ describe('importing pack text', () => {
 
     expect(thrown).toBeInstanceOf(PackValidationError);
     expect((thrown as PackValidationError).problems[0]).toContain('valid JSON');
-    expect(await sourceCount()).toBe(0);
+    expect(await sourceCount()).toBe(1); // only the custom pack
   });
 
   it('reports that refusal in the language its options name', async () => {

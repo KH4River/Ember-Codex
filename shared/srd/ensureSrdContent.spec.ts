@@ -37,7 +37,7 @@ describe('built-in SRD content', () => {
     await ensureSrdContent(port);
 
     const packs = await listPacks(port);
-    expect(packs).toHaveLength(2);
+    expect(packs).toHaveLength(3); // the two bundled packs and the custom pack
     expect(packs.find((entry) => entry.slug === 'srd-5.2.1')).toMatchObject({
       slug: 'srd-5.2.1',
       name: 'System Reference Document 5.2.1',
