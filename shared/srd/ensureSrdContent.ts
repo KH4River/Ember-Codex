@@ -1,5 +1,5 @@
 import type { DatabasePort } from '../db/DatabasePort';
-import { readSettings } from '../db/repositories/settings';
+import { readSettings, writeSetting } from '../db/repositories/settings';
 import { findPackSource } from '../db/repositories/sources';
 import { serverTranslator } from '../i18n/server';
 import type { Translate } from '../packs/diagnostics';
@@ -7,6 +7,20 @@ import { importPack, type ImportProgress, type ImportProgressHandler } from '../
 import { applyContentLanguage } from './contentLanguage';
 import { SRD_PACK_JSON } from './srdPack';
 import { STARTER_PACK_JSON, STARTER_PACK_KEY } from './starterPack';
+
+const SRD_CONTENT_HASH_KEY = 'srd_content_hash';
+
+/** A stable fingerprint of the bundled pack. The generated JSON is one string,
+ *  so a change to any key changes the hash; an existing database re-imports
+ *  the pack instead of keeping the rows it seeded on first launch. */
+function contentHash(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
 
 /** The database carries the SRD on first launch and the app's own starter
  *  premades beside it. Both go through the same importer a user's pack does.
@@ -47,24 +61,26 @@ async function ensureSrdPack(
   onProgress: ImportProgressHandler | undefined,
   t: Translate,
 ): Promise<void> {
+  const bundled = JSON.parse(SRD_PACK_JSON) as Parameters<typeof importPack>[1];
+  const hash = contentHash(SRD_PACK_JSON);
+  const stored = await port.get<{ value: string }>(
+    'SELECT value FROM app_setting WHERE setting_key = ?',
+    [SRD_CONTENT_HASH_KEY],
+  );
   const installed = await findPackSource(port, 'srd-5.2.1');
   if (installed !== undefined) {
     const choices = await port.get<{ n: number }>(
       'SELECT COUNT(*) AS n FROM class_skill_choice',
     );
-    if ((choices?.n ?? 0) > 0) {
+    if (stored?.value === hash && (choices?.n ?? 0) > 0) {
       return;
     }
-    await importPack(
-      port,
-      JSON.parse(SRD_PACK_JSON),
-      { mode: 'replace' },
-      onProgress,
-      t,
-    );
+    await importPack(port, bundled, { mode: 'replace' }, onProgress, t);
+    await writeSetting(port, SRD_CONTENT_HASH_KEY, hash);
     return;
   }
-  await importPack(port, JSON.parse(SRD_PACK_JSON), {}, onProgress, t);
+  await importPack(port, bundled, {}, onProgress, t);
+  await writeSetting(port, SRD_CONTENT_HASH_KEY, hash);
 }
 
 /** The starter pack depends on the SRD refs, so it runs after that import. If

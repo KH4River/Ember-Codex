@@ -49,6 +49,24 @@ describe('built-in SRD content', () => {
     });
   });
 
+  it('re-imports the SRD when the bundled content hash changes', async () => {
+    await ensureSrdContent(port);
+    await port.run(
+      "UPDATE app_setting SET value = 'old' WHERE setting_key = 'srd_content_hash'",
+    );
+
+    await ensureSrdContent(port);
+
+    const stored = await port.get<{ value: string }>(
+      "SELECT value FROM app_setting WHERE setting_key = 'srd_content_hash'",
+    );
+    expect(stored?.value).not.toBe('old');
+    const monk = await port.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM effect WHERE slug = 'monk-unarmored-defense'",
+    );
+    expect(monk?.n).toBe(1);
+  });
+
   it('finishes the first-launch bar at 100 when the language pass has nothing to do', async () => {
     const frames: ImportProgress[] = [];
     await ensureSrdContent(port, (progress) => frames.push(progress));
