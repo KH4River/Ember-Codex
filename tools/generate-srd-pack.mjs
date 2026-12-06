@@ -316,8 +316,42 @@ async function buildFeats(featureKeysByName) {
       prerequisite.repeatable === true ||
       (typeof row.repeatable === 'string' && row.repeatable.trim() !== '');
     if (repeatable) result.repeatable = true;
+    applyFeatChoices(result, row.index);
     return result;
   });
+}
+
+/** The feats whose benefit is a picked ability score. The description carries
+ *  the text; the choice carries the mechanism, so the +1 reaches the sheet.
+ *  `ability-score-improvement` stays prose: its "+2 one, or +1 two" shape is
+ *  the background distribution, not a single pick. */
+const FEAT_ABILITY_CHOICES = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+
+function applyFeatChoices(feat, key) {
+  if (key === 'grappler') {
+    feat.choices = [
+      {
+        key: 'ability',
+        kind: 'ability',
+        choose: 1,
+        abilityBonus: 1,
+        abilityMax: 20,
+        options: [{ ability: 'STR' }, { ability: 'DEX' }],
+      },
+    ];
+  }
+  if (key.startsWith('boon-')) {
+    feat.choices = [
+      {
+        key: 'ability',
+        kind: 'ability',
+        choose: 1,
+        abilityBonus: 1,
+        abilityMax: 30,
+        options: FEAT_ABILITY_CHOICES.map((ability) => ({ ability })),
+      },
+    ];
+  }
 }
 
 /** The feats name a feature, but the pack stores keys. The same name can belong
@@ -2139,7 +2173,7 @@ async function main() {
     '// Source: System Reference Document 5.2.1 (CC-BY-4.0), read from',
     '// https://www.dnd5eapi.co/api/2024.',
     '',
-    `export const SRD_PACK_JSON: string = ${JSON.stringify(JSON.stringify(applySrdAutomation(pack)))};`,
+    `export const SRD_PACK_JSON: string = ${JSON.stringify(JSON.stringify(applySrdAutomation(pack, 'en')))};`,
     '',
   ].join('\n');
 

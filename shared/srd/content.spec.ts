@@ -832,7 +832,18 @@ describe('the SRD pack the app ships', () => {
         ORDER BY e.slug, s.kind`,
     );
     expect(senses).toEqual([
+      { effect: 'dragonborn-darkvision-60-darkvision', kind: 'darkvision', range_feet: 60 },
+      { effect: 'dwarf-darkvision-120-darkvision', kind: 'darkvision', range_feet: 120 },
+      { effect: 'elf-darkvision-60-darkvision', kind: 'darkvision', range_feet: 60 },
+      {
+        effect: 'elven-lineage-drow-darkvision-120-darkvision',
+        kind: 'darkvision',
+        range_feet: 120,
+      },
       { effect: 'feral-senses', kind: 'blindsight', range_feet: 30 },
+      { effect: 'gnome-darkvision-60-darkvision', kind: 'darkvision', range_feet: 60 },
+      { effect: 'orc-darkvision-120-darkvision', kind: 'darkvision', range_feet: 120 },
+      { effect: 'tiefling-darkvision-60-darkvision', kind: 'darkvision', range_feet: 60 },
     ]);
   });
 

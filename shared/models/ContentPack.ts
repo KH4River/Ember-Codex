@@ -432,6 +432,14 @@ export interface PackFeatureChoice {
   /** The inclusive level band the choice offers; 0 is a cantrip. */
   minSpellLevel?: number;
   maxSpellLevel?: number;
+  /** An `ability` choice that raises the picked score by this much. */
+  abilityBonus?: number;
+  /** The score the bonus respects; omitted means the ASI cap of 20. */
+  abilityMax?: number;
+  /** `counts` are keyed by owner level (default) or the proficiency bonus. */
+  countBasis?: 'level' | 'proficiency';
+  /** A `spell` choice that offers ritual spells only. */
+  ritualOnly?: boolean;
 }
 
 export type PackFeatureChoiceOption =
@@ -459,6 +467,8 @@ export interface PackFeat {
   featurePrereqs?: PackFeaturePrereqGroup[];
   prereqText?: string;
   effects?: PackEffect[];
+  /** The picks the feat opens: an ability increase, a ritual list, a skill. */
+  choices?: PackFeatureChoice[];
 }
 
 /** One group is one prerequisite: `choose` of `from` must be present. */

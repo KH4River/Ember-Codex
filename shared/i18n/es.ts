@@ -1557,9 +1557,8 @@ export const ES = {
   'pack.import.weaponDamage': 'el arma "{key}" no tiene tipo de daño',
   'pack.import.weaponAmmunition':
     'el arma "{key}" referencia "{ammunition}", pero ese objeto no es munición',
-  'pack.import.removeInUse': 'no se puede quitar {table} "{slug}"; todavía está referenciado',
-  'pack.import.replaceInUse':
-    'no se puede reemplazar: {table} "{slug}" se eliminó en esta versión, pero lo usa el personaje "{character}" ({via})',
+  'pack.import.keptInUse':
+    'se conservó {table} "{slug}"; un personaje guardado todavía lo usa',
   'pack.remove.unknown': 'no hay ningún paquete instalado llamado "{slug}"',
   'pack.remove.inUse': 'no se puede quitar el paquete "{slug}"; su contenido todavía está en uso',
   'pack.remove.usedBy':

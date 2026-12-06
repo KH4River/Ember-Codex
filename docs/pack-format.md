@@ -169,6 +169,53 @@ a species, a variant or a background. It has `key`, `name`, `description` and
 | `damageModifiers` | `{ "damageType", "relation", "conditionsNote" }` |
 | `armourTypes`, `weaponCategories` | Training a child feature grants without changing the class |
 
+## Feats
+
+A feat is `key`, `name`, `description`, `category`, optional `minLevel`,
+`repeatable`, `prereqText`, `abilityPrereqs`, `featurePrereqs` and `effects`.
+It may also declare `choices` with the shape a feature uses. A feat's pick is
+not a feature pick: the import stores it in `feat_choice`, and the character's
+answer in `character_feat_choice`, so a feat can carry a choice without a
+feature to own it.
+
+| Field | What it declares |
+|---|---|
+| `choices` | The picks the feat opens: an ability increase, a ritual list, a skill |
+| `abilityBonus`, `abilityMax` | An `ability` pick raises the score by this much and stops at this cap |
+| `countBasis` | `level` for the `counts` table (default), or `proficiency` |
+| `ritualOnly` | A `spell` choice offers ritual spells only |
+
+```json
+{
+  "key": "ritual-caster",
+  "name": "Ritual Caster",
+  "category": "general",
+  "minLevel": 4,
+  "choices": [
+    {
+      "key": "ability",
+      "kind": "ability",
+      "choose": 1,
+      "abilityBonus": 1,
+      "options": [{ "ability": "INT" }, { "ability": "WIS" }, { "ability": "CHA" }]
+    },
+    {
+      "key": "rituals",
+      "kind": "spell",
+      "countBasis": "proficiency",
+      "ritualOnly": true,
+      "minSpellLevel": 1,
+      "maxSpellLevel": 1,
+      "pool": "any_class"
+    }
+  ]
+}
+```
+
+The ability increase is applied where the score is derived, so a pick of INT
+moves the character's INT by one. A `countBasis` of `proficiency` uses the
+character's proficiency bonus instead of a `counts` row.
+
 ## Effects
 
 An effect may hang off a feature, a feat, an invocation, an item or a spell.

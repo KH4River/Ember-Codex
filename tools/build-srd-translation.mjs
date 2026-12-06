@@ -27,7 +27,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-import { applySrdAutomation } from './srd-automation.mjs';
+import { applySrdAutomation, STRINGS } from './srd-automation.mjs';
 
 const args = process.argv.slice(2);
 const packFlag = args.indexOf('--pack');
@@ -276,7 +276,8 @@ for (const entryKey of Object.keys(entries)) {
 }
 
 if (packMode) {
-  const packEs = applySrdAutomation(applyTranslations(pack, entries));
+  const translatedPack = applyTranslations(pack, entries);
+  const packEs = copySpellMechanics(applySrdAutomation(translatedPack, 'es'), pack);
   writeFileSync(outFile, renderPack(outFile, packEs), 'utf8');
 } else {
   const file = {
@@ -429,7 +430,102 @@ function applyTranslations(source, entries) {
     'Document 5.2.1, (c) Wizards of the Coast LLC, CC-BY-4.0, official Spanish ' +
     'translation. Bilingual index: github.com/alex3rq/dnd-srd-markdown-espanol ' +
     '(CC-BY-4.0).';
+  localizeMechanics(copy, source);
   return copy;
+}
+
+/** The mechanics travel from the English pack unchanged, so any name the model
+ *  stores next to a mechanic is still English. Rename those from the Spanish
+ *  feature that owns them, and translate the Metamagic options, whose names are
+ *  data rather than prose in a document. */
+function localizeMechanics(copy, source) {
+  for (const metamagic of copy.metamagics ?? []) {
+    const text = STRINGS.es.metamagics[metamagic.key];
+    if (text === undefined) continue;
+    metamagic.name = text[0];
+    if (metamagic.effect !== undefined) metamagic.effect.note = text[1];
+  }
+
+  const collections = ['species', 'backgrounds', 'classes', 'feats'];
+  for (const collection of collections) {
+    pairRows(source[collection], copy[collection]);
+  }
+
+  const featureNames = new Map();
+  collectFeatureNames(copy, featureNames);
+  const owners = {
+    rage: 'barbarian-rage',
+    'action-surge': 'fighter-action-surge',
+    'innate-sorcery': 'sorcerer-innate-sorcery',
+  };
+  for (const effect of copy.effects ?? []) {
+    const owner = featureNames.get(owners[effect.key]);
+    if (owner !== undefined) effect.name = owner;
+  }
+}
+
+function pairRows(englishRows, translatedRows) {
+  for (let i = 0; i < (englishRows ?? []).length; i++) {
+    const english = englishRows[i];
+    const translated = translatedRows?.[i];
+    if (translated === undefined) continue;
+    pairFeatureRows(english.features, translated.features);
+    pairRows(english.variants, translated.variants);
+    pairRows(english.subclasses, translated.subclasses);
+  }
+}
+
+function pairFeatureRows(englishFeatures, translatedFeatures) {
+  for (let i = 0; i < (englishFeatures ?? []).length; i++) {
+    const english = englishFeatures[i];
+    const translated = translatedFeatures?.[i];
+    if (translated === undefined) continue;
+    renameOwnedMechanics(translated, english);
+    pairFeatureRows(english.options, translated.options);
+  }
+}
+
+/** An effect or action is named after the feature that opens it, so when the two
+ *  names still agree the Spanish feature name replaces both. */
+function renameOwnedMechanics(translated, english) {
+  for (const field of ['effects', 'actions']) {
+    const translatedRows = translated[field] ?? [];
+    const englishRows = english[field] ?? [];
+    for (let i = 0; i < translatedRows.length; i++) {
+      const row = translatedRows[i];
+      if (englishRows[i] !== undefined && row.name === englishRows[i].name) {
+        row.name = translated.name;
+      }
+    }
+  }
+}
+
+function collectFeatureNames(node, names) {
+  const walk = (features) => {
+    for (const feature of features ?? []) {
+      names.set(feature.key, feature.name);
+      walk(feature.options);
+    }
+  };
+  walk(node.features);
+  for (const variant of node.variants ?? []) walk(variant.features);
+  for (const subclass of node.subclasses ?? []) walk(subclass.features);
+}
+
+/** A spell's save, damage and damage-type rows are language-independent. The
+ *  English pack is the parse of record; the Spanish edition keeps its own prose
+ *  and takes those columns from it, so the two editions cannot drift apart. */
+function copySpellMechanics(target, source) {
+  const byKey = new Map((source.spells ?? []).map((spell) => [spell.key, spell]));
+  for (const spell of target.spells ?? []) {
+    const english = byKey.get(spell.key);
+    if (english === undefined) continue;
+    for (const field of ['save', 'damage', 'damageTypes']) {
+      if (english[field] === undefined) delete spell[field];
+      else spell[field] = JSON.parse(JSON.stringify(english[field]));
+    }
+  }
+  return target;
 }
 
 function applyRow(row, table, entries) {

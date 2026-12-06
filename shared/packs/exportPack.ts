@@ -45,6 +45,7 @@ import type {
   PackAbilityDamage,
   PackStartingEquipment,
   PackSubclass,
+  PackSubclassEntry,
   SubclassCasting,
   PackTool,
   PackToolRef,
@@ -144,6 +145,7 @@ export async function exportPack(
     species: orAbsent(await species(pack)),
     backgrounds: orAbsent(await backgrounds(pack)),
     classes: orAbsent(await classes(pack)),
+    subclasses: orAbsent(await detachedSubclasses(pack)),
     feats: orAbsent(await feats(pack)),
     spells: orAbsent(await spells(pack)),
     effects: orAbsent(await unlinkedEffects(pack)),
@@ -399,7 +401,40 @@ async function featureWeaponCategories(
   return rows.map((row) => row.category);
 }
 
+interface ChoiceTables {
+  choice: string;
+  count: string;
+  option: string;
+  owner: string;
+}
+
+const FEATURE_CHOICE_TABLES: ChoiceTables = {
+  choice: 'feature_choice',
+  count: 'feature_choice_count',
+  option: 'feature_choice_option',
+  owner: 'feature_id',
+};
+
+const FEAT_CHOICE_TABLES: ChoiceTables = {
+  choice: 'feat_choice',
+  count: 'feat_choice_count',
+  option: 'feat_choice_option',
+  owner: 'feat_id',
+};
+
 async function featureChoices(pack: Pack, featureId: number): Promise<PackFeatureChoice[]> {
+  return readChoices(pack, FEATURE_CHOICE_TABLES, featureId);
+}
+
+async function featChoices(pack: Pack, featId: number): Promise<PackFeatureChoice[]> {
+  return readChoices(pack, FEAT_CHOICE_TABLES, featId);
+}
+
+async function readChoices(
+  pack: Pack,
+  tables: ChoiceTables,
+  ownerId: number,
+): Promise<PackFeatureChoice[]> {
   const rows = await pack.port.all<{
     id: number;
     key: string;
@@ -409,11 +444,16 @@ async function featureChoices(pack: Pack, featureId: number): Promise<PackFeatur
     pool_any_class: number;
     min_spell_level: number | null;
     max_spell_level: number | null;
+    ability_bonus: number | null;
+    ability_max: number | null;
+    count_basis: 'level' | 'proficiency';
+    ritual_only: number;
   }>(
     `SELECT id, choice_key AS key, kind, choose, pool_kind AS pool,
-            pool_any_class, min_spell_level, max_spell_level
-       FROM feature_choice WHERE feature_id = ? ORDER BY choice_key`,
-    [featureId],
+            pool_any_class, min_spell_level, max_spell_level, ability_bonus,
+            ability_max, count_basis, ritual_only
+       FROM ${tables.choice} WHERE ${tables.owner} = ? ORDER BY choice_key`,
+    [ownerId],
   );
   const choices: PackFeatureChoice[] = [];
   for (const row of rows) {
@@ -425,21 +465,26 @@ async function featureChoices(pack: Pack, featureId: number): Promise<PackFeatur
         row.pool_any_class === 1 ? 'any_class' : row.pool ?? undefined,
       minSpellLevel: row.min_spell_level ?? undefined,
       maxSpellLevel: row.max_spell_level ?? undefined,
+      abilityBonus: row.ability_bonus ?? undefined,
+      abilityMax: row.ability_max ?? undefined,
+      ...(row.count_basis === 'proficiency' ? { countBasis: 'proficiency' } : {}),
+      ...(row.ritual_only === 1 ? { ritualOnly: true } : {}),
       counts: orAbsent(
         await pack.port.all<{ level: number; count: number }>(
-          `SELECT level, count FROM feature_choice_count
+          `SELECT level, count FROM ${tables.count}
             WHERE choice_id = ? ORDER BY level`,
           [row.id],
         ),
       ),
-      options: orAbsent(await featureChoiceOptions(pack, row.id)),
+      options: orAbsent(await choiceOptions(pack, tables, row.id)),
     });
   }
   return choices;
 }
 
-async function featureChoiceOptions(
+async function choiceOptions(
   pack: Pack,
+  tables: ChoiceTables,
   choiceId: number,
 ): Promise<PackFeatureChoiceOption[]> {
   const rows = await pack.port.all<{
@@ -472,7 +517,7 @@ async function featureChoiceOptions(
             inv.slug AS invocation_slug, invo.slug AS invocation_owner,
             mm.slug AS metamagic_slug, mmo.slug AS metamagic_owner,
             o.option_text
-       FROM feature_choice_option o
+       FROM ${tables.option} o
        LEFT JOIN skill s ON s.id = o.skill_id
        LEFT JOIN source so ON so.id = s.source_id
        LEFT JOIN tool t ON t.id = o.tool_id
@@ -1193,15 +1238,17 @@ async function classSpells(pack: Pack, classId: number): Promise<string[]> {
   return rows.map((row) => reference(pack, row));
 }
 
+interface SubclassRow {
+  id: number;
+  slug: string;
+  name: string;
+  unlock_level: number;
+  casting_progression: SubclassCasting;
+  spellcasting_ability: AbilityCode | null;
+}
+
 async function subclasses(pack: Pack, classId: number): Promise<PackSubclass[]> {
-  const rows = await pack.port.all<{
-    id: number;
-    slug: string;
-    name: string;
-    unlock_level: number;
-    casting_progression: SubclassCasting;
-    spellcasting_ability: AbilityCode | null;
-  }>(
+  const rows = await pack.port.all<SubclassRow>(
     `SELECT s.id, s.slug, s.name, s.unlock_level, s.casting_progression,
             a.code AS spellcasting_ability
        FROM subclass s
@@ -1212,28 +1259,57 @@ async function subclasses(pack: Pack, classId: number): Promise<PackSubclass[]> 
   );
 
   const result: PackSubclass[] = [];
+  for (const row of rows) result.push(await subclassEntry(pack, row));
+  return result;
+}
+
+/** A subclass this pack owns but attaches to a class another pack declares.
+ *  The import reads these from the top-level `subclasses` array; the export
+ *  used to walk only each class's nested rows and dropped them. */
+async function detachedSubclasses(pack: Pack): Promise<PackSubclassEntry[]> {
+  const rows = await pack.port.all<SubclassRow & { class_slug: string; class_owner: string }>(
+    `SELECT s.id, s.slug, s.name, s.unlock_level, s.casting_progression,
+            a.code AS spellcasting_ability,
+            c.slug AS class_slug, co.slug AS class_owner
+       FROM subclass s
+       JOIN class c ON c.id = s.class_id
+       JOIN source co ON co.id = c.source_id
+       LEFT JOIN ability a ON a.id = s.spellcasting_ability_id
+      WHERE s.source_id = ? AND c.source_id <> ?
+      ORDER BY co.slug, c.slug, s.slug`,
+    [pack.sourceId, pack.sourceId],
+  );
+
+  const result: PackSubclassEntry[] = [];
   for (const row of rows) {
     result.push({
-      key: row.slug,
-      name: row.name,
-      unlockLevel: row.unlock_level,
-      skills: orAbsent(await subclassSkills(pack, row.id)),
-      tools: orAbsent(await subclassTools(pack, row.id)),
-      armourTypes: orAbsent(await subclassArmourTypes(pack, row.id)),
-      ...(row.spellcasting_ability === null
-        ? {}
-        : { spellcastingAbility: row.spellcasting_ability }),
-      ...(row.casting_progression === 'none'
-        ? {}
-        : { castingProgression: row.casting_progression }),
-      cantripCounts: orAbsent(await subclassCantripCounts(pack, row.id)),
-      preparedCounts: orAbsent(await subclassPreparedCounts(pack, row.id)),
-      spellSlots: orAbsent(await subclassSpellSlots(pack, row.id)),
-      spells: orAbsent(await subclassSpells(pack, row.id)),
-      features: orAbsent(await ownerFeatures(pack, 'subclass_id', row.id)),
+      ...(await subclassEntry(pack, row)),
+      class: reference(pack, { slug: row.class_slug, owner: row.class_owner }),
     });
   }
   return result;
+}
+
+async function subclassEntry(pack: Pack, row: SubclassRow): Promise<PackSubclass> {
+  return {
+    key: row.slug,
+    name: row.name,
+    unlockLevel: row.unlock_level,
+    skills: orAbsent(await subclassSkills(pack, row.id)),
+    tools: orAbsent(await subclassTools(pack, row.id)),
+    armourTypes: orAbsent(await subclassArmourTypes(pack, row.id)),
+    ...(row.spellcasting_ability === null
+      ? {}
+      : { spellcastingAbility: row.spellcasting_ability }),
+    ...(row.casting_progression === 'none'
+      ? {}
+      : { castingProgression: row.casting_progression }),
+    cantripCounts: orAbsent(await subclassCantripCounts(pack, row.id)),
+    preparedCounts: orAbsent(await subclassPreparedCounts(pack, row.id)),
+    spellSlots: orAbsent(await subclassSpellSlots(pack, row.id)),
+    spells: orAbsent(await subclassSpells(pack, row.id)),
+    features: orAbsent(await ownerFeatures(pack, 'subclass_id', row.id)),
+  };
 }
 
 async function subclassSkills(pack: Pack, subclassId: number): Promise<{ skill: string }[]> {
@@ -1333,9 +1409,10 @@ async function feats(pack: Pack): Promise<PackFeat[]> {
     category: FeatCategory;
     min_level: number | null;
     repeatable: number;
+    prereq_text: string | null;
   }>(
     `SELECT f.id, f.slug, f.name, f.description, fc.code AS category,
-            f.min_level, f.repeatable
+            f.min_level, f.repeatable, f.prereq_text
        FROM feat f JOIN feat_category fc ON fc.id = f.category_id
       WHERE f.source_id = ?
       ORDER BY f.slug`,
@@ -1353,7 +1430,9 @@ async function feats(pack: Pack): Promise<PackFeat[]> {
       minLevel: orUndefined(row.min_level),
       repeatable: row.repeatable === 1 ? true : undefined,
       featurePrereqs: orAbsent(await featFeaturePrereqs(pack, row.id)),
+      prereqText: orUndefined(row.prereq_text),
       effects: orAbsent(await junctionEffects(pack, 'feat_effect', row.id)),
+      choices: orAbsent(await featChoices(pack, row.id)),
     });
   }
   return result;

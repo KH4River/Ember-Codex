@@ -213,33 +213,40 @@ describe('importing a pack', () => {
   });
 
   describe('removed content', () => {
-    it('refuses to remove a feat a character uses, and names both', async () => {
+    it('keeps a feat a character uses when the new version drops it', async () => {
       await importPack(port, featPack('1.0.0', true));
       const characterId = await addCharacter();
       await giveOriginFeat(characterId, 'alert');
 
-      await expect(importPack(port, featPack('2.0.0', false))).rejects.toThrow(
-        /cannot replace: feat "alert".*character "Thia" \(character_origin_feat\)/,
-      );
+      const result = await importPack(port, featPack('2.0.0', false));
+
+      expect(result.warnings.some((warning) => warning.includes('alert'))).toBe(true);
       expect(await rowCount('feat')).toBe(1);
-    });
-
-    it('rolls the whole replace back when a removal is blocked', async () => {
-      await importPack(port, featPack('1.0.0', true));
-      const characterId = await addCharacter();
-      await giveOriginFeat(characterId, 'alert');
-
-      await expect(importPack(port, featPack('2.0.0', false))).rejects.toBeInstanceOf(
-        PackImportError,
-      );
       const source = await port.get<{ version: string }>(
         'SELECT version FROM source WHERE slug = ?',
         ['my-homebrew'],
       );
-      expect(source!.version).toBe('1.0.0');
+      expect(source!.version).toBe('2.0.0');
     });
 
-    it('refuses to remove a pack-owned condition a character has', async () => {
+    it('keeps an in-use row and still writes the rest of the new version', async () => {
+      await importPack(port, featPack('1.0.0', true));
+      const characterId = await addCharacter();
+      await giveOriginFeat(characterId, 'alert');
+
+      const result = await importPack(port, featPack('2.0.0', false));
+
+      expect(result.warnings).toHaveLength(1);
+      expect(await rowCount('feat')).toBe(1);
+      const background = await port.get<{ originFeat: number }>(
+        `SELECT COUNT(*) AS originFeat FROM background_origin_feat
+          WHERE background_id = (SELECT id FROM background WHERE slug = ?)`,
+        ['wayfarer'],
+      );
+      expect(background!.originFeat).toBe(0);
+    });
+
+    it('keeps a pack-owned condition a character has', async () => {
       const conditionPack = (withCondition: boolean): PackFile => ({
         ...speciesAndBackground(30),
         conditions: withCondition ? [{ key: 'marked', name: 'Marked' }] : [],
@@ -256,16 +263,15 @@ describe('importing a pack', () => {
         [characterId, conditionId],
       );
 
-      await expect(importPack(port, conditionPack(false))).rejects.toThrow(
-        /condition "marked".*character "Thia" \(character_condition\)/,
-      );
-      expect(await rowCount('condition')).toBeGreaterThan(0);
+      const result = await importPack(port, conditionPack(false));
+
+      expect(result.warnings.some((warning) => warning.includes('marked'))).toBe(true);
       expect(
         await port.get<{ id: number }>('SELECT id FROM condition WHERE slug = ?', ['marked']),
       ).toBeDefined();
     });
 
-    it('refuses to remove an item a character resistance cites, and names the character', async () => {
+    it('keeps an item a character resistance cites', async () => {
       const emberDagger: PackItem = {
         key: 'ember-dagger',
         name: 'Ember Dagger',
@@ -293,9 +299,9 @@ describe('importing a pack', () => {
         [characterId, damageType!.id, item!.id],
       );
 
-      await expect(importPack(port, itemPack(false))).rejects.toThrow(
-        /item "ember-dagger".*character "Thia" \(character_damage_modifier\)/,
-      );
+      const result = await importPack(port, itemPack(false));
+
+      expect(result.warnings.some((warning) => warning.includes('ember-dagger'))).toBe(true);
       expect(await rowCount('item')).toBe(1);
     });
   });

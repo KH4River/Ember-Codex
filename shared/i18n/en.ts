@@ -1546,9 +1546,7 @@ export const EN = {
   'pack.import.weaponDamage': 'weapon "{key}" has no damage type',
   'pack.import.weaponAmmunition':
     'weapon "{key}" references "{ammunition}" but that item is not ammunition',
-  'pack.import.removeInUse': 'cannot remove {table} "{slug}"; it is still referenced',
-  'pack.import.replaceInUse':
-    'cannot replace: {table} "{slug}" was removed in this version but is used by character "{character}" ({via})',
+  'pack.import.keptInUse': 'kept {table} "{slug}"; a saved character still uses it',
   'pack.remove.unknown': 'no pack named "{slug}" is installed',
   'pack.remove.inUse': 'cannot remove pack "{slug}"; its content is still in use',
   'pack.remove.usedBy':

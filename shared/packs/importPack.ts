@@ -1,9 +1,5 @@
 import type { DatabasePort, DatabaseStatement } from '../db/DatabasePort';
-import {
-  charactersUsing,
-  usagesOfRemovedRows,
-  type Usage,
-} from '../db/repositories/character-usage';
+import { charactersUsing, usagesOfRemovedRows, type Usage } from '../db/repositories/character-usage';
 import {
   findPackSource,
   markSuperseded,
@@ -451,14 +447,33 @@ class ImportSession implements DatabasePort {
     poolAnyClass = 0,
     minSpellLevel: number | null = null,
     maxSpellLevel: number | null = null,
+    abilityBonus: number | null = null,
+    abilityMax: number | null = null,
+    countBasis: 'level' | 'proficiency' = 'level',
+    ritualOnly = 0,
   ): Promise<number> {
     const id = await this.allocateId('feature_choice');
     await this.run(
       `INSERT INTO feature_choice
          (id, feature_id, choice_key, kind, choose, pool_kind, pool_any_class,
-          min_spell_level, max_spell_level)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, featureId, key, kind, choose, pool, poolAnyClass, minSpellLevel, maxSpellLevel],
+          min_spell_level, max_spell_level, ability_bonus, ability_max,
+          count_basis, ritual_only)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        featureId,
+        key,
+        kind,
+        choose,
+        pool,
+        poolAnyClass,
+        minSpellLevel,
+        maxSpellLevel,
+        abilityBonus,
+        abilityMax,
+        countBasis,
+        ritualOnly,
+      ],
     );
     const choices = await this.choicesFor(featureId);
     choices.set(key, id);
@@ -1221,13 +1236,14 @@ async function writeFeats(
         'feat',
         sourceId,
         feat.key,
-        ['name', 'description', 'category_id', 'min_level', 'repeatable'],
+        ['name', 'description', 'category_id', 'min_level', 'repeatable', 'prereq_text'],
         [
           feat.name,
           feat.description,
           categoryId,
           feat.minLevel ?? null,
           bool(feat.repeatable ?? false),
+          feat.prereqText ?? null,
         ],
       ),
     );
@@ -1904,7 +1920,8 @@ async function upsertChoice(
     await port.run(
       `UPDATE feature_choice
           SET kind = ?, choose = ?, pool_kind = ?, pool_any_class = ?,
-              min_spell_level = ?, max_spell_level = ?
+              min_spell_level = ?, max_spell_level = ?, ability_bonus = ?,
+              ability_max = ?, count_basis = ?, ritual_only = ?
         WHERE id = ?`,
       [
         kind,
@@ -1913,6 +1930,10 @@ async function upsertChoice(
         poolAnyClass,
         minSpellLevel,
         maxSpellLevel,
+        choice.abilityBonus ?? null,
+        choice.abilityMax ?? null,
+        choice.countBasis ?? 'level',
+        bool(choice.ritualOnly ?? false),
         existing,
       ],
     );
@@ -1927,6 +1948,10 @@ async function upsertChoice(
     poolAnyClass,
     minSpellLevel,
     maxSpellLevel,
+    choice.abilityBonus ?? null,
+    choice.abilityMax ?? null,
+    choice.countBasis ?? 'level',
+    bool(choice.ritualOnly ?? false),
   );
 }
 
@@ -2859,6 +2884,83 @@ async function writeFeatSatellites(
       );
     }
   }
+
+  await writeOneFeatChoices(port, sourceId, featId, feat);
+}
+
+/** The feat-side twin of `writeOneFeatureChoices`. Feat choices live in their
+ *  own tables; the option columns are the same, so the payload mapper is
+ *  shared. Deleting the feat's choices cascades their options and counts, and
+ *  the character rows key on (feat, choice key), not on the choice id. */
+async function writeOneFeatChoices(
+  port: ImportSession,
+  sourceId: number,
+  featId: number,
+  feat: PackFeat,
+): Promise<void> {
+  for (const choice of feat.choices ?? []) {
+    const kind = choice.kind ?? 'unknown';
+    await ensureChoiceKind(port, kind);
+    const poolKind = choice.pool === 'any_class' ? 'class_spell' : choice.pool ?? null;
+    const values = [
+      kind,
+      choice.choose ?? 1,
+      choice.abilityBonus ?? null,
+      choice.abilityMax ?? null,
+      choice.countBasis ?? 'level',
+      bool(choice.ritualOnly ?? false),
+      poolKind,
+      choice.pool === 'any_class' ? 1 : 0,
+      choice.minSpellLevel ?? null,
+      choice.maxSpellLevel ?? null,
+    ];
+    // The character pick references (feat, choice key), not the choice id.
+    // Updating the row in place preserves it; deleting the choice would fail
+    // on a character that already answered it.
+    const existing = await port.get<{ id: number }>(
+      'SELECT id FROM feat_choice WHERE feat_id = ? AND choice_key = ?',
+      [featId, choice.key],
+    );
+    let choiceId: number;
+    if (existing === undefined) {
+      choiceId = await port.allocateId('feat_choice');
+      await port.run(
+        `INSERT INTO feat_choice
+           (id, feat_id, choice_key, kind, choose, ability_bonus, ability_max,
+            count_basis, ritual_only, pool_kind, pool_any_class, min_spell_level,
+            max_spell_level)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [choiceId, featId, choice.key, ...values],
+      );
+    } else {
+      choiceId = existing.id;
+      await port.run(
+        `UPDATE feat_choice
+            SET kind = ?, choose = ?, ability_bonus = ?, ability_max = ?,
+                count_basis = ?, ritual_only = ?, pool_kind = ?, pool_any_class = ?,
+                min_spell_level = ?, max_spell_level = ?
+          WHERE id = ?`,
+        [...values, choiceId],
+      );
+    }
+    await port.run('DELETE FROM feat_choice_count WHERE choice_id = ?', [choiceId]);
+    for (const count of choice.counts ?? []) {
+      await port.run(
+        'INSERT INTO feat_choice_count (choice_id, level, count) VALUES (?, ?, ?)',
+        [choiceId, count.level, count.count],
+      );
+    }
+    await port.run('DELETE FROM feat_choice_option WHERE choice_id = ?', [choiceId]);
+    let optionNo = 0;
+    for (const option of choice.options ?? []) {
+      optionNo += 1;
+      const column = await choiceOptionColumn(port, sourceId, kind, option);
+      await port.run(
+        `INSERT INTO feat_choice_option (choice_id, option_no, ${column.name}) VALUES (?, ?, ?)`,
+        [choiceId, optionNo, column.value],
+      );
+    }
+  }
 }
 
 async function writeFeatureSatellites(
@@ -3688,32 +3790,25 @@ async function rescueRewrittenOptionPicks(
   }
 }
 
-/** The rows `file` still names are kept; every other row in the pack is gone. */
-async function findRemovalBlockers(
-  port: ImportSession,
-  sourceId: number,
-  file: PackFile,
-): Promise<string[]> {
-  const removed = await usagesOfRemovedRows(port, sourceId, declaredKeys(file));
-  return removed.map(({ table, slug, usage }) =>
-    port.t({
-      key: 'pack.import.replaceInUse',
-      values: {
-        table: tableName(table, port.t),
-        slug,
-        character: usage.character,
-        via: usage.via,
-      },
-    }),
-  );
-}
-
+/** A replace keeps a row a character still uses. The new version can add
+ *  options and rewrite everything else, but it cannot silently discard the
+ *  content a saved character points at. The kept row is reported as a warning,
+ *  not a blocker, so a content update lands. */
 async function deleteRemoved(
   port: ImportSession,
   sourceId: number,
   file: PackFile,
-): Promise<void> {
+): Promise<{ table: KeyedTable; slug: string }[]> {
   const declared = declaredKeys(file);
+  const kept: { table: KeyedTable; slug: string }[] = [];
+  const inUse = new Set(
+    (await usagesOfRemovedRows(port, sourceId, declared)).map(
+      ({ table, slug }) => `${table}\u0000${slug}`,
+    ),
+  );
+  // Flush the writes before the removals, so one refused DELETE cannot take a
+  // batch of new rows down with it.
+  await port.flush();
 
   for (const table of KEYED_TABLES) {
     const rows = await port.all<{ id: number; slug: string }>(
@@ -3723,22 +3818,23 @@ async function deleteRemoved(
     const keep = declared.get(table);
     for (const row of rows) {
       if (keep?.has(row.slug)) continue;
+      if (inUse.has(`${table}\u0000${row.slug}`)) {
+        kept.push({ table, slug: row.slug });
+        continue;
+      }
       try {
         await port.run(`DELETE FROM "${table}" WHERE id = ?`, [row.id]);
-        // Flush here so a foreign-key refusal still names this row; removals
-        // are rare, so the extra round trip costs nothing on a normal seed.
+        // Flush here so a foreign-key refusal names this row and the next
+        // delete starts from a clean batch.
         await port.flush();
       } catch {
-        throw new PackImportError([
-          port.t({
-            key: 'pack.import.removeInUse',
-            values: { table: tableName(table, port.t), slug: row.slug },
-          }),
-        ]);
+        kept.push({ table, slug: row.slug });
+        continue;
       }
       port.forget(table, sourceId, row.slug);
     }
   }
+  return kept;
 }
 
 export async function importPack(
@@ -3785,16 +3881,23 @@ export async function importPack(
     );
     if (replacesExisting) {
       await rescueRewrittenOptionPicks(session, sourceId, file, features);
-      blockers.push(...(await findRemovalBlockers(session, sourceId, file)));
     }
     if (blockers.length > 0) throw new PackImportError(blockers);
 
     // A brand-new source owns no rows yet, so there is nothing to remove. This
     // is the first-launch path, where walking every keyed table would only ask
     // the database twenty times for an empty answer.
-    if (replacesExisting) {
-      await progress.step(t({ key: 'pack.progress.removing' }), () =>
-        deleteRemoved(session, sourceId, file),
+    const kept = replacesExisting
+      ? await progress.step(t({ key: 'pack.progress.removing' }), () =>
+          deleteRemoved(session, sourceId, file),
+        )
+      : [];
+    for (const row of kept) {
+      warnings.push(
+        t({
+          key: 'pack.import.keptInUse',
+          values: { table: tableName(row.table, t), slug: row.slug },
+        }),
       );
     }
     await session.flush();
