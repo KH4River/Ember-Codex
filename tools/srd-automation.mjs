@@ -164,7 +164,15 @@ export function applySrdAutomation(pack, locale = 'en') {
 
   const handle = (feature) => {
     const effects = tables.effects[feature.key];
-    if (effects && !(feature.effects ?? []).length) feature.effects = effects;
+    // A translated pack copies the English effect rows, so a rule that changed
+    // in this table (Jack of All Trades moved to the skill scope) has to replace
+    // the stale copy, not only fill an empty slot. The effect keeps the feature
+    // name the pack already prints.
+    if (feature.key === 'bard-jack-of-all-trades' && effects) {
+      feature.effects = effects.map((effect) => ({ ...effect, name: feature.name }));
+    } else if (effects && !(feature.effects ?? []).length) {
+      feature.effects = effects;
+    }
     const actions = tables.actions[feature.key];
     if (actions && !(feature.actions ?? []).length) feature.actions = actions;
     const resources = tables.resources[feature.key];
@@ -244,6 +252,19 @@ export function applySrdAutomation(pack, locale = 'en') {
 
   const abilityNames = /(fuerza|strength|destreza|dexterity|constitución|constitution|inteligencia|intelligence|sabiduría|wisdom|carisma|charisma)/gi;
   for (const feat of pack.feats ?? []) {
+    // Alert adds the proficiency bonus to Initiative, so the roll counts as
+    // proficient and a half-proficiency row (Jack of All Trades) must not
+    // stack on top of it. The effect takes the feat's name in each pack, so a
+    // translated copy of this row is replaced rather than kept.
+    if (feat.key === 'alert') {
+      feat.effects = [{
+        key: 'alert-initiative-proficiency',
+        name: feat.name,
+        baseValue: 0,
+        rollModifiers: [{ scope: 'initiative', kind: 'proficiency' }],
+      }];
+      continue;
+    }
     if ((feat.effects ?? []).length) continue;
     const text = feat.description ?? '';
     const clause =
@@ -328,7 +349,7 @@ function buildEffects(s) {
       key: 'bard-jack-of-all-trades-half-proficiency',
       name: s.jackOfAllTrades,
       baseValue: 0,
-      rollModifiers: [{ scope: 'ability_check', kind: 'proficiency', multiplier: { numerator: 1, denominator: 2 }, when: { kind: 'not_proficient' } }],
+      rollModifiers: [{ scope: 'skill_check', kind: 'proficiency', multiplier: { numerator: 1, denominator: 2 }, when: { kind: 'not_proficient' } }],
     }],
     'barbarian-fast-movement': [{ key: 'barbarian-fast-movement-speed', name: s.fastMovement, baseValue: 0, speed: SPEED(10) }],
     'monk-unarmored-movement': [{

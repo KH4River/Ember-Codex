@@ -486,9 +486,12 @@ function pairFeatureRows(englishFeatures, translatedFeatures) {
 }
 
 /** An effect or action is named after the feature that opens it, so when the two
- *  names still agree the Spanish feature name replaces both. */
+ *  names still agree the Spanish feature name replaces both. A resource is the
+ *  same: a feature that pools its uses prints the pool under its own name, but
+ *  a pool with its own name (Font of Magic's Sorcery Points) keeps it. The
+ *  action's step is the activation itself, so it follows the same rule. */
 function renameOwnedMechanics(translated, english) {
-  for (const field of ['effects', 'actions']) {
+  for (const field of ['effects', 'actions', 'resources']) {
     const translatedRows = translated[field] ?? [];
     const englishRows = english[field] ?? [];
     for (let i = 0; i < translatedRows.length; i++) {
@@ -498,18 +501,44 @@ function renameOwnedMechanics(translated, english) {
       }
     }
   }
+  renameOwnedSteps(translated, english);
 }
 
-function collectFeatureNames(node, names) {
+function renameOwnedSteps(translated, english) {
+  for (let i = 0; i < (translated.actions ?? []).length; i++) {
+    const translatedSteps = translated.actions[i].steps ?? [];
+    const englishSteps = (english.actions ?? [])[i]?.steps ?? [];
+    for (let j = 0; j < translatedSteps.length; j++) {
+      const step = translatedSteps[j];
+      const englishStep = englishSteps[j];
+      if (
+        englishStep !== undefined &&
+        englishStep.name === english.name &&
+        step.name === englishStep.name
+      ) {
+        step.name = translated.name;
+      }
+    }
+  }
+}
+
+function collectFeatureNames(pack, names) {
   const walk = (features) => {
     for (const feature of features ?? []) {
       names.set(feature.key, feature.name);
       walk(feature.options);
     }
   };
-  walk(node.features);
-  for (const variant of node.variants ?? []) walk(variant.features);
-  for (const subclass of node.subclasses ?? []) walk(subclass.features);
+  for (const cls of pack.classes ?? []) {
+    walk(cls.features);
+    for (const subclass of cls.subclasses ?? []) walk(subclass.features);
+  }
+  for (const species of pack.species ?? []) {
+    walk(species.features);
+    for (const variant of species.variants ?? []) walk(variant.features);
+  }
+  for (const background of pack.backgrounds ?? []) walk(background.features);
+  for (const feat of pack.feats ?? []) walk(feat.features);
 }
 
 /** A spell's save, damage and damage-type rows are language-independent. The
@@ -1515,13 +1544,13 @@ function plainText(text) {
     .replace(/\[\[([^\]]+)\]\]/g, (_all, target) => basename(String(target)))
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/(^|\s)[*_]([^*_]+)[*_](\s|$)/g, '$1$2$3')
-    .replace(/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/gm, '')
-    .replace(/^\s*\|(.+)\|\s*$/gm, (_all, row) =>
-      String(row)
-        .split('|')
-        .map((cell) => cell.trim())
-        .join(': '),
-    )
+    // A separator row goes with its own line break. Matching the row alone
+    // leaves a blank line inside the table, and letting the trailing whitespace
+    // run into the next line glues the header onto the first data row.
+    .replace(/^[ \t]*\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*\n?/gm, '')
+    // The rows keep their pipes, the way the English edition prints its tables.
+    // The app renders the block as prose, so `a | b` reads and `a: b` did not.
+    .replace(/^[ \t]*\|(.+)\|[ \t]*$/gm, (_all, row) => String(row).trim())
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
