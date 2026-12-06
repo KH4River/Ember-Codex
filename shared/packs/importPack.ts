@@ -188,6 +188,8 @@ class ReadOncePort implements DatabasePort {
  * race; existing rows keep their ids, which is what a character references.
  */
 class ImportSession implements DatabasePort {
+  /** Called after a batch lands, so the reporter can move inside a long step. */
+  onFlush?: () => void;
   private queued: DatabaseStatement[] = [];
   private readonly rowsByTable = new Map<string, Map<string, number>>();
   private readonly insertedRows = new Map<string, number>();
@@ -273,6 +275,7 @@ class ImportSession implements DatabasePort {
         if (!isDelete(statement.sql)) this.writtenRows += 1;
       }
       await this.port.runMany(batch);
+      this.onFlush?.();
     }
   }
 
@@ -659,6 +662,7 @@ class ImportSession implements DatabasePort {
  *  completes and `rowsWritten` carries the real work done. */
 class ImportProgressReporter {
   private done = 0;
+  private phase = '';
 
   constructor(
     private readonly total: number,
@@ -667,31 +671,47 @@ class ImportProgressReporter {
   ) {}
 
   start(phase: string): void {
-    this.emit(phase);
+    this.send(phase, this.percent());
   }
 
   async step<T>(phase: string, work: () => Promise<T>): Promise<T> {
-    this.emit(phase);
+    this.send(phase, this.percent());
     const value = await work();
     this.done += 1;
-    this.emit(phase);
+    this.send(phase, this.percent());
     return value;
+  }
+
+  /** Rows landed inside a step. Without this the bar and the row count move
+   *  only when a step ends, and the long ones look dead. */
+  tick(): void {
+    if (this.phase === '') return;
+    this.send(this.phase, this.percent());
   }
 
   finish(): void {
     this.done = this.total;
-    this.emit('Done');
+    this.send('Done', 100);
   }
 
-  private emit(phase: string): void {
+  /** 100 belongs to `finish`. A step total that drifts below the real count
+   *  must not fill the bar while work is left, which is what left a seed
+   *  sitting at its ceiling with the owner rows still being written. */
+  private percent(): number {
+    return Math.min(99, Math.round((this.done / this.total) * 100));
+  }
+
+  private send(phase: string, percent: number): void {
     if (this.report === undefined) return;
-    const percent = Math.min(100, Math.round((this.done / this.total) * 100));
+    this.phase = phase;
     this.report({ phase, percent, rowsWritten: this.rows() });
   }
 }
 
-/** `writeContent`'s steps, plus the owner write and the removal pass. */
-const IMPORT_STEPS = 15 + 2;
+/** `writeContent`'s steps, plus the owner write and the removal pass. The
+ *  spec fails if a frame reaches 100 before the import commits, so a step added
+ *  without this count cannot refill the bar early. */
+const IMPORT_STEPS = 18 + 2;
 
 /** Replace keeps the file's key; keep-both needs a different one, chosen by
  *  the user rather than derived, because it appears in shared references. */
@@ -3894,6 +3914,7 @@ export async function importPack(
     () => session.rowsWritten,
     onProgress,
   );
+  session.onFlush = () => progress.tick();
   progress.start(t({ key: 'pack.progress.reading' }));
   const { file, warnings } = await validatePack(new ReadOncePort(port), input, t);
   const existing = await findPackSource(port, file.source.key);

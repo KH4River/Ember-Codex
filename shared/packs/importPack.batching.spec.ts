@@ -142,6 +142,18 @@ describe('batched pack import', () => {
     await port.close();
   });
 
+  it('does not report a full bar until the import commits', async () => {
+    const port = await openPort();
+    const frames: ImportProgress[] = [];
+
+    await importPack(port, packFixture, {}, (progress) => frames.push(progress));
+
+    const early = frames.slice(0, -1).filter((frame) => frame.percent === 100);
+    expect(early).toEqual([]);
+
+    await port.close();
+  });
+
   it('writes the same rows whether the host batches or runs one statement at a time', async () => {
     const batched = await openPort();
     const oneByOne = await openPort();

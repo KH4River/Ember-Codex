@@ -215,6 +215,32 @@ bundle still carries the data layer, so this is a thread boundary, not a native
 one. Desktop does not do this: Electron main owns the database there. A typed
 native plugin would remove the data layer from the webview entirely.
 
+## First launch and the import notification
+
+The first launch writes the bundled content: 4,865 rows through the webview,
+which is the one wait long enough to lose the app. While it runs, the app
+raises a foreground service (`ImportNotificationService`) and shows its progress
+in the notification shade. The service owns no data; it exists so Android does
+not stop the webview when you leave the app, and so you can see that the
+minutes are progress and not a hang.
+
+What that buys and what it does not:
+
+- Home, the notification shade, or the screen locking: the import continues and
+  the notification keeps moving.
+- Swiping the app from recents: the webview goes with it, so the import stops.
+  Nothing is committed: the whole import is one transaction, and the next launch
+  starts it again.
+- Android 13 and later asks once for notification permission. A refusal does not
+  stop the import; it only hides the progress.
+- An import that fails leaves a notification saying so, and the boot screen
+  offers the retry; it never reports content the database does not have.
+- A battery optimiser that kills apps in the background can still end it, which
+  is also true of the screen staying on.
+
+The same notification covers a pack import from the Packs page, where the wait
+is seconds.
+
 ## iOS
 
 Not covered. Apple ships the iOS SDK only through Xcode, which needs macOS, so the iOS shell cannot be built or run from any other platform. Desktop packaging, release signing and the test suite are summarised in `docs/distribution.md`.

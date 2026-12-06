@@ -30,6 +30,7 @@ import type { ContentLanguageResult } from '@/srd/contentLanguage';
 import type { BundleRestoreResult } from '@/api/backupBundle';
 
 import type { WorkerDatabaseClient } from './database.worker.client';
+import { ImportNotificationService } from './import-notification.service';
 
 /** How far the first-launch seed is, for the boot screen. */
 export interface SeedProgress {
@@ -45,6 +46,7 @@ export interface SeedProgress {
  */
 @Injectable({ providedIn: 'root' })
 export class DatabaseService implements DatabaseApi {
+  private readonly notification = inject(ImportNotificationService);
   private worker?: Promise<WorkerDatabaseClient>;
   private prepared?: Promise<void>;
   /** The locale handed to `prepare`; every other database call happens after
@@ -88,7 +90,21 @@ export class DatabaseService implements DatabaseApi {
     options?: ImportTextOptions,
     onProgress?: ImportProgressHandler,
   ): Promise<PackImportResult> {
-    return this.call((api) => api.importPack(contents, options, onProgress));
+    return this.call((api) =>
+      api.importPack(contents, options, (progress) => {
+        this.notification.report(progress.phase, progress.percent);
+        onProgress?.(progress);
+      }),
+    ).then(
+      (result) => {
+        this.notification.finish(result.status !== 'ok');
+        return result;
+      },
+      (error) => {
+        this.notification.finish(true);
+        throw error;
+      },
+    );
   }
 
   exportPack(slug: string, locale?: Locale): Promise<string> {
@@ -211,12 +227,21 @@ export class DatabaseService implements DatabaseApi {
       return;
     }
     const client = await this.workerClient();
-    await client.whenReady();
+    try {
+      await client.whenReady();
+      this.notification.finish();
+    } catch (error) {
+      this.notification.finish(true);
+      throw error;
+    }
   }
 
   private workerClient(): Promise<WorkerDatabaseClient> {
     this.worker ??= import('./database.worker.client').then(({ WorkerDatabaseClient }) =>
-      WorkerDatabaseClient.create(this.uiLocale, (progress) => this.seedProgress.set(progress)),
+      WorkerDatabaseClient.create(this.uiLocale, (progress) => {
+        this.seedProgress.set(progress);
+        this.notification.report(progress.phase, progress.percent);
+      }),
     );
     return this.worker;
   }
