@@ -10,6 +10,8 @@
 // database without a network call.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
+import { applySrdAutomation } from './srd-automation.mjs';
+
 const BASE = 'https://www.dnd5eapi.co/api/2024';
 const LEGACY_BASE = 'https://www.dnd5eapi.co/api';
 const SOURCE = {
@@ -2137,7 +2139,7 @@ async function main() {
     '// Source: System Reference Document 5.2.1 (CC-BY-4.0), read from',
     '// https://www.dnd5eapi.co/api/2024.',
     '',
-    `export const SRD_PACK_JSON: string = ${JSON.stringify(JSON.stringify(pack))};`,
+    `export const SRD_PACK_JSON: string = ${JSON.stringify(JSON.stringify(applySrdAutomation(pack)))};`,
     '',
   ].join('\n');
 

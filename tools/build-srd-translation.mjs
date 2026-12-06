@@ -27,6 +27,8 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
+import { applySrdAutomation } from './srd-automation.mjs';
+
 const args = process.argv.slice(2);
 const packFlag = args.indexOf('--pack');
 const packMode = packFlag !== -1;
@@ -274,7 +276,7 @@ for (const entryKey of Object.keys(entries)) {
 }
 
 if (packMode) {
-  const packEs = applyTranslations(pack, entries);
+  const packEs = applySrdAutomation(applyTranslations(pack, entries));
   writeFileSync(outFile, renderPack(outFile, packEs), 'utf8');
 } else {
   const file = {

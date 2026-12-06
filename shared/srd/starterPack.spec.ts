@@ -24,6 +24,7 @@ import { expectedCount } from '../characters/featureChoices';
 import { ensureSrdContent } from './ensureSrdContent';
 import { saveCharacter } from '../characters/saveCharacter';
 import { loadSheet } from '../db/repositories/sheet';
+import { abilityModifier, deriveSheet, effectiveAbilityScore } from '../characters/derive';
 import { resourceMax, resourceTotal } from '../characters/combat';
 
 /** The starter pack is a format test as much as a content test: every premade
@@ -195,6 +196,7 @@ describe('starter premades', () => {
       (entry) => entry.ref === 'srd-5.2.1/focus-points',
     );
     if (focus === undefined) throw new Error('the Monk has no focus pool');
+    if (monkSheet === undefined) throw new Error('the Monk sheet did not load');
 
     expect(
       resourceMax(focus.terms, {
@@ -208,6 +210,11 @@ describe('starter premades', () => {
       { event: 'long_rest' },
       { event: 'short_rest' },
     ]);
+    const score = (code: 'DEX' | 'WIS'): number =>
+      effectiveAbilityScore(monkSheet.character, code, monkSheet.effects);
+    expect(deriveSheet(monkSheet).armourClass).toBe(
+      10 + abilityModifier(score('DEX')) + abilityModifier(score('WIS')),
+    );
 
     const barbarian = await build('srd-5.2.1/barbarian', 'Rage Test');
     await saveCharacter(port, barbarian);
