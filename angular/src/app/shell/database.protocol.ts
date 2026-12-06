@@ -1,4 +1,5 @@
 import type { DatabaseApi } from '@/api/DatabaseApi';
+import type { Locale } from '@/i18n/messages';
 import type { ImportProgress } from '@/packs/importPack';
 
 /** The worker owns shared/db; the main thread owns the Capacitor connection.
@@ -8,6 +9,9 @@ export type PortMethod = 'open' | 'exec' | 'run' | 'runMany' | 'all' | 'get' | '
 export interface ConnectMessage {
   kind: 'connect';
   port: MessagePort;
+  /** The language the renderer will show, so the seed installs that edition
+   *  instead of the database's default and the app never sees it swap. */
+  uiLocale: Locale;
 }
 
 export interface ReadyMessage {

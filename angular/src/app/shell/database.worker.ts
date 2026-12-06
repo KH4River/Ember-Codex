@@ -30,11 +30,12 @@ const rpcReady = new Promise<MessagePort>((resolve) => {
 });
 
 let connection: Promise<DatabasePort> | undefined;
+let uiLocale: Locale | undefined;
 function port(): Promise<DatabasePort> {
   connection ??= rpcReady.then(async (messagePort) => {
     const rpc = new RpcDatabasePort(messagePort);
     const database = await openDatabase(rpc);
-    await ensureSrdContent(database, (progress) => {
+    await ensureSrdContent(database, uiLocale, (progress) => {
       const message: BootProgressMessage = {
         kind: 'boot-progress',
         phase: progress.phase,
@@ -54,6 +55,7 @@ let queue: Promise<void> = Promise.resolve();
 worker.addEventListener('message', (event: MessageEvent) => {
   const message = event.data as ConnectMessage | ApiRequest;
   if (message.kind === 'connect') {
+    uiLocale = message.uiLocale;
     resolveRpc?.(message.port);
     worker.postMessage({ kind: 'ready' });
     void announceBoot();

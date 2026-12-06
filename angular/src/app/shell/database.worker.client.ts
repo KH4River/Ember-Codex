@@ -100,12 +100,13 @@ export class WorkerDatabaseClient implements DatabaseApi {
   }
 
   static async create(
+    uiLocale: Locale,
     onProgress?: (progress: { phase: string; percent: number; rowsWritten: number }) => void,
   ): Promise<WorkerDatabaseClient> {
     const worker = new Worker(new URL('./database.worker', import.meta.url), { type: 'module' });
     const transport = new DatabaseTransport(worker);
     const client = new WorkerDatabaseClient(worker, transport, onProgress);
-    await transport.connect();
+    await transport.connect(uiLocale);
     return client;
   }
 

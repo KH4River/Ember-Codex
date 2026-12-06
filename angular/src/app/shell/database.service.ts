@@ -45,6 +45,9 @@ export interface SeedProgress {
 export class DatabaseService implements DatabaseApi {
   private worker?: Promise<WorkerDatabaseClient>;
   private prepared?: Promise<void>;
+  /** The locale handed to `prepare`; every other database call happens after
+   *  it. */
+  private uiLocale: Locale = 'en';
 
   /** Rows the worker's first-launch seed has written so far. Zero on desktop,
    *  whose main process seeds before the window exists. */
@@ -176,17 +179,25 @@ export class DatabaseService implements DatabaseApi {
   /**
    * Resolves when the database is open and its content is ready to read. The
    * boot screen awaits this; it is idempotent, and a failure is reported rather
-   * than swallowed so the screen can offer a retry.
+   * than swallowed so the screen can offer a retry. `uiLocale` is the language
+   * the renderer will show, so a first launch seeds that edition instead of
+   * reseeding it after the app is already visible.
    */
-  prepare(): Promise<void> {
-    this.prepared ??= this.whenReady();
+  prepare(uiLocale: Locale): Promise<void> {
+    this.uiLocale = uiLocale;
+    this.prepared ??= this.whenReady(uiLocale);
     return this.prepared;
   }
 
-  private async whenReady(): Promise<void> {
+  private async whenReady(uiLocale: Locale): Promise<void> {
     const desktop = window.electronAPI?.database;
     if (desktop !== undefined) {
+      // Main seeded with the database's stored choice before the window
+      // existed. On a first launch that is the migration default, so the
+      // renderer's choice is applied here, still behind the boot screen.
       await desktop.sqliteVersion();
+      await desktop.setUiLocale(uiLocale);
+      await desktop.applyContentLanguage(uiLocale);
       return;
     }
     const client = await this.workerClient();
@@ -195,7 +206,7 @@ export class DatabaseService implements DatabaseApi {
 
   private workerClient(): Promise<WorkerDatabaseClient> {
     this.worker ??= import('./database.worker.client').then(({ WorkerDatabaseClient }) =>
-      WorkerDatabaseClient.create((progress) => this.seedProgress.set(progress)),
+      WorkerDatabaseClient.create(this.uiLocale, (progress) => this.seedProgress.set(progress)),
     );
     return this.worker;
   }

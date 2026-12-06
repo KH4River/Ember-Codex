@@ -1,11 +1,14 @@
 import type { DatabasePort } from '../db/DatabasePort';
-import { readSettings, writeSetting } from '../db/repositories/settings';
+import { readSettings, writeSetting, writeUiLocale } from '../db/repositories/settings';
 import { findPackSource } from '../db/repositories/sources';
+import type { Locale } from '../i18n/messages';
 import { serverTranslator } from '../i18n/server';
 import type { Translate } from '../packs/diagnostics';
 import { importPack, type ImportProgress, type ImportProgressHandler } from '../packs/importPack';
 import { applyContentLanguage } from './contentLanguage';
+import { SRD_PACK_ES_JSON } from './srdPackEs';
 import { SRD_PACK_JSON } from './srdPack';
+import { STARTER_PACK_ES_JSON } from './starterPackEs';
 import { STARTER_PACK_JSON, STARTER_PACK_KEY } from './starterPack';
 
 const SRD_CONTENT_HASH_KEY = 'srd_content_hash';
@@ -26,14 +29,18 @@ function contentHash(value: string): string {
  *  premades beside it. Both go through the same importer a user's pack does.
  *  An install without the proficiency tables is the previous SRD seed, so it
  *  is replaced once with the current file; later launches see the choices and
- *  stay cheap. After seeding, the SRD is put in the language the player chose
- *  last time; a matching edition costs one row read. */
+ *  stay cheap. `uiLocale` is the language the renderer is about to show: a
+ *  first launch has no stored choice yet, and seeding the default would make
+ *  the language pass replace both packs after the app is already visible. The
+ *  stored value is the fallback when the caller has no renderer. */
 export async function ensureSrdContent(
   port: DatabasePort,
+  uiLocale?: Locale,
   onProgress?: ImportProgressHandler,
 ): Promise<void> {
-  const settings = await readSettings(port);
-  const t = serverTranslator(settings.uiLocale);
+  if (uiLocale !== undefined) await writeUiLocale(port, uiLocale);
+  const locale = uiLocale ?? (await readSettings(port)).uiLocale;
+  const t = serverTranslator(locale);
   let lastPercent = 0;
   const report = (from: number, to: number): ImportProgressHandler | undefined => {
     if (onProgress === undefined) return undefined;
@@ -46,9 +53,9 @@ export async function ensureSrdContent(
   // The seed is the bulk of the first launch. Split the bar between the SRD,
   // the small starter pack and the language pass so the screen moves steadily
   // instead of starting over for each pack.
-  await ensureSrdPack(port, report(0, 70), t);
-  await ensureStarterPack(port, report(70, 80), t);
-  await applyContentLanguage(port, settings.uiLocale, report(80, 100), t);
+  await ensureSrdPack(port, locale, report(0, 70), t);
+  await ensureStarterPack(port, locale, report(70, 80), t);
+  await applyContentLanguage(port, locale, report(80, 100), t);
   // A stage with nothing to do emits nothing, so a first launch in the shipped
   // language would stop at the starter's boundary. Close the bar once.
   if (lastPercent > 0 && lastPercent < 100) {
@@ -58,11 +65,18 @@ export async function ensureSrdContent(
 
 async function ensureSrdPack(
   port: DatabasePort,
+  locale: Locale,
   onProgress: ImportProgressHandler | undefined,
   t: Translate,
 ): Promise<void> {
-  const bundled = JSON.parse(SRD_PACK_JSON) as Parameters<typeof importPack>[1];
-  const hash = contentHash(SRD_PACK_JSON);
+  const bundledJson = locale === 'es' ? SRD_PACK_ES_JSON : SRD_PACK_JSON;
+  const bundled = JSON.parse(bundledJson) as Parameters<typeof importPack>[1];
+  // The hash names the bundle, not the edition: a language switch must not
+  // look like a new version, and an upgrade must replace the rows in the
+  // edition the player reads. Both editions are bundled, so both are part of
+  // the fingerprint; a Spanish-only fix has to reach an install that reads
+  // Spanish even when the English pack did not change.
+  const hash = contentHash(`${SRD_PACK_JSON}\n${SRD_PACK_ES_JSON}`);
   const stored = await port.get<{ value: string }>(
     'SELECT value FROM app_setting WHERE setting_key = ?',
     [SRD_CONTENT_HASH_KEY],
@@ -88,9 +102,11 @@ async function ensureSrdPack(
  *  them on the next launch. */
 async function ensureStarterPack(
   port: DatabasePort,
+  locale: Locale,
   onProgress: ImportProgressHandler | undefined,
   t: Translate,
 ): Promise<void> {
+  const bundledJson = locale === 'es' ? STARTER_PACK_ES_JSON : STARTER_PACK_JSON;
   const installed = await findPackSource(port, STARTER_PACK_KEY);
   if (installed !== undefined) {
     const count = await port.get<{ n: number }>(
@@ -100,14 +116,14 @@ async function ensureStarterPack(
     if ((count?.n ?? 0) > 0) return;
     await importPack(
       port,
-      JSON.parse(STARTER_PACK_JSON),
+      JSON.parse(bundledJson),
       { mode: 'replace' },
       onProgress,
       t,
     );
     return;
   }
-  await importPack(port, JSON.parse(STARTER_PACK_JSON), {}, onProgress, t);
+  await importPack(port, JSON.parse(bundledJson), {}, onProgress, t);
 }
 
 /** Map one import's 0-100 onto its slice of the whole seed. */

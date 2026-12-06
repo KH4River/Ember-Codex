@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 
+import { LocaleService } from '../locale/locale.service';
 import { DatabaseService } from '../shell/database.service';
 
 export type BootStatus = 'preparing' | 'ready' | 'failed';
@@ -12,6 +13,7 @@ export type BootStatus = 'preparing' | 'ready' | 'failed';
 @Injectable({ providedIn: 'root' })
 export class BootService {
   private readonly database = inject(DatabaseService);
+  private readonly locale = inject(LocaleService);
   private readonly statusState = signal<BootStatus>('preparing');
   private readonly errorState = signal<string | null>(null);
   private readonly elapsedState = signal(0);
@@ -41,7 +43,7 @@ export class BootService {
     this.statusState.set('preparing');
     this.errorState.set(null);
     try {
-      await this.database.prepare();
+      await this.database.prepare(this.locale.locale());
       this.elapsedState.set(Math.round((Date.now() - this.startedAt) / 100) / 10);
       try {
         console.info(`SQLite ${await this.database.sqliteVersion()}`);

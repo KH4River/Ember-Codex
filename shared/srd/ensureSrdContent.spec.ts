@@ -7,8 +7,8 @@ import {
   listOrigins,
   listPremades,
 } from '../db/repositories/creation-choices';
-import { writeSetting } from '../db/repositories/settings';
-import { listPacks } from '../db/repositories/sources';
+import { readSettings, writeSetting } from '../db/repositories/settings';
+import { listPacks, readSourceLocale } from '../db/repositories/sources';
 import type { Character } from '../models/Character';
 import type { ImportProgress } from '../packs/importPack';
 import { characterFixture } from '../testing/character-fixture';
@@ -69,7 +69,7 @@ describe('built-in SRD content', () => {
 
   it('finishes the first-launch bar at 100 when the language pass has nothing to do', async () => {
     const frames: ImportProgress[] = [];
-    await ensureSrdContent(port, (progress) => frames.push(progress));
+    await ensureSrdContent(port, undefined, (progress) => frames.push(progress));
 
     expect(frames.length).toBeGreaterThan(0);
     expect(frames.at(-1)).toMatchObject({ phase: 'Finishing', percent: 100 });
@@ -78,7 +78,7 @@ describe('built-in SRD content', () => {
   it('reports nothing on a launch that has nothing to seed', async () => {
     await ensureSrdContent(port);
     const frames: ImportProgress[] = [];
-    await ensureSrdContent(port, (progress) => frames.push(progress));
+    await ensureSrdContent(port, undefined, (progress) => frames.push(progress));
 
     expect(frames).toEqual([]);
   });
@@ -98,6 +98,41 @@ describe('built-in SRD content', () => {
       locale: 'es',
     });
     expect((await listPremades(port)).map((entry) => entry.name)).toContain('Lia Belladona');
+  });
+
+  it('seeds the renderer language instead of the database default', async () => {
+    // The migration seeds `ui_locale = 'en'`, but the renderer knows the
+    // device's language before the first frame. Seeding English would make the
+    // language pass replace both packs after boot; on a slow phone that is the
+    // window where packs look empty and no character can be made.
+    await ensureSrdContent(port, 'es');
+
+    expect((await readSettings(port)).uiLocale).toBe('es');
+    expect(await readSourceLocale(port, 'srd-5.2.1')).toBe('es');
+    expect(await readSourceLocale(port, 'ember-starters')).toBe('es');
+  });
+
+  it('imports nothing after a first launch in the renderer language', async () => {
+    await ensureSrdContent(port, 'es');
+    const frames: ImportProgress[] = [];
+
+    await ensureSrdContent(port, 'es', (progress) => frames.push(progress));
+
+    expect(frames).toEqual([]);
+  });
+
+  it('re-imports the renderer edition when the bundled content hash changes', async () => {
+    await ensureSrdContent(port, 'es');
+    await port.run(
+      "UPDATE app_setting SET value = 'old' WHERE setting_key = 'srd_content_hash'",
+    );
+
+    await ensureSrdContent(port, 'es');
+
+    expect(await readSourceLocale(port, 'srd-5.2.1')).toBe('es');
+    expect(await readSourceLocale(port, 'ember-starters')).toBe('es');
+    const classes = await port.get<{ n: number }>('SELECT COUNT(*) AS n FROM class');
+    expect(classes?.n).toBe(12);
   });
 
   it('offers the starter premades against the bundled SRD', async () => {

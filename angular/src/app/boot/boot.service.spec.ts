@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 
+import { LocaleService } from '../locale/locale.service';
 import { DatabaseService } from '../shell/database.service';
 
 import { BootService } from './boot.service';
@@ -36,6 +37,7 @@ describe('BootService', () => {
     TestBed.configureTestingModule({
       providers: [
         BootService,
+        { provide: LocaleService, useValue: { locale: signal<'es'>('es') } },
         {
           provide: DatabaseService,
           useValue: {
@@ -53,6 +55,7 @@ describe('BootService', () => {
     void service.start();
 
     expect(prepare).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledWith('es');
     expect(service.status()).toBe('preparing');
     expect(service.error()).toBeNull();
   });

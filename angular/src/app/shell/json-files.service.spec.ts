@@ -40,6 +40,7 @@ const database: DatabaseApi = {
     languages: [],
     backgrounds: [],
     originFeats: [],
+    feats: [],
     startingEquipment: [],
   }),
   listClassOptions: async () => ({ feats: [], spells: [], weapons: [] }),
