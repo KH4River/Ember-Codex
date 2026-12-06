@@ -55,5 +55,6 @@
   "054_armour_class_zero_base.sql": "dd61dfd9dc2d69b3023c12df01c6e208f020dc30c38f85eb9fd385bdbfaae3cd",
   "055_armour_class_heavy_gate.sql": "746ebdbed02213a0879db8486e42d90fb14c0dd81b27cf16ba6374a791a8c09e",
   "056_feat_prereq_text.sql": "da98ecdeaad6890afc595ece17cf58d346d32e9600e8f0ad3f1b3c745aaa4317",
-  "057_feat_choices.sql": "5a87098be45b0cd16609c13d9075e874d0b046b3d68e34a40ba0f31e732a0134"
+  "057_feat_choices.sql": "5a87098be45b0cd16609c13d9075e874d0b046b3d68e34a40ba0f31e732a0134",
+  "058_class_spell_owner.sql": "78ac1a7276e4e04e6e25f949efc2c0766af94e11ce49f9defaf3393526503174"
 }

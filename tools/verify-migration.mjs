@@ -202,6 +202,8 @@ const IMPORT_STEP = {
   species: 2, species_variant: 3, background: 4, class: 5, subclass: 6,
   feat: 7, invocation: 7, duration: 7, feature: 8, spell: 9, resource: 9, metamagic: 9, effect: 10, item: 11,
   starting_equipment_option: 12, ability_action: 12, premade: 13,
+  // Written in the satellite pass, after every content row it joins.
+  class_spell: 14,
 };
 // Every pack-owned table needs a step. A new content table with no step
 // would be silently skipped by the importer, and nothing else would say so.
