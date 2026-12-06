@@ -311,6 +311,7 @@ export const ES = {
   'nav.characters': 'Personajes',
   'nav.main': 'Principal',
   'nav.packs': 'Paquetes',
+  'nav.creation': 'Creación',
   'nav.settings': 'Ajustes',
   'nav.newCharacter': 'Nuevo personaje',
   'settings.title': 'Ajustes',

@@ -1,0 +1,18 @@
+<div class="page creation-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">{{ locale.t({ key: 'homebrew.title' }) }}</h1>
+      <p class="page-subtitle">{{ locale.t({ key: 'homebrew.subtitle' }) }}</p>
+    </div>
+  </header>
+
+  <section class="card authoring-card">
+    <h2 class="card-title">{{ locale.t({ key: 'homebrew.items' }) }}</h2>
+    @if (saved()) {
+      <p class="saved" role="status">{{ locale.t({ key: 'homebrew.saved' }) }}</p>
+    }
+    @if (options(); as options) {
+      <app-homebrew-item-form [options]="options" (saved)="onSaved()" />
+    }
+  </section>
+</div>

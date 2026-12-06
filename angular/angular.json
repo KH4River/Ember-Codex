@@ -61,8 +61,14 @@
                   // whole surface group, because a pastel page cannot inherit
                   // Ember's cream, and that is ~21 kB of CSS against the few
                   // kilobytes the previous ceiling had left.
+                  // The item form moved it last. MatDialog and its overlay are
+                  // the bulk of it, and the two pages that open the form are
+                  // eager: the equipment step and the sheet. A player writes
+                  // content from both, so the dialog cannot be lazy.
+                  // The form's full-surface editors add ~60 kB on top: every
+                  // effect and action field a pack may declare has a control.
                   "maximumWarning": "900kB",
-                  "maximumError": "1250kB"
+                  "maximumError": "1400kB"
                 },
                 {
                   "type": "anyComponentStyle",

@@ -336,6 +336,7 @@
                 [allowCustomEquipment]="creationRules().allowCustomEquipment"
                 (equipmentChanged)="updateEquipment($event)"
                 (allowCustomEquipmentChanged)="updateCustomEquipment($event)"
+                (itemCreated)="addCreatedItem($event)"
               />
             </div>
           </mat-tab>

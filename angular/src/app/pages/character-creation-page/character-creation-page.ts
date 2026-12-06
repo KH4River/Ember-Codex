@@ -102,7 +102,7 @@ import {
   type SpellChoice,
   type SubclassChoice,
 } from '@/models/Character';
-import type { AbilityCode } from '@/models/ContentPack';
+import type { AbilityCode, Ref } from '@/models/ContentPack';
 
 @Component({
   selector: 'app-character-creation-page',
@@ -1086,6 +1086,35 @@ export class CharacterCreationPage implements OnInit {
       ...character,
       rules: { ...character.rules, allowCustomEquipment },
     }));
+  }
+
+  /** The player wrote an item in the equipment step. It joins the catalogue and
+   *  the carried list, so the step shows it without a reload of the page. The
+   *  content read is refreshed because the list is drawn from it, not from the
+   *  character. */
+  protected addCreatedItem(ref: Ref): void {
+    this.character.update((character) => {
+      if (character.items.some((entry) => entry.item === ref)) return character;
+      return {
+        ...character,
+        items: [
+          ...character.items,
+          { item: ref, quantity: 1, equipped: false, attuned: false },
+        ],
+        purchases: [...character.purchases, { item: ref, quantity: 1, costCp: 0 }],
+      };
+    });
+    void this.refreshContent();
+  }
+
+  private async refreshContent(): Promise<void> {
+    try {
+      this.content.set(await this.characters.listCreationContent());
+    } catch (error) {
+      this.problems.set([
+        errorMessage(error, this.locale.t({ key: 'error.characterOperation' })),
+      ]);
+    }
   }
 
   updateLanguages(languages: CharacterLanguage[]): void {

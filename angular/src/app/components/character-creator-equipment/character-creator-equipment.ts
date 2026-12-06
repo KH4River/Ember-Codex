@@ -1,4 +1,7 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
 
 import type {
   CharacterItem,
@@ -9,7 +12,10 @@ import type {
   StartingEquipmentEntry,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
+import type { ItemFormOptions } from '@/models/CustomItem';
 import type { MessageRef } from '@/i18n/messages';
+import { HomebrewItemForm, type CreatedItem } from '@/components/homebrew-item-form/homebrew-item-form';
+import { HomebrewService } from '@/homebrew/homebrew.service';
 import { LocaleService } from '@/locale/locale.service';
 import {
   choiceEntries,
@@ -38,6 +44,7 @@ export interface EquipmentState {
  *  blocked. Custom purchases are a preference; the package is the default. */
 @Component({
   selector: 'app-character-creator-equipment',
+  imports: [MatButtonModule],
   templateUrl: './character-creator-equipment.html',
   styleUrl: './character-creator-equipment.scss',
 })
@@ -53,11 +60,16 @@ export class CharacterCreatorEquipment {
 
   equipmentChanged = output<EquipmentState>();
   allowCustomEquipmentChanged = output<boolean>();
+  /** The ref of an item the player just wrote, so the host can reload the
+   *  content and show it in the list. */
+  itemCreated = output<Ref>();
 
   readonly itemFilter = signal('');
   readonly warning = signal<string | null>(null);
   readonly attunementCap = ATTUNEMENT_CAP;
   protected readonly locale = inject(LocaleService);
+  private readonly dialog = inject(MatDialog);
+  private readonly homebrew = inject(HomebrewService);
   private readonly translate = (message: MessageRef): string =>
     this.locale.t(message);
   /** A nested pick lives here while the step is open; the character stores
@@ -235,6 +247,19 @@ export class CharacterCreatorEquipment {
 
   setCustomEquipment(checked: boolean): void {
     this.allowCustomEquipmentChanged.emit(checked);
+  }
+
+  /** The item form, over this step. The view owns the dialog; the form only
+   *  writes the row. */
+  async newItem(): Promise<void> {
+    const options = await this.homebrew.itemFormOptions();
+    const ref = this.dialog.open<HomebrewItemForm, ItemFormOptions, CreatedItem>(
+      HomebrewItemForm,
+      { data: options, width: '44rem', maxWidth: '95vw' },
+    );
+    const created = await firstValueFrom(ref.afterClosed());
+    if (created === undefined || created === null) return;
+    this.itemCreated.emit(created.ref);
   }
 
   packageQuantity(ref: Ref): number {

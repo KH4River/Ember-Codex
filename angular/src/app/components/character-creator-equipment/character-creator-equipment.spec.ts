@@ -1,4 +1,10 @@
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { ReplaySubject } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+
+import { HomebrewItemForm, type CreatedItem } from '@/components/homebrew-item-form/homebrew-item-form';
+import { HomebrewService } from '@/homebrew/homebrew.service';
 
 import type {
   CharacterItem,
@@ -20,6 +26,7 @@ function detail(ref: string, name: string, requiresAttunement: boolean): ItemDet
     weight: 1,
     costCp: 100,
     requiresAttunement,
+    description: null,
     weapon: null,
     armour: null,
   };
@@ -277,5 +284,60 @@ describe('CharacterCreatorEquipment', () => {
       { item: 'my-homebrew/ring-one', quantity: 2, costCp: 200 },
     ]);
     expect(fixture.componentInstance.warning()).toContain('only');
+  });
+
+  it('offers the item form even when custom purchases are switched off', async () => {
+    const fixture = await create([], { allowCustomEquipment: false });
+
+    const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+    const author = buttons.find((button) => (button.textContent ?? '').includes('New item'));
+
+    expect(author).toBeDefined();
+  });
+
+  it('opens the item form and hands the new ref to the host', async () => {
+    const afterClosed = new ReplaySubject<CreatedItem | undefined>(1);
+    const open = vi.fn(() => ({ afterClosed: () => afterClosed.asObservable() }));
+    const itemFormOptions = vi.fn(async () => ({
+      abilities: [],
+      categories: [],
+      damageTypes: [],
+      masteries: [],
+      properties: [],
+      rollScopes: [],
+      conditions: [],
+      languages: [],
+      classes: [],
+      ammunition: [],
+    }));
+
+    await TestBed.configureTestingModule({
+      imports: [CharacterCreatorEquipment],
+      providers: [
+        { provide: MatDialog, useValue: { open } },
+        { provide: HomebrewService, useValue: { itemFormOptions } },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(CharacterCreatorEquipment);
+    fixture.componentRef.setInput('content', content);
+    fixture.componentRef.setInput('classPackages', []);
+    fixture.componentRef.setInput('backgroundPackages', []);
+    fixture.componentRef.setInput('items', []);
+    fixture.componentRef.setInput('goldCp', 0);
+    fixture.componentRef.setInput('startingOptions', []);
+    fixture.componentRef.setInput('purchases', []);
+    fixture.componentRef.setInput('allowCustomEquipment', false);
+
+    const emitted: string[] = [];
+    fixture.componentInstance.itemCreated.subscribe((ref) => emitted.push(ref));
+
+    const pending = fixture.componentInstance.newItem();
+    afterClosed.next({ ref: 'ember-custom/key', input: { name: 'Rusty Key', weight: 0, costCp: 0, requiresAttunement: false } });
+    afterClosed.complete();
+    await pending;
+
+    expect(open).toHaveBeenCalledWith(HomebrewItemForm, expect.objectContaining({ data: expect.anything() }));
+    expect(emitted).toEqual(['ember-custom/key']);
   });
 });

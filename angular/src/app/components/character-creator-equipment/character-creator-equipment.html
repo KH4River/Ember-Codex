@@ -129,6 +129,10 @@
     />
     {{ locale.t({ key: 'creation.equipment.allowCustom' }) }}
   </label>
+  <!-- Authoring is not a purchase preference: the button stands on its own. -->
+  <button mat-button type="button" (click)="newItem()">
+    {{ locale.t({ key: 'homebrew.newItem' }) }}
+  </button>
   @if (customAllowed()) {
     <p class="hint">
       {{

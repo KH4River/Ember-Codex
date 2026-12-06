@@ -1,0 +1,148 @@
+.item-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+
+// Two columns of small fields; a name, a description and a select need the
+// whole width to stay readable on a phone.
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-md);
+  width: 100%;
+}
+
+.grid > .wide,
+.grid > mat-form-field.wide {
+  grid-column: 1 / -1;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  min-width: 0;
+}
+
+.field span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-md);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.block {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--gap-md);
+  margin: 0;
+}
+
+.block legend {
+  padding-inline: var(--gap-sm);
+}
+
+.block .grid {
+  margin-block-start: var(--gap-sm);
+}
+
+.problems {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  color: var(--damage);
+}
+
+.full-toggle {
+  align-self: flex-start;
+}
+
+/* One effect or action is a bordered block of its own, so two of them read as
+   two things; a step inside one is dashed, because it belongs to the block. */
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  margin-block-start: var(--gap-md);
+  padding: var(--gap-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.entry.step {
+  border-style: dashed;
+}
+
+.entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm);
+}
+
+.entry h5 {
+  margin: var(--gap-sm) 0 0;
+  font: var(--mat-sys-label-large);
+}
+
+/* A row of small controls: a select, a number and a remove button wrap rather
+   than squeeze the label out. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.row > .field {
+  flex: 1 1 6rem;
+}
+
+.row > mat-form-field {
+  flex: 1 1 8rem;
+}
+
+.row > .wide {
+  flex-basis: 100%;
+}
+
+.add-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-sm);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--gap-sm);
+}
+
+@media (max-width: 40rem) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
