@@ -165,8 +165,12 @@ export function deriveSheet(sheet: SheetData): SheetDerived {
     let total = modifier;
     if (pick?.proficient === true) total += proficiencyBonus;
     if (pick?.expertise === true) total += proficiencyBonus;
-    total += effectRollBonus(effects, ['ability_check'], skill.ability, context(proficient))
-      .modifier;
+    total += effectRollBonus(
+      effects,
+      ['ability_check', 'skill_check'],
+      skill.ability,
+      context(proficient),
+    ).modifier;
     return {
       ref: skill.ref,
       name: skill.name,
@@ -177,11 +181,35 @@ export function deriveSheet(sheet: SheetData): SheetDerived {
     };
   });
 
+  /** Whether the initiative roll already adds a proficiency bonus, which is
+   *  what Alert gives it. A half-proficiency row (Jack of All Trades) must not
+   *  stack on that. */
+  const initiativeProficient = effects.some((effect) =>
+    effect.rollModifiers.some(
+      (roll) =>
+        roll.scope === 'initiative' &&
+        roll.kind === 'proficiency' &&
+        (roll.when === null || conditionHolds(roll.when, context(false))),
+    ),
+  );
+  /** Initiative is a DEX ability check, and one you cannot be proficient in
+   *  except through a feat, so a skill-check row such as Jack of All Trades
+   *  reaches it unless Alert already supplies the proficiency bonus. */
+  const initiative =
+    dexterity +
+    effectRollBonus(
+      effects,
+      ['initiative', 'ability_check', 'skill_check'],
+      'DEX',
+      context(initiativeProficient),
+    ).modifier;
+
   return {
     proficiencyBonus,
     armourClass: character.rules.armourClassOverride ?? baseArmourClass,
     armourClassBase: baseArmourClass,
-    initiative: dexterity,
+    initiative,
+    initiativeProficient,
     speed: character.rules.speedOverride ?? baseSpeed,
     speedBase: baseSpeed,
     speeds: shownSpeeds,

@@ -279,6 +279,7 @@ export const EN = {
   'sheet.interval.permanent': 'permanent',
   'sheet.scope.initiative': 'initiative',
   'sheet.scope.abilityCheck': 'ability check',
+  'sheet.scope.skillCheck': 'skill check',
   'sheet.scope.save': 'save',
   'sheet.scope.attackRoll': 'attack roll',
   'sheet.scope.weaponAttack': 'weapon attack',

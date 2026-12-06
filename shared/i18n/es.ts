@@ -279,6 +279,7 @@ export const ES = {
   'sheet.interval.permanent': 'permanente',
   'sheet.scope.initiative': 'iniciativa',
   'sheet.scope.abilityCheck': 'prueba de característica',
+  'sheet.scope.skillCheck': 'prueba de habilidad',
   'sheet.scope.save': 'salvación',
   'sheet.scope.attackRoll': 'tirada de ataque',
   'sheet.scope.weaponAttack': 'ataque con arma',

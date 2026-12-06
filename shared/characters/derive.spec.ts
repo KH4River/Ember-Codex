@@ -441,7 +441,7 @@ describe('derived character values', () => {
     const jack = effect({
       rollModifiers: [
         {
-          scope: 'ability_check',
+          scope: 'skill_check',
           ability: null,
           kind: 'proficiency',
           amount: 0,
@@ -471,9 +471,35 @@ describe('derived character values', () => {
     // Level 5 gives a proficiency bonus of 3, so half of it is 1.
     expect(stealth?.modifier).toBe(abilityModifier(15) + 3);
     expect(arcana?.modifier).toBe(abilityModifier(10) + 1);
+    // Initiative is an ability check treated as a skill check here, and the
+    // save does not take it.
+    expect(derived.initiativeProficient).toBe(false);
+    expect(derived.initiative).toBe(abilityModifier(15) + 1);
     expect(derived.saves.find((save) => save.ability === 'DEX')?.modifier).toBe(
       abilityModifier(15),
     );
+  });
+
+  it('gives initiative the proficiency bonus once when Alert supplies it', () => {
+    const alert = effect({
+      rollModifiers: [rollModifier({ scope: 'initiative', kind: 'proficiency' })],
+    });
+    const jack = effect({
+      rollModifiers: [
+        rollModifier({
+          scope: 'skill_check',
+          kind: 'proficiency',
+          multiplier: { numerator: 1, denominator: 2 },
+          when: { kind: 'not_proficient' },
+        }),
+      ],
+    });
+    const derived = deriveSheet(basicSheet({ effects: [jack, alert] }));
+
+    // Level 5, so Alert adds 3. Jack of All Trades sees a roll that already
+    // adds proficiency and must not stack its half bonus on top.
+    expect(derived.initiativeProficient).toBe(true);
+    expect(derived.initiative).toBe(abilityModifier(15) + 3);
   });
 
   it('scales an ability or level basis by its fraction, and skips a conditional row without a context', () => {
