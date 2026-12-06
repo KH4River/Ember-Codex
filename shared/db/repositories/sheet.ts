@@ -69,10 +69,17 @@ export async function loadSheet(
   // features its classes, subclass, species and background reach.
   const owned = await readOwnedFeatures(port, character);
   const items = await readSheetItems(port, character);
-  const spells = await readSheetSpells(port, character);
+  const spells = await readSheetSpells(port, character, owned.levels);
   const classes = await readSheetClasses(port, character);
   const training = await readSheetTraining(port, character, owned.levels);
-  const effects = await readSheetEffects(port, id, character, owned.levels, owned.contents);
+  const effects = await readSheetEffects(
+    port,
+    id,
+    character,
+    owned.levels,
+    owned.contents,
+    spells,
+  );
   const metamagics = await readMetamagics(port);
   const spellFreeCasts = await readSpellFreeCasts(port);
   const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
@@ -461,6 +468,7 @@ async function readSheetEffects(
   character: SheetData['character'],
   ownedFeatures: ReadonlyMap<Ref, number>,
   features: readonly SheetFeatureContent[],
+  spells: readonly SheetSpellContent[],
 ): Promise<SheetEffect[]> {
   const links: EffectOwnerLink[] = [];
   const featureRows = await port.all<{
@@ -559,11 +567,7 @@ async function readSheetEffects(
        JOIN spell s ON s.id = se.spell_id
        LEFT JOIN source so ON so.id = s.source_id`,
   );
-  const knownSpells = new Set([
-    ...character.spells.map((entry) => entry.spell),
-    ...character.cantrips.map((entry) => entry.spell),
-    ...character.grantedSpells.map((entry) => entry.spell),
-  ]);
+  const knownSpells = new Set(spells.map((spell) => spell.ref));
   for (const row of spellRows) {
     const ref = reference(row.owner, row.slug);
     if (!knownSpells.has(ref)) continue;
@@ -1525,7 +1529,12 @@ async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRoll
   const entryFor = (spellId: number): SpellRolls => {
     const existing = rolls.get(spellId);
     if (existing !== undefined) return existing;
-    const created: SpellRolls = { ...NO_ROLLS, damage: [], scaling: [] };
+    const created: SpellRolls = {
+      ...NO_ROLLS,
+      damage: [],
+      damageTypeChoices: [],
+      scaling: [],
+    };
     rolls.set(spellId, created);
     return created;
   };
@@ -1566,6 +1575,7 @@ async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRoll
 async function readSheetSpells(
   port: DatabasePort,
   character: SheetData['character'],
+  ownedLevels: ReadonlyMap<Ref, number>,
 ): Promise<SheetSpellContent[]> {
   const rows = await port.all<SpellRow>(
     `SELECT s.id, s.slug, s.name, o.slug AS owner, s.spell_level, s.school,
@@ -1577,6 +1587,22 @@ async function readSheetSpells(
   );
   const rolls = await readSpellRolls(port);
   const byRef = new Map(rows.map((row) => [reference(row.owner, row.slug), row]));
+  const grantedRows = await port.all<{
+    feature_slug: string;
+    feature_owner: string | null;
+    spell_slug: string;
+    spell_owner: string | null;
+    grant_level: number | null;
+  }>(
+    `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
+            s.slug AS spell_slug, so.slug AS spell_owner, gs.grant_level
+       FROM granted_spell gs
+       JOIN feature f ON f.id = gs.feature_id
+       LEFT JOIN source fo ON fo.id = f.source_id
+       JOIN spell s ON s.id = gs.spell_id
+       LEFT JOIN source so ON so.id = s.source_id
+      ORDER BY fo.slug, f.slug, so.slug, s.slug`,
+  );
   const spells: SheetSpellContent[] = [];
   for (const entry of character.spells) {
     const row = byRef.get(entry.spell);
@@ -1588,7 +1614,7 @@ async function readSheetSpells(
         {
           prepared: entry.prepared,
           inSpellbook: entry.inSpellbook,
-          granted: false,
+          granted: entry.granted === true,
         },
         rolls.get(row.id) ?? NO_ROLLS,
       ),
@@ -1625,6 +1651,33 @@ async function readSheetSpells(
           inSpellbook: false,
           granted: true,
         },
+        rolls.get(row.id) ?? NO_ROLLS,
+      ),
+    );
+  }
+  // A granted spell is derived from the feature that owns it, not stored on
+  // the character. A swap in character_granted_spell replaces the one grant
+  // it names; the feature's other grants still show.
+  const swapped = new Map(
+    character.grantedSpells.map((entry) => [entry.feature, entry.spell]),
+  );
+  const shown = new Set(spells.map((spell) => spell.ref));
+  for (const grant of grantedRows) {
+    const feature = reference(grant.feature_owner, grant.feature_slug);
+    const ownerLevel = ownedLevels.get(feature);
+    if (ownerLevel === undefined) continue;
+    if (grant.grant_level !== null && grant.grant_level > ownerLevel) continue;
+    const spellRef = reference(grant.spell_owner, grant.spell_slug);
+    if (swapped.get(feature) === spellRef) continue;
+    if (shown.has(spellRef)) continue;
+    const row = byRef.get(spellRef);
+    if (row === undefined) continue;
+    shown.add(spellRef);
+    spells.push(
+      spellContent(
+        row,
+        null,
+        { prepared: false, inSpellbook: false, granted: true },
         rolls.get(row.id) ?? NO_ROLLS,
       ),
     );

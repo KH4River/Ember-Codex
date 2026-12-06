@@ -203,6 +203,22 @@ describe('sheet repository', () => {
     ]);
   });
 
+  it('offers a damage type only on the spells that name it as a choice', async () => {
+    await port.exec(
+      `INSERT INTO spell_damage_type (spell_id, damage_type_id, selection, delivery)
+         VALUES ((SELECT id FROM spell WHERE slug = 'guiding-bolt'),
+                 (SELECT id FROM damage_type WHERE slug = 'radiant'), 'choice', 'cast')`,
+    );
+    await saveCharacter(port, characterFixture);
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    const choicesFor = (ref: string) =>
+      sheet?.spells.find((spell) => spell.ref === ref)?.damageTypeChoices;
+
+    expect(choicesFor('my-homebrew/guiding-bolt')).toEqual(['radiant']);
+    expect(choicesFor('my-homebrew/word-of-light')).toEqual([]);
+  });
+
   it('counts half and third progression at the rounded-down level', async () => {
     const half = caster([{ class: 'my-homebrew/half-caster', level: 5, subclass: null }]);
     await saveCharacter(port, half);
@@ -612,6 +628,24 @@ describe('sheet repository', () => {
     const spells = (await loadSheet(port, characterFixture.uuid))?.spells ?? [];
 
     expect(spells.map((spell) => spell.ref)).not.toContain('my-homebrew/starfall');
+  });
+
+  it('derives the spell a subclass feature grants at its class level', async () => {
+    await port.exec(
+      `INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable)
+         VALUES ((SELECT id FROM feature WHERE slug = 'improved-critical'),
+                 (SELECT id FROM spell WHERE slug = 'fireball'), 3, 0)`,
+    );
+    await saveCharacter(port, characterFixture);
+
+    const spells = (await loadSheet(port, characterFixture.uuid))?.spells ?? [];
+
+    expect(spells.find((spell) => spell.ref === 'srd-lite/fireball')).toMatchObject({
+      classRef: null,
+      prepared: false,
+      inSpellbook: false,
+      granted: true,
+    });
   });
 
   it('round-trips the combat state the tracker saves', async () => {
