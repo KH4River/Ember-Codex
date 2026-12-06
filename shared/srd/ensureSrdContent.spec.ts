@@ -49,6 +49,18 @@ describe('built-in SRD content', () => {
     });
   });
 
+  it('fills the round count of a spell an older import wrote without one', async () => {
+    await ensureSrdContent(port);
+    await port.run('UPDATE spell SET duration_rounds = NULL');
+
+    await ensureSrdContent(port);
+
+    const row = await port.get<{ duration_rounds: number | null }>(
+      "SELECT duration_rounds FROM spell WHERE slug = 'bless'",
+    );
+    expect(row?.duration_rounds).toBe(10);
+  });
+
   it('re-imports the SRD when the bundled content hash changes', async () => {
     await ensureSrdContent(port);
     await port.run(

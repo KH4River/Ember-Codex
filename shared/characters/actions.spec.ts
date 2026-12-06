@@ -82,6 +82,7 @@ function item(
     requiresAttunement: false,
     isMagicalItem: false,
     hasEffects: false,
+    description: null,
     armour: null,
     weapon: weapon(),
     ...overrides,
@@ -99,6 +100,7 @@ function spell(overrides: Partial<SheetSpellContent> = {}): SheetSpellContent {
     castingTime: '1 action',
     range: '60 feet',
     duration: 'Instantaneous',
+    durationRounds: null,
     components: 'V, S',
     description: null,
     classRef: 'test/mage',
@@ -399,7 +401,7 @@ describe('derived actions', () => {
     });
   });
 
-  it('gives a concentration spell the duration its text prints', () => {
+  it('gives a concentration spell the round count stored for it', () => {
     const derived = deriveActions(
       input({
         classes: [mage()],
@@ -407,6 +409,7 @@ describe('derived actions', () => {
           spell({
             concentration: true,
             duration: 'Concentration, up to 1 minute',
+            durationRounds: 10,
           }),
         ],
       }),
@@ -415,8 +418,8 @@ describe('derived actions', () => {
     const cast = actionFor(derived, 'spell:test/spell:test/mage');
     const effect = cast.steps.find((step) => step.concentration);
     expect(effect?.duration).toEqual({
-      kind: 'minutes',
-      amount: 1,
+      kind: 'rounds',
+      amount: 10,
       expiresOn: 'turn_end',
     });
   });
@@ -463,7 +466,7 @@ describe('derived actions', () => {
     const derived = deriveActions(
       input({
         classes: [mage()],
-        spells: [spell({ name: 'Shield', duration: '1 round' })],
+        spells: [spell({ name: 'Shield', duration: '1 round', durationRounds: 1 })],
         effects: [ward],
       }),
     );

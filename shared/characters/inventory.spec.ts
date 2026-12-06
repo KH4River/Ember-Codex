@@ -24,6 +24,7 @@ const item = (overrides: Partial<SheetItemContent> = {}): SheetItemContent => ({
   requiresAttunement: false,
   isMagicalItem: false,
   hasEffects: false,
+  description: null,
   armour: null,
   weapon: null,
   ...overrides,

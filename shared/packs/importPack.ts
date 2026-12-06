@@ -6,6 +6,7 @@ import {
   upsertPackSource,
   type PackSourceRow,
 } from '../db/repositories/sources';
+import { durationRoundsFromProse } from '../characters/combat';
 import type {
   PackArmour,
   PackBackground,
@@ -2135,6 +2136,7 @@ async function writeSpells(
           'casting_time',
           'spell_range',
           'duration',
+          'duration_rounds',
           'concentration',
           'ritual',
           'verbal',
@@ -2150,6 +2152,7 @@ async function writeSpells(
           spell.castingTime,
           spell.spellRange,
           spell.duration,
+          durationRoundsFromProse(spell.duration),
           bool(spell.concentration),
           bool(spell.ritual),
           bool(spell.verbal),

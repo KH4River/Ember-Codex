@@ -584,6 +584,23 @@ describe('importing a pack', () => {
     expect(exported.effects[0].recharge.interval).toBe('permanent');
   });
 
+  it('stores the round count a spell duration prints', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      spells: [
+        aSpell({ key: 'bless', name: 'Bless', duration: 'Concentration, up to 1 minute' }),
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const row = await port.get<{ duration_rounds: number | null }>(
+      'SELECT duration_rounds FROM spell WHERE slug = ?',
+      ['bless'],
+    );
+    expect(row?.duration_rounds).toBe(10);
+  });
+
   it('round-trips the conditional bases, fractions and ability filters', async () => {
     const pack: PackFile = {
       ...anEnvelope(),

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   concentrationSaveDc,
+  deathSaveState,
   durationFromProse,
+  durationFromRounds,
+  durationRoundsFromProse,
   durationToRounds,
   isInstantaneous,
   nextRound,
@@ -72,6 +75,49 @@ describe('combat engine', () => {
     expect(durationFromProse('Instantaneous')).toBeNull();
     expect(isInstantaneous('Instantaneous')).toBe(true);
     expect(isInstantaneous('Concentration, up to 1 minute')).toBe(false);
+  });
+
+  it('reads the duration the Spanish edition prints as prose', () => {
+    expect(durationFromProse('Concentración, hasta 1 minuto')).toEqual({
+      kind: 'minutes',
+      amount: 1,
+      expiresOn: 'turn_end',
+    });
+    expect(durationFromProse('Concentración, hasta 10 minutos')).toEqual({
+      kind: 'minutes',
+      amount: 10,
+      expiresOn: 'turn_end',
+    });
+    expect(durationFromProse('Concentración, hasta 6 asaltos')).toEqual({
+      kind: 'rounds',
+      amount: 6,
+      expiresOn: 'turn_end',
+    });
+    expect(durationFromProse('Concentración, hasta 2 horas')).toEqual({
+      kind: 'hours',
+      amount: 2,
+      expiresOn: 'turn_end',
+    });
+    expect(durationFromProse('Hasta que sea disipado')).toEqual({ kind: 'until_dispelled' });
+    expect(durationFromProse('Hasta que sea disipado o se active')).toEqual({
+      kind: 'until_dispelled',
+    });
+    expect(durationFromProse('Permanente')).toEqual({ kind: 'permanent' });
+    expect(durationFromProse('Especial')).toBeNull();
+    expect(isInstantaneous('Instantáneo')).toBe(true);
+    expect(isInstantaneous('Concentración, hasta 1 minuto')).toBe(false);
+  });
+
+  it('turns a printed duration into the rounds the tracker uses', () => {
+    expect(durationRoundsFromProse('Concentración, hasta 1 minuto')).toBe(10);
+    expect(durationRoundsFromProse('6 asaltos')).toBe(6);
+    expect(durationRoundsFromProse('Hasta que sea disipado')).toBeNull();
+    expect(durationRoundsFromProse('Instantaneous')).toBeNull();
+    expect(durationFromRounds(10)).toEqual({
+      kind: 'rounds',
+      amount: 10,
+      expiresOn: 'turn_end',
+    });
   });
 
   it('ticks only the boundary the effect names', () => {
@@ -239,6 +285,13 @@ describe('death saves', () => {
   it('names the third success Stable and the third failure Dead', () => {
     expect(resolveDeathSave({ successes: 2, failures: 0 }, d20(12)).code).toBe('stable');
     expect(resolveDeathSave({ successes: 0, failures: 2 }, d20(4)).code).toBe('dead');
+  });
+
+  it('turns three successes into stable and three failures into dead', () => {
+    expect(deathSaveState({ successes: 2, failures: 2 })).toBe('rolling');
+    expect(deathSaveState({ successes: 3, failures: 0 })).toBe('stable');
+    expect(deathSaveState({ successes: 0, failures: 3 })).toBe('dead');
+    expect(deathSaveState({ successes: 3, failures: 3 })).toBe('dead');
   });
 
   it('restarts the saves when damage breaks a stable character', () => {

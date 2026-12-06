@@ -1317,13 +1317,14 @@ async function readSheetItems(
     requires_attunement: number;
     is_magical_item: number;
     has_effects: number;
+    description: string | null;
     armour_type: ArmourChoice['type'] | null;
     base_ac: number | null;
     max_dex_bonus: number | null;
     stealth_disadvantage: number | null;
   }>(
     `SELECT i.slug, i.name, o.slug AS owner, i.weight, i.cost_cp,
-            i.requires_attunement, i.is_magical_item,
+            i.requires_attunement, i.is_magical_item, i.description,
             EXISTS (SELECT 1 FROM item_effect ie WHERE ie.item_id = i.id) AS has_effects,
             a.armour_type, a.base_ac, a.max_dex_bonus, a.stealth_disadvantage
        FROM item i
@@ -1371,6 +1372,7 @@ async function readSheetItems(
       requiresAttunement: row.requires_attunement === 1,
       isMagicalItem: row.is_magical_item === 1,
       hasEffects: row.has_effects === 1,
+      description: row.description,
       armour: armourOf(row),
       weapon: weaponOf(ref, weapons, properties),
     });
@@ -1451,6 +1453,7 @@ interface SpellRow {
   casting_time: string;
   spell_range: string;
   duration: string;
+  duration_rounds: number | null;
   concentration: number;
   ritual: number;
   verbal: number;
@@ -1579,7 +1582,7 @@ async function readSheetSpells(
 ): Promise<SheetSpellContent[]> {
   const rows = await port.all<SpellRow>(
     `SELECT s.id, s.slug, s.name, o.slug AS owner, s.spell_level, s.school,
-            s.casting_time, s.spell_range, s.duration, s.concentration,
+            s.casting_time, s.spell_range, s.duration, s.duration_rounds, s.concentration,
             s.ritual, s.verbal, s.somatic, s.material, s.description
        FROM spell s
        LEFT JOIN source o ON o.id = s.source_id
@@ -1701,6 +1704,7 @@ function spellContent(
     castingTime: row.casting_time,
     range: row.spell_range,
     duration: row.duration,
+    durationRounds: row.duration_rounds,
     components: componentText(row),
     description: row.description,
     classRef,

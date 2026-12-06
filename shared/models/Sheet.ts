@@ -422,6 +422,7 @@ export interface ActionDetail {
 export type EffectRollScope =
   | 'initiative'
   | 'ability_check'
+  | 'skill_check'
   | 'save'
   | 'attack_roll'
   | 'weapon_attack'
@@ -638,6 +639,8 @@ export interface SheetItemContent {
   isMagicalItem: boolean;
   /** The item carries an effect, so it can change a stat or a roll. */
   hasEffects: boolean;
+  /** The pack's prose, or the description a player typed. */
+  description: string | null;
   armour: ArmourChoice | null;
   weapon: SheetWeaponContent | null;
 }
@@ -668,6 +671,8 @@ export interface SheetSpellContent {
   castingTime: string;
   range: string;
   duration: string;
+  /** The rounds the duration ticks; null when the effect never ticks. */
+  durationRounds: number | null;
   /** "V, S, M" in that order; empty when the spell needs no component. */
   components: string;
   description: string | null;
@@ -775,6 +780,8 @@ export interface SheetDerived {
   skills: SkillSummary[];
   passives: PassiveSummary[];
   spellcasting: SpellcastingSummary[];
+  /** Whether the initiative roll already adds a proficiency bonus (Alert). */
+  initiativeProficient: boolean;
 }
 
 /** One movement mode as the derived panel prints it. */

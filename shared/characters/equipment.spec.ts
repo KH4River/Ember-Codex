@@ -25,6 +25,7 @@ const longsword: ItemDetail = {
   weight: 3,
   costCp: 1500,
   requiresAttunement: false,
+  description: null,
   weapon: {
     ref: 'pack/longsword',
     name: 'Longsword',
@@ -43,6 +44,7 @@ const chainShirt: ItemDetail = {
   weight: 20,
   costCp: 5000,
   requiresAttunement: false,
+  description: null,
   weapon: null,
   armour: {
     type: 'medium',
@@ -58,6 +60,7 @@ const dagger: ItemDetail = {
   weight: 1,
   costCp: 200,
   requiresAttunement: false,
+  description: null,
   weapon: {
     ref: 'pack/dagger',
     name: 'Dagger',
@@ -76,6 +79,7 @@ const rope: ItemDetail = {
   weight: 5,
   costCp: 100,
   requiresAttunement: false,
+  description: null,
   weapon: null,
   armour: null,
 };
@@ -86,6 +90,7 @@ const spyglass: ItemDetail = {
   weight: 1,
   costCp: 100000,
   requiresAttunement: false,
+  description: null,
   weapon: null,
   armour: null,
 };

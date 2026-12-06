@@ -526,6 +526,7 @@ describe('creation choices', () => {
       weight: 3,
       costCp: 1500,
       requiresAttunement: false,
+      description: null,
       weapon: {
         ref: 'my-homebrew/longsword',
         name: 'Longsword',
@@ -543,6 +544,7 @@ describe('creation choices', () => {
       weight: 20,
       costCp: 5000,
       requiresAttunement: false,
+      description: null,
       weapon: null,
       armour: {
         type: 'medium',

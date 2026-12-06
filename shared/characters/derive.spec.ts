@@ -102,6 +102,7 @@ function armourItem(
     requiresAttunement: false,
     isMagicalItem: false,
     hasEffects: false,
+    description: null,
     armour: { type, baseAc, maxDexBonus, stealthDisadvantage: false },
     weapon: null,
   };
@@ -199,6 +200,7 @@ describe('derived character values', () => {
           requiresAttunement: false,
           isMagicalItem: false,
           hasEffects: false,
+          description: null,
           armour: { type: 'medium', baseAc: 13, maxDexBonus: 2, stealthDisadvantage: false },
           weapon: null,
         },
@@ -210,6 +212,7 @@ describe('derived character values', () => {
           requiresAttunement: false,
           isMagicalItem: false,
           hasEffects: false,
+          description: null,
           armour: { type: 'shield', baseAc: 2, maxDexBonus: null, stealthDisadvantage: false },
           weapon: null,
         },

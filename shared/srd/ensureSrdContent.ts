@@ -8,6 +8,7 @@ import { importPack, type ImportProgress, type ImportProgressHandler } from '../
 import { applyContentLanguage } from './contentLanguage';
 import { SRD_PACK_ES_JSON } from './srdPackEs';
 import { SRD_PACK_JSON } from './srdPack';
+import { backfillSpellDurations } from './spellDurations';
 import { STARTER_PACK_ES_JSON } from './starterPackEs';
 import { STARTER_PACK_JSON, STARTER_PACK_KEY } from './starterPack';
 
@@ -56,6 +57,9 @@ export async function ensureSrdContent(
   await ensureSrdPack(port, locale, report(0, 70), t);
   await ensureStarterPack(port, locale, report(70, 80), t);
   await applyContentLanguage(port, locale, report(80, 100), t);
+  // The column arrived after the packs did, so fill what the prose can express
+  // for rows an older import wrote. A row this cannot read keeps NULL.
+  await backfillSpellDurations(port);
   // A stage with nothing to do emits nothing, so a first launch in the shipped
   // language would stop at the starter's boundary. Close the bar once.
   if (lastPercent > 0 && lastPercent < 100) {

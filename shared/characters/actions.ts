@@ -29,7 +29,7 @@ import type {
   SheetTraining,
   SheetWeaponContent,
 } from '../models/Sheet';
-import { durationFromProse, isInstantaneous } from './combat';
+import { durationFromRounds, isInstantaneous } from './combat';
 import type { ResourceContext } from './combat';
 import { abilityModifier, effectiveAbilityScore } from './derive';
 
@@ -577,7 +577,12 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     !isInstantaneous(spell.duration) &&
     spellEffects.length === 0
   ) {
-    steps.push(concentrationStep(spell.name, durationFromProse(spell.duration)));
+    steps.push(
+      concentrationStep(
+        spell.name,
+        spell.durationRounds === null ? null : durationFromRounds(spell.durationRounds),
+      ),
+    );
   }
   if (steps.length === 0) steps.push(noteStep(message('action.spell.cast', { name: spell.name })));
 
@@ -936,7 +941,7 @@ function spellEffectStep(effect: SheetEffect, spell: SheetSpellContent): ActionS
     damage: [],
     dice: null,
     note: null,
-    duration: durationFromProse(spell.duration),
+    duration: spell.durationRounds === null ? null : durationFromRounds(spell.durationRounds),
     condition: null,
     effect: effect.ref,
     concentration: spell.concentration,

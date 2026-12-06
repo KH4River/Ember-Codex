@@ -608,6 +608,7 @@ describe('sheet repository', () => {
       school: 'evocation',
       castingTime: '1 action',
       range: '120 feet',
+      durationRounds: 1,
       components: 'V, S',
       classRef: 'my-homebrew/star-priest',
       prepared: true,
@@ -1081,6 +1082,7 @@ describe('sheet repository', () => {
     );
     expect(withEffect?.items.find((item) => item.ref === 'my-homebrew/ember-dagger')).toMatchObject({
       costCp: 500,
+      description: 'A blade that never cools.',
       requiresAttunement: true,
       isMagicalItem: true,
       hasEffects: true,

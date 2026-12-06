@@ -476,6 +476,8 @@ export interface ItemDetail extends ContentChoice {
   weight: number;
   costCp: number;
   requiresAttunement: boolean;
+  /** The pack's prose, or the description a player typed. Null when neither. */
+  description: string | null;
   weapon: WeaponChoice | null;
   armour: ArmourChoice | null;
 }

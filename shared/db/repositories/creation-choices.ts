@@ -1144,6 +1144,7 @@ interface ItemRow extends OwnedRow {
   weight: number;
   costCp: number;
   requiresAttunement: number;
+  description: string | null;
   armourType: ArmourType | null;
   baseAc: number | null;
   maxDexBonus: number | null;
@@ -1153,7 +1154,8 @@ interface ItemRow extends OwnedRow {
 async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
   const rows = await port.all<ItemRow>(
     `SELECT i.id, i.slug, i.name, i.weight, i.cost_cp AS costCp,
-            i.requires_attunement AS requiresAttunement, o.slug AS owner,
+            i.requires_attunement AS requiresAttunement, i.description,
+            o.slug AS owner,
             a.armour_type AS armourType, a.base_ac AS baseAc,
             a.max_dex_bonus AS maxDexBonus,
             a.stealth_disadvantage AS stealthDisadvantage
@@ -1170,6 +1172,7 @@ async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
     weight: row.weight,
     costCp: row.costCp,
     requiresAttunement: row.requiresAttunement === 1,
+    description: row.description,
     weapon: weapons.get(row.id) ?? null,
     armour: armourChoice(row),
   }));

@@ -511,16 +511,16 @@ INSERT INTO condition (source_id, slug, name, description) VALUES
 
 -- srd-lite owns nothing but the one spell another pack points at.
 INSERT INTO spell (source_id, slug, name, spell_level, school, casting_time, spell_range,
-                   duration, concentration, ritual, verbal, somatic, material,
+                   duration, duration_rounds, concentration, ritual, verbal, somatic, material,
                    material_cost_cp, description) VALUES
   ((SELECT id FROM source WHERE slug = 'srd-lite'), 'fireball', 'Fireball', 3, 'evocation',
-   '1 action', '150 feet', 'Instantaneous', 0, 0, 1, 1, 0, 0, NULL),
+   '1 action', '150 feet', 'Instantaneous', NULL, 0, 0, 1, 1, 0, 0, NULL),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'guiding-bolt', 'Guiding Bolt', 1, 'evocation',
-   '1 action', '120 feet', '1 round', 0, 0, 1, 1, 0, 0, NULL),
+   '1 action', '120 feet', '1 round', 1, 0, 0, 1, 1, 0, 0, NULL),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'starfall', 'Starfall', 5, 'evocation',
-   '1 action', '120 feet', 'Instantaneous', 0, 0, 1, 1, 1, 0, 'A falling star burns where it lands.'),
+   '1 action', '120 feet', 'Instantaneous', NULL, 0, 0, 1, 1, 1, 0, 'A falling star burns where it lands.'),
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'word-of-light', 'Word of Light', 0, 'evocation',
-   '1 action', '30 feet', '1 round', 0, 0, 1, 0, 0, 0, NULL);
+   '1 action', '30 feet', '1 round', 1, 0, 0, 1, 0, 0, 0, NULL);
 
 INSERT INTO species (source_id, slug, name, size, speed) VALUES
   ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'elf', 'Elf', 'medium', 30),

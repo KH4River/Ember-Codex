@@ -99,28 +99,63 @@ export function durationToRounds(duration: PackDuration): number | null {
   return null;
 }
 
-/** A spell prints its duration as prose ("Concentration, up to 1 minute"),
- *  while the state counts rounds. A countable unit becomes a countdown; the
- *  two open-ended shorthands keep their own kind, so they stay until the
- *  player ends them. Instantaneous has no duration at all. */
+/** The countable unit each edition prints, mapped to the kind the duration
+ *  table stores. Both bundles are read because the content follows the UI
+ *  language. */
+const COUNTABLE_UNITS = new Map<string, 'rounds' | 'minutes' | 'hours'>([
+  ['round', 'rounds'],
+  ['rounds', 'rounds'],
+  ['minute', 'minutes'],
+  ['minutes', 'minutes'],
+  ['hour', 'hours'],
+  ['hours', 'hours'],
+  ['asalto', 'rounds'],
+  ['asaltos', 'rounds'],
+  ['minuto', 'minutes'],
+  ['minutos', 'minutes'],
+  ['hora', 'hours'],
+  ['horas', 'hours'],
+]);
+
+/** A spell prints its duration as prose ("Concentration, up to 1 minute",
+ *  "Concentración, hasta 1 minuto"), while the state counts rounds. A
+ *  countable unit becomes a countdown; the two open-ended shorthands keep
+ *  their own kind, so they stay until the player ends them. Instantaneous has
+ *  no duration at all. Days are the one unit the duration kind does not
+ *  carry, so a day-long duration stays open-ended. */
 export function durationFromProse(text: string): PackDuration | null {
   const prose = text.toLowerCase();
-  if (prose.includes('until dispelled')) return { kind: 'until_dispelled' };
-  if (prose.includes('permanent')) return { kind: 'permanent' };
-  const match = /(\d+)\s*(round|minute|hour)s?/i.exec(prose);
+  if (prose.includes('until dispelled') || prose.includes('hasta que sea disipad')) {
+    return { kind: 'until_dispelled' };
+  }
+  if (prose.includes('permanent') || prose.includes('permanente')) {
+    return { kind: 'permanent' };
+  }
+  const match = /(\d+)\s*(round|minute|hour|asalto|minuto|hora)s?/i.exec(prose);
   if (match === null) return null;
   const amount = Number(match[1]);
   if (amount <= 0) return null;
-  const unit = match[2];
-  if (unit === 'round') return { kind: 'rounds', amount, expiresOn: 'turn_end' };
-  if (unit === 'minute') return { kind: 'minutes', amount, expiresOn: 'turn_end' };
-  return { kind: 'hours', amount, expiresOn: 'turn_end' };
+  const kind = COUNTABLE_UNITS.get(match[2].toLowerCase());
+  if (kind === undefined) return null;
+  return { kind, amount, expiresOn: 'turn_end' };
 }
 
 /** An instantaneous spell resolves and is gone: nothing should be left on the
- *  sheet to count down or to end later. */
+ *  sheet to count down or to end later. Reads the Spanish edition too. */
 export function isInstantaneous(text: string): boolean {
-  return /instantaneous/i.test(text);
+  return /instantaneous|instant[áa]neo/i.test(text);
+}
+
+/** The rounds a printed duration comes to, or null when it never ticks. */
+export function durationRoundsFromProse(text: string): number | null {
+  const duration = durationFromProse(text);
+  if (duration === null) return null;
+  return durationToRounds(duration);
+}
+
+/** A stored count in the shape an effect step carries: one round per End turn. */
+export function durationFromRounds(rounds: number): PackDuration {
+  return { kind: 'rounds', amount: rounds, expiresOn: 'turn_end' };
 }
 
 export interface TickResult {
@@ -310,6 +345,16 @@ export interface DeathSaveOutcome extends DeathSaveCounts {
   /** Hit points regained by a natural 20; 0 otherwise. */
   hitPoints: number;
   code: DeathSaveCode;
+}
+
+export type DeathSaveState = 'rolling' | 'stable' | 'dead';
+
+/** Three failures kill, three successes stabilize, and the save continues
+ *  until one side reaches three. */
+export function deathSaveState(counts: DeathSaveCounts): DeathSaveState {
+  if (counts.failures >= 3) return 'dead';
+  if (counts.successes >= 3) return 'stable';
+  return 'rolling';
 }
 
 /** The DC is always 10 and no ability applies. Three successes stabilise, three
