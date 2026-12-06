@@ -2580,6 +2580,7 @@ async function spells(pack: Pack): Promise<PackSpell[]> {
       material: row.material === 1,
       materialCostCp: row.material_cost_cp,
       description: orUndefined(row.description),
+      classes: orAbsent(await spellClasses(pack, row.id)),
       damageTypes: orAbsent(await spellDamageTypes(pack, row.id)),
       attack: await spellAttack(pack, row.id),
       save: await spellSave(pack, row.id),
@@ -2594,8 +2595,22 @@ async function spells(pack: Pack): Promise<PackSpell[]> {
   return result;
 }
 
-async function spellAttack(pack: Pack, spellId: number): Promise<PackSpell['attack']> {
-  const row = await pack.port.get<{ ability: AbilityCode | null; bonus: number }>(
+/** The classes this pack does not declare whose list carries the spell. A
+ *  declared class exports its own list, so only cross-source links appear. */
+async function spellClasses(pack: Pack, spellId: number): Promise<string[]> {
+  const rows = await pack.port.all<{ slug: string; owner: string }>(
+    `SELECT c.slug, o.slug AS owner
+       FROM class_spell cs
+       JOIN class c ON c.id = cs.class_id
+       JOIN source o ON o.id = c.source_id
+      WHERE cs.spell_id = ? AND cs.source_id = ? AND c.source_id <> ?
+      ORDER BY o.slug, c.slug`,
+    [spellId, pack.sourceId, pack.sourceId],
+  );
+  return rows.map((row) => reference(pack, row));
+}
+
+async function spellAttack(pack: Pack, spellId: number): Promise<PackSpell['attack']> {  const row = await pack.port.get<{ ability: AbilityCode | null; bonus: number }>(
     `SELECT a.code AS ability, s.bonus
        FROM spell_attack s LEFT JOIN ability a ON a.id = s.ability_id
       WHERE s.spell_id = ?`,

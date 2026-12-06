@@ -1089,4 +1089,51 @@ describe('importing a pack', () => {
     const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
     expect(exported.classes[0].preparedCounts).toEqual([{ level: 1, maxPrepared: 6 }]);
   });
+
+  it('adds a spell to a class another pack declares', async () => {
+    await importPack(port, {
+      ...anEnvelope('host'),
+      classes: [
+        {
+          key: 'warlock',
+          name: 'Warlock',
+          hitDie: 8,
+          spellcastingAbility: 'CHA',
+          castingProgression: 'pact',
+          slotRecovery: 'long_rest',
+        },
+      ],
+    });
+
+    const guest = (withClass: boolean): PackFile => ({
+      ...anEnvelope('guest'),
+      spells: [
+        aSpell({
+          key: 'crooked-ward',
+          name: 'Crooked Ward',
+          ...(withClass ? { classes: ['host/warlock'] } : {}),
+        }),
+      ],
+    });
+
+    const linked = async (): Promise<number> =>
+      (await port.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM class_spell cs
+           JOIN class c ON c.id = cs.class_id
+           JOIN spell s ON s.id = cs.spell_id
+          WHERE c.slug = 'warlock' AND s.slug = 'crooked-ward'`,
+      ))?.n ?? 0;
+
+    await importPack(port, guest(true));
+    expect(await linked()).toBe(1);
+
+    await importPack(port, guest(true), { mode: 'replace' });
+    expect(await linked()).toBe(1);
+
+    const exported = JSON.parse(await exportPack(port, 'guest'));
+    expect(exported.spells[0].classes).toEqual(['host/warlock']);
+
+    await importPack(port, guest(false), { mode: 'replace' });
+    expect(await linked()).toBe(0);
+  });
 });

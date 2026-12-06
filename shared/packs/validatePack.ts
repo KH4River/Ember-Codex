@@ -752,6 +752,7 @@ function collectFeat(references: ReferenceCollector, feat: PackFeat, index: numb
 
 function collectSpell(references: ReferenceCollector, spell: PackSpell, index: number): void {
   const heldBy: Holder = { table: 'spell', key: spell.key };
+  references.addPackReferences('class', spell.classes, heldBy, `spells[${index}].classes`);
   collectActions(references, spell.actions, heldBy, `spells[${index}]`);
   for (const [damageIndex, damage] of (spell.damageTypes ?? []).entries()) {
     references.addVocabularyReference(

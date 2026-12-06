@@ -518,8 +518,12 @@ rest count.
 
 A spell has `key`, `name`, `spellLevel` (0 for a cantrip), `school`,
 `castingTime`, `spellRange`, `duration`, `concentration`, `ritual`, `verbal`,
-`somatic`, `material`, `materialCostCp`, and optional `description`,
+`somatic`, `material`, `materialCostCp`, and optional `description`, `classes`,
 `damageTypes`, `effects`, `damageModifiers` and `actions`.
+
+`classes` names the classes whose list includes the spell. It is for classes the
+pack does not declare, such as the SRD ones: `["srd-5.2.1/warlock"]`. A class
+the pack declares lists its spells on its own row instead.
 
 It may also carry the rows the sheet rolls without an `actions` entry:
 

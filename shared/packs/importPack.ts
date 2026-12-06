@@ -2835,13 +2835,52 @@ async function writeClassSpells(
   classId: number,
   sourceId: number,
 ): Promise<void> {
-  await port.run('DELETE FROM class_spell WHERE class_id = ?', [classId]);
+  // Only the links this source wrote are the class row's to replace: a pack
+  // that attached a spell to this class owns that row and keeps it.
+  await port.run('DELETE FROM class_spell WHERE class_id = ? AND source_id = ?', [
+    classId,
+    sourceId,
+  ]);
   for (const spellRef of classEntry.spells ?? []) {
     const spellId = await requiredReference(port, 'spell', spellRef, sourceId);
-    await port.run('INSERT INTO class_spell (class_id, spell_id) VALUES (?, ?)', [
-      classId,
-      spellId,
-    ]);
+    await port.run(
+      'INSERT OR IGNORE INTO class_spell (class_id, spell_id, source_id) VALUES (?, ?, ?)',
+      [classId, spellId, sourceId],
+    );
+  }
+}
+
+/** A spell row can name classes whose list it joins when the pack does not
+ *  declare them; a declared class lists its spells on its own row. The link is
+ *  owned by the spell's source so a class reseed does not drop it. */
+async function writeSpellClassLists(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  await port.run(
+    `DELETE FROM class_spell
+      WHERE source_id = ?
+        AND class_id IN (SELECT id FROM class WHERE source_id <> ?)`,
+    [sourceId, sourceId],
+  );
+  for (const spell of file.spells ?? []) {
+    if ((spell.classes ?? []).length === 0) continue;
+    const spellId = ids.spells.get(spell.key);
+    if (spellId === undefined) continue;
+    for (const classRef of spell.classes ?? []) {
+      const classId = await requiredReference(port, 'class', classRef, sourceId);
+      const owner = await port.get<{ source_id: number }>(
+        'SELECT source_id FROM class WHERE id = ?',
+        [classId],
+      );
+      if (owner?.source_id === sourceId) continue;
+      await port.run(
+        'INSERT OR IGNORE INTO class_spell (class_id, spell_id, source_id) VALUES (?, ?, ?)',
+        [classId, spellId, sourceId],
+      );
+    }
   }
 }
 
@@ -3707,6 +3746,7 @@ async function writeSatellites(
   for (const classEntry of file.classes ?? []) {
     await writeClassSatellites(port, classEntry, ids, sourceId, blockers);
   }
+  await writeSpellClassLists(port, file, sourceId, ids);
   for (const subclass of file.subclasses ?? []) {
     await writeSubclassSatellites(port, subclass, ids, sourceId);
   }

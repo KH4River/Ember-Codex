@@ -670,6 +670,9 @@ export interface PackSpell {
   name: string;
   /** 0 = cantrip. */
   spellLevel: number;
+  /** Classes whose list includes this spell when the pack does not declare
+   *  them. A class the pack declares lists its spells on its own row. */
+  classes?: Ref[];
   school: SpellSchool;
   castingTime: string;
   /** Named `spellRange`, not `range`: reserved in MySQL, keyword in SQLite. */
