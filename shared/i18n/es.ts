@@ -1261,8 +1261,6 @@ export const ES = {
   'creation.details.choose': 'Elige {count} ({actual}/{count}).',
   'creation.details.notOffered':
     'No ofrecidas por el trasfondo o la clase actuales:',
-  'creation.details.expertiseHint':
-    'La pericia duplica el bonificador de competencia. Es independiente de la competencia.',
   'creation.details.tools': 'Competencias en herramientas',
   'creation.details.languages': 'Idiomas',
   'creation.details.noLanguages': 'No hay idiomas instalados.',

@@ -31,6 +31,7 @@ describe('CharacterCreatorDetails', () => {
         weight: 3,
         costCp: 1500,
         requiresAttunement: false,
+        description: null,
         weapon: null,
         armour: null,
       },
@@ -105,6 +106,16 @@ describe('CharacterCreatorDetails', () => {
       ],
     ]);
     expect(fixture.componentInstance.isSkillSelected('my-homebrew/skyriding')).toBe(true);
+  });
+
+  it('does not offer Expertise outside a feature choice', async () => {
+    const fixture = await create();
+    fixture.componentRef.setInput('skills', [
+      { skill: 'my-homebrew/skyriding', proficient: true, expertise: false },
+    ]);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).not.toContain('Expertise doubles');
   });
 
   it('adds and removes a condition', async () => {

@@ -1256,8 +1256,6 @@ export const EN = {
   'creation.details.choose': 'Choose {count} ({actual}/{count}).',
   'creation.details.notOffered':
     'Not offered by the current background or class:',
-  'creation.details.expertiseHint':
-    'Expertise doubles the proficiency bonus. It is separate from proficiency.',
   'creation.details.tools': 'Tool proficiencies',
   'creation.details.languages': 'Languages',
   'creation.details.noLanguages': 'No languages are installed.',
