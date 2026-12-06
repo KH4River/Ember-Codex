@@ -113,6 +113,25 @@ describe('removing a pack', () => {
     );
   });
 
+  /** The authored items live in a pack like any other, so the player may
+   *  remove it: a character holding one of its items blocks the removal, and
+   *  otherwise the pack and its content go. */
+  it('removes the authored pack like any other', async () => {
+    const source = await port.get<{ id: number }>('SELECT id FROM source WHERE slug = ?', [
+      'ember-custom',
+    ]);
+    await port.run('INSERT INTO item (source_id, slug, name) VALUES (?, ?, ?)', [
+      source!.id,
+      'authored',
+      'Authored',
+    ]);
+
+    expect(await removePack(port, 'ember-custom')).toEqual({ removed: true });
+    expect(await rowCount('item')).toBe(0);
+    // The SRD is all that is left.
+    expect(await rowCount('source')).toBe(1);
+  });
+
   it('speaks the catalogue it is given, keeping the character and the table as data', async () => {
     await importPack(port, itemPack());
     const characterId = await addCharacter();

@@ -42,6 +42,14 @@ describe('MainDatabaseApi', () => {
 
     expect(await api.listPacks()).toEqual([
       {
+        slug: 'ember-custom',
+        name: 'Custom items',
+        version: '1',
+        locale: 'en',
+        importedAt: expect.any(String),
+        supersededBy: null,
+      },
+      {
         slug: 'my-homebrew',
         name: 'My Homebrew',
         version: '1.0.0',

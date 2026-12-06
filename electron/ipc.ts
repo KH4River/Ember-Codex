@@ -6,6 +6,7 @@ import type { CharacterImportTextOptions } from '../shared/characters/importChar
 import { isLocale, type Locale } from '../shared/i18n/messages';
 import { isAccent, isScheme, type Accent, type Scheme } from '../shared/models/Theme';
 import type { Character } from '../shared/models/Character';
+import type { CustomItemInput } from '../shared/models/CustomItem';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 
 import { readJsonFile, writeJsonFile } from './files';
@@ -66,6 +67,17 @@ function assertCharacter(character: unknown): asserts character is Character {
     throw new TypeError('database: a character must be an object');
   }
   assertUuid((character as { uuid?: unknown }).uuid);
+}
+
+/** The item writer validates every code and number itself; this only keeps a
+ *  non-object off the IPC surface before it reaches a port. */
+function assertCustomItem(input: unknown): asserts input is CustomItemInput {
+  if (typeof input !== 'object' || input === null) {
+    throw new TypeError('database: a custom item must be an object');
+  }
+  if (typeof (input as { name?: unknown }).name !== 'string') {
+    throw new TypeError('database: a custom item needs a name');
+  }
 }
 
 function assertCharacterImportOptions(
@@ -186,6 +198,12 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
     assertLocale(locale);
     return api.saveCharacter(character, locale);
   });
+  ipcMain.handle('database:create-custom-item', (_event, input: unknown, locale: unknown) => {
+    assertCustomItem(input);
+    assertLocale(locale);
+    return api.createCustomItem(input, locale);
+  });
+  ipcMain.handle('database:list-weapon-options', () => api.listItemFormOptions());
   ipcMain.handle('database:delete-character', (_event, uuid: unknown) => {
     assertUuid(uuid);
     return api.deleteCharacter(uuid);

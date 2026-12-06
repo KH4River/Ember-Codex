@@ -9,6 +9,8 @@ import type {
   CharacterImportTextOptions,
 } from '../characters/importCharacterText';
 import type { PackSummary } from '../models/PackSummary';
+import type { CustomItemInput, ItemFormOptions } from '../models/CustomItem';
+import type { CustomItemResult } from '../characters/customItems';
 import type { AppSettings } from '../models/AppSettings';
 import type { ImportProgressHandler } from '../packs/importPack';
 import type { ImportTextOptions, PackImportOutcome } from '../packs/importPackText';
@@ -59,6 +61,11 @@ export interface DatabaseApi {
   /** Writes the character and returns its uuid. `locale` only chooses the
    *  language of a refusal. */
   saveCharacter(character: Character, locale?: Locale): Promise<string>;
+  /** Writes an item the player typed into the custom-items source and returns
+   *  its ref. `locale` only chooses the language of a refusal. */
+  createCustomItem(input: CustomItemInput, locale?: Locale): Promise<CustomItemResult>;
+  /** The closed vocabulary the item form offers, read from the seeded tables. */
+  listItemFormOptions(): Promise<ItemFormOptions>;
   deleteCharacter(uuid: string): Promise<boolean>;
   /** The character file as text. `locale` only chooses the language of a
    *  refusal. */

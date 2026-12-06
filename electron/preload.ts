@@ -48,6 +48,9 @@ const api: ElectronApi = {
       ipcRenderer.invoke('database:save-combat-state', uuid, state),
     saveCharacter: (character, locale) =>
       ipcRenderer.invoke('database:save-character', character, locale),
+    createCustomItem: (input, locale) =>
+      ipcRenderer.invoke('database:create-custom-item', input, locale),
+    listItemFormOptions: () => ipcRenderer.invoke('database:list-weapon-options'),
     deleteCharacter: (uuid) => ipcRenderer.invoke('database:delete-character', uuid),
     exportCharacter: (uuid, locale) =>
       ipcRenderer.invoke('database:export-character', uuid, locale),
