@@ -1363,14 +1363,6 @@ export const ES = {
   'levelUp.ready': 'Listo para revisar.',
   'levelUp.answer': 'Responde primero a las elecciones que abre este nivel.',
   'levelUp.reviewAction': 'Revisar subida de nivel',
-  'levelUp.undoTitle': 'Deshacer el último nivel',
-  'levelUp.undoBody':
-    'Devuelve a {name} al personaje guardado antes de esta subida de nivel. Esa escritura borra la fila del historial.',
-  'levelUp.undo': 'Deshacer subida de nivel',
-  'levelUp.notice.undone':
-    'Personaje restaurado al estado anterior a la subida de nivel.',
-  'levelUp.notice.advanced':
-    '{class} subió al nivel {level}. El último nivel se puede deshacer.',
   'levelUp.problem.missingCharacter': 'No hay ningún personaje guardado con el uuid "{uuid}".',
   'packs.title': 'Paquetes',
   'packs.subtitle':

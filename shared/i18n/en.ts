@@ -1358,14 +1358,6 @@ export const EN = {
   'levelUp.ready': 'Ready to review.',
   'levelUp.answer': 'Answer the choices this level opens first.',
   'levelUp.reviewAction': 'Review level up',
-  'levelUp.undoTitle': 'Undo the last level',
-  'levelUp.undoBody':
-    'Restores {name} to the character stored before this level-up. The history row is cleared by that write.',
-  'levelUp.undo': 'Undo level up',
-  'levelUp.notice.undone':
-    'Restored the character to the state before the level-up.',
-  'levelUp.notice.advanced':
-    '{class} advanced to level {level}. The last level can be undone.',
   'levelUp.problem.missingCharacter': 'No character with uuid "{uuid}" is stored.',
   'packs.title': 'Packs',
   'packs.subtitle':

@@ -41,9 +41,6 @@
       }
     </ul>
   }
-  @if (notice(); as message) {
-    <p class="notice" role="status">{{ message }}</p>
-  }
 
   @if (context(); as ctx) {
     @if (plan(); as levelPlan) {
@@ -285,24 +282,5 @@
         </div>
       }
     }
-  }
-
-  @if (snapshot(); as before) {
-    <section class="card undo" [attr.aria-label]="locale.t({ key: 'levelUp.undoTitle' })">
-      <div>
-        <h2>{{ locale.t({ key: 'levelUp.undoTitle' }) }}</h2>
-        <p class="hint">
-          {{
-            locale.t({
-              key: 'levelUp.undoBody',
-              values: { name: before.name },
-            })
-          }}
-        </p>
-      </div>
-      <button matButton="outlined" type="button" [disabled]="busy()" (click)="undo()">
-        {{ locale.t({ key: 'levelUp.undo' }) }}
-      </button>
-    </section>
   }
 </div>

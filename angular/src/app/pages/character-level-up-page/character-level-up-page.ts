@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { LevelUpService, type LevelUpContext } from '@/characters/level-up.service';
 import {
@@ -46,11 +46,11 @@ interface GrantReviewRow {
 export class CharacterLevelUpPage implements OnInit {
   protected readonly locale = inject(LocaleService);
   private readonly levelUp = inject(LevelUpService);
+  private readonly router = inject(Router);
 
   readonly uuid = input.required<string>();
   readonly context = signal<LevelUpContext | null>(null);
   readonly problems = signal<string[]>([]);
-  readonly notice = signal<string | null>(null);
   readonly busy = signal(false);
   readonly reviewing = signal(false);
   readonly classRef = signal<Ref>('');
@@ -58,8 +58,6 @@ export class CharacterLevelUpPage implements OnInit {
   readonly hpRoll = signal<number | null>(null);
   readonly grantSelection = signal<GrantSelection | null>(null);
   readonly spellSelection = signal<SpellSelection | null>(null);
-  /** The character before the last level-up, kept for one undo. */
-  readonly snapshot = signal<LevelUpContext['character'] | null>(null);
 
   readonly totalLevel = computed(() =>
     (this.context()?.character.classes ?? []).reduce((sum, entry) => sum + entry.level, 0),
@@ -235,40 +233,15 @@ export class CharacterLevelUpPage implements OnInit {
   async confirm(): Promise<void> {
     const context = this.context();
     const plan = this.plan();
-    if (context === null || plan === null || !this.canReview()) return;
+    // Confirming is the point of no return, so only the review step writes.
+    if (context === null || plan === null || !this.reviewing() || !this.canReview()) return;
     this.busy.set(true);
     this.problems.set([]);
-    this.notice.set(null);
     try {
-      const before = context.character;
-      await this.levelUp.save(context, plan, this.selection(plan));
-      this.snapshot.set(before);
-      this.notice.set(
-        this.locale.t({
-          key: 'levelUp.notice.advanced',
-          values: { class: plan.className, level: plan.toLevel },
-        }),
-      );
-      this.reviewing.set(false);
-      await this.reload();
-    } catch (error) {
-      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  async undo(): Promise<void> {
-    const snapshot = this.snapshot();
-    if (snapshot === null) return;
-    this.busy.set(true);
-    this.problems.set([]);
-    this.notice.set(null);
-    try {
-      await this.levelUp.undo(snapshot);
-      this.snapshot.set(null);
-      this.notice.set(this.locale.t({ key: 'levelUp.notice.undone' }));
-      await this.reload();
+      const uuid = await this.levelUp.save(context, plan, this.selection(plan));
+      // The sheet is where the result is read, so a level-up lands there
+      // like every other save.
+      await this.router.navigate(['/characters', uuid, 'sheet']);
     } catch (error) {
       this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     } finally {

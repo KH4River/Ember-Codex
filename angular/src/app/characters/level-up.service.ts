@@ -77,12 +77,6 @@ export class LevelUpService {
       applyLevelUp(context.character, plan, selection, (message) => this.locale.t(message)),
     );
   }
-
-  /** The snapshot is a whole character file, so the ordinary replace path
-   *  rebuilds every row and clears the level history. */
-  undo(snapshot: Character): Promise<string> {
-    return this.characters.save(snapshot);
-  }
 }
 
 function subclassFor(classChoice: ClassChoice, ref: Ref | null): SubclassChoice | null {

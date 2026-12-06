@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { emptyCharacter } from '@/characters/emptyCharacter';
 import { CharactersService } from '@/characters/characters.service';
@@ -87,7 +87,15 @@ describe('CharacterLevelUpPage', () => {
     expect(component.canReview()).toBe(true);
   });
 
-  it('reviews before writing and writes only on confirm', async () => {
+  it('writes nothing until the review step is opened', async () => {
+    await component.confirm();
+
+    expect(characters.save).not.toHaveBeenCalled();
+  });
+
+  it('writes on confirm and lands on the sheet', async () => {
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     component.review();
     expect(component.reviewing()).toBe(true);
     expect(characters.save).not.toHaveBeenCalled();
@@ -95,7 +103,7 @@ describe('CharacterLevelUpPage', () => {
     await component.confirm();
 
     expect(characters.save).toHaveBeenCalledTimes(1);
-    expect(component.snapshot()).toEqual(loaded);
+    expect(navigate).toHaveBeenCalledWith(['/characters', loaded.uuid, 'sheet']);
   });
 
   it('refuses a character that is already level 20', async () => {
@@ -124,16 +132,5 @@ describe('CharacterLevelUpPage', () => {
     component.setHpRoll('7');
     expect(component.hpGain()).toBe(9);
     expect(component.canReview()).toBe(true);
-  });
-
-  it('undoes the level-up with the stored snapshot', async () => {
-    await component.confirm();
-    const before = component.snapshot();
-
-    await component.undo();
-
-    expect(before).not.toBeNull();
-    expect(characters.save).toHaveBeenLastCalledWith(before);
-    expect(component.snapshot()).toBeNull();
   });
 });
