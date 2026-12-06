@@ -79,6 +79,7 @@ const spell = (overrides: Partial<SheetSpellContent> = {}): SheetSpellContent =>
   attack: null,
   save: null,
   damage: [],
+  damageTypeChoices: [],
   heal: null,
   scaling: [],
   ...overrides,

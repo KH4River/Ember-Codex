@@ -63,6 +63,8 @@ export class CharacterCreatorFeatureChoices {
 
   features = input.required<FeatureDetail[]>();
   level = input.required<number>();
+  /** The character's proficiency bonus, for a choice counted by it. */
+  proficiencyBonus = input(2);
   choices = input.required<CharacterFeatureChoice[]>();
   proficientSkills = input<CharacterSkill[]>([]);
   /** The spells a `spell` or `spellbook` choice may name. The page filters
@@ -106,6 +108,7 @@ export class CharacterCreatorFeatureChoices {
   }
 
   expected(choice: FeatureChoiceDetail): number {
+    if (choice.countBasis === 'proficiency') return Math.max(0, this.proficiencyBonus());
     return expectedCount(choice, this.level());
   }
 
@@ -142,15 +145,16 @@ export class CharacterCreatorFeatureChoices {
     let next: CharacterFeatureChoice[];
     if (checked) {
       if (current.length >= this.expected(choice)) return;
-      next = [
-        ...this.choices(),
-        {
-          feature: feature.ref,
-          choiceKey: key,
-          pickNo: nextPickNo(current),
-          payload: payloadFor(kind, ref),
-        },
-      ];
+      const pick: CharacterFeatureChoice = {
+        feature: feature.ref,
+        choiceKey: key,
+        pickNo: nextPickNo(current),
+        payload: payloadFor(kind, ref),
+      };
+      if (kind === 'ability' && choice.abilityBonus !== undefined && choice.abilityBonus !== null) {
+        pick.bonus = choice.abilityBonus;
+      }
+      next = [...this.choices(), pick];
     } else {
       next = this.choices().filter(
         (pick) =>

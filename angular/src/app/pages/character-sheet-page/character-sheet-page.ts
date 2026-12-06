@@ -1636,7 +1636,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   damageTypesFor(spell: SheetSpellContent): string[] {
     const action = this.spellActionFor(spell);
     if (action === null) return [];
-    return this.selectedMetamagic(action)?.effect?.damageTypes ?? [];
+    const metamagic = this.selectedMetamagic(action)?.effect?.damageTypes ?? [];
+    if (metamagic.length > 0) return metamagic;
+    return spell.damageTypeChoices ?? [];
   }
 
   selectedDamageType(spell: SheetSpellContent): string {
@@ -1652,10 +1654,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   private selectedDamageTypeFor(action: ActionDetail): string | null {
-    const types = this.selectedMetamagic(action)?.effect?.damageTypes ?? [];
-    if (types.length === 0) return null;
     const chosen = this.castDamageTypes()[action.ref];
-    return chosen !== undefined && types.includes(chosen) ? chosen : types[0];
+    if (chosen !== undefined) return chosen;
+    const types = this.selectedMetamagic(action)?.effect?.damageTypes ?? [];
+    return types[0] ?? null;
   }
 
   private withDamageType(action: ActionDetail, type: string | null): ActionDetail {

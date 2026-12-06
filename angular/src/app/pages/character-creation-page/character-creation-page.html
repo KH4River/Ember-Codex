@@ -159,6 +159,7 @@
                     <app-character-creator-feature-choices
                       [features]="featuresForClass(entry)"
                       [level]="entry.level"
+                      [proficiencyBonus]="proficiencyBonus()"
                       [choices]="character().featureChoices"
                       [proficientSkills]="character().skills"
                       [spells]="featureSpellOptionsFor(entry)"
@@ -212,6 +213,23 @@
                   </span>
                 }
               </div>
+
+              @if (featFeatures().length > 0) {
+                <app-character-creator-feature-choices
+                  [features]="featFeatures()"
+                  [level]="totalLevel()"
+                  [proficiencyBonus]="proficiencyBonus()"
+                  [choices]="character().featureChoices"
+                  [proficientSkills]="character().skills"
+                  [spells]="allFeatureSpells()"
+                  [allSpells]="allFeatureSpells()"
+                  [skills]="content().skills"
+                  [tools]="content().tools"
+                  [languages]="content().languages"
+                  [originFeats]="content().originFeats"
+                  (choicesChanged)="updateFeatureChoices($event)"
+                />
+              }
             </div>
           </mat-tab>
 
@@ -237,6 +255,7 @@
               <app-character-creator-feature-choices
                 [features]="backgroundFeatures()"
                 [level]="totalLevel()"
+                [proficiencyBonus]="proficiencyBonus()"
                 [choices]="character().featureChoices"
                 [proficientSkills]="character().skills"
                 [skills]="content().skills"
@@ -262,6 +281,7 @@
               <app-character-creator-feature-choices
                 [features]="speciesFeatures()"
                 [level]="totalLevel()"
+                [proficiencyBonus]="proficiencyBonus()"
                 [choices]="character().featureChoices"
                 [proficientSkills]="character().skills"
                 [skills]="content().skills"

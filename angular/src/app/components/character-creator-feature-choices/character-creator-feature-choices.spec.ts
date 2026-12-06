@@ -94,6 +94,7 @@ interface CreateOptions {
   bookSpells?: readonly string[];
   allSpells?: SpellChoice[];
   maxSpellLevel?: number;
+  proficiencyBonus?: number;
   skills?: ContentChoice[];
   tools?: ContentChoice[];
   originFeats?: ContentChoice[];
@@ -110,6 +111,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const fixture = TestBed.createComponent(CharacterCreatorFeatureChoices);
     fixture.componentRef.setInput('features', features);
     fixture.componentRef.setInput('level', options.level ?? 1);
+    fixture.componentRef.setInput('proficiencyBonus', options.proficiencyBonus ?? 2);
     fixture.componentRef.setInput('choices', options.choices ?? []);
     fixture.componentRef.setInput('proficientSkills', options.proficientSkills ?? []);
     fixture.componentRef.setInput('spells', options.spells ?? []);
@@ -601,6 +603,94 @@ describe('CharacterCreatorFeatureChoices', () => {
     );
 
     expect(emitted[0][0].payload).toEqual({ valueText: 'pack/quickened-spell' });
+  });
+
+  it('records the ability bonus a feat choice grants', async () => {
+    const feat = feature({
+      ref: 'test/ritual-caster',
+      name: 'Ritual Caster',
+      choices: [
+        choice({
+          key: 'ability',
+          kind: 'ability',
+          choose: 1,
+          abilityBonus: 1,
+        }),
+      ],
+    });
+    const fixture = await create([feat]);
+    const emitted: CharacterFeatureChoice[][] = [];
+    fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
+
+    fixture.componentInstance.toggle(feat, 'ability', 'ability', 'INT', true);
+
+    expect(emitted[0][0]).toMatchObject({
+      payload: { ability: 'INT' },
+      bonus: 1,
+    });
+  });
+
+  it('counts a proficiency choice with the proficiency bonus', async () => {
+    const feat = feature({
+      ref: 'test/ritual-caster',
+      name: 'Ritual Caster',
+      choices: [
+        choice({
+          key: 'rituals',
+          kind: 'spell',
+          choose: 1,
+          countBasis: 'proficiency',
+          ritualOnly: true,
+          pool: 'any_class',
+        }),
+      ],
+    });
+    const fixture = await create([feat], { level: 5, proficiencyBonus: 3 });
+
+    expect(fixture.componentInstance.expected(feat.choices![0])).toBe(3);
+  });
+
+  it('ticks a metamagic option from its checkbox', async () => {    const meta = feature({
+      ref: 'pack/sorcerer-metamagic',
+      name: 'Metamagic',
+      level: 2,
+      choices: [
+        choice({
+          key: 'metamagic',
+          kind: 'metamagic',
+          choose: 2,
+          counts: [{ level: 2, count: 2 }],
+          options: [
+            {
+              kind: 'metamagic',
+              ref: 'pack/quickened-spell',
+              name: 'Quickened Spell',
+              description: 'x',
+              text: null,
+              cost: 2,
+            },
+            {
+              kind: 'metamagic',
+              ref: 'pack/careful-spell',
+              name: 'Careful Spell',
+              description: 'y',
+              text: null,
+              cost: 1,
+            },
+          ],
+        }),
+      ],
+    });
+    const fixture = await create([meta], { level: 2 });
+    const [box] = checkboxes(fixture);
+    expect(box.disabled).toBe(false);
+
+    const emitted: CharacterFeatureChoice[][] = [];
+    fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
+    box.click();
+    await fixture.whenStable();
+
+    expect(emitted.at(-1)?.[0].payload).toEqual({ valueText: 'pack/quickened-spell' });
   });
 
   it('keeps an unknown kind read-only instead of inventing a list', async () => {

@@ -193,6 +193,11 @@ export class CharacterCreationPage implements OnInit {
     this.character().classes.reduce((sum, entry) => sum + entry.level, 0),
   );
 
+  /** 2024 proficiency bonus; a feat choice can count its picks by this. */
+  readonly proficiencyBonus = computed(() =>
+    2 + Math.floor((this.totalLevel() - 1) / 4),
+  );
+
   /** 2024: the first class die plus CON, then the fixed value for every other
    *  class level, including all levels of a second class. */
   readonly derivedHp = computed(() => {
@@ -1122,6 +1127,7 @@ export class CharacterCreationPage implements OnInit {
    *  child feature's choices with it. */
   private scopesFor(character: Character): FeatureScope[] {
     const totalLevel = character.classes.reduce((sum, entry) => sum + entry.level, 0);
+    const proficiencyBonus = 2 + Math.floor((totalLevel - 1) / 4);
     const picked = pickedOptions(character);
     const scopes: FeatureScope[] = [];
     for (const entry of character.classes) {
@@ -1131,7 +1137,12 @@ export class CharacterCreationPage implements OnInit {
       const features = [...(choice.features ?? []), ...(subclass?.features ?? [])]
         .filter((feature) => feature.level === null || feature.level <= entry.level);
       for (const feature of [...features, ...chosenOptions(features, picked)]) {
-        scopes.push({ feature, level: entry.level, classRef: entry.class });
+        scopes.push({
+          feature,
+          level: entry.level,
+          classRef: entry.class,
+          proficiencyBonus,
+        });
       }
     }
     const species = this.speciesDetail();
@@ -1142,7 +1153,7 @@ export class CharacterCreationPage implements OnInit {
       const features = [...species.features, ...(variant?.features ?? [])]
         .filter((feature) => feature.level === null || feature.level <= totalLevel);
       for (const feature of [...features, ...chosenOptions(features, picked)]) {
-        scopes.push({ feature, level: totalLevel, classRef: null });
+        scopes.push({ feature, level: totalLevel, classRef: null, proficiencyBonus });
       }
     }
     const background = this.content().backgrounds.find(
@@ -1152,9 +1163,46 @@ export class CharacterCreationPage implements OnInit {
       (feature) => feature.level === null || feature.level <= totalLevel,
     );
     for (const feature of [...features, ...chosenOptions(features, picked)]) {
-      scopes.push({ feature, level: totalLevel, classRef: null });
+      scopes.push({ feature, level: totalLevel, classRef: null, proficiencyBonus });
+    }
+    for (const feature of this.featFeaturesFor(character)) {
+      scopes.push({ feature, level: totalLevel, classRef: null, proficiencyBonus });
     }
     return scopes;
+  }
+
+  /** The installed feat definitions for every feat the character owns and that
+   *  opens a pick. The picker treats one as a feature whose choices are the
+   *  feat's own. */
+  private featFeaturesFor(character: Character): FeatureDetail[] {
+    const refs = new Set<string>();
+    for (const entry of character.originFeats) refs.add(entry.feat);
+    for (const entry of character.epicBoons) refs.add(entry.feat);
+    for (const entry of character.grantPicks) {
+      if (entry.feat !== null) refs.add(entry.feat);
+    }
+    for (const pick of character.featureChoices) {
+      if ('feat' in pick.payload) refs.add(pick.payload.feat);
+    }
+    const feats = this.content().feats ?? [];
+    const result: FeatureDetail[] = [];
+    for (const ref of refs) {
+      const feat = feats.find((entry) => entry.ref === ref);
+      if (feat === undefined || (feat.choices ?? []).length === 0) continue;
+      result.push({
+        ref: feat.ref,
+        name: feat.name,
+        description: feat.description ?? '',
+        level: null,
+        grantedSpells: [],
+        choices: feat.choices,
+      });
+    }
+    return result;
+  }
+
+  protected featFeatures(): FeatureDetail[] {
+    return this.featFeaturesFor(this.character());
   }
 
   /** A class change rewrites saving throws, choices, grants, spells and
@@ -1416,6 +1464,7 @@ function emptyContent(): CreationContent {
     languages: [],
     backgrounds: [],
     originFeats: [],
+    feats: [],
     startingEquipment: [],
   };
 }
