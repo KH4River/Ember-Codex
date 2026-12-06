@@ -53,5 +53,7 @@
   "052_free_cast_uses.sql": "53df1fb83a58ab330575a8894147252f359a434af01c760f44a47c4478fa8b06",
   "053_duration_amount_by_level.sql": "2d737c244f2748c883b65ad4433609c574c0f75ba108ab939ef3067fa07383f2",
   "054_armour_class_zero_base.sql": "dd61dfd9dc2d69b3023c12df01c6e208f020dc30c38f85eb9fd385bdbfaae3cd",
-  "055_armour_class_heavy_gate.sql": "746ebdbed02213a0879db8486e42d90fb14c0dd81b27cf16ba6374a791a8c09e"
+  "055_armour_class_heavy_gate.sql": "746ebdbed02213a0879db8486e42d90fb14c0dd81b27cf16ba6374a791a8c09e",
+  "056_feat_prereq_text.sql": "da98ecdeaad6890afc595ece17cf58d346d32e9600e8f0ad3f1b3c745aaa4317",
+  "057_feat_choices.sql": "5a87098be45b0cd16609c13d9075e874d0b046b3d68e34a40ba0f31e732a0134"
 }

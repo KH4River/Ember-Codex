@@ -591,8 +591,11 @@ expect('the class skill pool and tool pool hold their rows',
 expectFail('a choice count must be positive', () =>
   ins(`UPDATE class_skill_choice_rule SET choose = 0 WHERE class_id = ?`, fighter));
 
-ins(`INSERT INTO feat (source_id, slug, name, description, category_id) VALUES (?, 'alert', 'Alert', 'x', 2)`, src);
+ins(`INSERT INTO feat (source_id, slug, name, description, category_id, prereq_text) VALUES (?, 'alert', 'Alert', 'x', 2, 'Level 4+')`, src);
 const alert = idOf('feat', 'alert');
+expect('a feat keeps the prerequisite sentence it prints',
+  q('SELECT prereq_text FROM feat WHERE id = ?', alert).prereq_text,
+  'Level 4+');
 ins(`INSERT INTO feat (source_id, slug, name, description, category_id) VALUES (?, 'great-weapon-fighting', 'GWF', 'x', 3)`, src);
 const gwf = idOf('feat', 'great-weapon-fighting');
 // The ASI branch: a pick with both source columns NULL.
@@ -609,6 +612,29 @@ expectFail('no pick possible at a class level with no grant slot', () =>
 
 expectFail('a single pick cannot carry both a feat and an item', () =>
   ins(`INSERT INTO character_grant_pick (character_id, class_id, class_level, grant_kind, pick_no, feat_id, item_id) VALUES (?, ?, 4, 'asi_or_feat', 2, ?, ?)`, pc, fighter, alert, 1));
+
+// ---- 057: a feat can declare choices ----
+ins(`INSERT INTO feat (source_id, slug, name, description, category_id) VALUES (?, 'ritual-caster', 'Ritual Caster', 'x', 2)`, src);
+const ritualCaster = idOf('feat', 'ritual-caster');
+ins(`INSERT INTO feat_choice (feat_id, choice_key, kind, choose, ability_bonus, count_basis, ritual_only)
+     VALUES (?, 'ability', 'ability', 1, 1, 'proficiency', 0)`, ritualCaster);
+const featAbilityChoice = q(`SELECT id FROM feat_choice WHERE feat_id = ? AND choice_key = 'ability'`, ritualCaster).id;
+ins(`INSERT INTO feat_choice_option (choice_id, option_no, ability_id) VALUES (?, 1, 1)`, featAbilityChoice);
+ins(`INSERT INTO feat_choice_count (choice_id, level, count) VALUES (?, 1, 1)`, featAbilityChoice);
+expect('a feat choice keeps its ability bonus and count basis',
+  q(`SELECT ability_bonus, count_basis FROM feat_choice WHERE id = ?`, featAbilityChoice),
+  { ability_bonus: 1, count_basis: 'proficiency' });
+ins(`INSERT INTO character_feat_choice (character_id, feat_id, choice_key, pick_no, ability_id)
+     VALUES (?, ?, 'ability', 1, 1)`, pc, ritualCaster);
+expect('a feat pick reads back', q(`SELECT ability_id FROM character_feat_choice WHERE character_id = ?`, pc).ability_id, 1);
+expectFail('a feat pick must name a choice the feat declares', () =>
+  ins(`INSERT INTO character_feat_choice (character_id, feat_id, choice_key, pick_no, ability_id)
+       VALUES (?, ?, 'missing', 1, 1)`, pc, ritualCaster));
+expectFail('a feat pick carries exactly one payload', () =>
+  ins(`INSERT INTO character_feat_choice (character_id, feat_id, choice_key, pick_no, ability_id, value_text)
+       VALUES (?, ?, 'ability', 2, 1, 'x')`, pc, ritualCaster));
+expectFail('a feat in use cannot be deleted', () =>
+  db.prepare('DELETE FROM feat WHERE id = ?').run(ritualCaster));
 
 // ---- Weapon Mastery ----
 const cat = q(`SELECT id FROM weapon_category WHERE code = 'martial_melee'`).id;
