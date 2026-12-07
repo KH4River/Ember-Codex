@@ -90,7 +90,7 @@ test('a level-1 fighter shows the standard actions and unarmed strike', async ()
   const actions = page.locator('section.card').filter({
     has: page.getByRole('heading', { name: 'Actions', level: 2 }),
   });
-  await expect(actions.getByRole('heading', { name: 'Actions', level: 3 })).toBeVisible();
+  await expect(actions.getByRole('heading', { name: 'Actions', level: 3, exact: true })).toBeVisible();
   await expect(actions.getByText('Dash', { exact: true }).first()).toBeVisible();
   await expect(actions.getByText('Unarmed Strike', { exact: true }).first()).toBeVisible();
 });
@@ -99,9 +99,7 @@ test('a level-1 wizard shows Fire Bolt and Magic Missile', async () => {
   await openSheet(characters.wizard.uuid, 'spells');
   await expect(page.getByRole('heading', { name: 'E2E Wizard', exact: true })).toBeVisible();
 
-  const spells = page.locator('section.card').filter({
-    has: page.getByRole('heading', { name: 'Spells', level: 2 }),
-  });
+  const spells = page.getByRole('region', { name: 'Spells' });
   await expect(spells.getByText('Fire Bolt', { exact: true }).first()).toBeVisible();
   await expect(spells.getByText('Magic Missile', { exact: true }).first()).toBeVisible();
 });
