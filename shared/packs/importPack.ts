@@ -2390,7 +2390,7 @@ async function writeItems(
           item.costCp,
           item.description ?? null,
           bool(item.requiresAttunement),
-          item.isMagicalItem === true,
+          bool(item.isMagicalItem === true),
         ],
       ),
     );

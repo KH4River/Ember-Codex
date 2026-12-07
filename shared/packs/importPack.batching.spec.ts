@@ -12,6 +12,7 @@ import { importPack, type ImportProgress } from './importPack';
 class RecordingBatchPort implements DatabasePort {
   readonly batches: number[] = [];
   readonly statements: string[] = [];
+  readonly values: unknown[] = [];
 
   constructor(private readonly port: DatabasePort) {}
 
@@ -27,6 +28,7 @@ class RecordingBatchPort implements DatabasePort {
   async runMany(statements: readonly DatabaseStatement[]): Promise<void> {
     this.batches.push(statements.length);
     this.statements.push(...statements.map((statement) => statement.sql));
+    this.values.push(...statements.flatMap((statement) => statement.params ?? []));
     await this.port.runMany(statements);
   }
   all<T>(sql: string, params?: readonly unknown[]): Promise<T[]> {
@@ -117,6 +119,17 @@ describe('batched pack import', () => {
     const isDelete = (sql: string) => /^\s*DELETE\b/i.test(sql);
     expect(fresh.statements.filter(isDelete)).toEqual([]);
     expect(replacing.statements.some(isDelete)).toBe(true);
+
+    await port.close();
+  });
+
+  it('binds no booleans, which Node 22 refuses', async () => {
+    const port = await openPort();
+    const recording = new RecordingBatchPort(port);
+
+    await importPack(recording, packFixture);
+
+    expect(recording.values.filter((value) => typeof value === 'boolean')).toEqual([]);
 
     await port.close();
   });
