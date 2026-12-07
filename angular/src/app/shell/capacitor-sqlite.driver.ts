@@ -24,17 +24,12 @@ interface ExecuteSetEntry {
  * (`multipleRowsStatement`). It writes the same rows in the same order and
  * turns a thousand compiled statements into one.
  *
- * A chunk that is only placeholder INSERTs is grouped by its statement text in
- * first-seen order. That is the order the importer first touched each table,
- * which is already its dependency order: grouping moves a table's later rows
- * next to its first, never before a table that was first written earlier. A
- * mixed chunk (an UPDATE or a literal tuple) keeps its exact order.
+ * Only *consecutive* identical inserts may merge. Grouping by statement text
+ * across the chunk would hoist a table's later rows past another table's first
+ * row, and an interleaved child (feature, feature_effect, feature) would then
+ * land before its parent.
  */
 function mergeInserts(statements: readonly DatabaseStatement[]): ExecuteSetEntry[] {
-  // Grouping by statement text would hoist a table's later rows past another
-  // table's first row, and an interleaved child (feature, feature_effect,
-  // feature) then lands before its parent. Only *consecutive* identical
-  // inserts may merge, which keeps the importer's dependency order exact.
   const entries: ExecuteSetEntry[] = [];
   for (const statement of statements) {
     const params = [...(statement.params ?? [])];

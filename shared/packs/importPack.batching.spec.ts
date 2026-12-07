@@ -11,6 +11,7 @@ import { importPack, type ImportProgress } from './importPack';
  *  same in-memory database. */
 class RecordingBatchPort implements DatabasePort {
   readonly batches: number[] = [];
+  readonly statements: string[] = [];
 
   constructor(private readonly port: DatabasePort) {}
 
@@ -25,6 +26,7 @@ class RecordingBatchPort implements DatabasePort {
   }
   async runMany(statements: readonly DatabaseStatement[]): Promise<void> {
     this.batches.push(statements.length);
+    this.statements.push(...statements.map((statement) => statement.sql));
     await this.port.runMany(statements);
   }
   all<T>(sql: string, params?: readonly unknown[]): Promise<T[]> {
@@ -100,6 +102,21 @@ describe('batched pack import', () => {
     expect(recording.batches.reduce((total, size) => total + size, 0)).toBeGreaterThan(20);
     const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
     expect(exported).toEqual(packFixture);
+
+    await port.close();
+  });
+
+  it('deletes child rows only when it replaces an installed pack', async () => {
+    const port = await openPort();
+    const fresh = new RecordingBatchPort(port);
+    const replacing = new RecordingBatchPort(port);
+
+    await importPack(fresh, packFixture);
+    await importPack(replacing, packFixture);
+
+    const isDelete = (sql: string) => /^\s*DELETE\b/i.test(sql);
+    expect(fresh.statements.filter(isDelete)).toEqual([]);
+    expect(replacing.statements.some(isDelete)).toBe(true);
 
     await port.close();
   });
