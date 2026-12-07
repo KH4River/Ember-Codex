@@ -1,3 +1,7 @@
-<app-navbar />
+@if (boot.status() === 'ready') {
+  <app-navbar />
 
-<router-outlet />
+  <router-outlet />
+} @else {
+  <app-boot-screen />
+}

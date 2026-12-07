@@ -1,16 +1,62 @@
 :host {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
+  display: block;
+  padding-block: 0.5rem;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 1rem;
-  padding-top: 2rem;
-  margin: auto;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: start;
+  align-items: flex-start;
   gap: 0.5rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.field h3 {
+  font: var(--mat-sys-title-small);
+}
+
+.field .hint {
+  margin: 0;
+}
+
+mat-button-toggle-group,
+mat-slide-toggle {
+  margin-block-start: 0.25rem;
+}
+
+.override-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.override {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.override > span {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+}
+
+.override input {
+  width: 6rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+  font-variant-numeric: tabular-nums;
 }

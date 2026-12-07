@@ -22,6 +22,7 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
+            "baseHref": "./",
             "tsConfig": "tsconfig.app.json",
             "webWorkerTsConfig": "tsconfig.worker.json",
             "inlineStyleLanguage": "scss",
@@ -51,13 +52,34 @@
                   // Run `npx ng build --stats-json && node
                   // ../tools/analyze-bundle.mjs` from this folder before
                   // assuming something is bloating it.
-                  "maximumWarning": "800kB",
-                  "maximumError": "1MB"
+                  // The creation wizard and the sheet page are the two
+                  // feature surfaces; the rest is framework and Material.
+                  // The English catalogue is shipped text and grows with the
+                  // languages the app carries, so the ceiling moved with it;
+                  // Spanish stays a lazy chunk.
+                  // The six pastel themes moved it again: each one carries a
+                  // whole surface group, because a pastel page cannot inherit
+                  // Ember's cream, and that is ~21 kB of CSS against the few
+                  // kilobytes the previous ceiling had left.
+                  // The item form moved it last. MatDialog and its overlay are
+                  // the bulk of it, and the two pages that open the form are
+                  // eager: the equipment step and the sheet. A player writes
+                  // content from both, so the dialog cannot be lazy.
+                  // The form's full-surface editors add ~60 kB on top: every
+                  // effect and action field a pack may declare has a control.
+                  "maximumWarning": "900kB",
+                  "maximumError": "1400kB"
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "4kB",
-                  "maximumError": "8kB"
+                  // A page with a dozen panels (the sheet) needs more than
+                  // the scaffold's 4 kB hint; the warning is there to catch
+                  // a runaway component, not a dense page. The sheet also
+                  // carries the roll banner, one shape per die and the phone
+                  // layout, which is why its warning sits at 20 kB and its
+                  // error at 22 kB.
+                  "maximumWarning": "20kB",
+                  "maximumError": "22kB"
                 }
               ],
               "outputHashing": "all"

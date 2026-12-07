@@ -24,6 +24,13 @@ export const KEYED_TABLES = [
   'tool',
   'language',
   'condition',
+  'premade',
+  'invocation',
+  'metamagic',
+  'starting_equipment_option',
+  'resource',
+  'duration',
+  'ability_action',
 ] as const;
 
 export type KeyedTable = (typeof KEYED_TABLES)[number];

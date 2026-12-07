@@ -1,5 +1,20 @@
-<section class="packs">
-  <h1>Packs</h1>
+<div class="page packs-page">
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">{{ locale.t({ key: 'packs.title' }) }}</h1>
+      <p class="page-subtitle">
+        {{ locale.t({ key: 'packs.subtitle' }) }}
+      </p>
+    </div>
+    <div class="header-actions">
+      <button matButton type="button" (click)="importTranslation()" [disabled]="busy()">
+        {{ locale.t({ key: 'packs.importTranslation' }) }}
+      </button>
+      <button matButton="filled" type="button" (click)="importPicked()" [disabled]="busy()">
+        {{ locale.t({ key: 'packs.import' }) }}
+      </button>
+    </div>
+  </header>
 
   @if (notice(); as message) {
     <p class="notice" role="status">{{ message }}</p>
@@ -13,53 +28,202 @@
     </ul>
   }
 
-  <button matButton="filled" (click)="importPicked()" [disabled]="busy()">Import pack</button>
-
   @if (pendingImport(); as pending) {
-    <div class="mode-panel">
-      <p>"{{ pending.installed.name }}" ({{ pending.installed.slug }}) is already installed.</p>
-      <button matButton="filled" (click)="replaceInstalled()" [disabled]="busy()">
-        Replace {{ pending.installed.slug }}
-      </button>
+    <section class="card mode-panel">
+      <div>
+        <h2 class="card-title">{{ locale.t({ key: 'packs.exists.title' }) }}</h2>
+        <p class="muted">
+          {{
+            locale.t({
+              key: 'packs.exists.body',
+              values: {
+                name: pending.installed.name,
+                slug: pending.installed.slug,
+              },
+            })
+          }}
+        </p>
+      </div>
+      <div class="actions">
+        <button matButton="filled" type="button" (click)="replaceInstalled()" [disabled]="busy()">
+          {{
+            locale.t({
+              key: 'packs.replace',
+              values: { slug: pending.installed.slug },
+            })
+          }}
+        </button>
+        <button mat-button type="button" (click)="cancelImport()" [disabled]="busy()">
+          {{ locale.t({ key: 'packs.cancel' }) }}
+        </button>
+      </div>
 
       <label class="new-key">
-        New key
+        {{ locale.t({ key: 'packs.newKey' }) }}
         <input
           [value]="newKey()"
           [placeholder]="pending.installed.slug + '-v2'"
           (input)="newKey.set($any($event.target).value)"
         />
       </label>
-      <p class="hint">The key becomes the prefix in shared references.</p>
-
-      <button mat-button (click)="keepBoth()" [disabled]="busy()">Keep both</button>
-      <button mat-button (click)="cancelImport()" [disabled]="busy()">Cancel</button>
-    </div>
-  }
-
-  @for (pack of packs(); track pack.slug) {
-    <article class="pack">
-      <h2>{{ pack.name }}</h2>
-      <p class="meta">{{ pack.slug }} · {{ pack.version }} · imported {{ pack.importedAt }}</p>
-
-      @if (pack.supersededBy; as successor) {
-        <p class="badge">superseded by {{ successor }}</p>
-      }
+      <p class="hint">{{ locale.t({ key: 'packs.newKeyHint' }) }}</p>
 
       <div class="actions">
-        <button mat-button (click)="exportPack(pack.slug)" [disabled]="busy()">Export</button>
-        <button mat-button (click)="askToRemove(pack)" [disabled]="busy()">Remove</button>
+        <button matButton="outlined" type="button" (click)="keepBoth()" [disabled]="busy()">
+          {{ locale.t({ key: 'packs.keepBoth' }) }}
+        </button>
+      </div>
+    </section>
+  }
+
+  @if (busy()) {
+    @if (importProgress(); as progress) {
+      <section class="card import-progress">
+        <p class="progress-label">
+          <span>{{ progress.phase }}</span>
+          <span class="progress-percent">{{ progress.percent }}%</span>
+        </p>
+        <mat-progress-bar mode="determinate" [value]="progress.percent" />
+        <p class="hint">
+          {{ locale.t({ key: 'packs.progress.rows', values: { count: progress.rowsWritten } }) }}
+        </p>
+      </section>
+    }
+  }
+
+  @if (lastImport(); as report) {
+    <section class="card import-report" [class.refused]="report.status === 'refused'">
+      <div class="report-head">
+        <h2 class="card-title">
+          @if (report.status === 'imported') {
+            {{
+              locale.t({
+                key: 'packs.imported',
+                values: { name: report.name ?? '' },
+              })
+            }}
+          } @else {
+            {{ locale.t({ key: 'packs.nothing' }) }}
+          }
+        </h2>
+        @if (report.status === 'imported') {
+          <span class="pill">{{ report.elapsedMs }} ms</span>
+        }
       </div>
 
-      @if (confirmingRemoval()?.slug === pack.slug) {
-        <p class="confirm">Remove {{ pack.slug }}?</p>
-        <div class="actions">
-          <button matButton="filled" (click)="remove(pack)" [disabled]="busy()">Remove</button>
-          <button mat-button (click)="cancelRemoval()" [disabled]="busy()">Cancel</button>
-        </div>
+      @if (report.status === 'imported') {
+        <p class="report-totals">
+          {{
+            locale.t({
+              key: 'packs.totals',
+              values: {
+                added: report.added,
+                updated: report.updated,
+                rows: report.rowsWritten,
+              },
+            })
+          }}
+          @if (report.warnings.length > 0) {
+            {{
+              locale.t({
+                key: 'packs.skippedCount',
+                values: { count: report.warnings.length },
+              })
+            }}
+          }
+        </p>
+        @if (report.counts.length > 0) {
+          <ul class="report-counts">
+            @for (count of report.counts; track count.table) {
+              <li>
+                {{
+                  locale.t({
+                    key: 'packs.counts',
+                    values: {
+                      table: tableLabel(count.table),
+                      added: count.inserted,
+                      updated: count.updated,
+                    },
+                  })
+                }}
+              </li>
+            }
+          </ul>
+        }
+        @if (report.warnings.length > 0) {
+          <h3 class="report-subhead">{{ locale.t({ key: 'packs.skipped' }) }}</h3>
+          <ul class="report-reasons">
+            @for (warning of report.warnings; track warning) {
+              <li>{{ warning }}</li>
+            }
+          </ul>
+        }
+      } @else {
+        <ul class="report-reasons" role="alert">
+          @for (reason of report.reasons; track reason) {
+            <li>{{ reason }}</li>
+          }
+        </ul>
       }
-    </article>
-  } @empty {
-    <p>No packs are installed yet.</p>
+    </section>
   }
-</section>
+
+  <div class="pack-grid">
+    @for (pack of packs(); track pack.slug) {
+      <article class="card pack">
+        <div class="pack-head">
+          <h2 class="card-title">{{ pack.name }}</h2>
+          @if (pack.supersededBy; as successor) {
+            <span class="badge">
+              {{ locale.t({ key: 'packs.superseded', values: { slug: successor } }) }}
+            </span>
+          }
+        </div>
+        <p class="muted meta">
+          {{
+            locale.t({
+              key: 'packs.meta',
+              values: {
+                slug: pack.slug,
+                version: pack.version,
+                date: pack.importedAt,
+              },
+            })
+          }}
+        </p>
+
+        <div class="actions">
+          <button mat-button type="button" (click)="exportPack(pack.slug)" [disabled]="busy()">
+            {{ locale.t({ key: 'packs.export' }) }}
+          </button>
+          <button mat-button type="button" (click)="askToRemove(pack)" [disabled]="busy()">
+            {{ locale.t({ key: 'packs.remove' }) }}
+          </button>
+        </div>
+
+        @if (confirmingRemoval()?.slug === pack.slug) {
+          <div class="confirm">
+            <p>
+              {{ locale.t({ key: 'packs.confirmRemove', values: { slug: pack.slug } }) }}
+            </p>
+            <div class="actions">
+              <button matButton="filled" type="button" (click)="remove(pack)" [disabled]="busy()">
+                {{ locale.t({ key: 'packs.remove' }) }}
+              </button>
+              <button mat-button type="button" (click)="cancelRemoval()" [disabled]="busy()">
+                {{ locale.t({ key: 'packs.cancel' }) }}
+              </button>
+            </div>
+          </div>
+        }
+      </article>
+    } @empty {
+      <div class="empty-state">
+        <p>{{ locale.t({ key: 'packs.empty' }) }}</p>
+        <button matButton="outlined" type="button" (click)="importPicked()" [disabled]="busy()">
+          {{ locale.t({ key: 'packs.importOne' }) }}
+        </button>
+      </div>
+    }
+  </div>
+</div>

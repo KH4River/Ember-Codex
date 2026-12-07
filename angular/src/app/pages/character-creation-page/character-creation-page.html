@@ -1,19 +1,393 @@
-<div class="container">
-  <app-character-creator-summary
-    [baseData]="character().baseData"
-    (dataUpdated)="updateInfo('baseData', $event)"
-  />
-  <mat-tab-group>
-    <mat-tab label="1. Rules">
-      <app-character-creator-rules
-        [rules]="character().creationRules"
-        (ruleUpdated)="updateInfo('creationRules', $event)"
+<div class="page creation">
+  <header class="card creation-head">
+    <nav class="breadcrumb" [attr.aria-label]="locale.t({ key: 'creation.breadcrumb' })">
+      <a mat-button routerLink="/characters">{{ locale.t({ key: 'creation.crumb.characters' }) }}</a>
+      <span aria-hidden="true">/</span>
+      <span>{{ crumbLabel() }}</span>
+    </nav>
+    @if (showSteps()) {
+      <app-character-creator-summary
+        [baseData]="baseData()"
+        (dataUpdated)="updateBaseData($event)"
       />
-      <app-character-creator-abilities />
-    </mat-tab>
-    <mat-tab label="2. Class & Levels">
-      <app-character-creator-class-selector />
-    </mat-tab>
-  </mat-tab-group>
-  <button matButton="outlined">Save character</button>
+      @if (identity()) {
+        <p class="muted identity">{{ identity() }}</p>
+      }
+    }
+  </header>
+
+  @if (!contentLoading() && !hasContent()) {
+    <div class="notice" role="alert">
+      <div>
+        <strong>{{ locale.t({ key: 'creation.noContent.title' }) }}</strong>
+        <p class="hint">
+          {{ locale.t({ key: 'creation.noContent.body' }) }}
+        </p>
+      </div>
+      <a matButton="filled" routerLink="/packs">{{ locale.t({ key: 'creation.noContent.install' }) }}</a>
+    </div>
+  }
+
+  @if (notice(); as message) {
+    <p class="notice" role="status">{{ message }}</p>
+  }
+
+  @if (draft(); as unfinished) {
+    <section class="card mode-panel">
+      <div>
+        <h2 class="card-title">{{ locale.t({ key: 'creation.draft.title' }) }}</h2>
+        <p class="muted">
+          {{
+            locale.t({
+              key: 'creation.draft.body',
+              values: { name: draftName(unfinished.character) },
+            })
+          }}
+        </p>
+      </div>
+      <div class="actions">
+        <button matButton="filled" type="button" (click)="resumeDraft()">
+          {{ locale.t({ key: 'creation.draft.resume' }) }}
+        </button>
+        <button mat-button type="button" (click)="discardDraft()">
+          {{ locale.t({ key: 'creation.draft.discard' }) }}
+        </button>
+      </div>
+    </section>
+  }
+
+  @if (problems().length > 0) {
+    <ul class="problems" role="alert">
+      @for (problem of problems(); track problem) {
+        <li>{{ problem }}</li>
+      }
+    </ul>
+  }
+
+  @if (choosingMode()) {
+    <app-character-creator-start
+      [hasPremades]="premades().length > 0"
+      (modeChosen)="chooseMode($event)"
+    />
+  } @else {
+    @if (isNew()) {
+      <div class="build-mode">
+        <span class="pill">{{ modeLabel() }}</span>
+        <button mat-button type="button" (click)="changeMode()">
+          {{ locale.t({ key: 'creation.changeMode' }) }}
+        </button>
+      </div>
+    }
+
+    @if (mode() === 'quick-build') {
+      <app-character-creator-quick-build
+        [classes]="classes()"
+        [species]="origins().species"
+        [name]="character().name"
+        [busy]="busy()"
+        [notes]="quickBuildNotes()"
+        (nameChanged)="updateName($event)"
+        (buildRequested)="quickBuild($event)"
+        (randomizeRequested)="randomize($event)"
+      />
+    }
+
+    @if (mode() === 'premade') {
+      <app-character-creator-premade
+        [premades]="premades()"
+        [busy]="busy()"
+        [notes]="quickBuildNotes()"
+        (premadeRequested)="usePremade($event)"
+      />
+    }
+
+    @if (showSteps()) {
+      <div class="card tabs-card">
+        <mat-tab-group animationDuration="150ms" disablePagination>
+          <mat-tab [label]="locale.t({ key: 'creation.tab.rules' })">
+            <div class="tab-panel">
+              <app-character-creator-rules
+                [rules]="creationRules()"
+                [editing]="!isNew()"
+                (ruleUpdated)="updateRules($event)"
+              />
+            </div>
+          </mat-tab>
+
+          <mat-tab [label]="locale.t({ key: 'creation.tab.class' })">
+            <div class="tab-panel">
+              @if (character().classes.length === 0) {
+                <app-character-creator-class-selector
+                  [classes]="classes()"
+                  [selected]="null"
+                  [subclass]="null"
+                  [level]="1"
+                  [heading]="locale.t({ key: 'creation.firstClass' })"
+                  (classChanged)="chooseFirstClass($event)"
+                />
+              }
+
+              @for (entry of character().classes; track entry.class; let i = $index) {
+                <section class="class-block">
+                  <app-character-creator-class-selector
+                    [classes]="availableClasses(i)"
+                    [selected]="entry.class"
+                    [subclass]="entry.subclass"
+                    [level]="entry.level"
+                    [heading]="locale.t({ key: 'creation.classN', values: { n: i + 1 } })"
+                    [removable]="character().classes.length > 1"
+                    (classChanged)="updateClassAt(i, $event)"
+                    (subclassChanged)="updateSubclassAt(i, $event)"
+                    (levelChanged)="updateClassLevelAt(i, $event)"
+                    (removed)="removeClassAt(i)"
+                  />
+
+                  @if (prereqHint(entry); as hint) {
+                    <p class="hint">{{ hint }}</p>
+                  }
+
+                  @if (classChoiceFor(entry.class); as choice) {
+                    <app-character-creator-grants
+                      [classChoice]="choice"
+                      [level]="entry.level"
+                      [options]="optionsFor(entry.class)"
+                      [picks]="character().grantPicks"
+                      [asiBonuses]="character().asiBonuses"
+                      (grantsChanged)="updateGrants($event)"
+                    />
+
+                    <app-character-creator-feature-choices
+                      [features]="featuresForClass(entry)"
+                      [level]="entry.level"
+                      [proficiencyBonus]="proficiencyBonus()"
+                      [choices]="character().featureChoices"
+                      [proficientSkills]="character().skills"
+                      [spells]="featureSpellOptionsFor(entry)"
+                      [bookSpells]="bookSpellsFor(entry)"
+                      [allSpells]="allFeatureSpells()"
+                      [maxSpellLevel]="maxSpellLevelFor(entry)"
+                      [skills]="content().skills"
+                      [tools]="content().tools"
+                      [languages]="content().languages"
+                      [originFeats]="content().originFeats"
+                      [invocations]="optionsFor(entry.class).invocations ?? []"
+                      (choicesChanged)="updateFeatureChoices($event)"
+                    />
+
+                    <app-character-creator-class-features
+                      [features]="classTextFor(entry)"
+                    />
+
+                    @if (showsSpells(entry)) {
+                      <app-character-creator-spells
+                        [classChoice]="choice"
+                        [level]="entry.level"
+                        [options]="spellOptionsFor(entry)"
+                        [spells]="character().spells"
+                        [cantrips]="character().cantrips"
+                        [subclass]="subclassChoiceFor(entry)"
+                        [bookSpells]="bookSpellsFor(entry)"
+                        (spellsChanged)="updateSpells($event)"
+                      />
+                    }
+                  }
+                </section>
+              }
+
+              <div class="class-actions">
+                @if (character().classes.length > 0) {
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    (click)="addClass()"
+                    [disabled]="!canAddClass()"
+                  >
+                    {{ locale.t({ key: 'creation.addClass' }) }}
+                  </button>
+                  <span class="hint">
+                    {{ locale.t({ key: 'creation.totalLevel', values: { total: totalLevel() } }) }}
+                  </span>
+                } @else {
+                  <span class="hint">
+                    {{ locale.t({ key: 'creation.secondClassHint' }) }}
+                  </span>
+                }
+              </div>
+
+              @if (featFeatures().length > 0) {
+                <app-character-creator-feature-choices
+                  [features]="featFeatures()"
+                  [level]="totalLevel()"
+                  [proficiencyBonus]="proficiencyBonus()"
+                  [choices]="character().featureChoices"
+                  [proficientSkills]="character().skills"
+                  [spells]="allFeatureSpells()"
+                  [allSpells]="allFeatureSpells()"
+                  [skills]="content().skills"
+                  [tools]="content().tools"
+                  [languages]="content().languages"
+                  [originFeats]="content().originFeats"
+                  (choicesChanged)="updateFeatureChoices($event)"
+                />
+              }
+            </div>
+          </mat-tab>
+
+          <mat-tab [label]="locale.t({ key: 'creation.tab.background' })">
+            <div class="tab-panel">
+              <app-character-creator-background
+                [backgrounds]="origins().backgrounds"
+                [background]="character().background"
+                [abilities]="character().abilities"
+                [backgroundAbilities]="backgroundAbilities()"
+                [originFeatChoices]="originFeatChoices()"
+                [backgroundAsi]="character().backgroundAsi"
+                [originFeats]="character().originFeats"
+                [grantedSkills]="backgroundSkills()"
+                [grantedTools]="backgroundTools()"
+                [features]="backgroundFeatures()"
+                [languages]="backgroundLanguages()"
+                (backgroundChanged)="updateBackground($event)"
+                (backgroundAsiChanged)="updateBackgroundAsi($event)"
+                (originFeatsChanged)="updateOriginFeats($event)"
+              />
+
+              <app-character-creator-feature-choices
+                [features]="backgroundFeatures()"
+                [level]="totalLevel()"
+                [proficiencyBonus]="proficiencyBonus()"
+                [choices]="character().featureChoices"
+                [proficientSkills]="character().skills"
+                [skills]="content().skills"
+                [tools]="content().tools"
+                [languages]="content().languages"
+                [originFeats]="content().originFeats"
+                [excludedFeats]="speciesOriginFeatRefs()"
+                (choicesChanged)="updateFeatureChoices($event)"
+              />
+            </div>
+          </mat-tab>
+
+          <mat-tab [label]="locale.t({ key: 'creation.tab.species' })">
+            <div class="tab-panel">
+              <app-character-creator-species
+                [choices]="origins().species"
+                [species]="character().species"
+                [variant]="character().variant"
+                [detail]="speciesDetail()"
+                (selectionChanged)="updateSpecies($event)"
+              />
+
+              <app-character-creator-feature-choices
+                [features]="speciesFeatures()"
+                [level]="totalLevel()"
+                [proficiencyBonus]="proficiencyBonus()"
+                [choices]="character().featureChoices"
+                [proficientSkills]="character().skills"
+                [skills]="content().skills"
+                [tools]="content().tools"
+                [languages]="content().languages"
+                [originFeats]="content().originFeats"
+                [excludedFeats]="backgroundOriginFeatRefs()"
+                (choicesChanged)="updateFeatureChoices($event)"
+              />
+            </div>
+          </mat-tab>
+
+          <mat-tab [label]="locale.t({ key: 'creation.tab.abilities' })">
+            <div class="tab-panel">
+              <app-character-creator-abilities
+                [abilities]="character().abilities"
+                [backgroundAsi]="character().backgroundAsi"
+                [asiBonuses]="character().asiBonuses"
+                [method]="creationRules().abilityMethod"
+                (abilitiesChanged)="updateAbilities($event)"
+                (methodChanged)="updateAbilityMethod($event)"
+              />
+
+              @if (derivedHp(); as max) {
+                <section class="card vitals">
+                  <div class="vital">
+                    <span class="vital-label">{{ locale.t({ key: 'creation.hp' }) }}</span>
+                    <strong>{{ character().hp.current }} / {{ max }}</strong>
+                  </div>
+                  <div class="vital">
+                    <span class="vital-label">{{ locale.t({ key: 'creation.tempHp' }) }}</span>
+                    <strong>{{ character().hp.temp }}</strong>
+                  </div>
+                  <p class="hint">
+                    {{ locale.t({ key: 'creation.hpHint' }) }}
+                  </p>
+                </section>
+              }
+            </div>
+          </mat-tab>
+
+          <mat-tab [label]="locale.t({ key: 'creation.tab.equipment' })">
+            <div class="tab-panel">
+              <app-character-creator-equipment
+                [content]="content()"
+                [classPackages]="classPackageChoices()"
+                [backgroundPackages]="backgroundPackageChoices()"
+                [items]="character().items"
+                [goldCp]="character().goldCp"
+                [startingOptions]="character().startingOptions"
+                [purchases]="character().purchases"
+                [allowCustomEquipment]="creationRules().allowCustomEquipment"
+                (equipmentChanged)="updateEquipment($event)"
+                (allowCustomEquipmentChanged)="updateCustomEquipment($event)"
+                (itemCreated)="addCreatedItem($event)"
+              />
+            </div>
+          </mat-tab>
+
+          <mat-tab [label]="locale.t({ key: 'creation.tab.details' })">
+            <div class="tab-panel">
+              <app-character-creator-details
+                [content]="content()"
+                [plan]="proficiencyPlan()"
+                [skills]="character().skills"
+                [tools]="character().tools"
+                [languages]="character().languages"
+                [identity]="character().identity"
+                [conditions]="character().conditions"
+                [ownedSkills]="ownedProficiencies().skills"
+                [ownedTools]="ownedProficiencies().tools"
+                (skillsChanged)="updateSkills($event)"
+                (toolsChanged)="updateTools($event)"
+                (languagesChanged)="updateLanguages($event)"
+                (identityChanged)="updateIdentity($event)"
+                (conditionsChanged)="updateConditions($event)"
+              />
+            </div>
+          </mat-tab>
+
+        </mat-tab-group>
+      </div>
+
+      <footer class="action-bar">
+        <div class="action-status">
+          @if (!hasContent()) {
+            <span class="muted">{{ locale.t({ key: 'creation.installBeforeSave' }) }}</span>
+          } @else if (!canSave()) {
+            <span class="muted">
+              {{ locale.t({ key: 'creation.stillNeeded', values: { missing: missing().join(', ') } }) }}
+            </span>
+          } @else if (softFindings().length > 0) {
+            <span class="muted">
+              {{ locale.t({ key: 'creation.unresolved', values: { missing: softFindings().join(', ') } }) }}
+            </span>
+          } @else {
+            <span class="ready">{{ locale.t({ key: 'creation.ready' }) }}</span>
+          }
+        </div>
+
+        @if (canSave()) {
+          <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
+            {{ saveButtonLabel() }}
+          </button>
+        }
+      </footer>
+    }
+  }
 </div>

@@ -1,4 +1,5 @@
-import type { DatabasePort } from '@/db/DatabasePort';
+import type { DatabasePort, DatabaseStatement } from '@/db/DatabasePort';
+import type { Locale } from '@/i18n/messages';
 
 import { CapacitorSqliteDriver } from './capacitor-sqlite.driver';
 import type { ConnectMessage, PortRequest, PortResponse, ReadyMessage } from './database.protocol';
@@ -23,7 +24,7 @@ export class DatabaseTransport {
     this.channel.port1.start();
   }
 
-  connect(): Promise<void> {
+  connect(uiLocale: Locale): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('the database worker did not start')), 10_000);
 
@@ -47,7 +48,11 @@ export class DatabaseTransport {
       this.worker.addEventListener('message', onMessage);
       this.worker.addEventListener('error', onError);
 
-      const message: ConnectMessage = { kind: 'connect', port: this.channel.port2 };
+      const message: ConnectMessage = {
+        kind: 'connect',
+        port: this.channel.port2,
+        uiLocale,
+      };
       this.worker.postMessage(message, [this.channel.port2]);
     });
   }
@@ -84,6 +89,8 @@ export class DatabaseTransport {
         return this.driver.exec(args[0] as string);
       case 'run':
         return this.driver.run(args[0] as string, args[1] as readonly unknown[]);
+      case 'runMany':
+        return this.driver.runMany(args[0] as readonly DatabaseStatement[]);
       case 'all':
         return this.driver.all(args[0] as string, args[1] as readonly unknown[]);
       case 'get':

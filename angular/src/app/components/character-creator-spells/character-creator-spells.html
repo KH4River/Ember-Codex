@@ -1,0 +1,254 @@
+<section class="spells-card">
+  <div class="section-head">
+    <h3>
+      {{
+        locale.t({
+          key: 'creation.spells.title',
+          values: { class: classChoice().name },
+        })
+      }}
+    </h3>
+    <p class="hint">
+      {{ locale.t({ key: 'creation.spells.hint' }) }}
+    </p>
+  </div>
+
+  @if (grantedSpells().length > 0) {
+    <h4>{{ locale.t({ key: 'creation.spells.granted' }) }}</h4>
+    <ul class="granted">
+      @for (grant of grantedSpells(); track grant.spell) {
+        <li>
+          {{ grant.name }}
+          @if (grant.replaceable) {
+            <span class="badge">
+              {{ locale.t({ key: 'creation.species.replaceable' }) }}
+            </span>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (plan().cantripCap > 0 || plan().maxSpellLevel > 0) {
+    @if (warning(); as message) {
+      <p class="warning" role="alert">{{ message }}</p>
+    }
+
+    @if (plan().cantripCap > 0) {
+      <h4>
+        {{ locale.t({ key: 'creation.spells.cantripsTitle' }) }}
+        <span class="count">
+          {{
+            locale.t({
+              key: 'creation.spells.count',
+              values: { actual: classCantrips().length, cap: plan().cantripCap },
+            })
+          }}
+        </span>
+      </h4>
+      @if (cantripChoices().length === 0) {
+        <p class="empty">{{ locale.t({ key: 'creation.spells.noCantrips' }) }}</p>
+      } @else {
+        <div class="checklist">
+          @for (spell of cantripChoices(); track spell.ref) {
+            <div class="spell-row">
+              <input
+                type="checkbox"
+                [checked]="hasCantrip(spell.ref)"
+                [attr.aria-label]="spell.name"
+                [disabled]="
+                  !hasCantrip(spell.ref) && classCantrips().length >= plan().cantripCap
+                "
+                (change)="toggleCantrip(spell.ref, $any($event.target).checked)"
+              />
+              <button
+                type="button"
+                class="spell-head"
+                [attr.aria-expanded]="isExpanded('cantrip', spell.ref)"
+                (click)="toggle('cantrip', spell.ref)"
+              >
+                <span class="spell-name">{{ spell.name }}</span>
+                @if (spell.concentration) {
+                  <span class="spell-tag">
+                    {{ locale.t({ key: 'creation.spells.concentration' }) }}
+                  </span>
+                }
+                @if (spell.ritual) {
+                  <span class="spell-tag">
+                    {{ locale.t({ key: 'creation.spells.ritual' }) }}
+                  </span>
+                }
+                @if (spell.components !== '') {
+                  <span class="spell-tag">{{ spell.components }}</span>
+                }
+                <span class="expand" aria-hidden="true">
+                  {{ isExpanded('cantrip', spell.ref) ? '−' : '+' }}
+                </span>
+              </button>
+            </div>
+            @if (isExpanded('cantrip', spell.ref) && spell.description !== null) {
+              <div class="spell-text">
+                @for (section of sections(spell.description); track $index) {
+                  <div class="prose-section">
+                    @if (section.label !== null) {
+                      <span class="prose-label">{{ section.label }}</span>
+                    }
+                    <p>{{ section.body }}</p>
+                  </div>
+                }
+              </div>
+            }
+          }
+        </div>
+      }
+    }
+
+    @if (plan().maxSpellLevel > 0) {
+      @if (plan().spellbook) {
+        <h4>
+          {{ locale.t({ key: 'creation.spells.bookTitle' }) }}
+          <span class="count">
+            {{
+              locale.t({
+                key: 'creation.spells.bookCount',
+                values: { count: bookChoices().length },
+              })
+            }}
+          </span>
+        </h4>
+        @if (bookChoices().length === 0) {
+          <p class="empty">
+            {{
+              locale.t({
+                key: 'creation.spells.bookEmpty',
+                values: { class: classChoice().name },
+              })
+            }}
+          </p>
+        } @else {
+          <ul class="granted">
+            @for (spell of bookChoices(); track spell.ref) {
+              <li>
+                {{ spell.name }}
+                <span class="level">
+                  {{
+                    locale.t({
+                      key: 'creation.featureChoices.level',
+                      values: { level: spell.level },
+                    })
+                  }}
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      }
+
+      <h4>
+        {{ locale.t({ key: 'creation.spells.preparedTitle' }) }}
+        <span class="count">
+          {{
+            locale.t({
+              key: 'creation.spells.count',
+              values: { actual: preparedCount(), cap: plan().preparedCap },
+            })
+          }}
+        </span>
+      </h4>
+      @if (preparedChoices().length === 0) {
+        <p class="empty">{{ locale.t({ key: 'creation.spells.noPrepared' }) }}</p>
+      } @else {
+        @for (group of preparedGroups(); track group.level) {
+          <h5 class="spell-level-title">
+            {{
+              locale.t({
+                key: 'creation.featureChoices.level',
+                values: { level: group.level },
+              })
+            }}
+          </h5>
+          <div class="checklist">
+            @for (spell of group.spells; track spell.ref) {
+              <div class="spell-row">
+                <input
+                  type="checkbox"
+                  [checked]="isPrepared(spell.ref)"
+                  [attr.aria-label]="spell.name"
+                  [disabled]="
+                    (!isPrepared(spell.ref) && preparedCount() >= plan().preparedCap) ||
+                    (plan().spellbook && !inBook(spell.ref) && !isPrepared(spell.ref))
+                  "
+                  (change)="toggleSpell(spell.ref, $any($event.target).checked)"
+                />
+                <button
+                  type="button"
+                  class="spell-head"
+                  [attr.aria-expanded]="isExpanded('prepared', spell.ref)"
+                  (click)="toggle('prepared', spell.ref)"
+                >
+                  <span class="spell-name">{{ spell.name }}</span>
+                  @if (spell.concentration) {
+                    <span class="spell-tag">
+                      {{ locale.t({ key: 'creation.spells.concentration' }) }}
+                    </span>
+                  }
+                  @if (spell.ritual) {
+                    <span class="spell-tag">
+                      {{ locale.t({ key: 'creation.spells.ritual' }) }}
+                    </span>
+                  }
+                  @if (spell.components !== '') {
+                    <span class="spell-tag">{{ spell.components }}</span>
+                  }
+                  @if (plan().spellbook && !inBook(spell.ref)) {
+                    <span class="muted">
+                      {{ locale.t({ key: 'creation.spells.notInBookTag' }) }}
+                    </span>
+                  }
+                  <span class="expand" aria-hidden="true">
+                    {{ isExpanded('prepared', spell.ref) ? '−' : '+' }}
+                  </span>
+                </button>
+              </div>
+              @if (isExpanded('prepared', spell.ref) && spell.description !== null) {
+                <div class="spell-text">
+                  @for (section of sections(spell.description); track $index) {
+                    <div class="prose-section">
+                      @if (section.label !== null) {
+                        <span class="prose-label">{{ section.label }}</span>
+                      }
+                      <p>{{ section.body }}</p>
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+      }
+
+      <h4>{{ locale.t({ key: 'creation.spells.slotsTitle' }) }}</h4>
+      <ul class="slots">
+        @for (slot of plan().slots; track slot.slotLevel) {
+          <li>
+            {{
+              locale.t({
+                key: 'creation.spells.slot',
+                values: { level: slot.slotLevel, count: slot.count },
+              })
+            }}
+          </li>
+        }
+      </ul>
+    }
+  } @else if (grantedSpells().length === 0) {
+    <p class="empty">
+      {{
+        locale.t({
+          key: 'creation.spells.none',
+          values: { level: level() },
+        })
+      }}
+    </p>
+  }
+</section>

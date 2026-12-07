@@ -1,22 +1,236 @@
-.caption {
-  margin: 0 0 0.5rem;
-  opacity: 0.7;
+.abilities-head {
+  padding-block: 0.5rem 0.75rem;
 }
 
-.abilities {
+.abilities-head h3 {
+  font: var(--mat-sys-title-small);
+  margin-block-end: 0.2rem;
+}
+
+.abilities-head .hint {
+  margin: 0;
+}
+
+.methods {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  margin: 0;
+  gap: 0.75rem 1.25rem;
+  margin-block: 0.25rem 0.75rem;
   padding: 0;
-  list-style: none;
+  border: 0;
+}
+
+.methods legend {
+  margin-block-end: 0.35rem;
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.methods label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+.points {
+  margin-block-end: 0.75rem;
+}
+
+.roll-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-block-end: 0.75rem;
+}
+
+.roll {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-label-large);
+  cursor: pointer;
+}
+
+.roll:hover {
+  border-color: var(--mat-sys-primary);
+}
+
+.roll:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.ability-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.ability-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.ability-card.proficient {
+  border-color: var(--mat-sys-primary);
+}
+
+.ability-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.expand {
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.details {
+  display: grid;
+  gap: 0.35rem;
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.details .hint {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.name {
+  font: var(--mat-sys-title-small);
 }
 
 .code {
-  opacity: 0.6;
-  font-size: 0.85em;
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+}
+
+.score-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.score {
+  width: 4.5rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-headline-small);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.score-select {
+  appearance: auto;
+  text-align: center;
+}
+
+.step {
+  width: 2.25rem;
+  height: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-title-large);
+  cursor: pointer;
+}
+
+.step:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.cost {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.modifier {
+  font: var(--mat-sys-title-large);
+  color: var(--mat-sys-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.final-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block-start: 0.4rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.final-label {
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.final-score {
+  font: var(--mat-sys-title-large);
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge {
+  align-self: flex-start;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: var(--mat-sys-label-small);
 }
 
 .error {
-  color: var(--mat-sys-error, #b00020);
+  color: var(--mat-sys-error);
+  margin-block: 0.5rem;
+}
+
+// A phone gets one readable card per row; two 150px cards side by side force
+// the score controls and the breakdown to compete for the same line.
+@media (max-width: 640px) {
+  .ability-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+  }
+
+  .ability-card {
+    gap: 0.65rem;
+    padding: 1rem;
+  }
 }

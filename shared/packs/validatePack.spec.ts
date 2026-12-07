@@ -1,13 +1,16 @@
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
-import { PackValidationError, validatePack, validateStructure } from './validatePack';
+import { serverTranslator } from '../i18n/server';
+import { PackValidationError, packWarnings, validatePack, validateStructure } from './validatePack';
 import type {
   PackBackground,
   PackClass,
   PackFile,
+  PackRollCondition,
   PackSkill,
   PackSpell,
+  SubclassCasting,
 } from '../models/ContentPack';
 
 /**
@@ -57,6 +60,8 @@ describe('pack validation', () => {
     hitDie: 10,
     spellcastingAbility: null,
     castingProgression: 'none',
+    weaponCategories: [],
+    features: [],
     slotRecovery: null,
     ...overrides,
   });
@@ -118,9 +123,170 @@ describe('pack validation', () => {
       expect(() => validateStructure(aPackFile())).not.toThrow();
     });
 
-    it('rejects a misspelled collection rather than dropping its contents', () => {
+    it('names a choice kind this build does not know, and keeps the file', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            features: [
+              {
+                key: 'oathbinder-oath',
+                name: 'Sacred Oath',
+                description: '',
+                level: 1,
+                choices: [{ key: 'oath', kind: 'oracle', choose: 1 }],
+              },
+            ],
+          }),
+        ],
+      };
+
+      expect(packWarnings(file)).toContainEqual(
+        expect.stringContaining('kind "oracle" is unknown'),
+      );
+    });
+
+    it('says when a level repeats its prepared total', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            preparedCounts: [
+              { level: 1, maxPrepared: 4 },
+              { level: 1, maxPrepared: 6 },
+            ],
+          }),
+        ],
+      };
+
+      expect(packWarnings(file)).toContainEqual(
+        expect.stringContaining('repeats level 1'),
+      );
+    });
+
+    it('names a malformed conditional roll modifier before the check fires', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        effects: [
+          {
+            key: 'conditional',
+            name: 'Conditional',
+            baseValue: 0,
+            rollModifiers: [
+              {
+                scope: 'ability_check',
+                kind: 'proficiency',
+                multiplier: { numerator: 0, denominator: 2 },
+              },
+              { scope: 'ability_check', kind: 'ability' },
+              {
+                scope: 'save',
+                kind: 'flat',
+                amount: 1,
+                when: {
+                  kind: 'ability_at_least',
+                  ability: 'WIS',
+                } as unknown as PackRollCondition,
+              },
+            ],
+          },
+        ],
+      };
+
+      const warnings = packWarnings(file);
+      expect(warnings).toContainEqual(
+        expect.stringContaining('effects[0].rollModifiers[0].multiplier'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('effects[0].rollModifiers[1]: an ability basis'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('effects[0].rollModifiers[2].when'),
+      );
+    });
+
+    it('names an out-of-range resource table row and a negative floor', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            features: [
+              {
+                key: 'focus',
+                name: 'Focus',
+                description: '',
+                level: 1,
+                resources: [
+                  {
+                    key: 'focus-points',
+                    name: 'Focus Points',
+                    max: [],
+                    maxByLevel: [
+                      { level: 0, max: 2 },
+                      { level: 1, max: -1 },
+                      { level: 1, max: 3 },
+                    ],
+                    minimum: -1,
+                    recovery: [{ event: 'short_rest' }],
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      };
+
+      const warnings = packWarnings(file);
+      expect(warnings).toContainEqual(
+        expect.stringContaining('maxByLevel[0].level must be between 1 and 20'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('maxByLevel[1].max cannot be negative'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('maxByLevel[2] repeats level 1'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('.minimum cannot be negative'),
+      );
+    });
+
+    it('names an unknown subclass casting progression', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            subclasses: [
+              {
+                key: 'oath',
+                name: 'Oath',
+                unlockLevel: 3,
+                castingProgression: 'half',
+              },
+              {
+                key: 'someone-else',
+                name: 'Someone Else',
+                unlockLevel: 3,
+                castingProgression: 'quarter' as SubclassCasting,
+              },
+            ],
+          }),
+        ],
+      };
+
+      const warnings = packWarnings(file);
+      expect(warnings).toContainEqual(
+        expect.stringContaining('subclasses[1].castingProgression "quarter" is unknown'),
+      );
+      expect(warnings).not.toContainEqual(
+        expect.stringContaining('subclasses[0].castingProgression'),
+      );
+    });
+
+    it('warns about a misspelled collection rather than dropping its contents', () => {
       const file = { ...aPackFile(), spellz: [] };
-      expect(() => validateStructure(file)).toThrow(/unknown top-level key "spellz"/);
+      const result = validateStructure(file);
+      expect(result.warnings).toContain('ignored unknown top-level key "spellz"');
     });
 
     it('rejects a collection that is not an array', () => {
@@ -133,14 +299,43 @@ describe('pack validation', () => {
       expect(() => validateStructure(file)).toThrow(/"format" must be "ember-codex.pack"/);
     });
 
-    it('rejects a formatVersion this build does not read', () => {
+    it('reads a newer formatVersion best-effort with a warning', () => {
       const file = { ...aPackFile(), formatVersion: 2 };
-      expect(() => validateStructure(file)).toThrow(/"formatVersion" must be 1/);
+      const result = validateStructure(file);
+      expect(result.warnings).toContainEqual(
+        expect.stringContaining('formatVersion 2'),
+      );
+    });
+
+    it('accepts premade recipes in the baseline version', () => {
+      const file = {
+        ...aPackFile(),
+        premades: [
+          {
+            key: 'roadwarden',
+            name: 'Roadwarden',
+            class: 'fighter',
+            species: 'human',
+            background: 'wayfarer',
+          },
+        ],
+      };
+      expect(() => validateStructure(file)).not.toThrow();
     });
 
     it('rejects a pack with no key', () => {
       const file = { ...aPackFile(), source: { name: 'Nameless' } };
       expect(() => validateStructure(file)).toThrow(/"source.key" must be a non-empty string/);
+    });
+
+    it('accepts en and es source locales and rejects anything else', () => {
+      const file = aPackFile();
+      expect(() =>
+        validateStructure({ ...file, source: { ...file.source, locale: 'es' } }),
+      ).not.toThrow();
+      expect(() =>
+        validateStructure({ ...file, source: { ...file.source, locale: 'fr' } }),
+      ).toThrow(/"source.locale" must be "en" or "es"/);
     });
 
     it('rejects null, which is not an object', () => {
@@ -157,10 +352,104 @@ describe('pack validation', () => {
       const file = {
         ...aPackFile(),
         backgrounds: [aBackground({ originFeats: ['alert'] })],
-        classes: [aClass({ spells: ['srd-5.2.1/fireball'] })],
+        classes: [
+          aClass({
+            spells: ['srd-5.2.1/fireball'],
+            weaponCategories: ['martial_melee'],
+            masteryRequirements: [
+              { category: 'martial_melee', properties: ['finesse', 'light'] },
+            ],
+          }),
+        ],
         feats: [{ key: 'alert', name: 'Alert', description: 'x', category: 'general' }],
       };
       expect(await problemsFoundIn(file)).toEqual([]);
+    });
+
+    it('rejects a mastery requirement for a category the class cannot master', async () => {
+      const file = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            weaponCategories: ['martial_melee'],
+            masteryRequirements: [
+              { category: 'martial_ranged', properties: ['finesse'] },
+            ],
+          }),
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([
+        'classes[0].masteryRequirements[0].category "martial_ranged" is not in classes[0].weaponCategories',
+      ]);
+    });
+
+    it('accepts a premade that references local origin and class content', async () => {
+      const file = {
+        ...aPackFile(),
+        species: [{ key: 'human', name: 'Human', size: 'medium', speed: 30 }],
+        backgrounds: [aBackground()],
+        classes: [aClass()],
+        premades: [
+          {
+            key: 'roadwarden',
+            name: 'Roadwarden',
+            class: 'fighter',
+            species: 'human',
+            background: 'wayfarer',
+          },
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([]);
+    });
+
+    it('rejects a premade whose class is not in the pack or installed', async () => {
+      const file = {
+        ...aPackFile(),
+        species: [{ key: 'human', name: 'Human', size: 'medium', speed: 30 }],
+        backgrounds: [aBackground()],
+        premades: [
+          {
+            key: 'roadwarden',
+            name: 'Roadwarden',
+            class: 'wizard',
+            species: 'human',
+            background: 'wayfarer',
+          },
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([
+        'class "wizard" is referenced by premade "roadwarden" at premades[0].class but is not in this pack',
+      ]);
+    });
+
+    it('accepts a multiclass prerequisite written as alternatives', async () => {
+      const file = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            multiclassPrereqs: [
+              { choose: 1, minScore: 13, from: ['STR', 'DEX'] },
+            ],
+          }),
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([]);
+    });
+
+    it('rejects a multiclass group that asks for more abilities than it lists', async () => {
+      const file = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            multiclassPrereqs: [
+              { choose: 2, minScore: 13, from: ['STR'] },
+            ],
+          }),
+        ],
+      };
+      expect(await problemsFoundIn(file)).toEqual([
+        'classes[0].multiclassPrereqs[0].choose cannot require 2 of 1 abilities',
+      ]);
     });
 
     it('does not resolve a bare key to the same pack row the file no longer declares', async () => {
@@ -368,6 +657,40 @@ describe('pack validation', () => {
       expect(await problemsFoundIn(file)).toEqual([
         'skill "acrobatics" already exists as global vocabulary — reference it rather than redefining it',
       ]);
+    });
+  });
+
+  describe('the language of a diagnostic', () => {
+    it('reports a shape problem in Spanish, as a sentence rather than a key', () => {
+      expect(() => validateStructure([], serverTranslator('es'))).toThrow(
+        /un archivo de paquete debe ser un objeto JSON, se recibió un array/,
+      );
+    });
+
+    it('reports a missing reference in Spanish and leaves the path and the value alone', async () => {
+      const file = {
+        ...aPackFile(),
+        spells: [
+          aSpell({
+            damageTypes: [{ damageType: 'fireblet', selection: 'fixed', delivery: 'cast' }],
+          }),
+        ],
+      };
+      await expect(validatePack(port, file, serverTranslator('es'))).rejects.toMatchObject({
+        problems: [
+          '"fireblet" no es un valor conocido de tipo de daño: lo usa conjuro "searing-smite" en spells[0].damageTypes[0].damageType',
+        ],
+      });
+    });
+
+    it('reports a warning in Spanish too, since the success report shows it', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        backgrounds: [aBackground({ toolChoice: { from: [], choose: 1 } })],
+      };
+      expect(packWarnings(file, serverTranslator('es'))).toContain(
+        'backgrounds[0].toolChoice no tiene ninguna reserva; el trasfondo no concede elección de herramienta',
+      );
     });
   });
 });

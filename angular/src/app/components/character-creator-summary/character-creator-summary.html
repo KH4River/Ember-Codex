@@ -1,11 +1,12 @@
 <img class="character-img" [src]="baseData().imgSrc" [alt]="baseData().imgAltText" />
 <div class="character-name">
-  <mat-form-field subscriptSizing="dynamic">
-    <mat-label>Your character name</mat-label>
+  <mat-form-field subscriptSizing="dynamic" class="name-field">
+    <mat-label>{{ locale.t({ key: 'creation.summary.name' }) }}</mat-label>
     <input
       matInput
       [value]="baseData().name"
       (input)="updateCharacterName($event.target.value)"
     />
   </mat-form-field>
+  <p class="hint">{{ locale.t({ key: 'creation.summary.hint' }) }}</p>
 </div>

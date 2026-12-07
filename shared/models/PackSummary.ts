@@ -4,6 +4,8 @@ export interface PackSummary {
   slug: string;
   name: string;
   version: string;
+  /** The edition's language; every row from before 029 is `en`. */
+  locale: string;
   importedAt: string;
   supersededBy: string | null;
 }

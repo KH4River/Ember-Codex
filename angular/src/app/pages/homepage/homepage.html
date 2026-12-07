@@ -1,9 +1,14 @@
-<h1 class="title">Ember Codex</h1>
-<p class="description">
-  Create your characters and have them available offline right from your desktop!
-</p>
-<div class="action-list">
-  <a matButton="filled" routerLink="/character/new">Create new character</a>
-  <a mat-button routerLink="/characters">Look at your saved characters</a>
-  <a mat-button routerLink="/packs">Packs</a>
+<div class="page home">
+  <section class="hero card">
+    <p class="eyebrow">{{ locale.t({ key: 'home.eyebrow' }) }}</p>
+    <h1 class="title">Ember Codex</h1>
+    <p class="description">
+      {{ locale.t({ key: 'home.description' }) }}
+    </p>
+    <div class="action-list">
+      <a matButton="filled" routerLink="/character/new">{{ locale.t({ key: 'home.create' }) }}</a>
+      <a matButton="outlined" routerLink="/characters">{{ locale.t({ key: 'home.saved' }) }}</a>
+      <a mat-button routerLink="/packs">{{ locale.t({ key: 'home.manage' }) }}</a>
+    </div>
+  </section>
 </div>

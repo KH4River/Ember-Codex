@@ -5,6 +5,8 @@
  * referrer). shared/packs/mapping.ts maps names to columns.
  */
 
+import type { PackAbilityAction, PackResource } from './Sheet';
+
 // ---- Vocabulary, referenced by code rather than by key ----
 
 /** `ability.code`. Closed vocabulary, six values, seeded by the migration. */
@@ -20,7 +22,27 @@ export type KnownGrantKind =
   | 'fighting_style'
   | 'weapon_mastery';
 
-export type CastingProgression = 'none' | 'full' | 'half' | 'pact';
+export type CastingProgression = 'none' | 'full' | 'half' | 'third' | 'pact';
+
+/** A subclass that casts on its own. The schema has no pact subclass, so the
+ *  union stops at `third` — Eldritch Knight and Arcane Trickster. */
+export type SubclassCasting = 'none' | 'full' | 'half' | 'third';
+
+export const FEATURE_CHOICE_KINDS = [
+  'skill',
+  'skill_expertise',
+  'tool',
+  'language',
+  'origin_feat',
+  'ability',
+  'spell',
+  'spellbook',
+  'feature_option',
+  'invocation',
+  'metamagic',
+] as const;
+
+export type FeatureChoiceKind = (typeof FEATURE_CHOICE_KINDS)[number];
 
 export type RollScope =
   | 'initiative'
@@ -46,6 +68,8 @@ export type WeaponProperty =
   | 'reach' | 'thrown' | 'two_handed' | 'ammunition' | 'improvised';
 export type MasteryProperty =
   | 'cleave' | 'graze' | 'nick' | 'push' | 'sap' | 'slow' | 'topple' | 'vex';
+/** What an attack step adds the proficiency bonus for. */
+export type AttackProficiency = 'weapon' | 'spell' | 'none';
 export type SpellSchool =
   | 'abjuration' | 'conjuration' | 'divination' | 'enchantment'
   | 'evocation' | 'illusion' | 'necromancy' | 'transmutation';
@@ -55,7 +79,14 @@ export type RechargeInterval = RestInterval | 'permanent';
 export type DamageRelation = 'resistant' | 'immune' | 'vulnerable';
 export type RollModifierKind =
   | 'advantage' | 'disadvantage' | 'flat'
-  | 'dice' | 'reroll_higher' | 'reroll_lower';
+  | 'dice' | 'reroll_higher' | 'reroll_lower'
+  | 'proficiency' | 'ability' | 'level';
+
+/** When a roll modifier applies. `always` is the absence of a condition. */
+export type PackRollCondition =
+  | { kind: 'proficient' }
+  | { kind: 'not_proficient' }
+  | { kind: 'ability_at_least'; ability: AbilityCode; score: number };
 export type SpellDamageSelection = 'fixed' | 'choice';
 export type SpellDamageDelivery =
   | 'cast' | 'aura' | 'bonus_action' | 'pool' | 'beam' | 'environmental';
@@ -70,6 +101,8 @@ export interface PackSource {
   key: string;
   name: string;
   version: string;
+  /** UI/content language of this edition. Absent means `en`. */
+  locale?: string;
   /** NULL means original content the user owns, which needs no credit. */
   license: string | null;
   /** Required whenever `license` is set. A CHECK enforces that in the DB. */
@@ -78,6 +111,8 @@ export interface PackSource {
 
 export interface PackFile {
   format: 'ember-codex.pack';
+  /** The release baseline. New collections are part of version 1 until the
+   *  format genuinely breaks; the app has not shipped a pack to users yet. */
   formatVersion: 1;
   source: PackSource;
 
@@ -89,10 +124,16 @@ export interface PackFile {
   species?: PackSpecies[];
   backgrounds?: PackBackground[];
   classes?: PackClass[];
+  /** Subclasses for a class another pack already declares. The class ref may be
+   *  this pack's own key or `other-pack/class`. */
+  subclasses?: PackSubclassEntry[];
   feats?: PackFeat[];
   spells?: PackSpell[];
   effects?: PackEffect[];
   items?: PackItem[];
+  invocations?: PackInvocation[];
+  metamagics?: PackMetamagic[];
+  premades?: PackPremade[];
 }
 
 // ---- Pack-extensible vocabulary ----
@@ -164,6 +205,12 @@ export interface PackBackground {
   /** Exactly three. App-enforced: a CHECK cannot count rows in another table. */
   abilities: AbilityCode[];
   originFeats?: Ref[];
+  /** Fixed skill and tool grants (Acolyte: Insight, Religion). */
+  skills?: PackSkillRef[];
+  tools?: PackToolRef[];
+  /** Backgrouds have a proficiency choice too (Soldier: one Gaming Set). */
+  toolChoice?: PackProficiencyChoice;
+  startingEquipment?: PackStartingEquipment[];
   features?: PackFeature[];
 }
 
@@ -179,16 +226,89 @@ export interface PackClass {
   cantripCounts?: PackCantripCount[];
   cantripDamageDice?: PackCantripDamageDice[];
   preparedCounts?: PackPreparedCount[];
+  /** The attacks one Attack action grants, by class level. Omitted means 1. */
+  attackCounts?: PackAttackCount[];
+  /** The unarmed damage die the class substitutes, by class level. */
+  martialDieByLevel?: { level: number; dieSides: number }[];
+  /** Other class lists this class prepares from, from a class level, without
+   *  changing how many spells it prepares. The class's own list is implicit. */
+  preparedPool?: { level: number; classes: Ref[] }[];
   spellSlots?: PackSpellSlot[];
   slotRecovery: RestInterval | null;
   savingThrows?: AbilityCode[];
+  /** Fixed grants. A choice is `skillChoice`, not a pool hidden in `skills`. */
   skills?: PackSkillRef[];
   tools?: PackToolRef[];
+  skillChoice?: PackProficiencyChoice;
+  toolChoice?: PackProficiencyChoice;
   armourTypes?: ArmourType[];
   weaponCategories?: WeaponCategory[];
+  /**
+   * A weapon in `category` is mastery-eligible only if it has at least one of
+   * `properties`. The rows are alternatives: Finesse OR Light, not both.
+   * `category` must also appear in `weaponCategories`.
+   */
+  masteryRequirements?: PackMasteryRequirement[];
+  /**
+   * The ability gate for taking this class as one of several. Each entry is
+   * a group: `choose` of its `from` abilities must reach `minScore`, so the
+   * Fighter's "Strength or Dexterity 13" is one group of two abilities and
+   * the Paladin's "Strength and Charisma 13" is two groups of one.
+   */
+  multiclassPrereqs?: PackMulticlassPrereq[];
   spells?: Ref[];
+  startingEquipment?: PackStartingEquipment[];
+  resources?: PackResource[];
   features?: PackFeature[];
   subclasses?: PackSubclass[];
+}
+
+/** One class or background package. Entries are items, money or a nested
+ *  choice from a fixed pool. */
+export interface PackStartingEquipment {
+  key: string;
+  name: string;
+  entries: PackStartingEquipmentEntry[];
+}
+
+export type PackStartingEquipmentEntry =
+  | { item: Ref; quantity: number }
+  | { moneyCp: number }
+  | { choose: number; from: Ref[] };
+
+export interface PackDuration {
+  kind:
+    | 'rounds'
+    | 'minutes'
+    | 'hours'
+    | 'until_rest'
+    | 'until_save'
+    | 'until_dispelled'
+    | 'permanent'
+    | 'manual';
+  amount?: number;
+  /** Breakpoints; the highest at or below the owner's level wins. Rage is 1
+   *  minute, and 10 minutes from Barbarian level 15. */
+  amountByLevel?: { level: number; amount: number }[];
+  expiresOn?: 'turn_start' | 'turn_end';
+  concentration?: boolean;
+}
+
+export interface PackMasteryRequirement {
+  category: WeaponCategory;
+  properties: WeaponProperty[];
+}
+
+export interface PackMulticlassPrereq {
+  choose: number;
+  minScore: number;
+  from: AbilityCode[];
+}
+
+/** A pool plus the number the player must choose from it. */
+export interface PackProficiencyChoice {
+  choose: number;
+  from: Ref[];
 }
 
 export interface PackGrant {
@@ -210,8 +330,12 @@ export interface PackCantripDamageDice {
 
 export interface PackPreparedCount {
   level: number;
-  spellLevel: number;
   maxPrepared: number;
+}
+
+export interface PackAttackCount {
+  level: number;
+  attacks: number;
 }
 
 export interface PackSpellSlot {
@@ -237,7 +361,22 @@ export interface PackSubclass {
   skills?: PackSkillRef[];
   tools?: PackToolRef[];
   armourTypes?: ArmourType[];
+  /** Set when the subclass casts even if its class does not. */
+  spellcastingAbility?: AbilityCode | null;
+  /** A third caster adds its class level divided by three to the shared caster
+   *  level. Absent means `none`. */
+  castingProgression?: SubclassCasting;
+  cantripCounts?: PackCantripCount[];
+  preparedCounts?: PackPreparedCount[];
+  spellSlots?: PackSpellSlot[];
+  /** The subclass's own pickable spell list, added to the class list. */
+  spells?: Ref[];
   features?: PackFeature[];
+}
+
+/** A subclass for a class this pack does not declare; `class` is a ref. */
+export interface PackSubclassEntry extends PackSubclass {
+  class: Ref;
 }
 
 // ---- Features ----
@@ -256,7 +395,64 @@ export interface PackFeature {
   grantedSpells?: PackGrantedSpell[];
   effects?: PackEffect[];
   damageModifiers?: PackDamageModifierRef[];
+  resources?: PackResource[];
+  actions?: PackAbilityAction[];
+  /** Feature-granted choices: a skill, an expertise, a named order, and so on. */
+  choices?: PackFeatureChoice[];
+  /** Named options offered by a feature_option choice. A child feature keeps
+   *  the same owner as its parent. */
+  options?: PackFeature[];
+  /** A child feature can grant training without changing the class-wide rows. */
+  armourTypes?: ArmourType[];
+  weaponCategories?: WeaponCategory[];
+  /** The spells this feature's picks cast no slot for, and the pool that
+   *  tracks the free use. Omitted for an at-will feature. */
+  freeCast?: 'at_will' | 'short_rest' | 'long_rest';
+  freeCastResource?: Ref;
+  /** Fixed spells this feature casts without a slot at a rest boundary. */
+  freeSpells?: {
+    spell: Ref;
+    interval: 'short_rest' | 'long_rest';
+    /** The one-use pool; omitted for an at-will free cast. */
+    resource?: Ref;
+  }[];
 }
+
+export interface PackFeatureChoice {
+  key: string;
+  kind: FeatureChoiceKind | string;
+  choose?: number;
+  /** Total at that level, not an increment. Level is the owner's level. */
+  counts?: { level: number; count: number }[];
+  /** Absent means "any legal choice for this kind". */
+  options?: PackFeatureChoiceOption[];
+  /** A spell choice's list: the owning class by default, the character's
+   *  spellbook, or every installed class. */
+  pool?: 'class_spell' | 'spellbook' | 'any_class';
+  /** The inclusive level band the choice offers; 0 is a cantrip. */
+  minSpellLevel?: number;
+  maxSpellLevel?: number;
+  /** An `ability` choice that raises the picked score by this much. */
+  abilityBonus?: number;
+  /** The score the bonus respects; omitted means the ASI cap of 20. */
+  abilityMax?: number;
+  /** `counts` are keyed by owner level (default) or the proficiency bonus. */
+  countBasis?: 'level' | 'proficiency';
+  /** A `spell` choice that offers ritual spells only. */
+  ritualOnly?: boolean;
+}
+
+export type PackFeatureChoiceOption =
+  | { skill: Ref }
+  | { tool: Ref }
+  | { language: Ref }
+  | { feat: Ref }
+  | { spell: Ref }
+  | { ability: AbilityCode }
+  | { feature: Ref }
+  | { invocation: Ref }
+  | { metamagic: Ref }
+  | { text: string };
 
 // ---- Feats ----
 
@@ -266,12 +462,65 @@ export interface PackFeat {
   description: string;
   category: FeatCategory;
   abilityPrereqs?: PackAbilityPrereq[];
+  minLevel?: number;
+  repeatable?: boolean;
+  featurePrereqs?: PackFeaturePrereqGroup[];
+  prereqText?: string;
   effects?: PackEffect[];
+  /** The picks the feat opens: an ability increase, a ritual list, a skill. */
+  choices?: PackFeatureChoice[];
+}
+
+/** One group is one prerequisite: `choose` of `from` must be present. */
+export interface PackFeaturePrereqGroup {
+  choose: number;
+  from: Ref[];
 }
 
 export interface PackAbilityPrereq {
   ability: AbilityCode;
   minScore: number;
+}
+
+// ---- Invocations ----
+
+export interface PackInvocation {
+  key: string;
+  name: string;
+  description: string;
+  minLevel?: number;
+  repeatable?: boolean;
+  featurePrereqs?: Ref[];
+  invocationPrereqs?: Ref[];
+  subclassPrereqs?: Ref[];
+  effects?: PackEffect[];
+}
+
+/** A Sorcerer Metamagic option: a point cost and the pool it spends. A pack
+ *  that omits `resource` gets the cost in the text without a tracker. */
+export interface PackMetamagic {
+  key: string;
+  name: string;
+  description?: string | null;
+  cost: number;
+  resource?: Ref;
+  effect?: PackMetamagicEffect;
+}
+
+/** The one thing a Metamagic option changes about a cast. The sheet applies
+ *  what it can (activation, attack advantage, damage type, range, duration,
+ *  components) and prints `note` for the rest. */
+export interface PackMetamagicEffect {
+  activation?: 'bonus_action';
+  attackMode?: 'advantage';
+  saveMode?: 'disadvantage';
+  /** The damage types the player may choose for this cast. */
+  damageTypes?: string[];
+  rangeMultiplier?: number;
+  durationMultiplier?: number;
+  components?: 'none';
+  targets?: number;
+  note?: string;
 }
 
 // ---- Effects ----
@@ -282,20 +531,70 @@ export interface PackEffect {
   description?: string;
   /** A constant this effect contributes: the 10 in Unarmored Defense. */
   baseValue: number;
+  /** A base AC formula (Unarmored Defense, Mage Armor) or a flat AC bonus
+   *  (Shield). Kept apart from `modifiers`, which moves ability scores. */
+  armourClass?: PackEffectArmourClass;
+  /** The older single walk row. Read as `speeds: [{ kind: 'walk', … }]`. */
   speed?: PackEffectSpeed;
+  /** One entry per movement mode. */
+  speeds?: PackEffectSpeed[];
+  /** The older darkvision row. Read as a `darkvision` sense. */
   darkvision?: PackEffectDarkvision;
+  senses?: PackSense[];
   crit?: PackEffectCrit;
   size?: SpeciesSize;
   weaponProperties?: WeaponProperty[];
   languages?: Ref[];
   conditionModifiers?: PackConditionModifier[];
+  damageModifiers?: PackDamageModifierRef[];
+  saveProficiencies?: AbilityCode[];
+  /** An action this effect's owner takes with a different activation. */
+  actionOverrides?: PackActionOverride[];
+  /** Extra actions the window grants (Action Surge). */
+  extraActions?: number;
   rollModifiers?: PackRollModifier[];
   recharge?: PackRecharge;
   modifiers?: PackAbilityModifier[];
 }
 
+/** A standard action whose activation the effect changes. */
+export interface PackActionOverride {
+  /** `core` action key: `dash`, `disengage`, `dodge`, `hide`, `utilize` … */
+  action: string;
+  activation: 'action' | 'bonus_action' | 'reaction' | 'free';
+}
+
 export interface PackEffectSpeed {
+  /** Omitted means `walk`, the column's backfill. */
+  kind?: SpeedKind;
   speedDelta: number;
+  /** `walk` only: breakpoints, the highest at or below the owner level wins. */
+  byLevel?: { level: number; speedDelta: number }[];
+}
+
+/** A movement mode a speed row names. */
+export type SpeedKind = 'walk' | 'fly' | 'climb' | 'swim' | 'hover';
+
+/** A sense and its range in feet. */
+export type SenseKind = 'darkvision' | 'blindsight' | 'tremorsense' | 'truesight';
+
+export interface PackSense {
+  kind: SenseKind;
+  rangeFeet: number;
+}
+
+export interface PackEffectArmourClass {
+  /** `formula` replaces the unarmored base; `bonus` adds to the final AC. */
+  kind: 'formula' | 'bonus';
+  /** The base of a formula, or the amount a bonus adds. */
+  base: number;
+  /** `formula` only: the abilities whose modifiers add to the base. */
+  abilities?: AbilityCode[];
+  /** Omitted means true for a formula and false for a bonus. */
+  requiresNoArmour?: boolean;
+  requiresNoShield?: boolean;
+  /** Skips medium and heavy armour but allows light armour (Bladesong). */
+  requiresNoHeavyArmour?: boolean;
 }
 
 export interface PackEffectDarkvision {
@@ -316,10 +615,24 @@ export interface PackRollModifier {
   /** `roll_scope.code`. */
   scope: string;
   kind: RollModifierKind;
-  amount: number;
+  /** `flat` only; the bases are fractions of a value and write 0. */
+  amount?: number;
   dice?: string;
   damageType?: Ref;
   triggerText?: string;
+  /** The roll's ability filter; omitted means any. Two rows that differ only
+   *  here are how "DEX saves" and "STR saves" coexist. */
+  ability?: AbilityCode;
+  /** `ability` only: the ability whose modifier the row scales. */
+  basis?: AbilityCode;
+  /** The fraction of the basis or proficiency bonus to add. Omitted means 1/1. */
+  multiplier?: { numerator: number; denominator: number };
+  when?: PackRollCondition;
+  /** Breakpoints; the highest at or below the owner level wins. `dice` is a
+   *  rider, `amount` a flat bonus. */
+  byLevel?: { level: number; amount?: number; dice?: string }[];
+  /** `turn` fires once per turn; `rest` once per rest. Omitted means always. */
+  limit?: 'turn' | 'rest';
 }
 
 export interface PackRecharge {
@@ -357,6 +670,9 @@ export interface PackSpell {
   name: string;
   /** 0 = cantrip. */
   spellLevel: number;
+  /** Classes whose list includes this spell when the pack does not declare
+   *  them. A class the pack declares lists its spells on its own row. */
+  classes?: Ref[];
   school: SpellSchool;
   castingTime: string;
   /** Named `spellRange`, not `range`: reserved in MySQL, keyword in SQLite. */
@@ -372,6 +688,28 @@ export interface PackSpell {
   damageTypes?: PackSpellDamageType[];
   effects?: PackEffect[];
   damageModifiers?: PackDamageModifierRef[];
+  actions?: PackAbilityAction[];
+  /** The spell attack roll. Omitted ability means the class's spellcasting one. */
+  attack?: { ability?: AbilityCode; bonus?: number };
+  /** The target's saving throw; the sheet logs the DC it produces. */
+  save?: { ability: AbilityCode };
+  damage?: PackAbilityDamage[];
+  heal?: string;
+  /** Keyed by slot level, or by character level for a cantrip. */
+  scaling?: PackSpellScaling[];
+}
+
+export interface PackSpellScaling {
+  level: number;
+  damage?: PackAbilityDamage[];
+  heal?: string;
+  note?: string;
+}
+
+/** One dice expression and the damage type it deals. */
+export interface PackAbilityDamage {
+  dice: string;
+  type: Ref;
 }
 
 export interface PackSpellDamageType {
@@ -390,12 +728,16 @@ export interface PackItem {
   costCp: number;
   description?: string;
   requiresAttunement: boolean;
+  /** Omitted means mundane. An attunement requirement is not a substitute:
+   *  a magic rope never asks to be attuned. */
+  isMagicalItem?: boolean;
   /** Marks the item as ammunition, so a weapon can reference it. */
   ammunition?: boolean;
   weapon?: PackWeapon;
   armour?: PackArmour;
   effects?: PackEffect[];
   damageModifiers?: PackDamageModifierRef[];
+  actions?: PackAbilityAction[];
 }
 
 export interface PackArmour {
@@ -414,8 +756,35 @@ export interface PackWeapon {
   versatileDice?: string;
   attackBonus?: number;
   damageBonus?: number;
-  thrownRange?: number;
+  /** The thrown use's two ranges. A bare number is the normal range, which is
+   *  how a pack written before the pair still imports. */
+  thrownRange?: number | PackWeaponRange;
+  /** Feet. A melee weapon's reach, or a ranged weapon's normal range. */
+  range?: PackWeaponRange;
   /** Another item in this pack, or a `source/key` reference. */
   ammunition?: Ref;
   properties?: WeaponProperty[];
+}
+
+export interface PackWeaponRange {
+  normal: number;
+  /** The second number a ranged weapon prints after the slash. */
+  long?: number;
+}
+
+// ---- Premade recipes ----
+
+/** A level-1 starting character. The recipe names only the player-facing
+ *  choices; Quick Build fills abilities, proficiencies, equipment and class
+ *  picks from installed content. A real character is ordinary data, not a
+ *  special template mode. */
+export interface PackPremade {
+  key: string;
+  name: string;
+  description?: string;
+  class: Ref;
+  species: Ref;
+  /** Optional, but must belong to `species`. */
+  variant?: Ref;
+  background: Ref;
 }

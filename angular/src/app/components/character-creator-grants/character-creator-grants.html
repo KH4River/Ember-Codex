@@ -1,0 +1,193 @@
+<section class="grants-card">
+  <div class="section-head">
+    <h3>{{ locale.t({ key: 'creation.grants.title' }) }}</h3>
+    <p class="hint">
+      {{ locale.t({ key: 'creation.grants.hint' }) }}
+    </p>
+  </div>
+
+  @if (slots().length === 0) {
+    <p class="empty">
+      {{ locale.t({ key: 'creation.grants.none', values: { level: level() } }) }}
+    </p>
+  } @else {
+    <div class="grant-list">
+      @for (row of rows(); track row.key) {
+        <article class="grant">
+          <header>
+            <h4>{{ kindLabel(row.slot.kind) }}</h4>
+            <span class="meta">
+              {{
+                locale.t({
+                  key: 'creation.grants.meta',
+                  values: { level: row.slot.level, pick: row.slot.pickNo },
+                })
+              }}
+            </span>
+            @if (infoFor(row); as info) {
+              <button
+                type="button"
+                class="info-button"
+                [attr.aria-label]="locale.t({ key: 'creation.grants.explain', values: { name: info.name } })"
+                [attr.aria-expanded]="isInfoOpen(row)"
+                (click)="toggleInfo(row)"
+              >
+                ?
+              </button>
+            }
+          </header>
+
+          @switch (row.slot.kind) {
+            @case ('weapon_mastery') {
+              @if (options().weapons.length === 0) {
+                <p class="empty">
+                  {{ locale.t({ key: 'creation.grants.noWeapons' }) }}
+                </p>
+              } @else {
+                <label class="field">
+                  <span>{{ locale.t({ key: 'creation.grants.weapon' }) }}</span>
+                  <select
+                    [value]="row.pick?.item ?? ''"
+                    (change)="chooseWeapon(row.slot, $any($event.target).value)"
+                  >
+                    <option value="">
+                      {{ locale.t({ key: 'creation.grants.chooseWeapon' }) }}
+                    </option>
+                    @for (weapon of options().weapons; track weapon.ref) {
+                      <option [value]="weapon.ref">{{ weapon.name }}</option>
+                    }
+                  </select>
+                </label>
+              }
+            }
+
+            @case ('asi_or_feat') {
+              <label class="field">
+                <span>{{ locale.t({ key: 'creation.grants.choice' }) }}</span>
+                <select
+                  [value]="asiChoice(row)"
+                  (change)="chooseAsiChoice(row.slot, $any($event.target).value)"
+                >
+                  <option value="">
+                    {{ locale.t({ key: 'creation.grants.chooseAsi' }) }}
+                  </option>
+                  <option value="__asi">
+                    {{ locale.t({ key: 'creation.grants.asi' }) }}
+                  </option>
+                  @for (feat of kindFeats(row.slot.kind); track feat.ref) {
+                    <option [value]="feat.ref">{{ feat.name }}</option>
+                  }
+                </select>
+              </label>
+
+              @if (isAsiBranch(row)) {
+                @if (row.bonuses.length === 0) {
+                  <div class="modes">
+                    <button
+                      type="button"
+                      class="mode"
+                      (click)="chooseAsiMode(row.slot, 'plus-two')"
+                    >
+                      {{ locale.t({ key: 'creation.grants.plusTwo' }) }}
+                    </button>
+                    <button
+                      type="button"
+                      class="mode"
+                      (click)="chooseAsiMode(row.slot, 'two-ones')"
+                    >
+                      {{ locale.t({ key: 'creation.grants.twoOnes' }) }}
+                    </button>
+                  </div>
+                } @else if (isPlusTwo(row)) {
+                  <div class="asi-row">
+                    <label class="field">
+                      <span>{{ locale.t({ key: 'creation.grants.ability' }) }}</span>
+                      <select
+                        [value]="row.bonuses[0].ability"
+                        (change)="setAsiAbility(row.slot, 0, $any($event.target).value)"
+                      >
+                        @for (ability of abilityCodes; track ability) {
+                          <option [value]="ability">{{ abilityShort(ability) }}</option>
+                        }
+                      </select>
+                    </label>
+                    <span class="points">+2</span>
+                  </div>
+                } @else {
+                  @for (bonus of row.bonuses; track bonus.ability; let index = $index) {
+                    <div class="asi-row">
+                      <label class="field">
+                        <span>{{ abilityLabel(index) }}</span>
+                        <select
+                          [value]="bonus.ability"
+                          (change)="setAsiAbility(row.slot, index, $any($event.target).value)"
+                        >
+                          @for (ability of abilityCodes; track ability) {
+                            <option
+                              [value]="ability"
+                              [disabled]="otherBonusHas(row, index, ability)"
+                            >
+                              {{ abilityShort(ability) }}
+                            </option>
+                          }
+                        </select>
+                      </label>
+                      <span class="points">+1</span>
+                    </div>
+                  }
+                }
+              }
+            }
+
+            @default {
+              @if (kindFeats(row.slot.kind).length === 0) {
+                <p class="empty">
+                  {{
+                    locale.t({
+                      key: 'creation.grants.noFeats',
+                      values: { kind: kindLabel(row.slot.kind) },
+                    })
+                  }}
+                </p>
+              } @else {
+                <label class="field">
+                  <span>{{ locale.t({ key: 'creation.grants.feat' }) }}</span>
+                  <select
+                    [value]="row.pick?.feat ?? ''"
+                    (change)="chooseFeat(row.slot, $any($event.target).value)"
+                  >
+                    <option value="">
+                      {{ locale.t({ key: 'creation.grants.chooseFeat' }) }}
+                    </option>
+                    @for (feat of kindFeats(row.slot.kind); track feat.ref) {
+                      <option [value]="feat.ref">{{ feat.name }}</option>
+                    }
+                  </select>
+                </label>
+              }
+            }
+          }
+
+          @if (isInfoOpen(row)) {
+            @if (infoFor(row); as info) {
+              <div class="info-popover" role="note">
+                <div class="info-head">
+                  <strong>{{ info.name }}</strong>
+                  <button
+                    type="button"
+                    class="info-close"
+                    [attr.aria-label]="locale.t({ key: 'creation.grants.close' })"
+                    (click)="closeInfo()"
+                  >
+                    ×
+                  </button>
+                </div>
+                <p>{{ info.text }}</p>
+              </div>
+            }
+          }
+        </article>
+      }
+    </div>
+  }
+</section>

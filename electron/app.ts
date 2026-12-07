@@ -1,52 +1,142 @@
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
 import { join } from 'node:path';
 
 import { openDatabase } from '../shared/db/openDatabase';
+import { ensureSrdContent } from '../shared/srd/ensureSrdContent';
 
 import { GameDatabase } from './database';
 import { MainDatabaseApi } from './database-api';
 import { ElectronDatabasePort } from './database-port';
-import { registerDatabaseIpc, registerPackIpc } from './ipc';
+import { registerDatabaseIpc, registerFileIpc } from './ipc';
+import { mainTranslate } from './messages';
 
 /** Where the Angular dev server runs. Must match the "serve" target. */
 const DEV_SERVER_URL = 'http://localhost:4200/';
 
-/**
- * Loads the dev server, retrying while it starts. `ng serve` binds late on a
- * cold build, so a fixed delay races it. The retry is driven by a failed
- * main-frame navigation rather than a timer, so it stops when the server answers.
- */
-const loadDevServer = (win: BrowserWindow, url: string, attempts = 60): void => {
-  const onFail = (
-    _event: Electron.Event,
-    _errorCode: number,
-    _description: string,
-    _failedUrl: string,
-    isMainFrame: boolean,
-  ): void => {
-    // A failed stylesheet is not this function's problem. Only the document.
-    if (!isMainFrame) {
-      return;
-    }
-    win.webContents.removeListener('did-fail-load', onFail);
-    if (attempts === 0) {
-      console.error(`gave up loading ${url} after 60 attempts -- is "npm run serve" running?`);
-      return;
-    }
-    setTimeout(() => {
-      if (!win.isDestroyed()) {
-        loadDevServer(win, url, attempts - 1);
-      }
-    }, 500);
-  };
+/** `ng serve` binds late on a cold build, and a cold build on a slow machine
+ *  takes longer than a minute, so the wait is generous. */
+const DEV_SERVER_TIMEOUT_MS = 120_000;
 
-  win.webContents.on('did-fail-load', onFail);
-  win.loadURL(url);
+/** A refused connection answers in a millisecond, so this is cheap enough to
+ *  look like a spinner rather than a poll. */
+const DEV_SERVER_POLL_MS = 250;
+
+/** Painted while the renderer is not ready. It is inline so the window never
+ *  shows Chromium's connection-error page: waiting on a navigating `loadURL`
+ *  meant the error page committed and `did-finish-load` fired for it. */
+const splashHtml = (hint: string, loading: string): string => `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ember Codex</title>
+    <style>
+      :root { color-scheme: light dark; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid;
+        place-items: center;
+        background: light-dark(#f7f9fc, #111418);
+        color: light-dark(#1a1c1e, #e2e2e6);
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      .splash { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+      .name { font-size: 1.35rem; font-weight: 600; letter-spacing: 0.02em; }
+      .hint { font-size: 0.85rem; opacity: 0.65; }
+      .spinner {
+        width: 28px;
+        height: 28px;
+        border: 3px solid light-dark(#c6d7e3, #2c3a45);
+        border-top-color: light-dark(#9c3624, #ffb4a1);
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <div class="splash">
+      <div class="spinner" role="status" aria-label="${loading}"></div>
+      <div class="name">Ember Codex</div>
+      <div class="hint">${hint}</div>
+    </div>
+  </body>
+</html>`;
+
+/** Matches the splash painted by `splashHtml`, so the window never flashes the
+ *  wrong surface colour before the page paints. */
+const splashBackground = (): string => {
+  if (nativeTheme.shouldUseDarkColors) {
+    return '#111418';
+  }
+  return '#f7f9fc';
+};
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+const isDevServerUp = async (url: string): Promise<boolean> => {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
+    await response.body?.cancel();
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
+
+const waitForDevServer = async (url: string, timeoutMs: number): Promise<boolean> => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await isDevServerUp(url)) {
+      return true;
+    }
+    await sleep(DEV_SERVER_POLL_MS);
+  }
+  return false;
+};
+
+const showSplash = (win: BrowserWindow, hint?: string): void => {
+  const t = mainTranslate();
+  const url = `data:text/html;charset=utf-8,${encodeURIComponent(
+    splashHtml(hint ?? t({ key: 'splash.starting' }), t({ key: 'splash.loading' })),
+  )}`;
+  void win.loadURL(url);
+};
+
+/**
+ * Waits for `ng serve` to answer before navigating, so the splash stays on
+ * screen instead of a failed navigation. The window is already visible by the
+ * time this runs, and Chromium keeps the splash painted until the dev server
+ * document commits.
+ */
+const loadDevServer = async (win: BrowserWindow): Promise<void> => {
+  const up = await waitForDevServer(DEV_SERVER_URL, DEV_SERVER_TIMEOUT_MS);
+  if (win.isDestroyed()) {
+    return;
+  }
+  if (!up) {
+    console.error(`gave up waiting for ${DEV_SERVER_URL} -- is "npm run serve" running?`);
+    showSplash(win, mainTranslate()({ key: 'splash.devServerFailed' }));
+    return;
+  }
+  try {
+    await win.loadURL(DEV_SERVER_URL);
+  } catch (error) {
+    console.error(`could not load ${DEV_SERVER_URL}`, error);
+    if (!win.isDestroyed()) {
+      showSplash(win, mainTranslate()({ key: 'splash.loadFailed' }));
+    }
+  }
 };
 
 const createWindow = () => {
   const win = new BrowserWindow({
     show: false,
+    // Matches the splash so the window never flashes white before it paints.
+    backgroundColor: splashBackground(),
     // The Reload and Toggle Developer Tools accelerators live in the menu, so
     // removing the menu removes them too. Hide the bar instead and let Alt
     // reveal it.
@@ -61,18 +151,32 @@ const createWindow = () => {
   // start window maximized
   win.maximize();
 
-  // show once there is something to show. Showing first is what produced the
-  // blank window: it appeared while ng serve was still starting.
-  win.webContents.once('did-finish-load', () => win.show());
+  // show once there is something to show. The splash is local, so this fires
+  // in milliseconds rather than after the dev server's cold build.
+  win.once('ready-to-show', () => win.show());
 
   // open Angular app with hot module reloading in development mode
   // and in production build when in prod mode
-  if (!app.isPackaged) {
-    console.log(`waiting for the dev server at ${DEV_SERVER_URL}`);
-    loadDevServer(win, DEV_SERVER_URL);
+  if (app.isPackaged) {
+    const index = join(
+      app.getAppPath(),
+      'angular',
+      'dist',
+      'ember-codex',
+      'browser',
+      'index.html',
+    );
+    void win.loadFile(index).catch((error) => {
+      console.error('could not load the packaged app', error);
+      if (!win.isDestroyed()) {
+        showSplash(win, mainTranslate()({ key: 'splash.loadFailed' }));
+      }
+    });
+    return;
   }
-
-  // TODO: add logic for production (when app is packaged)
+  console.log(`waiting for the dev server at ${DEV_SERVER_URL}`);
+  showSplash(win);
+  void loadDevServer(win);
 };
 
 app.whenReady().then(async () => {
@@ -82,15 +186,19 @@ app.whenReady().then(async () => {
   const port = new ElectronDatabasePort(db);
   try {
     await openDatabase(port);
+    await ensureSrdContent(port);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    dialog.showErrorBox('Ember Codex', `The database could not be opened: ${message}`);
+    dialog.showErrorBox(
+      'Ember Codex',
+      mainTranslate()({ key: 'error.databaseOpen', values: { detail: message } }),
+    );
     app.quit();
     return;
   }
 
   registerDatabaseIpc(new MainDatabaseApi(port));
-  registerPackIpc();
+  registerFileIpc();
 
   createWindow();
 

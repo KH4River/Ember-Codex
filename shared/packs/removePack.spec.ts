@@ -1,6 +1,7 @@
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
+import { serverTranslator } from '../i18n/server';
 import type { PackFile } from '../models/ContentPack';
 import { importPack } from './importPack';
 import { removePack } from './removePack';
@@ -76,7 +77,8 @@ describe('removing a pack', () => {
     await importPack(port, packFixture);
 
     expect(await removePack(port, 'my-homebrew')).toEqual({ removed: true });
-    expect(await rowCount('source')).toBe(1);
+    // The custom pack and the SRD are all that is left.
+    expect(await rowCount('source')).toBe(2);
     expect(await rowCount('species')).toBe(0);
     expect(await rowCount('class')).toBe(0);
   });
@@ -100,7 +102,8 @@ describe('removing a pack', () => {
         'cannot remove pack "my-homebrew": item "ember-dagger" is used by character "Thia" (character_item)',
       ],
     });
-    expect(await rowCount('source')).toBe(2);
+    // Nothing went: the custom pack, the SRD and the pack.
+    expect(await rowCount('source')).toBe(3);
     expect(await rowCount('item')).toBe(1);
   });
 
@@ -108,6 +111,47 @@ describe('removing a pack', () => {
     await expect(removePack(port, 'nope')).rejects.toThrow(
       'no pack named "nope" is installed',
     );
+  });
+
+  /** The authored items live in a pack like any other, so the player may
+   *  remove it: a character holding one of its items blocks the removal, and
+   *  otherwise the pack and its content go. */
+  it('removes the authored pack like any other', async () => {
+    const source = await port.get<{ id: number }>('SELECT id FROM source WHERE slug = ?', [
+      'ember-custom',
+    ]);
+    await port.run('INSERT INTO item (source_id, slug, name) VALUES (?, ?, ?)', [
+      source!.id,
+      'authored',
+      'Authored',
+    ]);
+
+    expect(await removePack(port, 'ember-custom')).toEqual({ removed: true });
+    expect(await rowCount('item')).toBe(0);
+    // The SRD is all that is left.
+    expect(await rowCount('source')).toBe(1);
+  });
+
+  it('speaks the catalogue it is given, keeping the character and the table as data', async () => {
+    await importPack(port, itemPack());
+    const characterId = await addCharacter();
+    const item = await port.get<{ id: number }>('SELECT id FROM item WHERE slug = ?', [
+      'ember-dagger',
+    ]);
+    await port.run('INSERT INTO character_item (character_id, item_id) VALUES (?, ?)', [
+      characterId,
+      item!.id,
+    ]);
+
+    const outcome = await removePack(port, 'my-homebrew', serverTranslator('es'));
+    expect(outcome).toMatchObject({
+      removed: false,
+      blockers: [
+        'no se puede quitar el paquete "my-homebrew": especie "elf" lo usa el personaje "Thia" (player_character)',
+        'no se puede quitar el paquete "my-homebrew": trasfondo "wayfarer" lo usa el personaje "Thia" (player_character)',
+        'no se puede quitar el paquete "my-homebrew": objeto "ember-dagger" lo usa el personaje "Thia" (character_item)',
+      ],
+    });
   });
 
   it('clears the predecessor pointer when the successor is removed', async () => {

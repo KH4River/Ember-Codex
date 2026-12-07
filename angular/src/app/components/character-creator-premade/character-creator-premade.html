@@ -1,0 +1,54 @@
+<section class="card premade">
+  <div class="premade-head">
+    <h2 class="card-title">{{ locale.t({ key: 'creation.premade.title' }) }}</h2>
+    <p class="hint">
+      {{ locale.t({ key: 'creation.premade.body' }) }}
+    </p>
+  </div>
+
+  @if (premades().length > 0) {
+    <div class="premade-picker">
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>{{ locale.t({ key: 'creation.premade.label' }) }}</mat-label>
+        <mat-select
+          [value]="selectedPremade()"
+          (selectionChange)="choosePremade($event.value)"
+        >
+          @for (entry of premades(); track entry.ref) {
+            <mat-option [value]="entry.ref">
+              {{ entry.name }} — {{ entry.className }} / {{ entry.speciesName }}
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <button
+        matButton="filled"
+        type="button"
+        (click)="usePremade()"
+        [disabled]="!canUsePremade() || busy()"
+      >
+        {{ locale.t({ key: 'creation.premade.use' }) }}
+      </button>
+    </div>
+
+    @if (selectedPremadeDetail(); as premade) {
+      <p class="premade-detail">
+        <strong>{{ premade.backgroundName }}</strong>
+        @if (premade.description) {
+          — {{ premade.description }}
+        }
+      </p>
+    }
+  } @else {
+    <p class="hint">{{ locale.t({ key: 'creation.premade.none' }) }}</p>
+  }
+
+  @if (notes().length > 0) {
+    <ul class="notes" role="status">
+      @for (note of notes(); track note) {
+        <li>{{ note }}</li>
+      }
+    </ul>
+  }
+</section>

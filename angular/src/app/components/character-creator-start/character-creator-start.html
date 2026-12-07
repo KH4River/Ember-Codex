@@ -1,0 +1,54 @@
+<section class="card start">
+  <div class="start-head">
+    <h2 class="card-title">{{ locale.t({ key: 'creation.start.title' }) }}</h2>
+    <p class="hint">
+      {{ locale.t({ key: 'creation.start.hint' }) }}
+    </p>
+  </div>
+
+  <div class="options">
+    <article class="option">
+      <div>
+        <h3>{{ locale.t({ key: 'creation.start.step.title' }) }}</h3>
+        <p class="hint">
+          {{ locale.t({ key: 'creation.start.step.body' }) }}
+        </p>
+      </div>
+      <button matButton="filled" type="button" (click)="choose('step-by-step')">
+        {{ locale.t({ key: 'creation.start.step.button' }) }}
+      </button>
+    </article>
+
+    <article class="option">
+      <div>
+        <h3>{{ locale.t({ key: 'creation.start.quick.title' }) }}</h3>
+        <p class="hint">
+          {{ locale.t({ key: 'creation.start.quick.body' }) }}
+        </p>
+      </div>
+      <button matButton="outlined" type="button" (click)="choose('quick-build')">
+        {{ locale.t({ key: 'creation.start.quick.button' }) }}
+      </button>
+    </article>
+
+    <article class="option">
+      <div>
+        <h3>{{ locale.t({ key: 'creation.start.premade.title' }) }}</h3>
+        <p class="hint">
+          {{ locale.t({ key: 'creation.start.premade.body' }) }}
+        </p>
+        @if (!hasPremades()) {
+          <p class="hint">{{ locale.t({ key: 'creation.start.premade.none' }) }}</p>
+        }
+      </div>
+      <button
+        matButton="outlined"
+        type="button"
+        (click)="choose('premade')"
+        [disabled]="!hasPremades()"
+      >
+        {{ locale.t({ key: 'creation.start.premade.button' }) }}
+      </button>
+    </article>
+  </div>
+</section>

@@ -2,27 +2,100 @@ import { app, dialog, ipcMain } from 'electron';
 import { basename, join } from 'node:path';
 
 import type { DatabaseApi } from '../shared/api/DatabaseApi';
+import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
+import { isLocale, type Locale } from '../shared/i18n/messages';
+import { isAccent, isScheme, type Accent, type Scheme } from '../shared/models/Theme';
+import type { Character } from '../shared/models/Character';
+import type { CustomItemInput } from '../shared/models/CustomItem';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 
-import { readPackFile, writePackFile } from './files';
+import { readJsonFile, writeJsonFile } from './files';
+import { mainTranslate } from './messages';
 
-function assertPackText(contents: unknown): asserts contents is string {
+function assertJsonText(contents: unknown): asserts contents is string {
   if (typeof contents !== 'string') {
-    throw new TypeError('pack: contents must be a string');
+    throw new TypeError('file: contents must be a string');
   }
 }
 
-/** The renderer derives the name from the slug, so a path separator must not
+/** The renderer derives the name from a key, so a path separator must not
  *  reach the save dialog. */
-function assertPackName(name: unknown): asserts name is string {
+function assertJsonName(name: unknown): asserts name is string {
   if (typeof name !== 'string' || !/^[A-Za-z0-9._-]+\.json$/.test(name)) {
-    throw new TypeError('pack: the file name must be <key>.json');
+    throw new TypeError('file: the file name must be <name>.json');
   }
 }
 
 function assertSlug(slug: unknown): asserts slug is string {
   if (typeof slug !== 'string' || slug.length === 0) {
     throw new TypeError('database: the pack slug must be a non-empty string');
+  }
+}
+
+function assertLocale(value: unknown): asserts value is Locale {
+  if (value !== undefined && !isLocale(value)) {
+    throw new TypeError('database: the locale must be "en" or "es"');
+  }
+}
+
+function assertScheme(value: unknown): asserts value is Scheme {
+  if (!isScheme(value)) {
+    throw new TypeError('database: the scheme must be "dark" or "light"');
+  }
+}
+
+function assertAccent(value: unknown): asserts value is Accent {
+  if (!isAccent(value)) {
+    throw new TypeError('database: the accent is not one this build ships');
+  }
+}
+
+function assertReference(ref: unknown): asserts ref is string {
+  if (typeof ref !== 'string' || ref.length === 0) {
+    throw new TypeError('database: a content reference must be a non-empty string');
+  }
+}
+
+function assertUuid(uuid: unknown): asserts uuid is string {
+  if (typeof uuid !== 'string' || uuid.length !== 36) {
+    throw new TypeError('database: a character uuid must be a 36-character string');
+  }
+}
+
+function assertCharacter(character: unknown): asserts character is Character {
+  if (typeof character !== 'object' || character === null) {
+    throw new TypeError('database: a character must be an object');
+  }
+  assertUuid((character as { uuid?: unknown }).uuid);
+}
+
+/** The item writer validates every code and number itself; this only keeps a
+ *  non-object off the IPC surface before it reaches a port. */
+function assertCustomItem(input: unknown): asserts input is CustomItemInput {
+  if (typeof input !== 'object' || input === null) {
+    throw new TypeError('database: a custom item must be an object');
+  }
+  if (typeof (input as { name?: unknown }).name !== 'string') {
+    throw new TypeError('database: a custom item needs a name');
+  }
+}
+
+function assertCharacterImportOptions(
+  options: unknown,
+): asserts options is CharacterImportTextOptions | undefined {
+  if (options === undefined) {
+    return;
+  }
+  if (typeof options !== 'object' || options === null) {
+    throw new TypeError('database: character import options must be an object');
+  }
+  const mode = (options as { mode?: unknown }).mode;
+  if (mode !== undefined && mode !== 'replace' && mode !== 'keep-both') {
+    throw new TypeError('database: character import mode must be replace or keep-both');
+  }
+  const locale = (options as { locale?: unknown }).locale;
+  if (locale !== undefined && !isLocale(locale)) {
+    throw new TypeError('database: character import locale must be "en" or "es"');
   }
 }
 
@@ -41,9 +114,12 @@ function assertImportOptions(options: unknown): asserts options is ImportTextOpt
   if (newSlug !== undefined && typeof newSlug !== 'string') {
     throw new TypeError('database: newSlug must be a string');
   }
+  assertLocale((options as { locale?: unknown }).locale);
 }
 
-const PACK_FILTERS = [{ name: 'Pack files', extensions: ['json'] }];
+const jsonFilters = (): { name: string; extensions: string[] }[] => [
+  { name: mainTranslate()({ key: 'file.filter.json' }), extensions: ['json'] },
+];
 
 /**
  * The renderer sees these operations only. The SQL and the schema stay in this
@@ -53,47 +129,146 @@ const PACK_FILTERS = [{ name: 'Pack files', extensions: ['json'] }];
 export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:list-abilities', () => api.listAbilities());
   ipcMain.handle('database:list-packs', () => api.listPacks());
-  ipcMain.handle('database:import-pack', (_event, contents: unknown, options: unknown) => {
-    assertPackText(contents);
-    assertImportOptions(options);
-    return api.importPack(contents, options);
+  ipcMain.handle('database:get-settings', () => api.getSettings());
+  ipcMain.handle('database:set-ui-locale', (_event, locale: unknown) => {
+    assertLocale(locale);
+    return api.setUiLocale(locale);
   });
-  ipcMain.handle('database:export-pack', (_event, slug: unknown) => {
-    assertSlug(slug);
-    return api.exportPack(slug);
+  ipcMain.handle('database:set-ui-scheme', (_event, scheme: unknown) => {
+    assertScheme(scheme);
+    return api.setUiScheme(scheme);
   });
-  ipcMain.handle('database:remove-pack', (_event, slug: unknown) => {
+  ipcMain.handle('database:set-ui-accent', (_event, accent: unknown) => {
+    assertAccent(accent);
+    return api.setUiAccent(accent);
+  });
+  ipcMain.handle(
+    'database:import-pack',
+    (event, contents: unknown, options: unknown, requestId: unknown) => {
+      assertJsonText(contents);
+      assertImportOptions(options);
+      if (requestId !== undefined && typeof requestId !== 'number') {
+        throw new TypeError('the import request id must be a number');
+      }
+      return api.importPack(contents, options, (progress) => {
+        if (requestId === undefined) return;
+        if (event.sender.isDestroyed()) return;
+        event.sender.send('database:import-progress', requestId, progress);
+      });
+    },
+  );
+  ipcMain.handle('database:export-pack', (_event, slug: unknown, locale: unknown) => {
     assertSlug(slug);
-    return api.removePack(slug);
+    assertLocale(locale);
+    return api.exportPack(slug, locale);
+  });
+  ipcMain.handle('database:import-translation', (_event, contents: unknown, locale: unknown) => {
+    assertJsonText(contents);
+    assertLocale(locale);
+    return api.importTranslation(contents, locale);
+  });
+  ipcMain.handle('database:apply-content-language', (_event, locale: unknown) => {
+    assertLocale(locale);
+    if (locale === undefined) throw new TypeError('database: a content language is required');
+    return api.applyContentLanguage(locale);
+  });
+  ipcMain.handle('database:remove-pack', (_event, slug: unknown, locale: unknown) => {
+    assertSlug(slug);
+    assertLocale(locale);
+    return api.removePack(slug, locale);
+  });
+  ipcMain.handle('database:list-characters', () => api.listCharacters());
+  ipcMain.handle('database:load-character', (_event, uuid: unknown) => {
+    assertUuid(uuid);
+    return api.loadCharacter(uuid);
+  });
+  ipcMain.handle('database:load-sheet', (_event, uuid: unknown) => {
+    assertUuid(uuid);
+    return api.loadSheet(uuid);
+  });
+  ipcMain.handle('database:save-combat-state', (_event, uuid: unknown, state: unknown) => {
+    assertUuid(uuid);
+    if (typeof state !== 'object' || state === null) {
+      throw new TypeError('combat state must be an object');
+    }
+    return api.saveCombatState(uuid, state as never);
+  });
+  ipcMain.handle('database:save-character', (_event, character: unknown, locale: unknown) => {
+    assertCharacter(character);
+    assertLocale(locale);
+    return api.saveCharacter(character, locale);
+  });
+  ipcMain.handle('database:create-custom-item', (_event, input: unknown, locale: unknown) => {
+    assertCustomItem(input);
+    assertLocale(locale);
+    return api.createCustomItem(input, locale);
+  });
+  ipcMain.handle('database:list-weapon-options', () => api.listItemFormOptions());
+  ipcMain.handle('database:delete-character', (_event, uuid: unknown) => {
+    assertUuid(uuid);
+    return api.deleteCharacter(uuid);
+  });
+  ipcMain.handle('database:export-character', (_event, uuid: unknown, locale: unknown) => {
+    assertUuid(uuid);
+    assertLocale(locale);
+    return api.exportCharacter(uuid, locale);
+  });
+  ipcMain.handle('database:import-character', (_event, contents: unknown, options: unknown) => {
+    assertJsonText(contents);
+    assertCharacterImportOptions(options);
+    return api.importCharacter(contents, options);
+  });
+  ipcMain.handle('database:export-bundle', () => api.exportBundle());
+  ipcMain.handle('database:restore-bundle', (_event, contents: unknown, locale: unknown) => {
+    assertJsonText(contents);
+    assertLocale(locale);
+    return api.restoreBundle(contents, locale);
+  });
+  ipcMain.handle('database:list-origins', () => api.listOrigins());
+  ipcMain.handle('database:list-classes', () => api.listClasses());
+  ipcMain.handle('database:list-creation-content', () => api.listCreationContent());
+  ipcMain.handle('database:list-premades', () => api.listPremades());
+  ipcMain.handle('database:list-class-options', (_event, classRef: unknown) => {
+    assertReference(classRef);
+    return api.listClassOptions(classRef);
+  });
+  ipcMain.handle('database:get-species-detail', (_event, speciesRef: unknown) => {
+    assertReference(speciesRef);
+    return api.getSpeciesDetail(speciesRef);
   });
   ipcMain.handle('database:sqlite-version', () => api.sqliteVersion());
 }
 
-/** Pack files are read and written here, so the renderer never sees a path. */
-export function registerPackIpc(): void {
-  ipcMain.handle('pack:open', async () => {
+/** JSON files are read and written here, so the renderer never sees a path. */
+export function registerFileIpc(): void {
+  ipcMain.handle('file:open', async (_event, locale: unknown) => {
+    assertLocale(locale);
     const result = await dialog.showOpenDialog({
       properties: ['openFile'],
-      filters: PACK_FILTERS,
+      filters: jsonFilters(),
     });
     if (result.canceled || result.filePaths.length === 0) {
       return null;
     }
     const path = result.filePaths[0];
-    return { name: basename(path), contents: readPackFile(path) };
+    return { name: basename(path), contents: readJsonFile(path, locale) };
   });
 
-  ipcMain.handle('pack:save', async (_event, contents: unknown, suggestedName: unknown) => {
-    assertPackText(contents);
-    assertPackName(suggestedName);
-    const result = await dialog.showSaveDialog({
-      defaultPath: join(app.getPath('documents'), suggestedName),
-      filters: PACK_FILTERS,
-    });
-    if (result.canceled || !result.filePath) {
-      return false;
-    }
-    writePackFile(result.filePath, contents);
-    return true;
-  });
+  ipcMain.handle(
+    'file:save',
+    async (_event, contents: unknown, suggestedName: unknown, locale: unknown) => {
+      assertJsonText(contents);
+      assertJsonName(suggestedName);
+      assertLocale(locale);
+      const result = await dialog.showSaveDialog({
+        defaultPath: join(app.getPath('documents'), suggestedName),
+        filters: jsonFilters(),
+      });
+      if (result.canceled || !result.filePath) {
+        return false;
+      }
+      writeJsonFile(result.filePath, contents, locale);
+      return true;
+    },
+  );
 }

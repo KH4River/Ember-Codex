@@ -1,0 +1,29 @@
+<section class="boot" role="status" aria-live="polite">
+  <p class="boot__app">Ember Codex</p>
+
+  @if (boot.status() === 'failed') {
+    <h1 class="boot__title">{{ locale.t({ key: 'boot.failedTitle' }) }}</h1>
+    <p class="boot__detail">{{ boot.error() }}</p>
+    <button matButton="filled" type="button" (click)="boot.retry()">
+      {{ locale.t({ key: 'boot.retry' }) }}
+    </button>
+  } @else {
+    <h1 class="boot__title">{{ locale.t({ key: 'boot.loading' }) }}</h1>
+    <div class="boot__progress">
+      <span>{{ boot.phase() || locale.t({ key: 'boot.preparing' }) }}</span>
+      <span>{{ boot.percent() }}%</span>
+    </div>
+    @if (boot.percent() > 0) {
+      <mat-progress-bar
+        mode="determinate"
+        [value]="boot.percent()"
+        [attr.aria-label]="locale.t({ key: 'boot.loadingLabel' })"
+      />
+    } @else {
+      <mat-progress-bar
+        mode="indeterminate"
+        [attr.aria-label]="locale.t({ key: 'boot.loadingLabel' })"
+      />
+    }
+  }
+</section>

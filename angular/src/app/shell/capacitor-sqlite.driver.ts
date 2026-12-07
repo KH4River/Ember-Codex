@@ -1,10 +1,69 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite';
 
-import type { DatabasePort } from '@/db/DatabasePort';
+import type { DatabasePort, DatabaseStatement } from '@/db/DatabasePort';
 
 const DATABASE = 'dnd';
 const READ_ONLY = false;
+/** One bridge message carries at most this many statements. Larger batches stay
+ *  one round trip each rather than pushing megabytes through Android's binder. */
+const RUN_MANY_CHUNK = 400;
+/** An INSERT whose whole VALUES tuple is placeholders can carry many rows in
+ *  one statement; a literal in the tuple would not survive the plugin's
+ *  multi-row rewrite. */
+const INSERT_VALUES_PLACEHOLDERS = /^\s*INSERT\s+INTO\b[\s\S]*\bVALUES\s*\(\s*\?(?:\s*,\s*\?)*\s*\)\s*;?\s*$/i;
+
+interface ExecuteSetEntry {
+  statement: string;
+  values: unknown[] | unknown[][];
+}
+
+/**
+ * The plugin's `executeSet` compiles one statement per entry; the same INSERT
+ * repeated for a table's rows can be one statement with a list of value rows
+ * (`multipleRowsStatement`). It writes the same rows in the same order and
+ * turns a thousand compiled statements into one.
+ *
+ * Only *consecutive* identical inserts may merge. Grouping by statement text
+ * across the chunk would hoist a table's later rows past another table's first
+ * row, and an interleaved child (feature, feature_effect, feature) would then
+ * land before its parent.
+ */
+function mergeInserts(statements: readonly DatabaseStatement[]): ExecuteSetEntry[] {
+  const entries: ExecuteSetEntry[] = [];
+  for (const statement of statements) {
+    const params = [...(statement.params ?? [])];
+    const previous = entries[entries.length - 1];
+
+    if (isMergeableInsert(statement)) {
+      const rows = previous?.values;
+      const merge =
+        previous !== undefined &&
+        previous.statement === statement.sql &&
+        Array.isArray(rows) &&
+        rows.length > 0 &&
+        Array.isArray(rows[0]) &&
+        (rows[0] as unknown[]).length === params.length;
+      if (merge) {
+        (rows as unknown[][]).push(params);
+      } else {
+        entries.push({ statement: statement.sql, values: [params] });
+      }
+      continue;
+    }
+
+    entries.push({ statement: statement.sql, values: params });
+  }
+
+  return entries;
+}
+
+function isMergeableInsert(statement: DatabaseStatement): boolean {
+  return (
+    (statement.params?.length ?? 0) > 0 && INSERT_VALUES_PLACEHOLDERS.test(statement.sql)
+  );
+}
+
 
 /**
  * Mobile adapter: the Capacitor SQLite plugin over native SQLite. The browser is
@@ -55,6 +114,20 @@ export class CapacitorSqliteDriver implements DatabasePort {
     // The plugin wraps every statement in its own transaction by default, and
     // Android refuses to nest one inside an explicit BEGIN.
     await this.requireConnection().run(sql, [...params], !this.inTransaction);
+  }
+
+  /** One `executeSet` call carries the whole chunk, so a seed writes thousands
+   *  of rows without thousands of binder round trips. Inside an explicit
+   *  transaction the plugin is told not to open another one. */
+  async runMany(statements: readonly DatabaseStatement[]): Promise<void> {
+    if (statements.length === 0) {
+      return;
+    }
+    const connection = this.requireConnection();
+    for (let start = 0; start < statements.length; start += RUN_MANY_CHUNK) {
+      const chunk = statements.slice(start, start + RUN_MANY_CHUNK);
+      await connection.executeSet(mergeInserts(chunk), !this.inTransaction);
+    }
   }
 
   async all<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {

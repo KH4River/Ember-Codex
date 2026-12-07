@@ -5,10 +5,12 @@ dist/
 /tmp
 /out-tsc
 electron/build/
+/release/
 /bazel-out
 
 # Node
 /node_modules
+angular/node_modules/
 npm-debug.log
 yarn-error.log
 
@@ -38,6 +40,8 @@ yarn-error.log
 testem.log
 /typings
 __screenshots__/
+/test-results/
+/playwright-report/
 
 # System files
 .DS_Store

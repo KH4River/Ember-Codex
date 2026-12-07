@@ -1,0 +1,72 @@
+<section class="card quick-build">
+  <div class="quick-build-head">
+    <div>
+      <h2 class="card-title">{{ locale.t({ key: 'creation.quick.title' }) }}</h2>
+      <p class="hint">
+        {{ locale.t({ key: 'creation.quick.body' }) }}
+      </p>
+    </div>
+    <div class="actions">
+      <button
+        matButton="filled"
+        type="button"
+        (click)="build()"
+        [disabled]="!canBuild() || busy()"
+      >
+        {{ locale.t({ key: 'creation.quick.build' }) }}
+      </button>
+      <button
+        matButton="outlined"
+        type="button"
+        (click)="randomize()"
+        [disabled]="!canBuild() || busy()"
+      >
+        {{ locale.t({ key: 'creation.quick.randomize' }) }}
+      </button>
+    </div>
+  </div>
+
+  <div class="fields">
+    <mat-form-field class="field" subscriptSizing="dynamic">
+      <mat-label>{{ locale.t({ key: 'creation.quick.name' }) }}</mat-label>
+      <input
+        matInput
+        type="text"
+        [value]="name()"
+        (input)="updateName($any($event.target).value)"
+      />
+    </mat-form-field>
+
+    <mat-form-field class="field" subscriptSizing="dynamic">
+      <mat-label>{{ locale.t({ key: 'creation.quick.class' }) }}</mat-label>
+      <mat-select
+        [value]="selectedClass()"
+        (selectionChange)="chooseClass($event.value)"
+      >
+        @for (entry of classes(); track entry.ref) {
+          <mat-option [value]="entry.ref">{{ entry.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field class="field" subscriptSizing="dynamic">
+      <mat-label>{{ locale.t({ key: 'creation.quick.species' }) }}</mat-label>
+      <mat-select
+        [value]="selectedSpecies()"
+        (selectionChange)="chooseSpecies($event.value)"
+      >
+        @for (entry of species(); track entry.ref) {
+          <mat-option [value]="entry.ref">{{ entry.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
+
+  @if (notes().length > 0) {
+    <ul class="notes" role="status">
+      @for (note of notes(); track note) {
+        <li>{{ note }}</li>
+      }
+    </ul>
+  }
+</section>

@@ -1,0 +1,216 @@
+<section class="step">
+  <h3>{{ locale.t({ key: 'creation.details.skills' }) }}</h3>
+  @if (plan().grantedSkills.length > 0) {
+    <p class="hint">{{ locale.t({ key: 'creation.details.grantedHint' }) }}</p>
+    <div class="checklist">
+      @for (skill of plan().grantedSkills; track skill.ref) {
+        <label class="granted">
+          <input
+            type="checkbox"
+            [checked]="isSkillSelected(skill.ref)"
+            [disabled]="isSkillSelected(skill.ref)"
+            (change)="toggleSkill(skill.ref, $any($event.target).checked)"
+          />
+          {{ skillName(skill.ref) }}
+        </label>
+      }
+    </div>
+  }
+
+  @if (plan().skillChoice; as choice) {
+    <p class="hint">
+      {{
+        locale.t({
+          key: 'creation.details.choose',
+          values: { count: choice.choose, actual: skillChoiceCount() },
+        })
+      }}
+    </p>
+    <div class="checklist">
+      @for (option of choice.from; track option.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isSkillSelected(option.ref)"
+            [disabled]="!isSkillSelected(option.ref) && skillChoiceCount() >= choice.choose"
+            (change)="toggleSkill(option.ref, $any($event.target).checked)"
+          />
+          {{ skillName(option.ref) }}
+        </label>
+      }
+    </div>
+  }
+
+  @if (otherSkills().length > 0) {
+    <p class="warning">{{ locale.t({ key: 'creation.details.notOffered' }) }}</p>
+    <div class="checklist">
+      @for (entry of otherSkills(); track entry.ref) {
+        <label class="granted">
+          <input type="checkbox" checked (change)="toggleSkill(entry.ref, false)" />
+          {{ entry.name }}
+        </label>
+      }
+    </div>
+  }
+
+</section>
+
+<section class="step">
+  <h3>{{ locale.t({ key: 'creation.details.tools' }) }}</h3>
+  @if (plan().grantedTools.length > 0) {
+    <p class="hint">{{ locale.t({ key: 'creation.details.grantedHint' }) }}</p>
+    <div class="checklist">
+      @for (tool of plan().grantedTools; track tool.ref) {
+        <label class="granted">
+          <input
+            type="checkbox"
+            [checked]="isToolSelected(tool.ref)"
+            [disabled]="isToolSelected(tool.ref)"
+            (change)="toggleTool(tool.ref, $any($event.target).checked)"
+          />
+          {{ toolName(tool.ref) }}
+        </label>
+      }
+    </div>
+  }
+
+  @if (plan().toolChoice; as choice) {
+    <p class="hint">
+      {{
+        locale.t({
+          key: 'creation.details.choose',
+          values: { count: choice.choose, actual: toolChoiceCount() },
+        })
+      }}
+    </p>
+    <div class="checklist">
+      @for (option of choice.from; track option.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isToolSelected(option.ref)"
+            [disabled]="!isToolSelected(option.ref) && toolChoiceCount() >= choice.choose"
+            (change)="toggleTool(option.ref, $any($event.target).checked)"
+          />
+          {{ toolName(option.ref) }}
+        </label>
+      }
+    </div>
+  }
+
+  @if (otherTools().length > 0) {
+    <p class="warning">{{ locale.t({ key: 'creation.details.notOffered' }) }}</p>
+    <div class="checklist">
+      @for (entry of otherTools(); track entry.ref) {
+        <label class="granted">
+          <input type="checkbox" checked (change)="toggleTool(entry.ref, false)" />
+          {{ entry.name }}
+        </label>
+      }
+    </div>
+  }
+</section>
+
+<section class="step">
+  <h3>{{ locale.t({ key: 'creation.details.languages' }) }}</h3>
+  @if (content().languages.length === 0) {
+    <p class="empty">{{ locale.t({ key: 'creation.details.noLanguages' }) }}</p>
+  } @else {
+    <p class="hint">{{ locale.t({ key: 'creation.details.languagesHint' }) }}</p>
+    <div class="checklist">
+      @for (language of content().languages; track language.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isLanguage(language.ref)"
+            (change)="toggleLanguage(language.ref, $any($event.target).checked)"
+          />
+          {{ languageName(language.ref) }}
+        </label>
+      }
+    </div>
+  }
+</section>
+
+<section class="step">
+  <h3>{{ locale.t({ key: 'creation.details.identity' }) }}</h3>
+  <p class="hint">{{ locale.t({ key: 'creation.details.identityHint' }) }}</p>
+  <div class="identity-grid">
+    <label class="field">
+      <span>{{ locale.t({ key: 'creation.details.alignment' }) }}</span>
+      <input
+        type="text"
+        [value]="identity().alignment ?? ''"
+        (change)="setIdentity('alignment', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>{{ locale.t({ key: 'creation.details.appearance' }) }}</span>
+      <input
+        type="text"
+        [value]="identity().appearance ?? ''"
+        (change)="setIdentity('appearance', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>{{ locale.t({ key: 'creation.details.personality' }) }}</span>
+      <input
+        type="text"
+        [value]="identity().personalityTraits ?? ''"
+        (change)="setIdentity('personalityTraits', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>{{ locale.t({ key: 'creation.details.ideals' }) }}</span>
+      <input
+        type="text"
+        [value]="identity().ideals ?? ''"
+        (change)="setIdentity('ideals', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>{{ locale.t({ key: 'creation.details.bonds' }) }}</span>
+      <input
+        type="text"
+        [value]="identity().bonds ?? ''"
+        (change)="setIdentity('bonds', $any($event.target).value)"
+      />
+    </label>
+    <label class="field">
+      <span>{{ locale.t({ key: 'creation.details.flaws' }) }}</span>
+      <input
+        type="text"
+        [value]="identity().flaws ?? ''"
+        (change)="setIdentity('flaws', $any($event.target).value)"
+      />
+    </label>
+    <label class="field wide">
+      <span>{{ locale.t({ key: 'creation.details.backstory' }) }}</span>
+      <textarea
+        rows="4"
+        [value]="identity().backstory ?? ''"
+        (change)="setIdentity('backstory', $any($event.target).value)"
+      ></textarea>
+    </label>
+  </div>
+</section>
+
+<section class="step">
+  <h3>{{ locale.t({ key: 'creation.details.conditions' }) }}</h3>
+  @if (content().conditions.length === 0) {
+    <p class="empty">{{ locale.t({ key: 'creation.details.noConditions' }) }}</p>
+  } @else {
+    <div class="checklist">
+      @for (condition of content().conditions; track condition.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="isCondition(condition.ref)"
+            (change)="toggleCondition(condition.ref, $any($event.target).checked)"
+          />
+          {{ conditionName(condition.ref) }}
+        </label>
+      }
+    </div>
+  }
+</section>

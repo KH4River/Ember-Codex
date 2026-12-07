@@ -1,4 +1,4 @@
-import type { DatabasePort } from '@/db/DatabasePort';
+import type { DatabasePort, DatabaseStatement } from '@/db/DatabasePort';
 
 import type { PortMethod, PortRequest, PortResponse } from './database.protocol';
 
@@ -45,6 +45,10 @@ export class RpcDatabasePort implements DatabasePort {
 
   run(sql: string, params: readonly unknown[] = []): Promise<void> {
     return this.call('run', [sql, params]);
+  }
+
+  runMany(statements: readonly DatabaseStatement[]): Promise<void> {
+    return this.call('runMany', [statements]);
   }
 
   all<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {

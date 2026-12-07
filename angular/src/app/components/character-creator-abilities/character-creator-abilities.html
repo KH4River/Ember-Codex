@@ -1,13 +1,180 @@
-@if (error()) {
-  <p class="error">Could not read the database: {{ error() }}</p>
-} @else {
-  <p class="caption">Abilities (read from the database)</p>
-  <ul class="abilities">
-    @for (ability of abilities(); track ability.id) {
-      <li>
-        {{ ability.name }}
-        <span class="code">{{ ability.code }}</span>
-      </li>
+<div class="abilities-head">
+  <h3>{{ locale.t({ key: 'creation.abilities.title' }) }}</h3>
+  <p class="hint">
+    @switch (method()) {
+      @case ('standard') {
+        {{ locale.t({ key: 'creation.abilities.hint.standard' }) }}
+      }
+      @case ('point-buy') {
+        {{ locale.t({ key: 'creation.abilities.hint.pointBuy' }) }}
+      }
+      @default {
+        {{ locale.t({ key: 'creation.abilities.hint.manual' }) }}
+      }
     }
-  </ul>
+  </p>
+</div>
+
+<fieldset class="methods">
+  <legend>{{ locale.t({ key: 'creation.abilities.method' }) }}</legend>
+  @for (option of methods; track option.value) {
+    <label>
+      <input
+        type="radio"
+        name="ability-method"
+        [checked]="method() === option.value"
+        (change)="setMethod(option.value)"
+      />
+      {{ locale.t({ key: option.labelKey }) }}
+    </label>
+  }
+</fieldset>
+
+@if (method() === 'point-buy') {
+  <p class="hint points">
+    {{
+      locale.t({
+        key: 'creation.abilities.points',
+        values: {
+          spent: pointBuyTotal(),
+          budget: pointBuyBudget,
+          left: pointsLeft(),
+        },
+      })
+    }}
+  </p>
 }
+
+@if (method() === 'manual') {
+  <div class="roll-row">
+    <button type="button" class="roll" (click)="roll()">
+      {{ locale.t({ key: 'creation.abilities.roll' }) }}
+    </button>
+    <span class="hint">
+      {{ locale.t({ key: 'creation.abilities.rollHint' }) }}
+    </span>
+  </div>
+}
+
+@if (error(); as detail) {
+  <p class="error" role="alert">
+    {{ locale.t({ key: 'creation.abilities.error', values: { detail } }) }}
+  </p>
+}
+
+<div class="ability-grid">
+  @for (ability of abilities(); track ability.ability) {
+    <article class="ability-card" [class.proficient]="ability.proficient">
+      <button
+        type="button"
+        class="ability-head"
+        [attr.aria-expanded]="isExpanded(ability.ability)"
+        (click)="toggle(ability.ability)"
+      >
+        <span class="name">{{ nameOf(ability.ability) }}</span>
+        <span class="code">{{ shortName(ability.ability) }}</span>
+        <span class="expand" aria-hidden="true">{{ isExpanded(ability.ability) ? '−' : '?' }}</span>
+      </button>
+      <div class="score-row">
+        @switch (method()) {
+          @case ('standard') {
+            <select
+              class="score score-select"
+              [value]="ability.base"
+              [attr.aria-label]="locale.t({ key: 'creation.abilities.scoreLabel', values: { ability: nameOf(ability.ability) } })"
+              (change)="setStandardValue(ability, $any($event.target).value)"
+            >
+              @for (value of standardArray; track value) {
+                <option [value]="value" [selected]="value === ability.base">{{ value }}</option>
+              }
+            </select>
+          }
+          @case ('point-buy') {
+            <button
+              type="button"
+              class="step"
+              [disabled]="!canLower(ability)"
+              [attr.aria-label]="locale.t({ key: 'creation.abilities.lower', values: { ability: nameOf(ability.ability) } })"
+              (click)="changePointBuy(ability, -1)"
+            >
+              −
+            </button>
+            <span class="score score-value">{{ ability.base }}</span>
+            <button
+              type="button"
+              class="step"
+              [disabled]="!canRaise(ability)"
+              [attr.aria-label]="locale.t({ key: 'creation.abilities.raise', values: { ability: nameOf(ability.ability) } })"
+              (click)="changePointBuy(ability, 1)"
+            >
+              +
+            </button>
+          }
+          @default {
+            <input
+              class="score"
+              type="number"
+              min="1"
+              [max]="maxBaseScore(ability)"
+              step="1"
+              [attr.aria-label]="locale.t({ key: 'creation.abilities.scoreLabel', values: { ability: nameOf(ability.ability) } })"
+              [value]="ability.base"
+              (change)="setBase(ability, $any($event.target).value)"
+            />
+          }
+        }
+        <span class="modifier" [attr.aria-label]="locale.t({ key: 'creation.abilities.modifier' })">{{ modifier(finalScore(ability)) }}</span>
+      </div>
+      <div class="final-row">
+        <span class="final-label">{{ locale.t({ key: 'creation.abilities.final' }) }}</span>
+        <strong class="final-score">{{ finalScore(ability) }}</strong>
+      </div>
+      @if (isExpanded(ability.ability)) {
+        <div class="details">
+          <p class="hint">{{ explanation(ability.ability) }}</p>
+          @if (backgroundBonusOf(ability.ability) > 0 || asiBonusOf(ability.ability) > 0) {
+            <span class="breakdown">
+              {{
+                locale.t({
+                  key: 'creation.abilities.base',
+                  values: { base: ability.base },
+                })
+              }}
+              @if (backgroundBonusOf(ability.ability) > 0) {
+                {{
+                  locale.t({
+                    key: 'creation.abilities.backgroundBonus',
+                    values: { bonus: backgroundBonusOf(ability.ability) },
+                  })
+                }}
+              }
+              @if (asiBonusOf(ability.ability) > 0) {
+                {{
+                  locale.t({
+                    key: 'creation.abilities.asiBonus',
+                    values: { bonus: asiBonusOf(ability.ability) },
+                  })
+                }}
+              }
+            </span>
+          }
+          @if (method() === 'point-buy') {
+            <span class="cost">
+              {{
+                locale.t({
+                  key: 'creation.abilities.cost',
+                  values: { cost: costOf(ability.base) },
+                })
+              }}
+            </span>
+          }
+          @if (ability.proficient) {
+            <span class="badge">
+              {{ locale.t({ key: 'creation.abilities.saveProficiency' }) }}
+            </span>
+          }
+        </div>
+      }
+    </article>
+  }
+</div>

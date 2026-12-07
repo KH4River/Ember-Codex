@@ -1,0 +1,41 @@
+# The desktop distributable. `electron/build` is the compiled main process and
+# `angular/dist` is the built renderer; the packaged load path in
+# electron/app.ts points at both, relative to the app root.
+appId: com.embercodex.app
+productName: Ember Codex
+copyright: Copyright (c) the Ember Codex contributors
+
+directories:
+  buildResources: build
+  output: release
+
+# Only the built output ships. The main process uses Electron and Node
+# built-ins, and the renderer is already bundled by the Angular builder.
+files:
+  - package.json
+  - electron/build/**
+  - angular/dist/**
+  # Every runtime import is either an Electron/Node built-in or already bundled
+  # by the Angular builder, so the dependency tree has no place in the archive.
+  - '!node_modules/**'
+
+# The MIT licence travels with the binary, outside the asar archive.
+extraResources:
+  - LICENSE
+
+asar: true
+
+win:
+  target:
+    - nsis
+  icon: build/icon.png
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+
+linux:
+  target:
+    - AppImage
+  category: Utility
+  icon: build/icon.png

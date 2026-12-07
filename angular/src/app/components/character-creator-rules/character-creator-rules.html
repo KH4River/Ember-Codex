@@ -1,31 +1,105 @@
-<div class="field">
-  <p>Leveling type</p>
-  <mat-button-toggle-group
-    aria-label="Leveling type"
-    [value]="rules().levelingType"
-    (change)="updateRule('levelingType', $event.value)"
-  >
-    <mat-button-toggle value="xp">XP</mat-button-toggle>
-    <mat-button-toggle value="milestone">Milestone</mat-button-toggle>
-  </mat-button-toggle-group>
-</div>
+<div class="fields">
+  <section class="field">
+    <h3>{{ locale.t({ key: 'creation.rules.leveling' }) }}</h3>
+    <p class="hint">{{ locale.t({ key: 'creation.rules.levelingHint' }) }}</p>
+    <mat-button-toggle-group
+      [attr.aria-label]="locale.t({ key: 'creation.rules.leveling' })"
+      [value]="rules().levelingType"
+      (change)="updateRule('levelingType', $event.value)"
+    >
+      <mat-button-toggle value="xp">
+        {{ locale.t({ key: 'creation.rules.xp' }) }}
+      </mat-button-toggle>
+      <mat-button-toggle value="milestone">
+        {{ locale.t({ key: 'creation.rules.milestone' }) }}
+      </mat-button-toggle>
+    </mat-button-toggle-group>
+  </section>
 
-<div class="field">
-  <p>HP type</p>
-  <mat-button-toggle-group
-    aria-label="HP type"
-    [value]="rules().hpType"
-    (change)="updateRule('hpType', $event.value)"
-  >
-    <mat-button-toggle value="fixed">Fixed</mat-button-toggle>
-    <mat-button-toggle value="rolled">Rolled</mat-button-toggle>
-  </mat-button-toggle-group>
-</div>
+  <section class="field">
+    <h3>{{ locale.t({ key: 'creation.rules.hp' }) }}</h3>
+    <p class="hint">
+      {{ locale.t({ key: 'creation.rules.hpHint' }) }}
+    </p>
+    <mat-button-toggle-group
+      [attr.aria-label]="locale.t({ key: 'creation.rules.hpType' })"
+      [value]="rules().hpType"
+      (change)="updateRule('hpType', $event.value)"
+    >
+      <mat-button-toggle value="fixed">
+        {{ locale.t({ key: 'creation.rules.fixed' }) }}
+      </mat-button-toggle>
+      <mat-button-toggle value="rolled">
+        {{ locale.t({ key: 'creation.rules.rolled' }) }}
+      </mat-button-toggle>
+    </mat-button-toggle-group>
+  </section>
 
-<mat-slide-toggle
-  class="field"
-  [checked]="rules().obeyMulticlassRequirements"
-  (change)="updateRule('obeyMulticlassRequirements', $event.checked)"
->
-  Obey multiclass requirements
-</mat-slide-toggle>
+  <section class="field">
+    <h3>{{ locale.t({ key: 'creation.rules.multiclassing' }) }}</h3>
+    <p class="hint">
+      {{ locale.t({ key: 'creation.rules.multiclassingHint' }) }}
+    </p>
+    <mat-slide-toggle
+      [checked]="rules().obeyMulticlassRequirements"
+      (change)="updateRule('obeyMulticlassRequirements', $event.checked)"
+    >
+      {{ locale.t({ key: 'creation.rules.obeyMulticlass' }) }}
+    </mat-slide-toggle>
+  </section>
+
+  <section class="field">
+    <h3>{{ locale.t({ key: 'creation.rules.strict' }) }}</h3>
+    <p class="hint">
+      {{ locale.t({ key: 'creation.rules.strictHint' }) }}
+    </p>
+    <mat-slide-toggle
+      [checked]="rules().strictRules"
+      (change)="updateRule('strictRules', $event.checked)"
+    >
+      {{ locale.t({ key: 'creation.rules.blockSaving' }) }}
+    </mat-slide-toggle>
+  </section>
+
+  <section class="field">
+    <h3>{{ locale.t({ key: 'creation.rules.custom' }) }}</h3>
+    <p class="hint">
+      {{ locale.t({ key: 'creation.rules.customHint' }) }}
+    </p>
+    <mat-slide-toggle
+      [checked]="rules().allowCustomEquipment"
+      (change)="updateRule('allowCustomEquipment', $event.checked)"
+    >
+      {{ locale.t({ key: 'creation.rules.allowCustom' }) }}
+    </mat-slide-toggle>
+  </section>
+
+  @if (editing()) {
+    <section class="field">
+      <h3>{{ locale.t({ key: 'creation.rules.overrides' }) }}</h3>
+      <p class="hint">
+        {{ locale.t({ key: 'creation.rules.overridesHint' }) }}
+      </p>
+      <div class="override-row">
+        <label class="override">
+          <span>{{ locale.t({ key: 'creation.rules.armourClass' }) }}</span>
+          <input
+            type="number"
+            min="0"
+            [value]="rules().armourClassOverride ?? ''"
+            (change)="updateNumber('armourClassOverride', $any($event.target).value)"
+          />
+        </label>
+        <label class="override">
+          <span>{{ locale.t({ key: 'creation.rules.speed' }) }}</span>
+          <input
+            type="number"
+            min="0"
+            [value]="rules().speedOverride ?? ''"
+            (change)="updateNumber('speedOverride', $any($event.target).value)"
+          />
+        </label>
+      </div>
+    </section>
+  }
+</div>

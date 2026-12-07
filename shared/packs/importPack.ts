@@ -1,35 +1,50 @@
-import type { DatabasePort } from '../db/DatabasePort';
-import {
-  charactersUsing,
-  usagesOfRemovedRows,
-  type Usage,
-} from '../db/repositories/character-usage';
+import type { DatabasePort, DatabaseStatement } from '../db/DatabasePort';
+import { charactersUsing, usagesOfRemovedRows, type Usage } from '../db/repositories/character-usage';
 import {
   findPackSource,
   markSuperseded,
   upsertPackSource,
   type PackSourceRow,
 } from '../db/repositories/sources';
+import { durationRoundsFromProse } from '../characters/combat';
 import type {
   PackArmour,
   PackBackground,
   PackClass,
   PackDamageModifierRef,
   PackEffect,
+  PackEffectSpeed,
   PackFeat,
   PackFeature,
+  PackFeatureChoice,
+  PackFeatureChoiceOption,
   PackFile,
   PackItem,
+  PackInvocation,
+  PackPremade,
+  PackPreparedCount,
   PackSpell,
+  PackStartingEquipment,
   PackSubclass,
   PackWeapon,
+  PackWeaponRange,
+  SenseKind,
+  SpeedKind,
 } from '../models/ContentPack';
+import type {
+  PackAbilityAction,
+  PackAbilityStep,
+  PackResource,
+} from '../models/Sheet';
+import type { PackDuration } from '../models/ContentPack';
+import { defaultTranslate, tableName, type Translate } from './diagnostics';
 import {
   CLOSED_TABLES,
   KEYED_TABLES,
-  resolveReference,
+  parseReference,
   type ClosedTable,
   type KeyedTable,
+  type Resolution,
 } from './references';
 import { declaredKeys, validatePack } from './validatePack';
 
@@ -44,9 +59,35 @@ export interface ImportOptions {
   newSlug?: string;
 }
 
+/** One progress frame. `percent` covers the whole import, so the page draws one
+ *  determinate bar; the phase names the step that produced it. `rowsWritten`
+ *  comes from the session and can lag the bar by one flush. */
+export interface ImportProgress {
+  phase: string;
+  percent: number;
+  rowsWritten: number;
+}
+
+export type ImportProgressHandler = (progress: ImportProgress) => void;
+
 export interface ImportResult {
   sourceId: number;
   sourceSlug: string;
+  warnings: string[];
+  /** Rows written per content table. Junction rows count in `rowsWritten` but
+   *  not here, so the two numbers answer different questions. */
+  counts: ImportCount[];
+  rowsWritten: number;
+  /** Validation plus the write, so the page can show what the import cost. */
+  elapsedMs: number;
+}
+
+/** One content table the import wrote. A pack that replaces an installed one
+ *  updates most rows and inserts the rest. */
+export interface ImportCount {
+  table: string;
+  inserted: number;
+  updated: number;
 }
 
 /** Carries every blocker found, so one error can list them all. */
@@ -63,14 +104,614 @@ function summariseBlockers(blockers: string[]): string {
   return `this pack cannot be imported, ${blockers.length} blockers:\n${listed}`;
 }
 
-function tableNameInProse(table: string): string {
-  return table.replace(/_/g, ' ');
-}
-
 function bool(value: boolean): number {
   if (value) return 1;
   return 0;
 }
+
+/** One bridge round trip carries at most this many statements. The Capacitor
+ *  driver chunks at the same size, so the number is about payload, not
+ *  correctness. */
+const FLUSH_STATEMENTS = 400;
+
+function rowKey(sourceId: number | null, slug: string): string {
+  return `${sourceId === null ? 'global' : sourceId}\u0000${slug}`;
+}
+
+function isDelete(sql: string): boolean {
+  return sql.trimStart().toUpperCase().startsWith('DELETE FROM');
+}
+
+/**
+ * Validation is read-only and asks the same small questions for every row (is
+ * "fire" a damage type, does this class exist). Remembering one answer per
+ * query turns hundreds of bridge calls into a handful without changing what is
+ * read. The cache lives only for the validation pass.
+ */
+class ReadOncePort implements DatabasePort {
+  private readonly reads = new Map<string, Promise<unknown>>();
+
+  constructor(private readonly port: DatabasePort) {}
+
+  open(): Promise<void> {
+    return this.port.open();
+  }
+
+  exec(sql: string): Promise<void> {
+    return this.port.exec(sql);
+  }
+
+  run(sql: string, params?: readonly unknown[]): Promise<void> {
+    return this.port.run(sql, params);
+  }
+
+  runMany(statements: readonly DatabaseStatement[]): Promise<void> {
+    return this.port.runMany(statements);
+  }
+
+  all<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
+    return this.read('all', sql, params, () => this.port.all<T>(sql, params));
+  }
+
+  get<T>(sql: string, params: readonly unknown[] = []): Promise<T | undefined> {
+    return this.read('get', sql, params, () => this.port.get<T>(sql, params));
+  }
+
+  close(): Promise<void> {
+    return this.port.close();
+  }
+
+  private read<T>(
+    kind: string,
+    sql: string,
+    params: readonly unknown[],
+    load: () => Promise<T>,
+  ): Promise<T> {
+    const key = `${kind}\u0000${sql}\u0000${JSON.stringify(params)}`;
+    const cached = this.reads.get(key);
+    if (cached !== undefined) return cached as Promise<T>;
+
+    const read = load();
+    this.reads.set(key, read);
+    return read;
+  }
+}
+
+/**
+ * The importer's view of the port. Writes are queued and carried in batches,
+ * and the lookups the import repeats thousands of times (row ids, closed
+ * vocabulary, source ids) are read once and cached. A read flushes first, so it
+ * sees every write queued before it and nothing else changes underneath.
+ *
+ * Ids for new rows are assigned from the table's current maximum. A table's
+ * rows are all written by this single transaction, so the allocation cannot
+ * race; existing rows keep their ids, which is what a character references.
+ */
+class ImportSession implements DatabasePort {
+  /** Called after a batch lands, so the reporter can move inside a long step. */
+  onFlush?: () => void;
+  private queued: DatabaseStatement[] = [];
+  private readonly rowsByTable = new Map<string, Map<string, number>>();
+  private readonly insertedRows = new Map<string, number>();
+  private readonly updatedRows = new Map<string, number>();
+  private writtenRows = 0;
+  private readonly nextRowIds = new Map<string, number>();
+  private readonly codesByTable = new Map<string, Map<string, number>>();
+  private readonly choiceIds = new Map<number, Map<string, number>>();
+  private sourceIds?: Map<string, number>;
+  private choiceKinds?: Set<string>;
+  private damageModifierIds?: Map<string, number>;
+  private weaponItems?: Set<number>;
+  private armourItems?: Set<number>;
+  private ammunitionItems?: Set<number>;
+  private sourceId?: number;
+  private choicesLoadedForSource = false;
+  private skipDeletes = false;
+  private startingOptions?: readonly {
+    id: number;
+    slug: string;
+    class_id: number | null;
+    background_id: number | null;
+  }[];
+  private grantSlots?: readonly {
+    class_id: number;
+    class_level: number;
+    grant_kind: string;
+  }[];
+
+  constructor(
+    private readonly port: DatabasePort,
+    /** Every diagnostic this import raises speaks this catalogue. */
+    readonly t: Translate,
+  ) {}
+
+  open(): Promise<void> {
+    return this.port.open();
+  }
+
+  close(): Promise<void> {
+    return this.port.close();
+  }
+
+  async exec(sql: string): Promise<void> {
+    await this.flush();
+    await this.port.exec(sql);
+  }
+
+  async run(sql: string, params: readonly unknown[] = []): Promise<void> {
+    if (this.skipDeletes && isDelete(sql)) return;
+    this.queued.push({ sql, params });
+    await this.flushWhenFull();
+  }
+
+  /** A brand-new source owns no child rows, so every child DELETE the import
+   *  would issue is a no-op. Dropping them on the first-launch path leaves the
+   *  written rows identical and removes thousands of statements. */
+  skipChildDeletes(): void {
+    this.skipDeletes = true;
+  }
+
+  async runMany(statements: readonly DatabaseStatement[]): Promise<void> {
+    this.queued.push(...statements);
+    await this.flushWhenFull();
+  }
+
+  async all<T>(sql: string, params: readonly unknown[] = []): Promise<T[]> {
+    await this.flush();
+    return this.port.all<T>(sql, params);
+  }
+
+  async get<T>(sql: string, params: readonly unknown[] = []): Promise<T | undefined> {
+    await this.flush();
+    return this.port.get<T>(sql, params);
+  }
+
+  /** Applies everything queued so far, in order. The caller owns the
+   *  transaction, so a later ROLLBACK still undoes the whole import. */
+  async flush(): Promise<void> {
+    while (this.queued.length > 0) {
+      const batch = this.queued.splice(0, FLUSH_STATEMENTS);
+      for (const statement of batch) {
+        if (!isDelete(statement.sql)) this.writtenRows += 1;
+      }
+      await this.port.runMany(batch);
+      this.onFlush?.();
+    }
+  }
+
+  /** What the transaction wrote, for the completion report. */
+  counts(): ImportCount[] {
+    const tables = new Set([...this.insertedRows.keys(), ...this.updatedRows.keys()]);
+    return [...tables].sort().map((table) => ({
+      table,
+      inserted: this.insertedRows.get(table) ?? 0,
+      updated: this.updatedRows.get(table) ?? 0,
+    }));
+  }
+
+  get rowsWritten(): number {
+    return this.writtenRows;
+  }
+
+  private async flushWhenFull(): Promise<void> {
+    if (this.queued.length >= FLUSH_STATEMENTS) {
+      await this.flush();
+    }
+  }
+
+  async idOf(
+    table: string,
+    sourceId: number | null,
+    slug: string,
+  ): Promise<number | undefined> {
+    const rows = await this.rowsFor(table);
+    return rows.get(rowKey(sourceId, slug));
+  }
+
+  async insertRow(
+    table: string,
+    sourceId: number,
+    slug: string,
+    columns: readonly string[],
+    values: readonly unknown[],
+  ): Promise<number> {
+    const id = await this.allocateId(table);
+    const allColumns = ['id', 'source_id', 'slug', ...columns];
+    const placeholders = allColumns.map(() => '?').join(', ');
+    await this.run(
+      `INSERT INTO "${table}" (${allColumns.join(', ')}) VALUES (${placeholders})`,
+      [id, sourceId, slug, ...values],
+    );
+    this.insertedRows.set(table, (this.insertedRows.get(table) ?? 0) + 1);
+    this.rowsByTable.get(table)?.set(rowKey(sourceId, slug), id);
+    return id;
+  }
+
+  async updateRow(
+    table: string,
+    id: number,
+    columns: readonly string[],
+    values: readonly unknown[],
+  ): Promise<void> {
+    const assignments = columns.map((column) => `${column} = ?`).join(', ');
+    await this.run(`UPDATE "${table}" SET ${assignments} WHERE id = ?`, [...values, id]);
+    this.updatedRows.set(table, (this.updatedRows.get(table) ?? 0) + 1);
+  }
+
+  forget(table: string, sourceId: number, slug: string): void {
+    this.rowsByTable.get(table)?.delete(rowKey(sourceId, slug));
+  }
+
+  /** The next id for a table. Read once, then counted in memory. */
+  async allocateId(table: string): Promise<number> {
+    const known = this.nextRowIds.get(table);
+    if (known !== undefined) {
+      this.nextRowIds.set(table, known + 1);
+      return known;
+    }
+    await this.flush();
+    const row = await this.port.get<{ last: number }>(
+      `SELECT COALESCE(MAX(id), 0) AS last FROM "${table}"`,
+    );
+    const id = (row?.last ?? 0) + 1;
+    this.nextRowIds.set(table, id + 1);
+    return id;
+  }
+
+  /** A closed-vocabulary id by code or slug. The table is small and fixed. */
+  async codeId(
+    table: string,
+    column: string,
+    value: string,
+  ): Promise<number | undefined> {
+    let codes = this.codesByTable.get(table);
+    if (codes === undefined) {
+      await this.flush();
+      const rows = await this.port.all<{ id: number; code: string }>(
+        `SELECT id, "${column}" AS code FROM "${table}"`,
+      );
+      codes = new Map(rows.map((row) => [row.code, row.id]));
+      this.codesByTable.set(table, codes);
+    }
+    return codes.get(value);
+  }
+
+  async sourceIdOf(slug: string): Promise<number | undefined> {
+    if (this.sourceIds === undefined) {
+      await this.flush();
+      const rows = await this.port.all<{ id: number; slug: string }>(
+        'SELECT id, slug FROM source',
+      );
+      this.sourceIds = new Map(rows.map((row) => [row.slug, row.id]));
+    }
+    return this.sourceIds.get(slug);
+  }
+
+  rememberSource(slug: string, id: number): void {
+    this.sourceIds?.set(slug, id);
+  }
+
+  /** The importing pack, so choice lookups can be loaded once for the pack. */
+  setSourceId(id: number): void {
+    this.sourceId = id;
+  }
+
+  /** The reference rules live in references.ts; this is the same order of
+   *  lookups against the cached rows instead of the database. */
+  async referenceId(
+    table: KeyedTable,
+    ref: unknown,
+    ownSourceId: number | null,
+  ): Promise<Resolution> {
+    const { source, key } = parseReference(ref);
+
+    if (source !== null) {
+      const packId = await this.sourceIdOf(source);
+      if (packId === undefined) {
+        return { found: false, reason: 'no-such-pack', source, key };
+      }
+      const id = await this.idOf(table, packId, key);
+      if (id !== undefined) return { found: true, id };
+      return { found: false, reason: 'no-such-key', source, key };
+    }
+
+    if (ownSourceId !== null) {
+      const own = await this.idOf(table, ownSourceId, key);
+      if (own !== undefined) return { found: true, id: own };
+    }
+    const global = await this.idOf(table, null, key);
+    if (global !== undefined) return { found: true, id: global };
+    return { found: false, reason: 'no-such-key', source: null, key };
+  }
+
+  async hasChoiceKind(kind: string): Promise<boolean> {
+    if (this.choiceKinds === undefined) {
+      await this.flush();
+      const rows = await this.port.all<{ code: string }>('SELECT code FROM feature_choice_kind');
+      this.choiceKinds = new Set(rows.map((row) => row.code));
+    }
+    return this.choiceKinds.has(kind);
+  }
+
+  rememberChoiceKind(kind: string): void {
+    this.choiceKinds?.add(kind);
+  }
+
+  async choiceId(featureId: number, key: string): Promise<number | undefined> {
+    const choices = await this.choicesFor(featureId);
+    return choices.get(key);
+  }
+
+  async insertChoice(
+    featureId: number,
+    key: string,
+    kind: string,
+    choose: number,
+    pool: 'class_spell' | 'spellbook' | null = null,
+    poolAnyClass = 0,
+    minSpellLevel: number | null = null,
+    maxSpellLevel: number | null = null,
+    abilityBonus: number | null = null,
+    abilityMax: number | null = null,
+    countBasis: 'level' | 'proficiency' = 'level',
+    ritualOnly = 0,
+  ): Promise<number> {
+    const id = await this.allocateId('feature_choice');
+    await this.run(
+      `INSERT INTO feature_choice
+         (id, feature_id, choice_key, kind, choose, pool_kind, pool_any_class,
+          min_spell_level, max_spell_level, ability_bonus, ability_max,
+          count_basis, ritual_only)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        featureId,
+        key,
+        kind,
+        choose,
+        pool,
+        poolAnyClass,
+        minSpellLevel,
+        maxSpellLevel,
+        abilityBonus,
+        abilityMax,
+        countBasis,
+        ritualOnly,
+      ],
+    );
+    const choices = await this.choicesFor(featureId);
+    choices.set(key, id);
+    return id;
+  }
+
+  /** A feature's choices, read once. On the first look the whole pack's choices
+   *  arrive in one query, because features are written before their choices. */
+  private async choicesFor(featureId: number): Promise<Map<string, number>> {
+    const cached = this.choiceIds.get(featureId);
+    if (cached !== undefined) return cached;
+
+    if (this.sourceId !== undefined && !this.choicesLoadedForSource) {
+      await this.loadChoicesForSource(this.sourceId);
+      const loaded = this.choiceIds.get(featureId);
+      if (loaded !== undefined) return loaded;
+      const empty = new Map<string, number>();
+      this.choiceIds.set(featureId, empty);
+      return empty;
+    }
+
+    await this.flush();
+    const rows = await this.port.all<{ id: number; choice_key: string }>(
+      'SELECT id, choice_key FROM feature_choice WHERE feature_id = ?',
+      [featureId],
+    );
+    const choices = new Map(rows.map((row) => [row.choice_key, row.id]));
+    this.choiceIds.set(featureId, choices);
+    return choices;
+  }
+
+  private async loadChoicesForSource(sourceId: number): Promise<void> {
+    await this.flush();
+    const rows = await this.port.all<{
+      id: number;
+      feature_id: number;
+      choice_key: string;
+    }>(
+      `SELECT fc.id, fc.feature_id, fc.choice_key
+         FROM feature_choice fc
+         JOIN feature f ON f.id = fc.feature_id
+        WHERE f.source_id = ?`,
+      [sourceId],
+    );
+    for (const row of rows) {
+      let choices = this.choiceIds.get(row.feature_id);
+      if (choices === undefined) {
+        choices = new Map();
+        this.choiceIds.set(row.feature_id, choices);
+      }
+      choices.set(row.choice_key, row.id);
+    }
+    this.choicesLoadedForSource = true;
+  }
+
+  /** The pack's starting packages, read once. */
+  async startingOptionsFor(
+    classId: number | null,
+    backgroundId: number | null,
+  ): Promise<readonly { id: number; slug: string }[]> {
+    if (this.startingOptions === undefined) {
+      await this.flush();
+      this.startingOptions = await this.port.all<{
+        id: number;
+        slug: string;
+        class_id: number | null;
+        background_id: number | null;
+      }>('SELECT id, slug, class_id, background_id FROM starting_equipment_option');
+    }
+    return this.startingOptions.filter((row) =>
+      classId === null ? row.background_id === backgroundId : row.class_id === classId,
+    );
+  }
+
+  /** One class's grant slots, from a table read once. */
+  async grantSlotsFor(classId: number): Promise<readonly { class_level: number; grant_kind: string }[]> {
+    if (this.grantSlots === undefined) {
+      await this.flush();
+      this.grantSlots = await this.port.all<{
+        class_id: number;
+        class_level: number;
+        grant_kind: string;
+      }>('SELECT class_id, class_level, grant_kind FROM class_grant_slot');
+    }
+    return this.grantSlots.filter((row) => row.class_id === classId);
+  }
+
+  async damageModifierId(damageTypeId: number, relation: string): Promise<number> {
+    if (this.damageModifierIds === undefined) {
+      await this.flush();
+      const rows = await this.port.all<{
+        id: number;
+        damage_type_id: number;
+        relation: string;
+      }>('SELECT id, damage_type_id, relation FROM damage_modifier');
+      this.damageModifierIds = new Map(
+        rows.map((row) => [`${row.damage_type_id}\u0000${row.relation}`, row.id]),
+      );
+    }
+    const key = `${damageTypeId}\u0000${relation}`;
+    const existing = this.damageModifierIds.get(key);
+    if (existing !== undefined) return existing;
+
+    const id = await this.allocateId('damage_modifier');
+    await this.run(
+      'INSERT INTO damage_modifier (id, damage_type_id, relation) VALUES (?, ?, ?)',
+      [id, damageTypeId, relation],
+    );
+    this.damageModifierIds.set(key, id);
+    return id;
+  }
+
+  async hasWeapon(itemId: number): Promise<boolean> {
+    this.weaponItems ??= await this.loadItemIds('SELECT item_id FROM weapon');
+    return this.weaponItems.has(itemId);
+  }
+
+  rememberWeapon(itemId: number, present: boolean): void {
+    this.rememberItem(this.weaponItems, itemId, present);
+  }
+
+  async hasArmour(itemId: number): Promise<boolean> {
+    this.armourItems ??= await this.loadItemIds('SELECT item_id FROM armour');
+    return this.armourItems.has(itemId);
+  }
+
+  rememberArmour(itemId: number, present: boolean): void {
+    this.rememberItem(this.armourItems, itemId, present);
+  }
+
+  async hasAmmunition(itemId: number): Promise<boolean> {
+    this.ammunitionItems ??= await this.loadItemIds('SELECT item_id FROM ammunition');
+    return this.ammunitionItems.has(itemId);
+  }
+
+  rememberAmmunition(itemId: number, present: boolean): void {
+    this.rememberItem(this.ammunitionItems, itemId, present);
+  }
+
+  private async loadItemIds(sql: string): Promise<Set<number>> {
+    await this.flush();
+    const rows = await this.port.all<{ item_id: number }>(sql);
+    return new Set(rows.map((row) => row.item_id));
+  }
+
+  private rememberItem(ids: Set<number> | undefined, itemId: number, present: boolean): void {
+    if (ids === undefined) return;
+    if (present) {
+      ids.add(itemId);
+    } else {
+      ids.delete(itemId);
+    }
+  }
+
+  private async rowsFor(table: string): Promise<Map<string, number>> {
+    const cached = this.rowsByTable.get(table);
+    if (cached !== undefined) return cached;
+    await this.flush();
+    const rows = await this.port.all<{
+      id: number;
+      slug: string;
+      source_id: number | null;
+    }>(`SELECT id, slug, source_id FROM "${table}"`);
+    const rowsBySlug = new Map<string, number>();
+    let lastId = 0;
+    for (const row of rows) {
+      rowsBySlug.set(rowKey(row.source_id, row.slug), row.id);
+      if (row.id > lastId) lastId = row.id;
+    }
+    this.rowsByTable.set(table, rowsBySlug);
+    // Seed the id allocator from the same read, so a table's first insert does
+    // not need a second round trip for MAX(id).
+    if (!this.nextRowIds.has(table)) {
+      this.nextRowIds.set(table, lastId + 1);
+    }
+    return rowsBySlug;
+  }
+}
+
+/** The import reports progress by step, as a percentage of the whole file. It
+ *  cannot know the row count before it writes, so the bar advances when a step
+ *  completes and `rowsWritten` carries the real work done. */
+class ImportProgressReporter {
+  private done = 0;
+  private phase = '';
+
+  constructor(
+    private readonly total: number,
+    private readonly rows: () => number,
+    private readonly report?: ImportProgressHandler,
+  ) {}
+
+  start(phase: string): void {
+    this.send(phase, this.percent());
+  }
+
+  async step<T>(phase: string, work: () => Promise<T>): Promise<T> {
+    this.send(phase, this.percent());
+    const value = await work();
+    this.done += 1;
+    this.send(phase, this.percent());
+    return value;
+  }
+
+  /** Rows landed inside a step. Without this the bar and the row count move
+   *  only when a step ends, and the long ones look dead. */
+  tick(): void {
+    if (this.phase === '') return;
+    this.send(this.phase, this.percent());
+  }
+
+  finish(): void {
+    this.done = this.total;
+    this.send('Done', 100);
+  }
+
+  /** 100 belongs to `finish`. A step total that drifts below the real count
+   *  must not fill the bar while work is left, which is what left a seed
+   *  sitting at its ceiling with the owner rows still being written. */
+  private percent(): number {
+    return Math.min(99, Math.round((this.done / this.total) * 100));
+  }
+
+  private send(phase: string, percent: number): void {
+    if (this.report === undefined) return;
+    this.phase = phase;
+    this.report({ phase, percent, rowsWritten: this.rows() });
+  }
+}
+
+/** `writeContent`'s steps, plus the owner write and the removal pass. The
+ *  spec fails if a frame reaches 100 before the import commits, so a step added
+ *  without this count cannot refill the bar early. */
+const IMPORT_STEPS = 18 + 2;
 
 /** Replace keeps the file's key; keep-both needs a different one, chosen by
  *  the user rather than derived, because it appears in shared references. */
@@ -79,6 +720,7 @@ async function targetSlugFor(
   file: PackFile,
   existing: PackSourceRow | undefined,
   options: ImportOptions,
+  t: Translate,
 ): Promise<string> {
   const mode = options.mode ?? 'replace';
   if (mode === 'replace') return file.source.key;
@@ -87,16 +729,16 @@ async function targetSlugFor(
   const newSlug = options.newSlug?.trim();
   if (!newSlug) {
     throw new PackImportError([
-      `the pack "${file.source.key}" is already installed; choose a new key to keep both`,
+      t({ key: 'pack.import.alreadyInstalled', values: { key: file.source.key } }),
     ]);
   }
   if (newSlug === existing.slug) {
     throw new PackImportError([
-      `the new key must differ from "${existing.slug}"; choose replace to update it in place`,
+      t({ key: 'pack.import.sameKey', values: { slug: existing.slug } }),
     ]);
   }
   if (await findPackSource(port, newSlug)) {
-    throw new PackImportError([`a pack named "${newSlug}" is already installed`]);
+    throw new PackImportError([t({ key: 'pack.import.slugTaken', values: { slug: newSlug } })]);
   }
   return newSlug;
 }
@@ -116,6 +758,12 @@ interface PackIds {
   spells: Map<string, number>;
   effects: Map<string, number>;
   items: Map<string, number>;
+  invocations: Map<string, number>;
+  metamagics: Map<string, number>;
+  resources: Map<string, number>;
+  durations: Map<string, number>;
+  actions: Map<string, number>;
+  premades: Map<string, number>;
 }
 
 function newPackIds(): PackIds {
@@ -134,26 +782,28 @@ function newPackIds(): PackIds {
     spells: new Map(),
     effects: new Map(),
     items: new Map(),
+    invocations: new Map(),
+    metamagics: new Map(),
+    resources: new Map(),
+    durations: new Map(),
+    actions: new Map(),
+    premades: new Map(),
   };
 }
 
 async function findId(
-  port: DatabasePort,
+  port: ImportSession,
   table: string,
   sourceId: number,
   slug: string,
 ): Promise<number | undefined> {
-  const row = await port.get<{ id: number }>(
-    `SELECT id FROM "${table}" WHERE source_id = ? AND slug = ?`,
-    [sourceId, slug],
-  );
-  return row?.id;
+  return port.idOf(table, sourceId, slug);
 }
 
 /** The replace loop in one place: a matched slug updates in place, so its id
  *  and every character reference to it survive. */
 async function upsert(
-  port: DatabasePort,
+  port: ImportSession,
   table: string,
   sourceId: number,
   slug: string,
@@ -162,48 +812,57 @@ async function upsert(
 ): Promise<number> {
   const existing = await findId(port, table, sourceId, slug);
   if (existing !== undefined) {
-    const assignments = columns.map((column) => `${column} = ?`).join(', ');
-    await port.run(`UPDATE "${table}" SET ${assignments} WHERE id = ?`, [...values, existing]);
+    await port.updateRow(table, existing, columns, values);
     return existing;
   }
-
-  const allColumns = ['source_id', 'slug', ...columns];
-  const placeholders = allColumns.map(() => '?').join(', ');
-  await port.run(
-    `INSERT INTO "${table}" (${allColumns.join(', ')}) VALUES (${placeholders})`,
-    [sourceId, slug, ...values],
-  );
-  return (await findId(port, table, sourceId, slug))!;
+  return port.insertRow(table, sourceId, slug, columns, values);
 }
 
 async function requiredCode(
-  port: DatabasePort,
+  port: ImportSession,
   table: ClosedTable,
   value: string | undefined,
 ): Promise<number> {
   if (value === undefined) {
-    throw new PackImportError([`a ${tableNameInProse(table)} value is required`]);
+    throw new PackImportError([
+      port.t({ key: 'pack.import.valueRequired', values: { table: tableName(table, port.t) } }),
+    ]);
   }
   const column = CLOSED_TABLES[table];
-  const row = await port.get<{ id: number }>(
-    `SELECT id FROM "${table}" WHERE ${column} = ?`,
-    [value],
-  );
-  if (!row) {
-    throw new PackImportError([`"${value}" is not a known ${tableNameInProse(table)}`]);
+  const id = await port.codeId(table, column, value);
+  if (id === undefined) {
+    throw new PackImportError([
+      port.t({
+        key: 'pack.import.unknownValue',
+        values: { value, table: tableName(table, port.t) },
+      }),
+    ]);
   }
-  return row.id;
+  return id;
+}
+
+/** A pack may state the mode, or carry only the older flag. `spell` and
+ *  `weapon` both add the proficiency bonus; 023 stores which one. */
+function attackProficient(step: PackAbilityStep): boolean {
+  if (step.kind !== 'attack') return false;
+  if (step.proficiency !== undefined) return step.proficiency !== 'none';
+  return step.proficient === true;
 }
 
 async function requiredReference(
-  port: DatabasePort,
+  port: ImportSession,
   table: KeyedTable,
   value: string,
   sourceId: number,
 ): Promise<number> {
-  const result = await resolveReference(port, table, value, sourceId);
+  const result = await port.referenceId(table, value, sourceId);
   if (result.found) return result.id;
-  throw new PackImportError([`"${value}" is not a known ${tableNameInProse(table)}`]);
+  throw new PackImportError([
+    port.t({
+      key: 'pack.import.unknownValue',
+      values: { value, table: tableName(table, port.t) },
+    }),
+  ]);
 }
 
 type FeatureOwner = 'class_id' | 'subclass_id' | 'species_id' | 'variant_id' | 'background_id';
@@ -247,6 +906,9 @@ function collectFeatures(file: PackFile): FeatureEntry[] {
       add(subclass.features, 'subclass_id', subclass.key);
     }
   }
+  for (const subclass of file.subclasses ?? []) {
+    add(subclass.features, 'subclass_id', subclass.key);
+  }
   return entries;
 }
 
@@ -264,6 +926,9 @@ function collectEffects(file: PackFile, features: readonly FeatureEntry[]): Pack
   }
   for (const spell of file.spells ?? []) {
     for (const effect of spell.effects ?? []) effects.push(effect);
+  }
+  for (const invocation of file.invocations ?? []) {
+    for (const effect of invocation.effects ?? []) effects.push(effect);
   }
   return effects;
 }
@@ -284,11 +949,12 @@ function ownerIdFor(entry: FeatureEntry, ids: PackIds): number {
 }
 
 async function upsertFeature(
-  port: DatabasePort,
+  port: ImportSession,
   sourceId: number,
   feature: PackFeature,
   owner: FeatureOwner,
   ownerId: number,
+  parentId: number | null,
 ): Promise<number> {
   const ownerIds: (number | null)[] = [];
   for (const column of FEATURE_OWNERS) {
@@ -298,52 +964,94 @@ async function upsertFeature(
       ownerIds.push(null);
     }
   }
-  const existing = await findId(port, 'feature', sourceId, feature.key);
-
-  if (existing !== undefined) {
-    await port.run(
-      `UPDATE feature
-          SET name = ?, description = ?, level = ?,
-              class_id = ?, subclass_id = ?, species_id = ?, variant_id = ?, background_id = ?
-        WHERE id = ?`,
-      [feature.name, feature.description, feature.level, ...ownerIds, existing],
-    );
-    return existing;
-  }
-
-  await port.run(
-    `INSERT INTO feature
-       (source_id, slug, name, description, level,
-        class_id, subclass_id, species_id, variant_id, background_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [sourceId, feature.key, feature.name, feature.description, feature.level, ...ownerIds],
+  return upsert(
+    port,
+    'feature',
+    sourceId,
+    feature.key,
+    ['name', 'description', 'level', 'parent_feature_id', 'free_cast', ...FEATURE_OWNERS],
+    [
+      feature.name,
+      feature.description,
+      feature.level,
+      parentId,
+      feature.freeCast ?? null,
+      ...ownerIds,
+    ],
   );
-  return (await findId(port, 'feature', sourceId, feature.key))!;
 }
 
 async function writeContent(
-  port: DatabasePort,
+  port: ImportSession,
   file: PackFile,
   sourceId: number,
   features: readonly FeatureEntry[],
   effects: readonly PackEffect[],
+  progress: ImportProgressReporter,
 ): Promise<PackIds> {
   const ids = newPackIds();
+  const { t } = port;
 
-  await writeVocabulary(port, file, sourceId, ids);
-  await writeOrigins(port, file, sourceId, ids);
-  await writeClasses(port, file, sourceId, ids);
-  await writeFeats(port, file, sourceId, ids);
-  await writeFeatures(port, sourceId, ids, features);
-  await writeSpells(port, file, sourceId, ids);
-  await writeEffects(port, sourceId, ids, effects);
-  await writeItems(port, file, sourceId, ids);
+  await progress.step(t({ key: 'pack.progress.vocabulary' }), () =>
+    writeVocabulary(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.origins' }), () =>
+    writeOrigins(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.classes' }), () =>
+    writeClasses(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.feats' }), () =>
+    writeFeats(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.invocations' }), () =>
+    writeInvocations(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.features' }), () =>
+    writeFeatures(port, sourceId, ids, features),
+  );
+  await progress.step(t({ key: 'pack.progress.resources' }), () =>
+    writeResources(port, file, sourceId, ids, features),
+  );
+  await progress.step(t({ key: 'pack.progress.freeCasts' }), () =>
+    writeFeatureFreeCastResource(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.metamagics' }), () =>
+    writeMetamagics(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.featureChoices' }), () =>
+    writeFeatureChoices(port, sourceId, ids, features),
+  );
+  await progress.step(t({ key: 'pack.progress.backgroundTools' }), () =>
+    writeBackgroundToolChoices(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.spells' }), () =>
+    writeSpells(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.freeCasts' }), () =>
+    writeFeatureFreeSpells(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.effects' }), () =>
+    writeEffects(port, sourceId, ids, effects),
+  );
+  await progress.step(t({ key: 'pack.progress.items' }), () =>
+    writeItems(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.actions' }), () =>
+    writeActions(port, file, sourceId, ids, features),
+  );
+  await progress.step(t({ key: 'pack.progress.startingEquipment' }), () =>
+    writeStartingEquipment(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.premades' }), () =>
+    writePremades(port, file, sourceId, ids),
+  );
 
   return ids;
 }
 
 async function writeVocabulary(
-  port: DatabasePort,
+  port: ImportSession,
   file: PackFile,
   sourceId: number,
   ids: PackIds,
@@ -388,7 +1096,7 @@ async function writeVocabulary(
 }
 
 async function writeOrigins(
-  port: DatabasePort,
+  port: ImportSession,
   file: PackFile,
   sourceId: number,
   ids: PackIds,
@@ -433,7 +1141,7 @@ async function writeOrigins(
 }
 
 async function writeClasses(
-  port: DatabasePort,
+  port: ImportSession,
   file: PackFile,
   sourceId: number,
   ids: PackIds,
@@ -458,7 +1166,33 @@ async function writeClasses(
 
   for (const classEntry of file.classes ?? []) {
     const classId = ids.classes.get(classEntry.key)!;
+    await port.run('DELETE FROM class_martial_die WHERE class_id = ?', [classId]);    for (const row of classEntry.martialDieByLevel ?? []) {
+      await port.run(
+        'INSERT INTO class_martial_die (class_id, class_level, die_sides) VALUES (?, ?, ?)',
+        [classId, row.level, row.dieSides],
+      );
+    }
+    await port.run('DELETE FROM class_prepared_pool WHERE class_id = ?', [classId]);
+    for (const pool of classEntry.preparedPool ?? []) {
+      const seen = new Set<string>();
+      for (const ref of pool.classes) {
+        if (seen.has(ref)) continue;
+        seen.add(ref);
+        const poolId =
+          ids.classes.get(ref) ?? (await requiredReference(port, 'class', ref, sourceId));
+        await port.run(
+          `INSERT INTO class_prepared_pool (class_id, class_level, pool_class_id)
+           VALUES (?, ?, ?)`,
+          [classId, pool.level, poolId],
+        );
+      }
+    }
     for (const subclass of classEntry.subclasses ?? []) {
+      let abilityId: number | null = null;
+      const ability = subclass.spellcastingAbility ?? null;
+      if (ability !== null) {
+        abilityId = await requiredCode(port, 'ability', ability);
+      }
       ids.subclasses.set(
         subclass.key,
         await upsert(
@@ -466,16 +1200,50 @@ async function writeClasses(
           'subclass',
           sourceId,
           subclass.key,
-          ['class_id', 'name', 'unlock_level'],
-          [classId, subclass.name, subclass.unlockLevel],
+          ['class_id', 'name', 'unlock_level', 'spellcasting_ability_id', 'casting_progression'],
+          [
+            classId,
+            subclass.name,
+            subclass.unlockLevel,
+            abilityId,
+            subclass.castingProgression ?? 'none',
+          ],
         ),
       );
     }
   }
+
+  // A subclass for a class another pack declares: the class ref may be a bare
+  // key of this pack or `other-pack/class`.
+  for (const subclass of file.subclasses ?? []) {
+    const classId = await requiredReference(port, 'class', subclass.class, sourceId);
+    let abilityId: number | null = null;
+    const ability = subclass.spellcastingAbility ?? null;
+    if (ability !== null) {
+      abilityId = await requiredCode(port, 'ability', ability);
+    }
+    ids.subclasses.set(
+      subclass.key,
+      await upsert(
+        port,
+        'subclass',
+        sourceId,
+        subclass.key,
+        ['class_id', 'name', 'unlock_level', 'spellcasting_ability_id', 'casting_progression'],
+        [
+          classId,
+          subclass.name,
+          subclass.unlockLevel,
+          abilityId,
+          subclass.castingProgression ?? 'none',
+        ],
+      ),
+    );
+  }
 }
 
 async function writeFeats(
-  port: DatabasePort,
+  port: ImportSession,
   file: PackFile,
   sourceId: number,
   ids: PackIds,
@@ -484,17 +1252,53 @@ async function writeFeats(
     const categoryId = await requiredCode(port, 'feat_category', feat.category);
     ids.feats.set(
       feat.key,
-      await upsert(port, 'feat', sourceId, feat.key, ['name', 'description', 'category_id'], [
-        feat.name,
-        feat.description,
-        categoryId,
-      ]),
+      await upsert(
+        port,
+        'feat',
+        sourceId,
+        feat.key,
+        ['name', 'description', 'category_id', 'min_level', 'repeatable', 'prereq_text'],
+        [
+          feat.name,
+          feat.description,
+          categoryId,
+          feat.minLevel ?? null,
+          bool(feat.repeatable ?? false),
+          feat.prereqText ?? null,
+        ],
+      ),
+    );
+  }
+}
+
+async function writeInvocations(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const invocation of file.invocations ?? []) {
+    ids.invocations.set(
+      invocation.key,
+      await upsert(
+        port,
+        'invocation',
+        sourceId,
+        invocation.key,
+        ['name', 'description', 'min_level', 'repeatable'],
+        [
+          invocation.name,
+          invocation.description,
+          invocation.minLevel ?? 1,
+          bool(invocation.repeatable ?? false),
+        ],
+      ),
     );
   }
 }
 
 async function writeFeatures(
-  port: DatabasePort,
+  port: ImportSession,
   sourceId: number,
   ids: PackIds,
   features: readonly FeatureEntry[],
@@ -503,13 +1307,836 @@ async function writeFeatures(
     const ownerId = ownerIdFor(entry, ids);
     ids.features.set(
       entry.feature.key,
-      await upsertFeature(port, sourceId, entry.feature, entry.owner, ownerId),
+      await upsertFeature(port, sourceId, entry.feature, entry.owner, ownerId, null),
+    );
+  }
+  for (const entry of features) {
+    const parentId = ids.features.get(entry.feature.key)!;
+    const ownerId = ownerIdFor(entry, ids);
+    for (const option of entry.feature.options ?? []) {
+      await writeChildFeature(port, sourceId, ids, option, entry.owner, ownerId, parentId);
+    }
+  }
+}
+
+async function writeChildFeature(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  feature: PackFeature,
+  owner: FeatureOwner,
+  ownerId: number,
+  parentId: number,
+): Promise<void> {
+  const featureId = await upsertFeature(port, sourceId, feature, owner, ownerId, parentId);
+  ids.features.set(feature.key, featureId);
+  for (const option of feature.options ?? []) {
+    await writeChildFeature(port, sourceId, ids, option, owner, ownerId, featureId);
+  }
+}
+
+async function writeFeatureFreeCastResource(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  const visit = async (feature: PackFeature): Promise<void> => {
+    const featureId = ids.features.get(feature.key);
+    if (featureId !== undefined) {
+      const resourceId =
+        feature.freeCastResource === undefined
+          ? null
+          : ids.resources.get(feature.freeCastResource) ??
+            (await requiredReference(port, 'resource', feature.freeCastResource, sourceId));
+      await port.run('DELETE FROM feature_free_cast_resource WHERE feature_id = ?', [
+        featureId,
+      ]);
+      if (resourceId !== null) {
+        await port.run(
+          'INSERT INTO feature_free_cast_resource (feature_id, resource_id) VALUES (?, ?)',
+          [featureId, resourceId],
+        );
+      }
+    }
+    for (const child of feature.options ?? []) await visit(child);
+  };
+  for (const classEntry of file.classes ?? []) {
+    for (const feature of classEntry.features ?? []) await visit(feature);
+    for (const subclass of classEntry.subclasses ?? []) {
+      for (const feature of subclass.features ?? []) await visit(feature);
+    }
+  }
+  // A species or background trait casts without a slot too (a lineage's
+  // innate magic), and every row is owned by the same feature table.
+  for (const species of file.species ?? []) {
+    for (const feature of species.features ?? []) await visit(feature);
+    for (const variant of species.variants ?? []) {
+      for (const feature of variant.features ?? []) await visit(feature);
+    }
+  }
+  for (const background of file.backgrounds ?? []) {
+    for (const feature of background.features ?? []) await visit(feature);
+  }
+}
+
+async function writeMetamagics(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const metamagic of file.metamagics ?? []) {
+    const resourceId =
+      metamagic.resource === undefined
+        ? null
+        : await requiredReference(port, 'resource', metamagic.resource, sourceId);
+    const id = await upsert(
+      port,
+      'metamagic',
+      sourceId,
+      metamagic.key,
+      ['name', 'description', 'cost', 'resource_id', 'effect_json'],
+      [
+        metamagic.name,
+        metamagic.description ?? null,
+        metamagic.cost,
+        resourceId,
+        metamagic.effect === undefined ? null : JSON.stringify(metamagic.effect),
+      ],
+    );
+    ids.metamagics.set(metamagic.key, id);
+  }
+}
+
+async function writeResources(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+  features: readonly FeatureEntry[],
+): Promise<void> {
+  let order = 0;
+  for (const classEntry of file.classes ?? []) {
+    const classId = ids.classes.get(classEntry.key)!;
+    for (const resource of classEntry.resources ?? []) {
+      order += 1;
+      await writeResource(port, sourceId, ids, resource, order, classId, null);
+    }
+  }
+  for (const entry of features) {
+    const featureId = ids.features.get(entry.feature.key)!;
+    for (const resource of entry.feature.resources ?? []) {
+      order += 1;
+      await writeResource(port, sourceId, ids, resource, order, null, featureId);
+    }
+  }
+}
+
+async function writeResource(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  resource: PackResource,
+  order: number,
+  classId: number | null,
+  featureId: number | null,
+): Promise<void> {
+  const resourceId = await upsert(
+    port,
+    'resource',
+    sourceId,
+    resource.key,
+    ['name', 'class_id', 'feature_id', 'display_order', 'max_minimum'],
+    [resource.name, classId, featureId, order, resource.minimum ?? null],
+  );
+  ids.resources.set(resource.key, resourceId);
+
+  await port.run('DELETE FROM resource_max_by_level WHERE resource_id = ?', [resourceId]);
+  for (const row of usesByLevel(resource.maxByLevel ?? [])) {
+    await port.run(
+      `INSERT INTO resource_max_by_level (resource_id, class_level, max_uses)
+       VALUES (?, ?, ?)`,
+      [resourceId, row.level, row.max],
+    );
+  }
+
+  await port.run('DELETE FROM resource_max_term WHERE resource_id = ?', [resourceId]);
+  for (const [index, term] of resource.max.entries()) {
+    const classTermId =
+      term.class === undefined ? null : await requiredReference(port, 'class', term.class, sourceId);
+    const abilityId =
+      term.ability === undefined ? null : await requiredCode(port, 'ability', term.ability);
+    await port.run(
+      `INSERT INTO resource_max_term
+         (resource_id, term_no, kind, amount, multiplier, ability_id, class_id, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        resourceId,
+        index + 1,
+        term.kind,
+        term.amount ?? null,
+        term.multiplier ?? 1,
+        abilityId,
+        classTermId,
+        term.note ?? null,
+      ],
+    );
+  }
+
+  await port.run('DELETE FROM resource_recovery WHERE resource_id = ?', [resourceId]);
+  await port.run('DELETE FROM resource_recovery_term WHERE resource_id = ?', [resourceId]);
+  for (const recovery of resource.recovery) {
+    await port.run(
+      'INSERT INTO resource_recovery (resource_id, event, amount) VALUES (?, ?, ?)',
+      [resourceId, recovery.event, recovery.amount ?? null],
+    );
+    for (const [index, term] of (recovery.terms ?? []).entries()) {
+      const abilityId =
+        term.ability === undefined ? null : await requiredCode(port, 'ability', term.ability);
+      const classTermId =
+        term.class === undefined
+          ? null
+          : await requiredReference(port, 'class', term.class, sourceId);
+      await port.run(
+        `INSERT INTO resource_recovery_term
+           (resource_id, event, term_no, kind, amount, multiplier, ability_id,
+            class_id, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          resourceId,
+          recovery.event,
+          index + 1,
+          term.kind,
+          term.amount ?? null,
+          term.multiplier ?? 1,
+          abilityId,
+          classTermId,
+          term.note ?? null,
+        ],
+      );
+    }
+  }
+}
+
+/** One row per owner level. A hand-written pack can repeat a level; the
+ *  highest total wins, the same rule the prepared tables use. */
+function usesByLevel(
+  rows: readonly { level: number; max: number }[],
+): readonly { level: number; max: number }[] {
+  const best = new Map<number, number>();
+  for (const row of rows) {
+    const current = best.get(row.level);
+    if (current === undefined || row.max > current) best.set(row.level, row.max);
+  }
+  return [...best.entries()].map(([level, max]) => ({ level, max }));
+}
+
+interface ActionOwnerIds {
+  featureId: number | null;
+  spellId: number | null;
+  itemId: number | null;
+}
+
+async function writeActions(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+  features: readonly FeatureEntry[],
+): Promise<void> {
+  for (const entry of features) {
+    const featureId = ids.features.get(entry.feature.key)!;
+    for (const action of entry.feature.actions ?? []) {
+      await writeAction(port, sourceId, ids, action, {
+        featureId,
+        spellId: null,
+        itemId: null,
+      });
+    }
+  }
+  for (const spell of file.spells ?? []) {
+    const spellId = ids.spells.get(spell.key)!;
+    for (const action of spell.actions ?? []) {
+      await writeAction(port, sourceId, ids, action, {
+        featureId: null,
+        spellId,
+        itemId: null,
+      });
+    }
+  }
+  for (const item of file.items ?? []) {
+    const itemId = ids.items.get(item.key)!;
+    for (const action of item.actions ?? []) {
+      await writeAction(port, sourceId, ids, action, {
+        featureId: null,
+        spellId: null,
+        itemId,
+      });
+    }
+  }
+}
+
+async function writeAction(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  action: PackAbilityAction,
+  owner: ActionOwnerIds,
+): Promise<void> {
+  const actionId = await upsert(
+    port,
+    'ability_action',
+    sourceId,
+    action.key,
+    ['name', 'feature_id', 'spell_id', 'item_id', 'activation', 'note', 'trigger', 'once_per'],
+    [
+      action.name,
+      owner.featureId,
+      owner.spellId,
+      owner.itemId,
+      action.activation,
+      action.note ?? null,
+      action.trigger ?? null,
+      action.oncePer ?? null,
+    ],
+  );
+  ids.actions.set(action.key, actionId);
+
+  await port.run('DELETE FROM ability_action_slot_restore WHERE action_id = ?', [actionId]);
+  if (action.slotRestore !== undefined) {
+    const restore = action.slotRestore;
+    await port.run(
+      `INSERT INTO ability_action_slot_restore
+         (action_id, pool, budget_kind, budget_class_id, budget_rounding, max_slot_level)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        actionId,
+        restore.pool,
+        restore.budgetKind,
+        restore.class === undefined
+          ? null
+          : await requiredReference(port, 'class', restore.class, sourceId),
+        restore.rounding ?? 'down',
+        restore.maxSlotLevel ?? null,
+      ],
+    );
+  }
+
+  await port.run('DELETE FROM ability_action_mitigation WHERE action_id = ?', [actionId]);
+  if (action.mitigation !== undefined) {
+    const mitigation = action.mitigation;
+    await port.run(
+      `INSERT INTO ability_action_mitigation
+         (action_id, trigger, operation, dice, ability_id, class_id, multiplier)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        actionId,
+        mitigation.trigger,
+        mitigation.operation,
+        mitigation.dice ?? null,
+        mitigation.ability === undefined
+          ? null
+          : await requiredCode(port, 'ability', mitigation.ability),
+        mitigation.class === undefined
+          ? null
+          : await requiredReference(port, 'class', mitigation.class, sourceId),
+        mitigation.multiplier ?? 1,
+      ],
+    );
+  }
+
+  await port.run('DELETE FROM ability_action_reroll WHERE action_id = ?', [actionId]);
+  if (action.reroll !== undefined) {
+    const reroll = action.reroll;
+    await port.run(
+      `INSERT INTO ability_action_reroll
+         (action_id, trigger, bonus_kind, amount, ability_id, class_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        actionId,
+        reroll.trigger,
+        reroll.bonusKind,
+        reroll.amount ?? null,
+        reroll.ability === undefined
+          ? null
+          : await requiredCode(port, 'ability', reroll.ability),
+        reroll.class === undefined
+          ? null
+          : await requiredReference(port, 'class', reroll.class, sourceId),
+      ],
+    );
+  }
+
+  await port.run('DELETE FROM ability_action_cost WHERE action_id = ?', [actionId]);
+  for (const [index, cost] of (action.costs ?? []).entries()) {
+    await port.run(
+      `INSERT INTO ability_action_cost
+         (action_id, cost_no, kind, resource_id, slot_level, amount)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        actionId,
+        index + 1,
+        cost.kind,
+        cost.kind === 'resource'
+          ? await requiredResource(port, ids, cost.resource, sourceId)
+          : null,
+        cost.kind === 'spell_slot' ? cost.level : null,
+        cost.kind === 'resource' ? cost.amount : cost.amount ?? 1,
+      ],
+    );
+  }
+
+  await port.run('DELETE FROM ability_action_step WHERE action_id = ?', [actionId]);
+  for (const [index, step] of (action.steps ?? []).entries()) {
+    await writeStep(port, sourceId, ids, actionId, index + 1, step, action.key);
+  }
+}
+
+async function requiredResource(
+  port: ImportSession,
+  ids: PackIds,
+  ref: string,
+  sourceId: number,
+): Promise<number | null> {
+  const own = ids.resources.get(ref);
+  if (own !== undefined) return own;
+  return requiredReference(port, 'resource', ref, sourceId);
+}
+
+async function writeStep(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  actionId: number,
+  stepNo: number,
+  step: PackAbilityStep,
+  actionKey: string,
+): Promise<void> {
+  let durationId: number | null = null;
+  if (step.kind === 'apply_effect' && step.duration !== undefined) {
+    durationId = await writeDuration(port, sourceId, ids, step.duration, `${actionKey}-${stepNo}`);
+  }
+  const ability = 'ability' in step ? await requiredCode(port, 'ability', step.ability) : null;
+  const dcAbility =
+    step.kind === 'save' && step.dcAbility !== undefined
+      ? await requiredCode(port, 'ability', step.dcAbility)
+      : null;
+  const skill =
+    step.kind === 'check' && step.skill !== undefined
+      ? await requiredReference(port, 'skill', step.skill, sourceId)
+      : null;
+  const condition =
+    step.kind === 'apply_effect' && step.condition !== undefined
+      ? await requiredReference(port, 'condition', step.condition, sourceId)
+      : null;
+  const effectId =
+    step.kind === 'apply_effect' && step.effect !== undefined
+      ? await requiredReference(port, 'effect', step.effect, sourceId)
+      : null;
+  const resource =
+    step.kind === 'spend' || step.kind === 'regain'
+      ? ids.resources.get(step.resource) ?? null
+      : null;
+  const amountKind = step.kind === 'regain' ? step.amountKind ?? null : null;
+  const amountAbility =
+    step.kind === 'regain' && step.amountAbility !== undefined
+      ? await requiredCode(port, 'ability', step.amountAbility)
+      : null;
+  const amountClass =
+    step.kind === 'regain' && step.amountClass !== undefined
+      ? await requiredReference(port, 'class', step.amountClass, sourceId)
+      : null;
+
+  const stepId = await port.allocateId('ability_action_step');
+  await port.run(
+    `INSERT INTO ability_action_step
+       (id, action_id, step_no, kind, ability_id, proficient, bonus, label, dc,
+        dc_ability_id, skill_id, duration_id, condition_id, effect_id, concentration,
+        resource_id, amount, amount_kind, amount_ability_id, amount_class_id, note, text)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      stepId,
+      actionId,
+      stepNo,
+      step.kind,
+      ability,
+      step.kind === 'attack' && attackProficient(step) ? 1 : 0,
+      step.kind === 'attack' ? step.bonus ?? 0 : 0,
+      'label' in step ? step.label ?? null : null,
+      step.kind === 'save' || step.kind === 'check' ? step.dc ?? null : null,
+      dcAbility,
+      skill,
+      durationId,
+      condition,
+      effectId,
+      step.kind === 'apply_effect' && step.concentration === true ? 1 : 0,
+      resource,
+      step.kind === 'spend' || step.kind === 'regain' ? step.amount ?? null : null,
+      amountKind,
+      amountAbility,
+      amountClass,
+      step.kind === 'apply_effect' ? step.note ?? null : null,
+      step.kind === 'note'
+        ? step.text
+        : step.kind === 'damage' || step.kind === 'heal'
+          ? step.dice
+          : null,
+    ],
+  );
+  if (step.kind === 'attack') {
+    for (const [index, damage] of step.damage.entries()) {
+      await port.run(
+        `INSERT INTO ability_action_step_damage (step_id, damage_no, dice, damage_type_id)
+         VALUES (?, ?, ?, ?)`,
+        [
+          stepId,
+          index + 1,
+          damage.dice,
+          await requiredCode(port, 'damage_type', damage.type),
+        ],
+      );
+    }
+  }
+  if (step.kind === 'damage') {
+    await port.run(
+      `INSERT INTO ability_action_step_damage (step_id, damage_no, dice, damage_type_id)
+       VALUES (?, 1, ?, ?)`,
+      [stepId, step.dice, await requiredCode(port, 'damage_type', step.type)],
+    );
+  }
+  if ((step.kind === 'heal' || step.kind === 'damage') && step.bonus !== undefined) {
+    const bonus = step.bonus;
+    const bonusAbility =
+      bonus.ability === undefined
+        ? null
+        : await requiredCode(port, 'ability', bonus.ability);
+    const bonusClass =
+      bonus.class === undefined
+        ? null
+        : await requiredReference(port, 'class', bonus.class, sourceId);
+    await port.run(
+      `INSERT INTO ability_action_step_bonus
+         (step_id, kind, amount, ability_id, class_id)
+       VALUES (?, ?, ?, ?, ?)`,
+      [stepId, bonus.kind, bonus.amount ?? null, bonusAbility, bonusClass],
     );
   }
 }
 
+async function writeDuration(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  duration: PackDuration,
+  key: string,
+): Promise<number> {
+  const durationId = await upsert(
+    port,
+    'duration',
+    sourceId,
+    key,
+    ['name', 'kind', 'amount', 'expires_on', 'concentration'],
+    [
+      key,
+      duration.kind,
+      duration.amount ?? null,
+      duration.expiresOn ?? 'turn_end',
+      duration.concentration === true ? 1 : 0,
+    ],
+  );
+  ids.durations.set(key, durationId);
+  await port.run('DELETE FROM duration_amount_by_level WHERE duration_id = ?', [durationId]);
+  for (const row of duration.amountByLevel ?? []) {
+    await port.run(
+      `INSERT INTO duration_amount_by_level (duration_id, owner_level, amount)
+       VALUES (?, ?, ?)`,
+      [durationId, row.level, row.amount],
+    );
+  }
+  return durationId;
+}
+
+async function writeFeatureChoices(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  features: readonly FeatureEntry[],
+): Promise<void> {
+  for (const entry of features) {
+    await writeOneFeatureChoices(port, sourceId, ids, entry.feature);
+    await writeChildChoices(port, sourceId, ids, entry.feature);
+  }
+}
+
+async function writeChildChoices(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  feature: PackFeature,
+): Promise<void> {
+  for (const option of feature.options ?? []) {
+    await writeOneFeatureChoices(port, sourceId, ids, option);
+    await writeChildChoices(port, sourceId, ids, option);
+  }
+}
+
+async function writeOneFeatureChoices(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  feature: PackFeature,
+): Promise<void> {
+  const featureId = ids.features.get(feature.key)!;
+  for (const choice of feature.choices ?? []) {
+    const kind = choice.kind ?? 'unknown';
+    await ensureChoiceKind(port, kind);
+    const choiceId = await upsertChoice(port, featureId, choice, kind);
+
+    await port.run('DELETE FROM feature_choice_count WHERE choice_id = ?', [choiceId]);
+    for (const count of choice.counts ?? []) {
+      await port.run(
+        'INSERT INTO feature_choice_count (choice_id, level, count) VALUES (?, ?, ?)',
+        [choiceId, count.level, count.count],
+      );
+    }
+
+    await port.run('DELETE FROM feature_choice_option WHERE choice_id = ?', [choiceId]);
+    let optionNo = 0;
+    for (const option of choice.options ?? []) {
+      optionNo += 1;
+      const column = await choiceOptionColumn(port, sourceId, kind, option);
+      const names = ['choice_id', 'option_no', column.name];
+      await port.run(
+        `INSERT INTO feature_choice_option (${names.join(', ')}) VALUES (?, ?, ?)`,
+        [choiceId, optionNo, column.value],
+      );
+    }
+  }
+
+  await writeFeatureTraining(port, featureId, feature);
+}
+
+async function ensureChoiceKind(port: ImportSession, kind: string): Promise<void> {
+  if (await port.hasChoiceKind(kind)) return;
+  await port.run(
+    'INSERT INTO feature_choice_kind (code, description) VALUES (?, ?)',
+    [kind, 'A choice kind added by a pack'],
+  );
+  port.rememberChoiceKind(kind);
+}
+
+async function upsertChoice(
+  port: ImportSession,
+  featureId: number,
+  choice: PackFeatureChoice,
+  kind: string,
+): Promise<number> {
+  const poolKind = choice.pool === 'any_class' ? 'class_spell' : choice.pool ?? null;
+  const poolAnyClass = choice.pool === 'any_class' ? 1 : 0;
+  const minSpellLevel = choice.minSpellLevel ?? null;
+  const maxSpellLevel = choice.maxSpellLevel ?? null;
+  const existing = await port.choiceId(featureId, choice.key);
+  if (existing !== undefined) {
+    await port.run(
+      `UPDATE feature_choice
+          SET kind = ?, choose = ?, pool_kind = ?, pool_any_class = ?,
+              min_spell_level = ?, max_spell_level = ?, ability_bonus = ?,
+              ability_max = ?, count_basis = ?, ritual_only = ?
+        WHERE id = ?`,
+      [
+        kind,
+        choice.choose ?? 1,
+        poolKind,
+        poolAnyClass,
+        minSpellLevel,
+        maxSpellLevel,
+        choice.abilityBonus ?? null,
+        choice.abilityMax ?? null,
+        choice.countBasis ?? 'level',
+        bool(choice.ritualOnly ?? false),
+        existing,
+      ],
+    );
+    return existing;
+  }
+  return port.insertChoice(
+    featureId,
+    choice.key,
+    kind,
+    choice.choose ?? 1,
+    poolKind,
+    poolAnyClass,
+    minSpellLevel,
+    maxSpellLevel,
+    choice.abilityBonus ?? null,
+    choice.abilityMax ?? null,
+    choice.countBasis ?? 'level',
+    bool(choice.ritualOnly ?? false),
+  );
+}
+
+interface ChoiceOptionColumn {
+  name: string;
+  value: number | string;
+}
+
+/** The one payload column a choice option fills. A kind this version does not
+ *  know falls back to option_text instead of dropping the pack. */
+async function choiceOptionColumn(
+  port: ImportSession,
+  sourceId: number,
+  kind: string,
+  option: PackFeatureChoiceOption,
+): Promise<ChoiceOptionColumn> {
+  if ('text' in option) return { name: 'option_text', value: option.text };
+  if ('skill' in option) {
+    return { name: 'skill_id', value: await requiredReference(port, 'skill', option.skill, sourceId) };
+  }
+  if ('tool' in option) {
+    return { name: 'tool_id', value: await requiredReference(port, 'tool', option.tool, sourceId) };
+  }
+  if ('language' in option) {
+    return {
+      name: 'language_id',
+      value: await requiredReference(port, 'language', option.language, sourceId),
+    };
+  }
+  if ('feat' in option) {
+    return { name: 'feat_id', value: await requiredReference(port, 'feat', option.feat, sourceId) };
+  }
+  if ('spell' in option) {
+    return { name: 'spell_id', value: await requiredReference(port, 'spell', option.spell, sourceId) };
+  }
+  if ('ability' in option) {
+    return { name: 'ability_id', value: await requiredCode(port, 'ability', option.ability) };
+  }
+  if ('feature' in option) {
+    return {
+      name: 'option_feature_id',
+      value: await requiredReference(port, 'feature', option.feature, sourceId),
+    };
+  }
+  if ('invocation' in option) {
+    return {
+      name: 'invocation_id',
+      value: await requiredReference(port, 'invocation', option.invocation, sourceId),
+    };
+  }
+  if ('metamagic' in option) {
+    return {
+      name: 'metamagic_id',
+      value: await requiredReference(port, 'metamagic', option.metamagic, sourceId),
+    };
+  }
+  return { name: 'option_text', value: kind };
+}
+
+async function writeFeatureTraining(
+  port: ImportSession,
+  featureId: number,
+  feature: PackFeature,
+): Promise<void> {
+  await port.run('DELETE FROM feature_armour_type WHERE feature_id = ?', [featureId]);
+  for (const armourType of feature.armourTypes ?? []) {
+    await port.run(
+      'INSERT INTO feature_armour_type (feature_id, armour_type) VALUES (?, ?)',
+      [featureId, armourType],
+    );
+  }
+  await port.run('DELETE FROM feature_weapon_category WHERE feature_id = ?', [featureId]);
+  for (const category of feature.weaponCategories ?? []) {
+    await port.run(
+      'INSERT INTO feature_weapon_category (feature_id, category) VALUES (?, ?)',
+      [featureId, category],
+    );
+  }
+}
+
+async function writeBackgroundToolChoices(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const background of file.backgrounds ?? []) {
+    const backgroundId = ids.backgrounds.get(background.key)!;
+    await port.run('DELETE FROM background_tool_choice WHERE background_id = ?', [backgroundId]);
+    if (background.toolChoice === undefined) {
+      await port.run('DELETE FROM background_tool_choice_rule WHERE background_id = ?', [backgroundId]);
+      continue;
+    }
+    const existing = await port.get<{ background_id: number }>(
+      'SELECT background_id FROM background_tool_choice_rule WHERE background_id = ?',
+      [backgroundId],
+    );
+    if (existing === undefined) {
+      await port.run(
+        'INSERT INTO background_tool_choice_rule (background_id, choose) VALUES (?, ?)',
+        [backgroundId, background.toolChoice.choose],
+      );
+    } else {
+      await port.run(
+        'UPDATE background_tool_choice_rule SET choose = ? WHERE background_id = ?',
+        [background.toolChoice.choose, backgroundId],
+      );
+    }
+    for (const tool of background.toolChoice.from) {
+      const toolId = await requiredReference(port, 'tool', tool, sourceId);
+      await port.run(
+        'INSERT INTO background_tool_choice (background_id, tool_id) VALUES (?, ?)',
+        [backgroundId, toolId],
+      );
+    }
+  }
+}
+
+async function writeFeatureFreeSpells(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  const visit = async (feature: PackFeature): Promise<void> => {
+    const featureId = ids.features.get(feature.key);
+    if (featureId !== undefined) {
+      await port.run('DELETE FROM spell_free_cast WHERE feature_id = ?', [featureId]);
+      for (const free of feature.freeSpells ?? []) {
+        const spellId = await requiredReference(port, 'spell', free.spell, sourceId);
+        const resourceId =
+          free.resource === undefined
+            ? null
+            : await requiredReference(port, 'resource', free.resource, sourceId);
+        await port.run(
+          `INSERT INTO spell_free_cast (feature_id, spell_id, interval, resource_id)
+           VALUES (?, ?, ?, ?)`,
+          [featureId, spellId, free.interval, resourceId],
+        );
+      }
+    }
+    for (const child of feature.options ?? []) await visit(child);
+  };
+  for (const classEntry of file.classes ?? []) {
+    for (const feature of classEntry.features ?? []) await visit(feature);
+    for (const subclass of classEntry.subclasses ?? []) {
+      for (const feature of subclass.features ?? []) await visit(feature);
+    }
+  }
+  // A species or background trait casts without a slot too (a lineage's
+  // innate magic), and every row is owned by the same feature table.
+  for (const species of file.species ?? []) {
+    for (const feature of species.features ?? []) await visit(feature);
+    for (const variant of species.variants ?? []) {
+      for (const feature of variant.features ?? []) await visit(feature);
+    }
+  }
+  for (const background of file.backgrounds ?? []) {
+    for (const feature of background.features ?? []) await visit(feature);
+  }
+}
+
 async function writeSpells(
-  port: DatabasePort,
+  port: ImportSession,
   file: PackFile,
   sourceId: number,
   ids: PackIds,
@@ -529,6 +2156,7 @@ async function writeSpells(
           'casting_time',
           'spell_range',
           'duration',
+          'duration_rounds',
           'concentration',
           'ritual',
           'verbal',
@@ -544,6 +2172,7 @@ async function writeSpells(
           spell.castingTime,
           spell.spellRange,
           spell.duration,
+          durationRoundsFromProse(spell.duration),
           bool(spell.concentration),
           bool(spell.ritual),
           bool(spell.verbal),
@@ -558,7 +2187,7 @@ async function writeSpells(
 }
 
 async function writeEffects(
-  port: DatabasePort,
+  port: ImportSession,
   sourceId: number,
   ids: PackIds,
   effects: readonly PackEffect[],
@@ -575,8 +2204,173 @@ async function writeEffects(
   }
 }
 
+/** A premade resolves its four references after every parent collection has
+ *  been written, so a recipe may point at another installed pack. */
+async function writeStartingEquipment(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const classEntry of file.classes ?? []) {
+    await writeStartingPackages(
+      port,
+      sourceId,
+      ids,
+      classEntry.startingEquipment ?? [],
+      { classId: ids.classes.get(classEntry.key)!, backgroundId: null },
+    );
+  }
+  for (const background of file.backgrounds ?? []) {
+    await writeStartingPackages(
+      port,
+      sourceId,
+      ids,
+      background.startingEquipment ?? [],
+      { classId: null, backgroundId: ids.backgrounds.get(background.key)! },
+    );
+  }
+}
+
+async function writeStartingPackages(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  packages: readonly PackStartingEquipment[],
+  owner: { classId: number | null; backgroundId: number | null },
+): Promise<void> {
+  const keep = new Set(packages.map((entry) => entry.key));
+  const existing = await port.startingOptionsFor(owner.classId, owner.backgroundId);
+  for (const row of existing) {
+    if (keep.has(row.slug)) continue;
+    await port.run('DELETE FROM starting_equipment_option WHERE id = ?', [row.id]);
+  }
+
+  for (const [index, entry] of packages.entries()) {
+    const optionId = await upsertStartingOption(port, sourceId, entry, index + 1, owner);
+    await port.run('DELETE FROM starting_equipment_entry WHERE option_id = ?', [optionId]);
+    for (const [entryIndex, item] of entry.entries.entries()) {
+      await writeStartingEntry(port, sourceId, optionId, entryIndex + 1, item, ids);
+    }
+  }
+}
+
+async function upsertStartingOption(
+  port: ImportSession,
+  sourceId: number,
+  entry: PackStartingEquipment,
+  optionNo: number,
+  owner: { classId: number | null; backgroundId: number | null },
+): Promise<number> {
+  return upsert(
+    port,
+    'starting_equipment_option',
+    sourceId,
+    entry.key,
+    ['name', 'class_id', 'background_id', 'option_no'],
+    [entry.name, owner.classId, owner.backgroundId, optionNo],
+  );
+}
+
+async function writeStartingEntry(
+  port: ImportSession,
+  sourceId: number,
+  optionId: number,
+  entryNo: number,
+  entry: PackStartingEquipment['entries'][number],
+  ids: PackIds,
+): Promise<void> {
+  if ('item' in entry) {
+    await port.run(
+      `INSERT INTO starting_equipment_entry (option_id, entry_no, item_id, quantity)
+       VALUES (?, ?, ?, ?)`,
+      [optionId, entryNo, await requiredReference(port, 'item', entry.item, sourceId), entry.quantity],
+    );
+    return;
+  }
+  if ('moneyCp' in entry) {
+    await port.run(
+      'INSERT INTO starting_equipment_entry (option_id, entry_no, money_cp) VALUES (?, ?, ?)',
+      [optionId, entryNo, entry.moneyCp],
+    );
+    return;
+  }
+  await port.run(
+    'INSERT INTO starting_equipment_entry (option_id, entry_no, choose) VALUES (?, ?, ?)',
+    [optionId, entryNo, entry.choose],
+  );
+  for (const item of entry.from) {
+    await port.run(
+      `INSERT INTO starting_equipment_choice_option (option_id, entry_no, item_id)
+       VALUES (?, ?, ?)`,
+      [optionId, entryNo, await requiredReference(port, 'item', item, sourceId)],
+    );
+  }
+}
+
+async function writePremades(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const premade of file.premades ?? []) {
+    const classId = await requiredReference(port, 'class', premade.class, sourceId);
+    const speciesId = await requiredReference(port, 'species', premade.species, sourceId);
+    const backgroundId = await requiredReference(
+      port,
+      'background',
+      premade.background,
+      sourceId,
+    );
+    let variantId: number | null = null;
+    if (premade.variant !== undefined) {
+      variantId = await requiredReference(
+        port,
+        'species_variant',
+        premade.variant,
+        sourceId,
+      );
+      const belongs = await port.get<{ present: number }>(
+        'SELECT 1 AS present FROM species_variant WHERE id = ? AND species_id = ?',
+        [variantId, speciesId],
+      );
+      if (belongs === undefined) {
+        throw new PackImportError([
+          port.t({
+            key: 'pack.import.premadeVariant',
+            values: {
+              key: premade.key,
+              variant: premade.variant,
+              species: premade.species,
+            },
+          }),
+        ]);
+      }
+    }
+    ids.premades.set(
+      premade.key,
+      await upsert(
+        port,
+        'premade',
+        sourceId,
+        premade.key,
+        ['name', 'description', 'class_id', 'species_id', 'variant_id', 'background_id'],
+        [
+          premade.name,
+          premade.description ?? null,
+          classId,
+          speciesId,
+          variantId,
+          backgroundId,
+        ],
+      ),
+    );
+  }
+}
+
 async function writeItems(
-  port: DatabasePort,
+  port: ImportSession,
   file: PackFile,
   sourceId: number,
   ids: PackIds,
@@ -589,13 +2383,14 @@ async function writeItems(
         'item',
         sourceId,
         item.key,
-        ['name', 'weight', 'cost_cp', 'description', 'requires_attunement'],
+        ['name', 'weight', 'cost_cp', 'description', 'requires_attunement', 'is_magical_item'],
         [
           item.name,
           item.weight,
           item.costCp,
           item.description ?? null,
           bool(item.requiresAttunement),
+          bool(item.isMagicalItem === true),
         ],
       ),
     );
@@ -603,7 +2398,7 @@ async function writeItems(
 }
 
 async function charactersUsingGrantSlot(
-  port: DatabasePort,
+  port: ImportSession,
   classId: number,
   classLevel: number,
   grantKind: string,
@@ -620,25 +2415,19 @@ async function charactersUsingGrantSlot(
 }
 
 async function writeGrants(
-  port: DatabasePort,
+  port: ImportSession,
   classEntry: PackClass,
   classId: number,
   blockers: string[],
 ): Promise<void> {
   const grants = classEntry.grants ?? [];
   const fileKeys = new Set(grants.map((grant) => `${grant.level}:${grant.kind}`));
-  const existing = await port.all<{ class_level: number; grant_kind: string }>(
-    'SELECT class_level, grant_kind FROM class_grant_slot WHERE class_id = ?',
-    [classId],
-  );
+  const existing = await port.grantSlotsFor(classId);
+  const present = new Set(existing.map((slot) => `${slot.class_level}:${slot.grant_kind}`));
 
   for (const grant of grants) {
-    const slot = await port.get<{ class_id: number }>(
-      `SELECT class_id FROM class_grant_slot
-        WHERE class_id = ? AND class_level = ? AND grant_kind = ?`,
-      [classId, grant.level, grant.kind],
-    );
-    if (slot) {
+    const key = `${grant.level}:${grant.kind}`;
+    if (present.has(key)) {
       await port.run(
         `UPDATE class_grant_slot SET opens = ?
           WHERE class_id = ? AND class_level = ? AND grant_kind = ?`,
@@ -650,6 +2439,7 @@ async function writeGrants(
          VALUES (?, ?, ?, ?)`,
         [classId, grant.level, grant.kind, grant.opens],
       );
+      present.add(key);
     }
   }
 
@@ -673,7 +2463,7 @@ async function writeGrants(
 }
 
 async function writeBackgroundSatellites(
-  port: DatabasePort,
+  port: ImportSession,
   background: PackBackground,
   ids: PackIds,
   sourceId: number,
@@ -681,7 +2471,7 @@ async function writeBackgroundSatellites(
   const backgroundId = ids.backgrounds.get(background.key)!;
   if (background.abilities.length !== 3) {
     throw new PackImportError([
-      `background "${background.key}" must list exactly three abilities`,
+      port.t({ key: 'pack.import.backgroundAbilities', values: { key: background.key } }),
     ]);
   }
 
@@ -702,10 +2492,28 @@ async function writeBackgroundSatellites(
       featId,
     ]);
   }
+
+  await port.run('DELETE FROM background_skill WHERE background_id = ?', [backgroundId]);
+  for (const skill of background.skills ?? []) {
+    const skillId = await requiredReference(port, 'skill', skill.skill, sourceId);
+    await port.run('INSERT INTO background_skill (background_id, skill_id) VALUES (?, ?)', [
+      backgroundId,
+      skillId,
+    ]);
+  }
+
+  await port.run('DELETE FROM background_tool WHERE background_id = ?', [backgroundId]);
+  for (const tool of background.tools ?? []) {
+    const toolId = await requiredReference(port, 'tool', tool.tool, sourceId);
+    await port.run('INSERT INTO background_tool (background_id, tool_id) VALUES (?, ?)', [
+      backgroundId,
+      toolId,
+    ]);
+  }
 }
 
 async function writeSubclassSatellites(
-  port: DatabasePort,
+  port: ImportSession,
   subclass: PackSubclass,
   ids: PackIds,
   sourceId: number,
@@ -737,10 +2545,62 @@ async function writeSubclassSatellites(
       [subclassId, armourType],
     );
   }
+
+  await writeSubclassProgress(port, subclass, subclassId, sourceId);
+}
+
+async function writeSubclassProgress(
+  port: ImportSession,
+  subclass: PackSubclass,
+  subclassId: number,
+  sourceId: number,
+): Promise<void> {
+  await port.run('DELETE FROM subclass_cantrip_count WHERE subclass_id = ?', [
+    subclassId,
+  ]);
+  for (const count of subclass.cantripCounts ?? []) {
+    await port.run(
+      'INSERT INTO subclass_cantrip_count (subclass_id, class_level, cantrips) VALUES (?, ?, ?)',
+      [subclassId, count.level, count.cantrips],
+    );
+  }
+
+  await port.run('DELETE FROM subclass_prepared_count WHERE subclass_id = ?', [
+    subclassId,
+  ]);
+  for (const count of preparedTotals(subclass.preparedCounts ?? [])) {
+    await port.run(
+      `INSERT INTO subclass_prepared_count
+         (subclass_id, class_level, max_prepared)
+       VALUES (?, ?, ?)`,
+      [subclassId, count.level, count.maxPrepared],
+    );
+  }
+
+  await port.run('DELETE FROM subclass_spell_slot WHERE subclass_id = ?', [
+    subclassId,
+  ]);
+  for (const slot of subclass.spellSlots ?? []) {
+    await port.run(
+      `INSERT INTO subclass_spell_slot
+         (subclass_id, class_level, slot_level, slot_count)
+       VALUES (?, ?, ?, ?)`,
+      [subclassId, slot.level, slot.slotLevel, slot.slotCount],
+    );
+  }
+
+  await port.run('DELETE FROM subclass_spell WHERE subclass_id = ?', [subclassId]);
+  for (const spellRef of subclass.spells ?? []) {
+    const spellId = await requiredReference(port, 'spell', spellRef, sourceId);
+    await port.run('INSERT INTO subclass_spell (subclass_id, spell_id) VALUES (?, ?)', [
+      subclassId,
+      spellId,
+    ]);
+  }
 }
 
 async function writeClassSatellites(
-  port: DatabasePort,
+  port: ImportSession,
   classEntry: PackClass,
   ids: PackIds,
   sourceId: number,
@@ -750,8 +2610,10 @@ async function writeClassSatellites(
 
   await writeGrants(port, classEntry, classId, blockers);
   await writeClassProgress(port, classEntry, classId);
+  await writeMulticlassPrereqs(port, classEntry, classId);
   await writeCantripDamageDice(port, classEntry, classId, sourceId);
   await writeClassProficiencies(port, classEntry, classId, sourceId);
+  await writeClassChoices(port, classEntry, classId, sourceId);
   await writeClassSpells(port, classEntry, classId, sourceId);
 
   for (const subclass of classEntry.subclasses ?? []) {
@@ -759,8 +2621,24 @@ async function writeClassSatellites(
   }
 }
 
+/** A pack written for the old per-spell-level shape can carry several rows for
+ *  one class level. The format stores one total now, so the highest wins, as
+ *  the reader took the top row before. */
+function preparedTotals(
+  counts: readonly PackPreparedCount[],
+): readonly { level: number; maxPrepared: number }[] {
+  const best = new Map<number, number>();
+  for (const count of counts) {
+    const current = best.get(count.level);
+    if (current === undefined || count.maxPrepared > current) {
+      best.set(count.level, count.maxPrepared);
+    }
+  }
+  return [...best.entries()].map(([level, maxPrepared]) => ({ level, maxPrepared }));
+}
+
 async function writeClassProgress(
-  port: DatabasePort,
+  port: ImportSession,
   classEntry: PackClass,
   classId: number,
 ): Promise<void> {
@@ -773,12 +2651,22 @@ async function writeClassProgress(
   }
 
   await port.run('DELETE FROM class_prepared_count WHERE class_id = ?', [classId]);
-  for (const count of classEntry.preparedCounts ?? []) {
+  for (const count of preparedTotals(classEntry.preparedCounts ?? [])) {
     await port.run(
       `INSERT INTO class_prepared_count
-         (class_id, class_level, spell_level, max_prepared)
-       VALUES (?, ?, ?, ?)`,
-      [classId, count.level, count.spellLevel, count.maxPrepared],
+         (class_id, class_level, max_prepared)
+       VALUES (?, ?, ?)`,
+      [classId, count.level, count.maxPrepared],
+    );
+  }
+
+  await port.run('DELETE FROM class_attack_count WHERE class_id = ?', [classId]);
+  for (const count of classEntry.attackCounts ?? []) {
+    await port.run(
+      `INSERT INTO class_attack_count
+         (class_id, class_level, attacks)
+       VALUES (?, ?, ?)`,
+      [classId, count.level, count.attacks],
     );
   }
 
@@ -801,8 +2689,33 @@ async function writeClassProgress(
   }
 }
 
+async function writeMulticlassPrereqs(
+  port: ImportSession,
+  classEntry: PackClass,
+  classId: number,
+): Promise<void> {
+  await port.run('DELETE FROM class_multiclass_prereq WHERE class_id = ?', [classId]);
+  await port.run('DELETE FROM class_multiclass_prereq_rule WHERE class_id = ?', [classId]);
+
+  for (const [index, prereq] of (classEntry.multiclassPrereqs ?? []).entries()) {
+    const groupNo = index + 1;
+    await port.run(
+      'INSERT INTO class_multiclass_prereq_rule (class_id, group_no, choose) VALUES (?, ?, ?)',
+      [classId, groupNo, prereq.choose],
+    );
+    for (const ability of prereq.from) {
+      const abilityId = await requiredCode(port, 'ability', ability);
+      await port.run(
+        `INSERT INTO class_multiclass_prereq
+           (class_id, group_no, ability_id, min_score) VALUES (?, ?, ?, ?)`,
+        [classId, groupNo, abilityId, prereq.minScore],
+      );
+    }
+  }
+}
+
 async function writeCantripDamageDice(
-  port: DatabasePort,
+  port: ImportSession,
   classEntry: PackClass,
   classId: number,
   sourceId: number,
@@ -819,7 +2732,7 @@ async function writeCantripDamageDice(
 }
 
 async function writeClassProficiencies(
-  port: DatabasePort,
+  port: ImportSession,
   classEntry: PackClass,
   classId: number,
   sourceId: number,
@@ -856,6 +2769,7 @@ async function writeClassProficiencies(
     ]);
   }
 
+  await port.run('DELETE FROM class_mastery_property_requirement WHERE class_id = ?', [classId]);
   await port.run('DELETE FROM class_weapon_category WHERE class_id = ?', [classId]);
   for (const category of classEntry.weaponCategories ?? []) {
     const categoryId = await requiredCode(port, 'weapon_category', category);
@@ -864,26 +2778,137 @@ async function writeClassProficiencies(
       [classId, categoryId],
     );
   }
+
+  for (const requirement of classEntry.masteryRequirements ?? []) {
+    const categoryId = await requiredCode(port, 'weapon_category', requirement.category);
+    for (const property of requirement.properties) {
+      const propertyId = await requiredCode(port, 'weapon_property', property);
+      await port.run(
+        `INSERT INTO class_mastery_property_requirement
+           (class_id, category_id, property_id) VALUES (?, ?, ?)`,
+        [classId, categoryId, propertyId],
+      );
+    }
+  }
 }
 
-async function writeClassSpells(
-  port: DatabasePort,
+async function writeClassChoices(
+  port: ImportSession,
   classEntry: PackClass,
   classId: number,
   sourceId: number,
 ): Promise<void> {
-  await port.run('DELETE FROM class_spell WHERE class_id = ?', [classId]);
+  await writeChoice(port, 'skill', classEntry.skillChoice, classId, sourceId);
+  await writeChoice(port, 'tool', classEntry.toolChoice, classId, sourceId);
+}
+
+const CHOICE_TABLES = {
+  skill: { pool: 'class_skill_choice', rule: 'class_skill_choice_rule', column: 'skill_id' },
+  tool: { pool: 'class_tool_choice', rule: 'class_tool_choice_rule', column: 'tool_id' },
+} as const;
+
+async function writeChoice(
+  port: ImportSession,
+  kind: keyof typeof CHOICE_TABLES,
+  choice: PackClass['skillChoice'],
+  classId: number,
+  sourceId: number,
+): Promise<void> {
+  const tables = CHOICE_TABLES[kind];
+  await port.run(`DELETE FROM "${tables.pool}" WHERE class_id = ?`, [classId]);
+  await port.run(`DELETE FROM "${tables.rule}" WHERE class_id = ?`, [classId]);
+  if (choice === undefined) return;
+
+  if (!Number.isInteger(choice.choose) || choice.choose < 1) {
+    throw new PackImportError([
+      port.t({ key: 'pack.import.choiceCount', values: { kind } }),
+    ]);
+  }
+  const from = choice.from ?? [];
+  if (from.length === 0) {
+    throw new PackImportError([
+      port.t({ key: 'pack.import.choiceFrom', values: { kind } }),
+    ]);
+  }
+  if (choice.choose > from.length) {
+    throw new PackImportError([
+      port.t({
+        key: 'pack.import.choiceTooMany',
+        values: { kind, choose: choice.choose, total: from.length },
+      }),
+    ]);
+  }
+
+  for (const ref of from) {
+    const id = await requiredReference(port, kind, ref, sourceId);
+    await port.run(`INSERT INTO "${tables.pool}" (class_id, ${tables.column}) VALUES (?, ?)`, [
+      classId,
+      id,
+    ]);
+  }
+  await port.run(`INSERT INTO "${tables.rule}" (class_id, choose) VALUES (?, ?)`, [
+    classId,
+    choice.choose,
+  ]);
+}
+
+async function writeClassSpells(
+  port: ImportSession,
+  classEntry: PackClass,
+  classId: number,
+  sourceId: number,
+): Promise<void> {
+  // Only the links this source wrote are the class row's to replace: a pack
+  // that attached a spell to this class owns that row and keeps it.
+  await port.run('DELETE FROM class_spell WHERE class_id = ? AND source_id = ?', [
+    classId,
+    sourceId,
+  ]);
   for (const spellRef of classEntry.spells ?? []) {
     const spellId = await requiredReference(port, 'spell', spellRef, sourceId);
-    await port.run('INSERT INTO class_spell (class_id, spell_id) VALUES (?, ?)', [
-      classId,
-      spellId,
-    ]);
+    await port.run(
+      'INSERT OR IGNORE INTO class_spell (class_id, spell_id, source_id) VALUES (?, ?, ?)',
+      [classId, spellId, sourceId],
+    );
+  }
+}
+
+/** A spell row can name classes whose list it joins when the pack does not
+ *  declare them; a declared class lists its spells on its own row. The link is
+ *  owned by the spell's source so a class reseed does not drop it. */
+async function writeSpellClassLists(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  await port.run(
+    `DELETE FROM class_spell
+      WHERE source_id = ?
+        AND class_id IN (SELECT id FROM class WHERE source_id <> ?)`,
+    [sourceId, sourceId],
+  );
+  for (const spell of file.spells ?? []) {
+    if ((spell.classes ?? []).length === 0) continue;
+    const spellId = ids.spells.get(spell.key);
+    if (spellId === undefined) continue;
+    for (const classRef of spell.classes ?? []) {
+      const classId = await requiredReference(port, 'class', classRef, sourceId);
+      const owner = await port.get<{ source_id: number }>(
+        'SELECT source_id FROM class WHERE id = ?',
+        [classId],
+      );
+      if (owner?.source_id === sourceId) continue;
+      await port.run(
+        'INSERT OR IGNORE INTO class_spell (class_id, spell_id, source_id) VALUES (?, ?, ?)',
+        [classId, spellId, sourceId],
+      );
+    }
   }
 }
 
 async function writeFeatSatellites(
-  port: DatabasePort,
+  port: ImportSession,
   feat: PackFeat,
   ids: PackIds,
   sourceId: number,
@@ -906,10 +2931,102 @@ async function writeFeatSatellites(
       ids.effects.get(effect.key)!,
     ]);
   }
+
+  await port.run('DELETE FROM feat_prereq_feature_group WHERE feat_id = ?', [featId]);
+  for (const [index, group] of (feat.featurePrereqs ?? []).entries()) {
+    const groupNo = index + 1;
+    await port.run(
+      'INSERT INTO feat_prereq_feature_group (feat_id, group_no, choose) VALUES (?, ?, ?)',
+      [featId, groupNo, group.choose],
+    );
+    for (const feature of group.from) {
+      await port.run(
+        'INSERT INTO feat_prereq_feature_option (feat_id, group_no, feature_id) VALUES (?, ?, ?)',
+        [featId, groupNo, await requiredReference(port, 'feature', feature, sourceId)],
+      );
+    }
+  }
+
+  await writeOneFeatChoices(port, sourceId, featId, feat);
+}
+
+/** The feat-side twin of `writeOneFeatureChoices`. Feat choices live in their
+ *  own tables; the option columns are the same, so the payload mapper is
+ *  shared. Deleting the feat's choices cascades their options and counts, and
+ *  the character rows key on (feat, choice key), not on the choice id. */
+async function writeOneFeatChoices(
+  port: ImportSession,
+  sourceId: number,
+  featId: number,
+  feat: PackFeat,
+): Promise<void> {
+  for (const choice of feat.choices ?? []) {
+    const kind = choice.kind ?? 'unknown';
+    await ensureChoiceKind(port, kind);
+    const poolKind = choice.pool === 'any_class' ? 'class_spell' : choice.pool ?? null;
+    const values = [
+      kind,
+      choice.choose ?? 1,
+      choice.abilityBonus ?? null,
+      choice.abilityMax ?? null,
+      choice.countBasis ?? 'level',
+      bool(choice.ritualOnly ?? false),
+      poolKind,
+      choice.pool === 'any_class' ? 1 : 0,
+      choice.minSpellLevel ?? null,
+      choice.maxSpellLevel ?? null,
+    ];
+    // The character pick references (feat, choice key), not the choice id.
+    // Updating the row in place preserves it; deleting the choice would fail
+    // on a character that already answered it.
+    const existing = await port.get<{ id: number }>(
+      'SELECT id FROM feat_choice WHERE feat_id = ? AND choice_key = ?',
+      [featId, choice.key],
+    );
+    let choiceId: number;
+    if (existing === undefined) {
+      choiceId = await port.allocateId('feat_choice');
+      await port.run(
+        `INSERT INTO feat_choice
+           (id, feat_id, choice_key, kind, choose, ability_bonus, ability_max,
+            count_basis, ritual_only, pool_kind, pool_any_class, min_spell_level,
+            max_spell_level)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [choiceId, featId, choice.key, ...values],
+      );
+    } else {
+      choiceId = existing.id;
+      await port.run(
+        `UPDATE feat_choice
+            SET kind = ?, choose = ?, ability_bonus = ?, ability_max = ?,
+                count_basis = ?, ritual_only = ?, pool_kind = ?, pool_any_class = ?,
+                min_spell_level = ?, max_spell_level = ?
+          WHERE id = ?`,
+        [...values, choiceId],
+      );
+    }
+    await port.run('DELETE FROM feat_choice_count WHERE choice_id = ?', [choiceId]);
+    for (const count of choice.counts ?? []) {
+      await port.run(
+        'INSERT INTO feat_choice_count (choice_id, level, count) VALUES (?, ?, ?)',
+        [choiceId, count.level, count.count],
+      );
+    }
+    await port.run('DELETE FROM feat_choice_option WHERE choice_id = ?', [choiceId]);
+    let optionNo = 0;
+    for (const option of choice.options ?? []) {
+      optionNo += 1;
+      const column = await choiceOptionColumn(port, sourceId, kind, option);
+      await port.run(
+        `INSERT INTO feat_choice_option (choice_id, option_no, ${column.name}) VALUES (?, ?, ?)`,
+        [choiceId, optionNo, column.value],
+      );
+    }
+  }
 }
 
 async function writeFeatureSatellites(
-  port: DatabasePort,
+  port: ImportSession,
   feature: PackFeature,
   ids: PackIds,
   sourceId: number,
@@ -946,7 +3063,7 @@ async function writeFeatureSatellites(
 }
 
 async function writeSpellSatellites(
-  port: DatabasePort,
+  port: ImportSession,
   spell: PackSpell,
   ids: PackIds,
 ): Promise<void> {
@@ -970,10 +3087,85 @@ async function writeSpellSatellites(
   }
 
   await writeDamageModifiers(port, 'spell_damage_modifier', spellId, spell.damageModifiers);
+  await writeSpellRolls(port, spell, spellId);
+}
+
+/** The spell's own rolls: attack, save, damage, heal and the scaling rows. A
+ *  spell with none of them is still castable; the sheet logs the cast. */
+async function writeSpellRolls(
+  port: ImportSession,
+  spell: PackSpell,
+  spellId: number,
+): Promise<void> {
+  await port.run('DELETE FROM spell_attack WHERE spell_id = ?', [spellId]);
+  if (spell.attack !== undefined) {
+    const abilityId =
+      spell.attack.ability === undefined
+        ? null
+        : await requiredCode(port, 'ability', spell.attack.ability);
+    await port.run(
+      'INSERT INTO spell_attack (spell_id, ability_id, bonus) VALUES (?, ?, ?)',
+      [spellId, abilityId, spell.attack.bonus ?? 0],
+    );
+  }
+
+  await port.run('DELETE FROM spell_save WHERE spell_id = ?', [spellId]);
+  if (spell.save !== undefined) {
+    await port.run('INSERT INTO spell_save (spell_id, ability_id) VALUES (?, ?)', [
+      spellId,
+      await requiredCode(port, 'ability', spell.save.ability),
+    ]);
+  }
+
+  await port.run('DELETE FROM spell_damage WHERE spell_id = ?', [spellId]);
+  for (const [index, damage] of (spell.damage ?? []).entries()) {
+    await port.run(
+      `INSERT INTO spell_damage (spell_id, damage_no, dice, damage_type_id)
+       VALUES (?, ?, ?, ?)`,
+      [spellId, index + 1, damage.dice, await requiredCode(port, 'damage_type', damage.type)],
+    );
+  }
+
+  await port.run('DELETE FROM spell_heal WHERE spell_id = ?', [spellId]);
+  if (spell.heal !== undefined) {
+    await port.run('INSERT INTO spell_heal (spell_id, dice) VALUES (?, ?)', [
+      spellId,
+      spell.heal,
+    ]);
+  }
+
+  await port.run('DELETE FROM spell_scaling WHERE spell_id = ?', [spellId]);
+  for (const row of spell.scaling ?? []) {
+    const damage = row.damage ?? [];
+    if (damage.length === 0) {
+      await port.run(
+        `INSERT INTO spell_scaling (spell_id, level, damage_no, heal, note)
+         VALUES (?, ?, 0, ?, ?)`,
+        [spellId, row.level, row.heal ?? null, row.note ?? null],
+      );
+      continue;
+    }
+    for (const [index, entry] of damage.entries()) {
+      await port.run(
+        `INSERT INTO spell_scaling
+           (spell_id, level, damage_no, dice, damage_type_id, heal, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          spellId,
+          row.level,
+          index + 1,
+          entry.dice,
+          await requiredCode(port, 'damage_type', entry.type),
+          row.heal ?? null,
+          row.note ?? null,
+        ],
+      );
+    }
+  }
 }
 
 async function writeEffectSatellites(
-  port: DatabasePort,
+  port: ImportSession,
   effect: PackEffect,
   ids: PackIds,
   sourceId: number,
@@ -984,16 +3176,75 @@ async function writeEffectSatellites(
   await writeRecharge(port, effect, effectId);
   await writeAbilityModifiers(port, effect, effectId);
   await writeSpeed(port, effect, effectId);
-  await writeDarkvision(port, effect, effectId);
+  await writeSenses(port, effect, effectId);
   await writeCrit(port, effect, effectId);
   await writeSize(port, effect, effectId);
   await writeEffectWeaponProperties(port, effect, effectId);
   await writeEffectLanguages(port, effect, effectId, sourceId);
   await writeConditionModifiers(port, effect, effectId, sourceId);
+  await writeEffectDamageModifiers(port, effect, effectId);
+  await writeEffectSaveProficiencies(port, effect, effectId);
+  await writeActionEconomy(port, effect, effectId);
+  await writeArmourClass(port, effect, effectId);
+}
+
+async function writeActionEconomy(
+  port: ImportSession,
+  effect: PackEffect,
+  effectId: number,
+): Promise<void> {
+  await port.run('DELETE FROM effect_action_override WHERE effect_id = ?', [effectId]);
+  for (const override of effect.actionOverrides ?? []) {
+    await port.run(
+      `INSERT INTO effect_action_override (effect_id, action, activation)
+       VALUES (?, ?, ?)`,
+      [effectId, override.action, override.activation],
+    );
+  }
+  await port.run('DELETE FROM effect_extra_action WHERE effect_id = ?', [effectId]);
+  if (effect.extraActions !== undefined) {
+    await port.run(
+      'INSERT INTO effect_extra_action (effect_id, amount) VALUES (?, ?)',
+      [effectId, effect.extraActions],
+    );
+  }
+}
+
+async function writeEffectDamageModifiers(
+  port: ImportSession,
+  effect: PackEffect,
+  effectId: number,
+): Promise<void> {
+  await port.run('DELETE FROM effect_damage_modifier WHERE effect_id = ?', [effectId]);
+  for (const modifier of effect.damageModifiers ?? []) {
+    await port.run(
+      `INSERT INTO effect_damage_modifier (effect_id, damage_type_id, relation)
+       VALUES (?, ?, ?)`,
+      [
+        effectId,
+        await requiredCode(port, 'damage_type', modifier.damageType),
+        modifier.relation,
+      ],
+    );
+  }
+}
+
+async function writeEffectSaveProficiencies(
+  port: ImportSession,
+  effect: PackEffect,
+  effectId: number,
+): Promise<void> {
+  await port.run('DELETE FROM effect_save_proficiency WHERE effect_id = ?', [effectId]);
+  for (const ability of effect.saveProficiencies ?? []) {
+    await port.run(
+      'INSERT INTO effect_save_proficiency (effect_id, ability_id) VALUES (?, ?)',
+      [effectId, await requiredCode(port, 'ability', ability)],
+    );
+  }
 }
 
 async function writeRollModifiers(
-  port: DatabasePort,
+  port: ImportSession,
   effect: PackEffect,
   effectId: number,
 ): Promise<void> {
@@ -1004,25 +3255,91 @@ async function writeRollModifiers(
     if (modifier.damageType !== undefined) {
       damageTypeId = await requiredCode(port, 'damage_type', modifier.damageType);
     }
+    const abilityId =
+      modifier.ability === undefined
+        ? null
+        : await requiredCode(port, 'ability', modifier.ability);
+    const basisId =
+      modifier.basis === undefined
+        ? null
+        : await requiredCode(port, 'ability', modifier.basis);
+    const when = modifier.when;
+    const whenAbilityId =
+      when !== undefined && when.kind === 'ability_at_least'
+        ? await requiredCode(port, 'ability', when.ability)
+        : null;
+    const modifierId = await port.allocateId('effect_roll_modifier');
     await port.run(
       `INSERT INTO effect_roll_modifier
-         (effect_id, scope_id, kind, amount, dice, damage_type_id, trigger_text)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (id, effect_id, scope_id, kind, amount, dice, damage_type_id, trigger_text,
+          ability_id, basis_id, multiplier_num, multiplier_den, when_kind,
+          when_ability_id, when_min, limit_kind)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
+        modifierId,
         effectId,
         scopeId,
         modifier.kind,
-        modifier.amount,
+        modifier.amount ?? 0,
         modifier.dice ?? null,
         damageTypeId,
         modifier.triggerText ?? null,
+        abilityId,
+        basisId,
+        modifier.multiplier?.numerator ?? 1,
+        modifier.multiplier?.denominator ?? 1,
+        when?.kind ?? 'always',
+        whenAbilityId,
+        when !== undefined && when.kind === 'ability_at_least' ? when.score : null,
+        modifier.limit ?? 'none',
       ],
+    );
+    for (const row of modifier.byLevel ?? []) {
+      await port.run(
+        `INSERT INTO effect_roll_modifier_by_level
+           (modifier_id, owner_level, amount, dice)
+         VALUES (?, ?, ?, ?)`,
+        [modifierId, row.level, row.amount ?? null, row.dice ?? null],
+      );
+    }
+  }
+}
+
+async function writeArmourClass(
+  port: ImportSession,
+  effect: PackEffect,
+  effectId: number,
+): Promise<void> {
+  await port.run('DELETE FROM effect_armour_class_ability WHERE effect_id = ?', [effectId]);
+  await port.run('DELETE FROM effect_armour_class WHERE effect_id = ?', [effectId]);
+  const armourClass = effect.armourClass;
+  if (armourClass === undefined) return;
+
+  await port.run(
+    `INSERT INTO effect_armour_class
+       (effect_id, kind, base_ac, requires_no_armour, requires_no_shield,
+        requires_no_heavy_armour)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      effectId,
+      armourClass.kind,
+      armourClass.base,
+      (armourClass.requiresNoArmour ?? armourClass.kind === 'formula') ? 1 : 0,
+      armourClass.requiresNoShield === true ? 1 : 0,
+      armourClass.requiresNoHeavyArmour === true ? 1 : 0,
+    ],
+  );
+  for (const ability of armourClass.abilities ?? []) {
+    await port.run(
+      `INSERT INTO effect_armour_class_ability (effect_id, ability_id)
+       VALUES (?, ?)`,
+      [effectId, await requiredCode(port, 'ability', ability)],
     );
   }
 }
 
 async function writeRecharge(
-  port: DatabasePort,
+  port: ImportSession,
   effect: PackEffect,
   effectId: number,
 ): Promise<void> {
@@ -1052,7 +3369,7 @@ async function writeRecharge(
 }
 
 async function writeAbilityModifiers(
-  port: DatabasePort,
+  port: ImportSession,
   effect: PackEffect,
   effectId: number,
 ): Promise<void> {
@@ -1075,29 +3392,47 @@ async function writeAbilityModifiers(
   }
 }
 
-async function writeSpeed(port: DatabasePort, effect: PackEffect, effectId: number): Promise<void> {
+async function writeSpeed(port: ImportSession, effect: PackEffect, effectId: number): Promise<void> {
   await port.run('DELETE FROM effect_speed WHERE effect_id = ?', [effectId]);
-  if (effect.speed === undefined) return;
-  await port.run('INSERT INTO effect_speed (effect_id, speed_delta) VALUES (?, ?)', [
-    effectId,
-    effect.speed.speedDelta,
-  ]);
+  await port.run('DELETE FROM effect_speed_by_level WHERE effect_id = ?', [effectId]);
+  const rows = new Map<SpeedKind, PackEffectSpeed>();
+  if (effect.speed !== undefined) rows.set(effect.speed.kind ?? 'walk', effect.speed);
+  for (const row of effect.speeds ?? []) rows.set(row.kind ?? 'walk', row);
+  for (const [kind, row] of rows) {
+    await port.run(
+      `INSERT INTO effect_speed (effect_id, kind, speed_delta) VALUES (?, ?, ?)`,
+      [effectId, kind, row.speedDelta],
+    );
+  }
+  for (const row of rows.get('walk')?.byLevel ?? []) {
+    await port.run(
+      `INSERT INTO effect_speed_by_level (effect_id, owner_level, speed_delta)
+       VALUES (?, ?, ?)`,
+      [effectId, row.level, row.speedDelta],
+    );
+  }
 }
 
-async function writeDarkvision(
-  port: DatabasePort,
+async function writeSenses(
+  port: ImportSession,
   effect: PackEffect,
   effectId: number,
 ): Promise<void> {
-  await port.run('DELETE FROM effect_darkvision WHERE effect_id = ?', [effectId]);
-  if (effect.darkvision === undefined) return;
-  await port.run('INSERT INTO effect_darkvision (effect_id, range_feet) VALUES (?, ?)', [
-    effectId,
-    effect.darkvision.rangeFeet,
-  ]);
+  await port.run('DELETE FROM effect_sense WHERE effect_id = ?', [effectId]);
+  const ranges = new Map<SenseKind, number>();
+  if (effect.darkvision !== undefined) {
+    ranges.set('darkvision', effect.darkvision.rangeFeet);
+  }
+  for (const sense of effect.senses ?? []) ranges.set(sense.kind, sense.rangeFeet);
+  for (const [kind, rangeFeet] of ranges) {
+    await port.run(
+      `INSERT INTO effect_sense (effect_id, kind, range_feet) VALUES (?, ?, ?)`,
+      [effectId, kind, rangeFeet],
+    );
+  }
 }
 
-async function writeCrit(port: DatabasePort, effect: PackEffect, effectId: number): Promise<void> {
+async function writeCrit(port: ImportSession, effect: PackEffect, effectId: number): Promise<void> {
   await port.run('DELETE FROM effect_crit WHERE effect_id = ?', [effectId]);
   if (effect.crit === undefined) return;
   await port.run('INSERT INTO effect_crit (effect_id, threshold) VALUES (?, ?)', [
@@ -1106,7 +3441,7 @@ async function writeCrit(port: DatabasePort, effect: PackEffect, effectId: numbe
   ]);
 }
 
-async function writeSize(port: DatabasePort, effect: PackEffect, effectId: number): Promise<void> {
+async function writeSize(port: ImportSession, effect: PackEffect, effectId: number): Promise<void> {
   await port.run('DELETE FROM effect_size WHERE effect_id = ?', [effectId]);
   if (effect.size === undefined) return;
   await port.run('INSERT INTO effect_size (effect_id, size) VALUES (?, ?)', [
@@ -1116,7 +3451,7 @@ async function writeSize(port: DatabasePort, effect: PackEffect, effectId: numbe
 }
 
 async function writeEffectWeaponProperties(
-  port: DatabasePort,
+  port: ImportSession,
   effect: PackEffect,
   effectId: number,
 ): Promise<void> {
@@ -1131,7 +3466,7 @@ async function writeEffectWeaponProperties(
 }
 
 async function writeEffectLanguages(
-  port: DatabasePort,
+  port: ImportSession,
   effect: PackEffect,
   effectId: number,
   sourceId: number,
@@ -1147,7 +3482,7 @@ async function writeEffectLanguages(
 }
 
 async function writeConditionModifiers(
-  port: DatabasePort,
+  port: ImportSession,
   effect: PackEffect,
   effectId: number,
   sourceId: number,
@@ -1171,30 +3506,15 @@ const DAMAGE_MODIFIER_JUNCTIONS = {
 type DamageModifierJunction = keyof typeof DAMAGE_MODIFIER_JUNCTIONS;
 
 async function findOrCreateDamageModifier(
-  port: DatabasePort,
+  port: ImportSession,
   damageTypeId: number,
   relation: string,
 ): Promise<number> {
-  const existing = await port.get<{ id: number }>(
-    'SELECT id FROM damage_modifier WHERE damage_type_id = ? AND relation = ?',
-    [damageTypeId, relation],
-  );
-  if (existing) return existing.id;
-
-  await port.run('INSERT INTO damage_modifier (damage_type_id, relation) VALUES (?, ?)', [
-    damageTypeId,
-    relation,
-  ]);
-  return (
-    await port.get<{ id: number }>(
-      'SELECT id FROM damage_modifier WHERE damage_type_id = ? AND relation = ?',
-      [damageTypeId, relation],
-    )
-  )!.id;
+  return port.damageModifierId(damageTypeId, relation);
 }
 
 async function writeDamageModifiers(
-  port: DatabasePort,
+  port: ImportSession,
   junction: DamageModifierJunction,
   parentId: number,
   modifiers: readonly PackDamageModifierRef[] | undefined,
@@ -1216,14 +3536,16 @@ async function writeDamageModifiers(
 }
 
 async function writeWeapon(
-  port: DatabasePort,
+  port: ImportSession,
   itemKey: string,
   weapon: PackWeapon,
   itemId: number,
   sourceId: number,
 ): Promise<void> {
   if (weapon.damageType === undefined) {
-    throw new PackImportError([`weapon "${itemKey}" has no damage type`]);
+    throw new PackImportError([
+      port.t({ key: 'pack.import.weaponDamage', values: { key: itemKey } }),
+    ]);
   }
 
   const categoryId = await requiredCode(port, 'weapon_category', weapon.category);
@@ -1236,16 +3558,17 @@ async function writeWeapon(
   let ammunitionId: number | null = null;
   if (weapon.ammunition !== undefined) {
     ammunitionId = await requiredReference(port, 'item', weapon.ammunition, sourceId);
-    const marker = await port.get<{ item_id: number }>(
-      'SELECT item_id FROM ammunition WHERE item_id = ?',
-      [ammunitionId],
-    );
-    if (!marker) {
+    if (!(await port.hasAmmunition(ammunitionId))) {
       throw new PackImportError([
-        `weapon "${itemKey}" references "${weapon.ammunition}" but that item is not ammunition`,
+        port.t({
+          key: 'pack.import.weaponAmmunition',
+          values: { key: itemKey, ammunition: weapon.ammunition },
+        }),
       ]);
     }
   }
+
+  const thrown = thrownRangeOf(weapon.thrownRange);
 
   const values = [
     categoryId,
@@ -1255,20 +3578,20 @@ async function writeWeapon(
     weapon.versatileDice ?? null,
     weapon.attackBonus ?? 0,
     weapon.damageBonus ?? 0,
-    weapon.thrownRange ?? null,
+    thrown?.normal ?? null,
+    thrown?.long ?? null,
+    weapon.range?.normal ?? null,
+    weapon.range?.long ?? null,
     ammunitionId,
   ];
 
-  const existing = await port.get<{ item_id: number }>(
-    'SELECT item_id FROM weapon WHERE item_id = ?',
-    [itemId],
-  );
-  if (existing) {
+  if (await port.hasWeapon(itemId)) {
     await port.run(
       `UPDATE weapon
           SET category_id = ?, damage_dice = ?, damage_type_id = ?, mastery_property_id = ?,
-              versatile_dice = ?, attack_bonus = ?, damage_bonus = ?, thrown_range = ?,
-              ammunition_id = ?
+              versatile_dice = ?, attack_bonus = ?, damage_bonus = ?,
+              thrown_range = ?, thrown_range_long = ?,
+              range_normal = ?, range_long = ?, ammunition_id = ?
         WHERE item_id = ?`,
       [...values, itemId],
     );
@@ -1278,14 +3601,25 @@ async function writeWeapon(
   await port.run(
     `INSERT INTO weapon
        (item_id, category_id, damage_dice, damage_type_id, mastery_property_id,
-        versatile_dice, attack_bonus, damage_bonus, thrown_range, ammunition_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        versatile_dice, attack_bonus, damage_bonus, thrown_range, thrown_range_long,
+        range_normal, range_long, ammunition_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [itemId, ...values],
   );
+  port.rememberWeapon(itemId, true);
+}
+
+/** A pack written before the pair carries one number: the normal range. */
+function thrownRangeOf(
+  range: PackWeapon['thrownRange'],
+): PackWeaponRange | null {
+  if (range === undefined) return null;
+  if (typeof range === 'number') return { normal: range };
+  return range;
 }
 
 async function writeArmour(
-  port: DatabasePort,
+  port: ImportSession,
   armour: PackArmour,
   itemId: number,
 ): Promise<void> {
@@ -1295,11 +3629,7 @@ async function writeArmour(
     armour.maxDexBonus ?? null,
     bool(armour.stealthDisadvantage),
   ];
-  const existing = await port.get<{ item_id: number }>(
-    'SELECT item_id FROM armour WHERE item_id = ?',
-    [itemId],
-  );
-  if (existing) {
+  if (await port.hasArmour(itemId)) {
     await port.run(
       `UPDATE armour
           SET armour_type = ?, base_ac = ?, max_dex_bonus = ?, stealth_disadvantage = ?
@@ -1314,29 +3644,31 @@ async function writeArmour(
      VALUES (?, ?, ?, ?, ?)`,
     [itemId, ...values],
   );
+  port.rememberArmour(itemId, true);
 }
 
 async function writeAmmunitionMarkers(
-  port: DatabasePort,
+  port: ImportSession,
   file: PackFile,
   ids: PackIds,
 ): Promise<void> {
   for (const item of file.items ?? []) {
     const itemId = ids.items.get(item.key)!;
-    const existing = await port.get<{ item_id: number }>(
-      'SELECT item_id FROM ammunition WHERE item_id = ?',
-      [itemId],
-    );
+    const existing = await port.hasAmmunition(itemId);
     if (item.ammunition) {
-      if (!existing) await port.run('INSERT INTO ammunition (item_id) VALUES (?)', [itemId]);
+      if (!existing) {
+        await port.run('INSERT INTO ammunition (item_id) VALUES (?)', [itemId]);
+        port.rememberAmmunition(itemId, true);
+      }
     } else if (existing) {
       await port.run('DELETE FROM ammunition WHERE item_id = ?', [itemId]);
+      port.rememberAmmunition(itemId, false);
     }
   }
 }
 
 async function writeItemSatellites(
-  port: DatabasePort,
+  port: ImportSession,
   item: PackItem,
   ids: PackIds,
   sourceId: number,
@@ -1347,12 +3679,14 @@ async function writeItemSatellites(
     await writeWeapon(port, item.key, item.weapon, itemId, sourceId);
   } else {
     await port.run('DELETE FROM weapon WHERE item_id = ?', [itemId]);
+    port.rememberWeapon(itemId, false);
   }
 
   if (item.armour) {
     await writeArmour(port, item.armour, itemId);
   } else {
     await port.run('DELETE FROM armour WHERE item_id = ?', [itemId]);
+    port.rememberArmour(itemId, false);
   }
 
   await port.run('DELETE FROM weapon_property_map WHERE item_id = ?', [itemId]);
@@ -1375,8 +3709,53 @@ async function writeItemSatellites(
   await writeDamageModifiers(port, 'item_damage_modifier', itemId, item.damageModifiers);
 }
 
+async function writeInvocationSatellites(
+  port: ImportSession,
+  invocation: PackInvocation,
+  ids: PackIds,
+  sourceId: number,
+): Promise<void> {
+  const invocationId = ids.invocations.get(invocation.key);
+  if (invocationId === undefined) return;
+
+  await port.run('DELETE FROM invocation_prereq_feature WHERE invocation_id = ?', [invocationId]);
+  for (const feature of invocation.featurePrereqs ?? []) {
+    await port.run(
+      'INSERT INTO invocation_prereq_feature (invocation_id, feature_id) VALUES (?, ?)',
+      [invocationId, await requiredReference(port, 'feature', feature, sourceId)],
+    );
+  }
+  await port.run('DELETE FROM invocation_prereq_invocation WHERE invocation_id = ?', [
+    invocationId,
+  ]);
+  for (const required of invocation.invocationPrereqs ?? []) {
+    await port.run(
+      'INSERT INTO invocation_prereq_invocation (invocation_id, required_invocation_id) VALUES (?, ?)',
+      [invocationId, await requiredReference(port, 'invocation', required, sourceId)],
+    );
+  }
+  await port.run('DELETE FROM invocation_prereq_subclass WHERE invocation_id = ?', [
+    invocationId,
+  ]);
+  for (const subclass of invocation.subclassPrereqs ?? []) {
+    await port.run(
+      'INSERT INTO invocation_prereq_subclass (invocation_id, subclass_id) VALUES (?, ?)',
+      [invocationId, await requiredReference(port, 'subclass', subclass, sourceId)],
+    );
+  }
+  await port.run('DELETE FROM invocation_effect WHERE invocation_id = ?', [invocationId]);
+  for (const effect of invocation.effects ?? []) {
+    const effectId = ids.effects.get(effect.key);
+    if (effectId === undefined) continue;
+    await port.run(
+      'INSERT INTO invocation_effect (invocation_id, effect_id) VALUES (?, ?)',
+      [invocationId, effectId],
+    );
+  }
+}
+
 async function writeSatellites(
-  port: DatabasePort,
+  port: ImportSession,
   file: PackFile,
   sourceId: number,
   ids: PackIds,
@@ -1390,6 +3769,10 @@ async function writeSatellites(
   for (const classEntry of file.classes ?? []) {
     await writeClassSatellites(port, classEntry, ids, sourceId, blockers);
   }
+  await writeSpellClassLists(port, file, sourceId, ids);
+  for (const subclass of file.subclasses ?? []) {
+    await writeSubclassSatellites(port, subclass, ids, sourceId);
+  }
   for (const feat of file.feats ?? []) {
     await writeFeatSatellites(port, feat, ids, sourceId);
   }
@@ -1402,31 +3785,93 @@ async function writeSatellites(
   for (const effect of effects) {
     await writeEffectSatellites(port, effect, ids, sourceId);
   }
+  for (const invocation of file.invocations ?? []) {
+    await writeInvocationSatellites(port, invocation, ids, sourceId);
+  }
   await writeAmmunitionMarkers(port, file, ids);
   for (const item of file.items ?? []) {
     await writeItemSatellites(port, item, ids, sourceId);
   }
 }
 
-/** The rows `file` still names are kept; every other row in the pack is gone. */
-async function findRemovalBlockers(
-  port: DatabasePort,
+/**
+ * A feature whose choice switched from named child features to named options
+ * (Metamagic moved from `feature_option` to `metamagic`). The character's old
+ * pick is the only row that still points at the retired child feature, so it is
+ * rewritten to the option of the same name before the removal check runs.
+ */
+async function rescueRewrittenOptionPicks(
+  port: ImportSession,
   sourceId: number,
   file: PackFile,
-): Promise<string[]> {
-  const removed = await usagesOfRemovedRows(port, sourceId, declaredKeys(file));
-  return removed.map(
-    ({ table, slug, usage }) =>
-      `cannot replace: ${tableNameInProse(table)} "${slug}" was removed in this version but is used by character "${usage.character}" (${usage.via})`,
+  features: readonly FeatureEntry[],
+): Promise<void> {
+  const picks = await port.all<{
+    character_id: number;
+    feature_id: number;
+    choice_key: string;
+    pick_no: number;
+    option_name: string;
+    owner_feature_slug: string;
+  }>(
+    `SELECT cfc.character_id, cfc.feature_id, cfc.choice_key, cfc.pick_no,
+            opt.name AS option_name, own.slug AS owner_feature_slug
+       FROM character_feature_choice cfc
+       JOIN feature opt ON opt.id = cfc.option_feature_id
+       JOIN feature own ON own.id = cfc.feature_id
+      WHERE opt.source_id = ?`,
+    [sourceId],
   );
+  if (picks.length === 0) return;
+
+  const metamagics = new Map((file.metamagics ?? []).map((row) => [row.key, row.name]));
+  const named = new Map<string, { ref: string; name: string }[]>();
+  for (const { feature } of features) {
+    for (const choice of feature.choices ?? []) {
+      if (choice.kind === 'feature_option') continue;
+      const options = (choice.options ?? [])
+        .filter((option): option is { metamagic: string } => 'metamagic' in option)
+        .map((option) => ({
+          ref: `${file.source.key}/${option.metamagic}`,
+          name: metamagics.get(option.metamagic) ?? '',
+        }));
+      if (options.length > 0) named.set(`${feature.key}|${choice.key}`, options);
+    }
+  }
+
+  for (const pick of picks) {
+    const options = named.get(`${pick.owner_feature_slug}|${pick.choice_key}`);
+    if (options === undefined) continue;
+    const match = options.find((option) => option.name === pick.option_name);
+    if (match === undefined) continue;
+    await port.run(
+      `UPDATE character_feature_choice
+          SET option_feature_id = NULL, value_text = ?
+        WHERE character_id = ? AND feature_id = ? AND choice_key = ? AND pick_no = ?`,
+      [match.ref, pick.character_id, pick.feature_id, pick.choice_key, pick.pick_no],
+    );
+  }
 }
 
+/** A replace keeps a row a character still uses. The new version can add
+ *  options and rewrite everything else, but it cannot silently discard the
+ *  content a saved character points at. The kept row is reported as a warning,
+ *  not a blocker, so a content update lands. */
 async function deleteRemoved(
-  port: DatabasePort,
+  port: ImportSession,
   sourceId: number,
   file: PackFile,
-): Promise<void> {
+): Promise<{ table: KeyedTable; slug: string }[]> {
   const declared = declaredKeys(file);
+  const kept: { table: KeyedTable; slug: string }[] = [];
+  const inUse = new Set(
+    (await usagesOfRemovedRows(port, sourceId, declared)).map(
+      ({ table, slug }) => `${table}\u0000${slug}`,
+    ),
+  );
+  // Flush the writes before the removals, so one refused DELETE cannot take a
+  // batch of new rows down with it.
+  await port.flush();
 
   for (const table of KEYED_TABLES) {
     const rows = await port.all<{ id: number; slug: string }>(
@@ -1436,45 +3881,100 @@ async function deleteRemoved(
     const keep = declared.get(table);
     for (const row of rows) {
       if (keep?.has(row.slug)) continue;
+      if (inUse.has(`${table}\u0000${row.slug}`)) {
+        kept.push({ table, slug: row.slug });
+        continue;
+      }
       try {
         await port.run(`DELETE FROM "${table}" WHERE id = ?`, [row.id]);
+        // Flush here so a foreign-key refusal names this row and the next
+        // delete starts from a clean batch.
+        await port.flush();
       } catch {
-        throw new PackImportError([
-          `cannot remove ${tableNameInProse(table)} "${row.slug}"; it is still referenced`,
-        ]);
+        kept.push({ table, slug: row.slug });
+        continue;
       }
+      port.forget(table, sourceId, row.slug);
     }
   }
+  return kept;
 }
 
 export async function importPack(
   port: DatabasePort,
   input: unknown,
   options: ImportOptions = {},
+  onProgress?: ImportProgressHandler,
+  t: Translate = defaultTranslate,
 ): Promise<ImportResult> {
-  const file = await validatePack(port, input);
+  const startedAt = Date.now();
+  const session = new ImportSession(port, t);
+  const progress = new ImportProgressReporter(
+    IMPORT_STEPS,
+    () => session.rowsWritten,
+    onProgress,
+  );
+  session.onFlush = () => progress.tick();
+  progress.start(t({ key: 'pack.progress.reading' }));
+  const { file, warnings } = await validatePack(new ReadOncePort(port), input, t);
   const existing = await findPackSource(port, file.source.key);
-  const slug = await targetSlugFor(port, file, existing, options);
+  const slug = await targetSlugFor(port, file, existing, options, t);
+  const replacesExisting = existing !== undefined && existing.slug === slug;
 
   await port.exec('BEGIN');
   try {
-    const sourceId = await upsertPackSource(port, file.source, existing, slug);
+    const sourceId = await upsertPackSource(session, file.source, existing, slug);
+    session.rememberSource(slug, sourceId);
+    session.setSourceId(sourceId);
+    if (!replacesExisting) {
+      // A new source owns no child rows yet, so the importer's DELETE-then-
+      // rewrite pattern can skip every DELETE and still write the same rows.
+      session.skipChildDeletes();
+    }
     if (options.mode === 'keep-both' && existing) {
-      await markSuperseded(port, existing.id, sourceId);
+      await markSuperseded(session, existing.id, sourceId);
     }
 
     const features = collectFeatures(file);
     const effects = collectEffects(file, features);
-    const ids = await writeContent(port, file, sourceId, features, effects);
+    const ids = await writeContent(session, file, sourceId, features, effects, progress);
 
     const blockers: string[] = [];
-    await writeSatellites(port, file, sourceId, ids, features, effects, blockers);
-    blockers.push(...(await findRemovalBlockers(port, sourceId, file)));
+    await progress.step(t({ key: 'pack.progress.writingOwners' }), () =>
+      writeSatellites(session, file, sourceId, ids, features, effects, blockers),
+    );
+    if (replacesExisting) {
+      await rescueRewrittenOptionPicks(session, sourceId, file, features);
+    }
     if (blockers.length > 0) throw new PackImportError(blockers);
 
-    await deleteRemoved(port, sourceId, file);
+    // A brand-new source owns no rows yet, so there is nothing to remove. This
+    // is the first-launch path, where walking every keyed table would only ask
+    // the database twenty times for an empty answer.
+    const kept = replacesExisting
+      ? await progress.step(t({ key: 'pack.progress.removing' }), () =>
+          deleteRemoved(session, sourceId, file),
+        )
+      : [];
+    for (const row of kept) {
+      warnings.push(
+        t({
+          key: 'pack.import.keptInUse',
+          values: { table: tableName(row.table, t), slug: row.slug },
+        }),
+      );
+    }
+    await session.flush();
     await port.exec('COMMIT');
-    return { sourceId, sourceSlug: slug };
+    progress.finish();
+    return {
+      sourceId,
+      sourceSlug: slug,
+      warnings,
+      counts: session.counts(),
+      rowsWritten: session.rowsWritten,
+      elapsedMs: Date.now() - startedAt,
+    };
   } catch (error) {
     await port.exec('ROLLBACK');
     throw error;

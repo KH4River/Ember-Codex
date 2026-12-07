@@ -1,6 +1,6 @@
 import type { PackImportResult } from '../api/DatabaseApi';
 import type { DatabasePort } from '../db/DatabasePort';
-import { PackImportError } from './importPack';
+import { PackImportError, type ImportProgressHandler } from './importPack';
 import { importPackText, type ImportTextOptions } from './importPackText';
 import { PackValidationError } from './validatePack';
 
@@ -10,9 +10,13 @@ export async function importPackResult(
   port: DatabasePort,
   contents: string,
   options: ImportTextOptions = {},
+  onProgress?: ImportProgressHandler,
 ): Promise<PackImportResult> {
   try {
-    return { status: 'ok', outcome: await importPackText(port, contents, options) };
+    return {
+      status: 'ok',
+      outcome: await importPackText(port, contents, options, onProgress),
+    };
   } catch (error) {
     if (error instanceof PackValidationError) {
       return { status: 'invalid', problems: error.problems };

@@ -1,22 +1,35 @@
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 
-/** The guard is a wrong-file guard, not a rule: any real pack is far below it. */
-export const MAX_PACK_BYTES = 16 * 1024 * 1024;
+import type { Locale } from '../shared/i18n/messages';
+import { serverTranslator } from '../shared/i18n/server';
 
-export function assertPackSize(bytes: number): void {
-  if (bytes > MAX_PACK_BYTES) {
-    throw new RangeError(`a pack file must be at most ${MAX_PACK_BYTES} bytes, got ${bytes}`);
+/** The guard is a wrong-file guard, not a rule: any real pack or character
+ *  file is far below it. */
+export const MAX_JSON_BYTES = 16 * 1024 * 1024;
+
+export function assertJsonSize(bytes: number, locale: Locale = 'en'): void {
+  if (bytes > MAX_JSON_BYTES) {
+    throw new RangeError(
+      serverTranslator(locale)({
+        key: 'error.jsonTooLarge',
+        values: { max: MAX_JSON_BYTES, size: bytes },
+      }),
+    );
   }
 }
 
-export function readPackFile(path: string): string {
-  assertPackSize(statSync(path).size);
+export function readJsonFile(path: string, locale: Locale = 'en'): string {
+  assertJsonSize(statSync(path).size, locale);
   const contents = readFileSync(path, 'utf8');
-  assertPackSize(Buffer.byteLength(contents, 'utf8'));
+  assertJsonSize(Buffer.byteLength(contents, 'utf8'), locale);
   return contents;
 }
 
-export function writePackFile(path: string, contents: string): void {
-  assertPackSize(Buffer.byteLength(contents, 'utf8'));
+export function writeJsonFile(
+  path: string,
+  contents: string,
+  locale: Locale = 'en',
+): void {
+  assertJsonSize(Buffer.byteLength(contents, 'utf8'), locale);
   writeFileSync(path, contents, 'utf8');
 }

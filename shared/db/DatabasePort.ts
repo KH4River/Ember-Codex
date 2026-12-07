@@ -1,3 +1,9 @@
+/** One statement with its bound values, for `runMany`. */
+export interface DatabaseStatement {
+  sql: string;
+  params?: readonly unknown[];
+}
+
 /**
  * One database seam for the two shells: Capacitor SQLite on mobile and
  * node:sqlite behind Electron IPC on desktop. Business SQL stays in
@@ -23,6 +29,14 @@ export interface DatabasePort {
 
   /** Run one parameterised statement (INSERT/UPDATE/DELETE). */
   run(sql: string, params?: readonly unknown[]): Promise<void>;
+
+  /**
+   * Run several parameterised statements that return no rows. A host may carry
+   * them in one round trip (Capacitor's `executeSet`, Electron's prepared
+   * statements); the caller relies only on their order. A caller inside an
+   * explicit transaction stays inside it.
+   */
+  runMany(statements: readonly DatabaseStatement[]): Promise<void>;
 
   /** Run a parameterised query and return every row. */
   all<T>(sql: string, params?: readonly unknown[]): Promise<T[]>;

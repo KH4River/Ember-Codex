@@ -1,0 +1,139 @@
+<section class="origins-card">
+  <div class="section-head">
+    <h3>{{ locale.t({ key: 'creation.species.title' }) }}</h3>
+    <p class="hint">{{ locale.t({ key: 'creation.species.hint' }) }}</p>
+  </div>
+
+  @if (choices().length === 0) {
+    <p class="empty">{{ locale.t({ key: 'creation.species.none' }) }}</p>
+  } @else {
+    <div class="origins">
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ locale.t({ key: 'creation.species.label' }) }}</mat-label>
+        <mat-select [value]="species()" (selectionChange)="choseSpecies($event.value)">
+          @for (choice of choices(); track choice.ref) {
+            <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ locale.t({ key: 'creation.species.variant' }) }}</mat-label>
+        <mat-select
+          [value]="variant()"
+          [disabled]="variants().length === 0"
+          (selectionChange)="choseVariant($event.value)"
+        >
+          <mat-option [value]="null">
+            {{ locale.t({ key: 'creation.species.noVariant' }) }}
+          </mat-option>
+          @for (choice of variants(); track choice.ref) {
+            <mat-option [value]="choice.ref">{{ choice.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  }
+</section>
+
+@if (detail(); as species) {
+  <section class="origins-card">
+    <div class="section-head">
+      <h3>{{ species.name }}</h3>
+      <p class="hint">{{ locale.t({ key: 'creation.species.detailHint' }) }}</p>
+    </div>
+
+    <dl class="facts">
+      <div>
+        <dt>{{ locale.t({ key: 'creation.species.size' }) }}</dt>
+        <dd class="size">{{ sizeLabel(species.size) }}</dd>
+      </div>
+      <div>
+        <dt>{{ locale.t({ key: 'creation.species.speed' }) }}</dt>
+        <dd>
+          {{
+            locale.t({
+              key: 'creation.species.speedValue',
+              values: { speed: species.speed },
+            })
+          }}
+        </dd>
+      </div>
+    </dl>
+
+    <h4>{{ locale.t({ key: 'creation.species.traits' }) }}</h4>
+    @if (species.features.length === 0) {
+      <p class="empty">{{ locale.t({ key: 'creation.species.noTraits' }) }}</p>
+    } @else {
+      <ul class="traits">
+        @for (feature of species.features; track feature.ref) {
+          <li>
+            <strong>{{ feature.name }}</strong>
+            <span class="trait-description">{{ feature.description }}</span>
+          </li>
+        }
+      </ul>
+    }
+
+    @if (selectedVariant(); as variant) {
+      <h4>
+        {{
+          locale.t({
+            key: 'creation.species.variantTraits',
+            values: { name: variant.name },
+          })
+        }}
+      </h4>
+      @if (variant.features.length === 0) {
+        <p class="empty">{{ locale.t({ key: 'creation.species.noVariantTraits' }) }}</p>
+      } @else {
+        <ul class="traits">
+          @for (feature of variant.features; track feature.ref) {
+            <li>
+              <strong>{{ feature.name }}</strong>
+              <span class="trait-description">{{ feature.description }}</span>
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    <h4>{{ locale.t({ key: 'creation.species.languages' }) }}</h4>
+    @if (species.languages.length === 0) {
+      <p class="empty">{{ locale.t({ key: 'creation.species.noLanguages' }) }}</p>
+    } @else {
+      <ul class="grants">
+        @for (language of species.languages; track language.ref) {
+          <li>{{ languageName(language) }}</li>
+        }
+      </ul>
+    }
+
+    <h4>{{ locale.t({ key: 'creation.species.grantedSpells' }) }}</h4>
+    @if (grantedSpells().length === 0) {
+      <p class="empty">{{ locale.t({ key: 'creation.species.noGrantedSpells' }) }}</p>
+    } @else {
+      <ul class="grants">
+        @for (grant of grantedSpells(); track grant.spell) {
+          <li>
+            {{ grant.name }}
+            <span class="muted">— {{ grantLabel(grant) }}</span>
+            @if (grant.replaceable) {
+              <span class="badge">
+                {{ locale.t({ key: 'creation.species.replaceable' }) }}
+              </span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+} @else if (choices().length > 0) {
+  <section class="origins-card">
+    @if (species() === '') {
+      <p class="empty">{{ locale.t({ key: 'creation.species.choose' }) }}</p>
+    } @else {
+      <p class="empty">{{ locale.t({ key: 'creation.species.missing' }) }}</p>
+    }
+  </section>
+}

@@ -1,7 +1,8 @@
-import { Component, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 
+import { LocaleService } from '@/locale/locale.service';
 import { CharacterCreationRules } from '@/models/Character';
 
 @Component({
@@ -14,7 +15,12 @@ import { CharacterCreationRules } from '@/models/Character';
   styleUrl: './character-creator-rules.scss',
 })
 export class CharacterCreatorRules {
+  protected readonly locale = inject(LocaleService);
+
   rules = input.required<CharacterCreationRules>();
+  /** The overrides exist only for a stored character, so a new one does not
+   *  show a field it has nothing to put in. */
+  editing = input(true);
   ruleUpdated = output<CharacterCreationRules>();
 
   updateRule(
@@ -25,5 +31,20 @@ export class CharacterCreatorRules {
       ...this.rules(),
       [field]: value,
     });
+  }
+
+  /** An empty field clears the override, so the sheet goes back to its own
+   *  derivation. A negative or non-numeric entry is ignored. */
+  updateNumber(
+    field: 'armourClassOverride' | 'speedOverride',
+    value: string
+  ) {
+    if (value.trim() === '') {
+      this.ruleUpdated.emit({ ...this.rules(), [field]: undefined });
+      return;
+    }
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0) return;
+    this.ruleUpdated.emit({ ...this.rules(), [field]: Math.floor(number) });
   }
 }

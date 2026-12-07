@@ -3,22 +3,76 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 import type { ElectronApi } from '../shared/api/ElectronApi';
+import type { ImportProgress } from '../shared/packs/importPack';
+
+let nextImportId = 1;
 
 const api: ElectronApi = {
   rendererReady: () => ipcRenderer.send('renderer-ready'),
   database: {
     listAbilities: () => ipcRenderer.invoke('database:list-abilities'),
     listPacks: () => ipcRenderer.invoke('database:list-packs'),
-    importPack: (contents, options) =>
-      ipcRenderer.invoke('database:import-pack', contents, options),
-    exportPack: (slug) => ipcRenderer.invoke('database:export-pack', slug),
-    removePack: (slug) => ipcRenderer.invoke('database:remove-pack', slug),
+    getSettings: () => ipcRenderer.invoke('database:get-settings'),
+    setUiLocale: (locale) => ipcRenderer.invoke('database:set-ui-locale', locale),
+    setUiScheme: (scheme) => ipcRenderer.invoke('database:set-ui-scheme', scheme),
+    setUiAccent: (accent) => ipcRenderer.invoke('database:set-ui-accent', accent),
+    importPack: (contents, options, onProgress) => {
+      if (onProgress === undefined) {
+        return ipcRenderer.invoke('database:import-pack', contents, options);
+      }
+      const requestId = nextImportId++;
+      const listener = (
+        _event: unknown,
+        received: unknown,
+        progress: ImportProgress,
+      ): void => {
+        if (received === requestId) onProgress(progress);
+      };
+      ipcRenderer.on('database:import-progress', listener);
+      return ipcRenderer
+        .invoke('database:import-pack', contents, options, requestId)
+        .finally(() => {
+          ipcRenderer.removeListener('database:import-progress', listener);
+        });
+    },
+    exportPack: (slug, locale) => ipcRenderer.invoke('database:export-pack', slug, locale),
+    importTranslation: (contents, locale) =>
+      ipcRenderer.invoke('database:import-translation', contents, locale),
+    applyContentLanguage: (locale) =>
+      ipcRenderer.invoke('database:apply-content-language', locale),
+    removePack: (slug, locale) => ipcRenderer.invoke('database:remove-pack', slug, locale),
+    listCharacters: () => ipcRenderer.invoke('database:list-characters'),
+    loadCharacter: (uuid) => ipcRenderer.invoke('database:load-character', uuid),
+    loadSheet: (uuid) => ipcRenderer.invoke('database:load-sheet', uuid),
+    saveCombatState: (uuid, state) =>
+      ipcRenderer.invoke('database:save-combat-state', uuid, state),
+    saveCharacter: (character, locale) =>
+      ipcRenderer.invoke('database:save-character', character, locale),
+    createCustomItem: (input, locale) =>
+      ipcRenderer.invoke('database:create-custom-item', input, locale),
+    listItemFormOptions: () => ipcRenderer.invoke('database:list-weapon-options'),
+    deleteCharacter: (uuid) => ipcRenderer.invoke('database:delete-character', uuid),
+    exportCharacter: (uuid, locale) =>
+      ipcRenderer.invoke('database:export-character', uuid, locale),
+    importCharacter: (contents, options) =>
+      ipcRenderer.invoke('database:import-character', contents, options),
+    exportBundle: () => ipcRenderer.invoke('database:export-bundle'),
+    restoreBundle: (contents, locale) =>
+      ipcRenderer.invoke('database:restore-bundle', contents, locale),
+    listOrigins: () => ipcRenderer.invoke('database:list-origins'),
+    listClasses: () => ipcRenderer.invoke('database:list-classes'),
+    listCreationContent: () => ipcRenderer.invoke('database:list-creation-content'),
+    listPremades: () => ipcRenderer.invoke('database:list-premades'),
+    listClassOptions: (classRef) =>
+      ipcRenderer.invoke('database:list-class-options', classRef),
+    getSpeciesDetail: (speciesRef) =>
+      ipcRenderer.invoke('database:get-species-detail', speciesRef),
     sqliteVersion: () => ipcRenderer.invoke('database:sqlite-version'),
   },
-  packFiles: {
-    openPack: () => ipcRenderer.invoke('pack:open'),
-    savePack: (contents, suggestedName) =>
-      ipcRenderer.invoke('pack:save', contents, suggestedName),
+  jsonFiles: {
+    openJson: (locale) => ipcRenderer.invoke('file:open', locale),
+    saveJson: (contents, suggestedName, locale) =>
+      ipcRenderer.invoke('file:save', contents, suggestedName, locale),
   },
 };
 

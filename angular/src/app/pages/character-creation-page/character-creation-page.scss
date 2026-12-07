@@ -1,5 +1,174 @@
-.container {
-  width: 80%;
-  min-width: 280px;
-  margin-inline: auto;
+.creation {
+  padding-block-end: 1.5rem;
+}
+
+.creation-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font: var(--mat-sys-body-small);
+}
+
+.breadcrumb a {
+  color: var(--muted);
+  min-height: 2rem;
+  padding-inline: 0.5rem;
+}
+
+.identity {
+  padding-inline-start: calc(96px + 1.25rem);
+  font: var(--mat-sys-body-large);
+}
+
+.tabs-card {
+  padding: 0.35rem 1rem 1rem;
+}
+
+.build-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  margin-block-end: 0.85rem;
+}
+
+.build-mode button {
+  min-height: 2rem;
+  padding-inline: 0.5rem;
+}
+
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-block: 1rem;
+}
+
+.class-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.class-block > .hint {
+  margin: 0;
+  padding-inline: 0.25rem;
+}
+
+.class-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.class-actions .hint {
+  margin: 0;
+}
+
+.vitals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 2rem;
+  padding: 1rem 1.25rem;
+}
+
+.vital {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.vital-label {
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.vital strong {
+  font: var(--mat-sys-headline-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.vitals .hint {
+  flex-basis: 100%;
+}
+
+.action-bar {
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.action-status {
+  min-width: 0;
+}
+
+.action-status .muted,
+.action-status .ready {
+  font: var(--mat-sys-body-medium);
+}
+
+.ready {
+  color: var(--mat-sys-primary);
+}
+
+// Six step labels do not fit a phone. Pagination arrows hide two steps at a
+// time; a scrolling strip keeps all six reachable by swipe and shows the ones
+// next to the current step. The tab internals belong to Material, so the rules
+// pierce encapsulation deliberately.
+:host ::ng-deep .mat-mdc-tab-header-pagination {
+  display: none;
+}
+
+:host ::ng-deep .mat-mdc-tab-list {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+:host ::ng-deep .mat-mdc-tab-list::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .creation {
+    --page-gutter: 0.5rem;
+  }
+
+  .tabs-card {
+    padding-inline: 0.6rem;
+  }
+
+  .creation .card {
+    padding: 1rem;
+  }
+
+  .identity {
+    padding-inline-start: 0;
+  }
+
+  .action-bar {
+    bottom: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
 }

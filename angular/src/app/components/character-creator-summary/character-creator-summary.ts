@@ -1,7 +1,8 @@
-import { Component, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 
+import { LocaleService } from '@/locale/locale.service';
 import { CharacterBaseData } from '@/models/Character';
 
 @Component({
@@ -11,6 +12,8 @@ import { CharacterBaseData } from '@/models/Character';
   styleUrl: './character-creator-summary.scss',
 })
 export class CharacterCreatorSummary {
+  protected readonly locale = inject(LocaleService);
+
   baseData = input.required<CharacterBaseData>();
   dataUpdated = output<CharacterBaseData>();
 

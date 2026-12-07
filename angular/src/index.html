@@ -22,6 +22,157 @@
     />
   </head>
   <body>
-    <app-root></app-root>
+    <!-- Painted before Angular has parsed its bundle, so the window is never
+         blank while the renderer starts. App replaces it with the same boot
+         screen once the app boots. -->
+    <app-root>
+      <div class="boot-splash">
+        <p class="boot-splash__app">Ember Codex</p>
+        <h1 class="boot-splash__title" data-locale-en="Preparing the content…" data-locale-es="Preparando el contenido…">Preparing the content…</h1>
+        <p class="boot-splash__detail" data-locale-en="Opening the character database." data-locale-es="Abriendo la base de datos de personajes.">Opening the character database.</p>
+      </div>
+    </app-root>
+    <style>
+      html {
+        color-scheme: dark;
+      }
+      html[data-scheme='light'] {
+        color-scheme: light;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background-color: var(--mat-sys-surface, #1b1b1f);
+        color: var(--mat-sys-on-surface, #e6e1e5);
+      }
+      html[data-scheme='light'],
+      html[data-scheme='light'] body {
+        background-color: var(--mat-sys-surface, #fdfcff);
+        color: var(--mat-sys-on-surface, #1a1b1f);
+      }
+      .boot-splash {
+        display: flex;
+        min-height: 100dvh;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        padding: 1.5rem;
+        box-sizing: border-box;
+        text-align: center;
+        font-family: Roboto, sans-serif;
+      }
+      .boot-splash__app {
+        margin: 0;
+        font-size: 0.875rem;
+        font-weight: 500;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--mat-sys-primary, #ffb4a1);
+      }
+      html[data-scheme='light'] .boot-splash__app {
+        color: var(--mat-sys-primary, #9c3624);
+      }
+      .boot-splash__title {
+        margin: 0;
+        font-size: 1.5rem;
+        font-weight: 400;
+      }
+      .boot-splash__detail {
+        margin: 0;
+        color: var(--mat-sys-on-surface-variant, #c5c6d0);
+      }
+      html[data-scheme='light'] .boot-splash__detail {
+        color: var(--mat-sys-on-surface-variant, #44474e);
+      }
+    </style>
+    <script>
+      // This splash paints before any bundle has loaded, so it cannot read the
+      // catalogue. The keys and the language/theme rules mirror LocaleService
+      // and ThemeService: a stored choice wins, otherwise the browser's
+      // ordered language list decides, while dark and Ember are shipped
+      // defaults and a stored "system" resolves through matchMedia. The splash
+      // only reads storage; the services also store the choice. These two
+      // sentences are the only shipped copy the catalogue cannot reach.
+      try {
+        document.documentElement.setAttribute('data-scheme', pickScheme());
+        document.documentElement.setAttribute('data-accent', pickAccent());
+        var locale = pickLocale();
+        document.documentElement.lang = locale;
+        var translated = document.querySelectorAll('[data-locale-' + locale + ']');
+        for (var i = 0; i < translated.length; i++) {
+          translated[i].textContent = translated[i].getAttribute('data-locale-' + locale);
+        }
+      } catch (error) {
+        // A browser that refuses storage keeps the English splash.
+      }
+
+      function pickScheme() {
+        try {
+          var stored = localStorage.getItem('ember-codex.ui-scheme');
+          if (stored === null) {
+            stored = localStorage.getItem('ember-codex.ui-theme');
+          }
+          if (stored === 'system') {
+            if (typeof window.matchMedia !== 'function') return 'dark';
+            return window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+          }
+          if (stored === 'dark' || stored === 'light') return stored;
+        } catch (error) {
+          // Storage refused: the shipped black mode is the only choice left.
+        }
+        return 'dark';
+      }
+
+      function pickAccent() {
+        try {
+          var stored = localStorage.getItem('ember-codex.ui-accent');
+          var accents = [
+            'ember',
+            'rose',
+            'pastel-rose',
+            'arcane',
+            'pastel-arcane',
+            'grove',
+            'pastel-grove',
+            'storm',
+            'pastel-storm',
+            'dawn',
+            'pastel-dawn',
+            'tome',
+            'pastel-tome',
+            'blood-moon',
+            'basic',
+            'high-contrast',
+          ];
+          if (accents.indexOf(stored) !== -1) return stored;
+        } catch (error) {
+          // Storage refused: the shipped Ember theme is the only choice left.
+        }
+        return 'ember';
+      }
+
+      function pickLocale() {
+        var stored = null;
+        try {
+          stored = localStorage.getItem('ember-codex.ui-locale');
+        } catch (error) {
+          // Storage refused: the browser's languages decide.
+        }
+        if (stored === 'en' || stored === 'es') return stored;
+        var tags =
+          navigator.languages && navigator.languages.length
+            ? navigator.languages
+            : [navigator.language];
+        for (var i = 0; i < tags.length; i++) {
+          var base = String(tags[i]).split('-')[0].toLowerCase();
+          if (base === 'en' || base === 'es') return base;
+        }
+        return 'en';
+      }
+    </script>
   </body>
 </html>

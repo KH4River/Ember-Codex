@@ -1,0 +1,234 @@
+{
+  "format": "ember-codex.pack",
+  "formatVersion": 1,
+  "source": {
+    "key": "oracle",
+    "name": "The Oracle",
+    "version": "1.0.0",
+    "license": "CC-BY-4.0",
+    "attribution": "Original homebrew used as the pack-format sample, CC-BY-4.0"
+  },
+  "classes": [
+    {
+      "key": "oracle",
+      "name": "Oracle",
+      "hitDie": 8,
+      "spellcastingAbility": null,
+      "castingProgression": "none",
+      "slotRecovery": null,
+      "skills": [],
+      "tools": [],
+      "armourTypes": [],
+      "weaponCategories": [],
+      "features": [
+        {
+          "key": "oracle-cards",
+          "name": "Fate Cards",
+          "description": "You hold three cards of fate and regain them on a short rest.",
+          "level": 1,
+          "resources": [
+            {
+              "key": "fate-cards",
+              "name": "Fate Cards",
+              "max": [],
+              "maxByLevel": [
+                { "level": 1, "max": 3 },
+                { "level": 5, "max": 4 }
+              ],
+              "recovery": [{ "event": "short_rest" }, { "event": "long_rest" }]
+            },
+            {
+              "key": "thread-dice",
+              "name": "Thread Dice",
+              "max": [{ "kind": "manual" }],
+              "recovery": [{ "event": "long_rest" }]
+            }
+          ]
+        },
+        {
+          "key": "oracle-bolt",
+          "name": "Fate Bolt",
+          "description": "You hurl a bolt of force at a creature you can see.",
+          "level": 1,
+          "actions": [
+            {
+              "key": "fate-bolt",
+              "name": "Fate Bolt",
+              "activation": "action",
+              "costs": [{ "kind": "resource", "resource": "fate-cards", "amount": 1 }],
+              "steps": [
+                {
+                  "kind": "attack",
+                  "ability": "CHA",
+                  "proficient": true,
+                  "damage": [{ "dice": "1d8", "type": "force" }]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "oracle-whisper",
+          "name": "Whisper",
+          "description": "Ask the GM one question about the scene. The answer is prose.",
+          "level": 1,
+          "actions": [
+            {
+              "key": "whisper",
+              "name": "Whisper",
+              "activation": "manual",
+              "note": "Ask one question; the GM answers. The app cannot resolve it."
+            }
+          ]
+        },
+        {
+          "key": "oracle-veil",
+          "name": "Ember Veil",
+          "description": "A veil of sparks hides you for a minute. It needs your concentration.",
+          "level": 1,
+          "actions": [
+            {
+              "key": "ember-veil",
+              "name": "Ember Veil",
+              "activation": "action",
+              "steps": [
+                {
+                  "kind": "apply_effect",
+                  "name": "Ember Veil",
+                  "concentration": true,
+                  "duration": {
+                    "kind": "minutes",
+                    "amount": 1,
+                    "expiresOn": "turn_end"
+                  },
+                  "note": "Attack rolls against you have disadvantage."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "oracle-aura",
+          "name": "Sunlit Aura",
+          "description": "Warm light clings to your allies for a minute.",
+          "level": 1,
+          "actions": [
+            {
+              "key": "sunlit-aura",
+              "name": "Sunlit Aura",
+              "activation": "action",
+              "steps": [
+                {
+                  "kind": "apply_effect",
+                  "name": "Sunlit Aura",
+                  "duration": {
+                    "kind": "minutes",
+                    "amount": 1,
+                    "expiresOn": "turn_end"
+                  },
+                  "note": "Allies within 10 feet regain 1 hit point at the start of their turn."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "oracle-mantle",
+          "name": "Star Mantle",
+          "description": "A second veil of starlight, steadier than sparks. It needs your concentration.",
+          "level": 1,
+          "actions": [
+            {
+              "key": "star-mantle",
+              "name": "Star Mantle",
+              "activation": "action",
+              "steps": [
+                {
+                  "kind": "apply_effect",
+                  "name": "Star Mantle",
+                  "concentration": true,
+                  "duration": {
+                    "kind": "minutes",
+                    "amount": 10,
+                    "expiresOn": "turn_end"
+                  },
+                  "note": "You shed dim light in a 10-foot radius."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "oracle-thread",
+          "name": "Tools of the Thread",
+          "description": "You pick up the trade of whatever craft the thread puts in your hands.",
+          "level": 1,
+          "choices": [{ "key": "tool", "kind": "tool", "choose": 1 }]
+        },
+        {
+          "key": "oracle-gift",
+          "name": "Gift of the Thread",
+          "description": "The thread grants a blessing this version of the app cannot name.",
+          "level": 1,
+          "choices": [{ "key": "blessing", "kind": "blessing", "choose": 1 }]
+        }
+      ]
+    }
+  ],
+  "spells": [
+    {
+      "key": "thread-bolt",
+      "name": "Thread Bolt",
+      "spellLevel": 0,
+      "school": "evocation",
+      "castingTime": "Action",
+      "spellRange": "60 feet",
+      "duration": "Instantaneous",
+      "concentration": false,
+      "ritual": false,
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialCostCp": 0,
+      "description": "A needle of force follows the thread to its target.",
+      "attack": { "bonus": 0 },
+      "damage": [{ "dice": "1d8", "type": "force" }]
+    },
+    {
+      "key": "thread-hold",
+      "name": "Thread Hold",
+      "spellLevel": 1,
+      "school": "enchantment",
+      "castingTime": "Action",
+      "spellRange": "30 feet",
+      "duration": "1 minute",
+      "concentration": true,
+      "ritual": false,
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "materialCostCp": 0,
+      "description": "The thread pins a creature's will in place.",
+      "save": { "ability": "WIS" },
+      "damage": [{ "dice": "2d6", "type": "psychic" }]
+    }
+  ],
+  "items": [
+    {
+      "key": "thread-blade",
+      "name": "Thread Blade",
+      "weight": 3,
+      "costCp": 1500,
+      "requiresAttunement": false,
+      "isMagicalItem": true,
+      "description": "A finesse blade that pulls at the wound it makes.",
+      "weapon": {
+        "category": "martial_melee",
+        "damageDice": "1d8",
+        "damageType": "slashing",
+        "masteryProperty": "vex",
+        "properties": ["finesse"]
+      }
+    }
+  ]
+}

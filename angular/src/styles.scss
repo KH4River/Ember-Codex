@@ -1,17 +1,385 @@
-// Include theming for Angular Material with `mat.theme()`.
-// This Sass mixin will define CSS variables that are used for styling Angular Material
-// components according to the Material 3 design spec.
-// Learn more about theming and how to use it for your application's
-// custom components at https://material.angular.dev/guide/theming
+// Include theming for Angular Material with `mat.theme()`. This Sass mixin
+// defines the `--mat-sys-*` variables the app's layout and components use.
+@use 'sass:color';
+@use 'sass:map';
 @use '@angular/material' as mat;
+
+// Material's closest shipped palette is still a ripe orange. Ember is a
+// red-orange with burnt containers over a near-black, red-underlined neutral,
+// so it reads as a fire losing its heat rather than fruit.
+$ember-palette: map.merge(
+  mat.$orange-palette,
+  (
+    10: #3a0a05,
+    20: #5c150b,
+    25: #6b1c10,
+    30: #7b2416,
+    35: #8b2d1d,
+    40: #9c3624,
+    50: #bf4c31,
+    60: #df6546,
+    70: #ff8160,
+    80: #ffb4a1,
+    90: #ffdad0,
+    95: #ffede8,
+    98: #fff8f6,
+    99: #fffbff,
+    secondary: map.merge(
+      map.get(mat.$orange-palette, secondary),
+      (
+        10: #2b1512,
+        20: #432a25,
+        25: #4f352f,
+        30: #5b4039,
+        35: #684b44,
+        40: #75574f,
+        50: #906f66,
+        60: #ab887f,
+        70: #c8a29a,
+        80: #e5bdb4,
+        90: #ffdad0,
+        95: #ffede8,
+        98: #fff8f6,
+        99: #fffbff,
+      ),
+    ),
+    neutral: map.merge(
+      map.get(mat.$orange-palette, neutral),
+      (
+        4: #0f0b0a,
+        6: #140e0d,
+        10: #1a1110,
+        12: #1e1413,
+        17: #281c1a,
+        20: #2f2220,
+        22: #352725,
+        24: #3a2c29,
+        25: #3f302d,
+        30: #4b3c38,
+        35: #574742,
+        40: #63524d,
+        50: #7c6b65,
+        60: #97857f,
+        70: #b2a09a,
+        80: #cebab3,
+        87: #e0ccc5,
+        90: #ead8d1,
+        92: #f0ded7,
+        94: #f6e4dd,
+        95: #f9e7e0,
+        96: #fcebe4,
+        98: #fff8f6,
+        99: #fffbff,
+      ),
+    ),
+    neutral-variant: map.merge(
+      map.get(mat.$orange-palette, 'neutral-variant'),
+      (
+        10: #29120c,
+        20: #402b23,
+        25: #4c362e,
+        30: #584139,
+        35: #654c43,
+        40: #72584f,
+        50: #8c7066,
+        60: #a78a7f,
+        70: #c3a499,
+        80: #dfbfb3,
+        90: #fcdad0,
+        95: #ffede8,
+        98: #fff8f6,
+        99: #fffbff,
+      ),
+    ),
+  ),
+);
+
+// Material ships no brown palette, and Tome should not be a second Ember. The
+// primary tones are sepia; the secondary, neutral and error tones stay warm.
+$tome-palette: map.merge(
+  mat.$orange-palette,
+  (
+    10: #2a1a10,
+    20: #412c1e,
+    25: #4d3627,
+    30: #5a4030,
+    35: #664a3a,
+    40: #735545,
+    50: #8d6c5b,
+    60: #a88572,
+    70: #c49f8b,
+    80: #e1baa5,
+    90: #ffe0cd,
+    95: #ffede4,
+    98: #fff8f5,
+    99: #fffbff,
+  ),
+);
+
+// Blood Moon is an oxblood crimson, darker and cooler than Ember and less pink
+// than Rose, over a near-black neutral with a wine undertone.
+$blood-moon-palette: map.merge(
+  mat.$red-palette,
+  (
+    10: #3b060d,
+    20: #5c0f19,
+    25: #6b1621,
+    30: #7b1e2a,
+    35: #8b2633,
+    40: #9b2f3c,
+    50: #bd4554,
+    60: #de5f6d,
+    70: #ff7f8b,
+    80: #ffb1b9,
+    90: #ffd9dd,
+    95: #ffedee,
+    98: #fff8f8,
+    99: #fffbff,
+    secondary: map.merge(
+      map.get(mat.$red-palette, secondary),
+      (
+        10: #2b1518,
+        20: #432a2e,
+        25: #4f3539,
+        30: #5b4044,
+        35: #684b4f,
+        40: #75575b,
+        50: #906f74,
+        60: #ab888d,
+        70: #c8a2a6,
+        80: #e5bdc0,
+        90: #ffdadc,
+        95: #ffedee,
+        98: #fff8f8,
+        99: #fffbff,
+      ),
+    ),
+    neutral: map.merge(
+      map.get(mat.$red-palette, neutral),
+      (
+        4: #0f0a0b,
+        6: #150d0e,
+        10: #1b1113,
+        12: #201417,
+        17: #2a1c1f,
+        20: #312225,
+        22: #37272a,
+        24: #3c2b2e,
+        25: #413034,
+        30: #4d3b3f,
+        35: #59464a,
+        40: #655156,
+        50: #7e6a6e,
+        60: #998489,
+        70: #b4a0a4,
+        80: #d0bbbf,
+        87: #e2cfd2,
+        90: #ecd9dc,
+        92: #f2dfe2,
+        94: #f8e5e7,
+        95: #fbe7e9,
+        96: #feebec,
+        98: #fff8f8,
+        99: #fffbff,
+      ),
+    ),
+    neutral-variant: map.merge(
+      map.get(mat.$red-palette, 'neutral-variant'),
+      (
+        10: #291214,
+        20: #402b2e,
+        25: #4c3639,
+        30: #584144,
+        35: #654c4f,
+        40: #72585b,
+        50: #8c7073,
+        60: #a78a8e,
+        70: #c3a4a7,
+        80: #dfbfc2,
+        90: #fcdadc,
+        95: #ffedee,
+        98: #fff8f8,
+        99: #fffbff,
+      ),
+    ),
+  ),
+);
+
+// Material's yellow is chartreuse, not gold. Dawn is its own amber palette with
+// warm sand neutrals, so it stays golden instead of drifting green.
+$dawn-palette: map.merge(
+  mat.$orange-palette,
+  (
+    10: #2b1d00,
+    20: #463000,
+    25: #543a00,
+    30: #624500,
+    35: #715000,
+    40: #805b00,
+    50: #9f7300,
+    60: #bf8c00,
+    70: #e0a600,
+    80: #ffc247,
+    90: #ffdf9e,
+    95: #ffefd2,
+    98: #fff9ef,
+    99: #fffbff,
+    secondary: map.merge(
+      map.get(mat.$orange-palette, secondary),
+      (
+        10: #2b2110,
+        20: #423621,
+        25: #4d412b,
+        30: #594d36,
+        35: #665941,
+        40: #735f4b,
+        50: #8d7863,
+        60: #a8927c,
+        70: #c4ad96,
+        80: #e0c8b0,
+        90: #fde3c9,
+        95: #ffeeda,
+        98: #fff8f2,
+        99: #fffbff,
+      ),
+    ),
+    neutral: map.merge(
+      map.get(mat.$orange-palette, neutral),
+      (
+        4: #0f0d09,
+        6: #14110d,
+        10: #1a1713,
+        12: #1f1b16,
+        17: #29251f,
+        20: #302b24,
+        22: #363129,
+        24: #3b352d,
+        25: #403a32,
+        30: #4c453d,
+        35: #585149,
+        40: #645c53,
+        50: #7d756c,
+        60: #988f86,
+        70: #b3aaa0,
+        80: #cfc5bb,
+        87: #e1d7cc,
+        90: #eae0d6,
+        92: #f0e6dc,
+        94: #f6ece2,
+        95: #f9efe5,
+        96: #fcf2e9,
+        98: #fff8f2,
+        99: #fffbff,
+      ),
+    ),
+    neutral-variant: map.merge(
+      map.get(mat.$orange-palette, 'neutral-variant'),
+      (
+        10: #291e0c,
+        20: #403021,
+        25: #4c3b2b,
+        30: #584636,
+        35: #655341,
+        40: #725e4b,
+        50: #8c7661,
+        60: #a7907a,
+        70: #c3aa93,
+        80: #dfc5ad,
+        90: #fce0c6,
+        95: #ffeeda,
+        98: #fff8f2,
+        99: #fffbff,
+      ),
+    ),
+  ),
+);
+
+// A pastel theme is one hue, and its page is a picked colour rather than a tint
+// of a neutral. Material's neutral family is near-achromatic, which is why
+// every base accent shares Ember's cream; here the seed, lifted toward white,
+// is the light-scheme page, and the cards, borders and text are derived from
+// it. The dark scheme is the same hue at page-black lightness, so the theme
+// keeps its identity with the lights off.
+@function pastel-scheme($seed) {
+  $hue: color.channel($seed, 'hue', $space: hsl);
+  // The picked colour untouched reads as a saturated block, so the page keeps
+  // the hue and is the seed mixed 30% toward white.
+  $page: color.mix(#ffffff, $seed, 30%);
+  // The accent ink is dark enough to clear 4.5:1 on every one of these pages,
+  // because links, focus rings and accent values are painted with it.
+  $accent: hsl($hue, 30%, 30%);
+  $pale: hsl($hue, 30%, 80%);
+  $container: hsl($hue, 30%, 90%);
+  $dark-container: hsl($hue, 30%, 30%);
+  $on-container: hsl($hue, 30%, 12%);
+  $deep: hsl($hue, 26%, 10%);
+  $deep-ink: hsl($hue, 60%, 93%);
+  $deep-muted: hsl($hue, 28%, 78%);
+  $deep-line: hsl($hue, 24%, 33%);
+  @return (
+    // The page is the lifted seed and the cards are the seed near white, so
+    // body text stays crisp and the 1px border carries the separation.
+    background: light-dark($page, $deep),
+    surface: light-dark($page, $deep),
+    surface-container-lowest: light-dark(color.mix(#ffffff, $seed, 94%), hsl($hue, 26%, 7%)),
+    surface-container-low: light-dark(color.mix(#ffffff, $seed, 88%), hsl($hue, 26%, 11%)),
+    surface-container: light-dark(color.mix(#ffffff, $seed, 80%), hsl($hue, 26%, 14%)),
+    surface-container-high: light-dark(color.mix(#ffffff, $seed, 64%), hsl($hue, 26%, 17%)),
+    surface-container-highest: light-dark(color.mix(#ffffff, $seed, 52%), hsl($hue, 26%, 20%)),
+    surface-variant: light-dark(color.mix(#ffffff, $seed, 55%), hsl($hue, 24%, 23%)),
+    on-background: light-dark(hsl($hue, 40%, 14%), $deep-ink),
+    on-surface: light-dark(hsl($hue, 40%, 14%), $deep-ink),
+    on-surface-variant: light-dark(hsl($hue, 22%, 27%), $deep-muted),
+    outline: light-dark(hsl($hue, 28%, 46%), hsl($hue, 24%, 55%)),
+    outline-variant: light-dark(hsl($hue, 40%, 64%), $deep-line),
+    inverse-surface: light-dark(hsl($hue, 30%, 15%), hsl($hue, 60%, 92%)),
+    inverse-on-surface: light-dark(hsl($hue, 55%, 94%), hsl($hue, 30%, 14%)),
+    primary: light-dark($accent, $pale),
+    on-primary: light-dark(#ffffff, hsl($hue, 30%, 20%)),
+    primary-container: light-dark($container, $dark-container),
+    on-primary-container: light-dark($on-container, $pale),
+    primary-fixed: light-dark($container, $container),
+    primary-fixed-dim: light-dark($pale, $pale),
+    on-primary-fixed: light-dark($on-container, $on-container),
+    on-primary-fixed-variant: light-dark($dark-container, $dark-container),
+    inverse-primary: light-dark($pale, $accent),
+    surface-tint: light-dark($accent, $pale),
+    // Secondary and tertiary follow primary: these themes are one hue, and the
+    // app's only secondary surface is a single badge.
+    secondary: light-dark($accent, $pale),
+    on-secondary: light-dark(#ffffff, hsl($hue, 30%, 20%)),
+    secondary-container: light-dark($container, $dark-container),
+    on-secondary-container: light-dark($on-container, $pale),
+    tertiary: light-dark($accent, $pale),
+    on-tertiary: light-dark(#ffffff, hsl($hue, 30%, 20%)),
+    tertiary-container: light-dark($container, $dark-container),
+    on-tertiary-container: light-dark($on-container, $pale),
+    tertiary-fixed: light-dark($container, $container),
+    tertiary-fixed-dim: light-dark($pale, $pale),
+    on-tertiary-fixed: light-dark($on-container, $on-container),
+    on-tertiary-fixed-variant: light-dark($dark-container, $dark-container),
+  );
+}
 
 html {
   height: 100%;
+  // Material's system tokens are `light-dark()` pairs. Dark is the shipped
+  // default; ThemeService switches this attribute before the app paints.
+  color-scheme: dark;
+  // The html canvas shows through when the page rubber-bands on a phone. It
+  // must carry the theme surface, not the webview's default white, and the
+  // overscroll itself is a phone gesture that reveals nothing here.
+  background-color: var(--mat-sys-surface);
+  overscroll-behavior-y: none;
+  // A page never scrolls sideways. A surface that genuinely needs it (tabs,
+  // a wide table) owns its own overflow container.
+  overflow-x: clip;
+  // Ember is the base theme: every other accent overrides only its colour
+  // tokens, so typography and density are defined once.
   @include mat.theme(
     (
       color: (
-        primary: mat.$azure-palette,
-        tertiary: mat.$blue-palette,
+        primary: $ember-palette,
       ),
       typography: Roboto,
       density: 0,
@@ -19,25 +387,220 @@ html {
   );
 }
 
-body {
-  // Default the application to a light color theme. This can be changed to
-  // `dark` to enable the dark color theme, or to `light dark` to defer to the
-  // user's system settings.
-  color-scheme: dark light;
+html[data-scheme='light'] {
+  color-scheme: light;
+}
 
-  // Set a default background, font and text colors for the application using
-  // Angular Material's system-level CSS variables. Learn more about these
-  // variables at https://material.angular.dev/guide/system-variables
+html[data-accent='rose'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$rose-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='pastel-rose'] {
+  @include mat.theme-overrides(pastel-scheme(#ffb7ce));
+}
+
+html[data-accent='arcane'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$violet-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='pastel-arcane'] {
+  @include mat.theme-overrides(pastel-scheme(#e4c1f9));
+}
+
+html[data-accent='grove'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$green-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='pastel-grove'] {
+  @include mat.theme-overrides(pastel-scheme(#d0e8b5));
+}
+
+html[data-accent='storm'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$cyan-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='pastel-storm'] {
+  @include mat.theme-overrides(pastel-scheme(#c3e4f7));
+}
+
+html[data-accent='dawn'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: $dawn-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='pastel-dawn'] {
+  @include mat.theme-overrides(pastel-scheme(#fff1b5));
+}
+
+html[data-accent='tome'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: $tome-palette,
+      ),
+    )
+  );
+}
+
+html[data-accent='pastel-tome'] {
+  @include mat.theme-overrides(pastel-scheme(#f5e6d3));
+}
+
+html[data-accent='blood-moon'] {
+  @include mat.theme(
+    (
+      color: (
+        primary: $blood-moon-palette,
+      ),
+    )
+  );
+}
+
+/* Basic is an ordinary neutral theme; High contrast is the accessibility
+   variant. Both override the system tokens directly so they do not inherit the
+   warm Ember surfaces or the error palette's surroundings. */
+html[data-accent='basic'] {
+  @include mat.theme-overrides(
+    (
+      primary: light-dark(#3f3f3f, #d6d6d6),
+      on-primary: light-dark(#ffffff, #1a1a1a),
+      primary-container: light-dark(#e3e3e3, #4a4a4a),
+      on-primary-container: light-dark(#1a1a1a, #e3e3e3),
+      primary-fixed: light-dark(#e3e3e3, #4a4a4a),
+      primary-fixed-dim: light-dark(#c6c6c6, #5e5e5e),
+      on-primary-fixed: light-dark(#1a1a1a, #e3e3e3),
+      on-primary-fixed-variant: light-dark(#4a4a4a, #c6c6c6),
+      secondary: light-dark(#5a5a5a, #c4c4c4),
+      on-secondary: light-dark(#ffffff, #1a1a1a),
+      secondary-container: light-dark(#e8e8e8, #3a3a3a),
+      on-secondary-container: light-dark(#1a1a1a, #e8e8e8),
+      tertiary: light-dark(#5a5a5a, #c4c4c4),
+      on-tertiary: light-dark(#ffffff, #1a1a1a),
+      tertiary-container: light-dark(#e8e8e8, #3a3a3a),
+      on-tertiary-container: light-dark(#1a1a1a, #e8e8e8),
+      background: light-dark(#fafafa, #121212),
+      on-background: light-dark(#1a1a1a, #e6e6e6),
+      surface: light-dark(#fafafa, #121212),
+      on-surface: light-dark(#1a1a1a, #e6e6e6),
+      surface-variant: light-dark(#e0e0e0, #303030),
+      on-surface-variant: light-dark(#4a4a4a, #b8b8b8),
+      surface-container-lowest: light-dark(#ffffff, #0d0d0d),
+      surface-container-low: light-dark(#f5f5f5, #171717),
+      surface-container: light-dark(#f0f0f0, #1c1c1c),
+      surface-container-high: light-dark(#e8e8e8, #262626),
+      surface-container-highest: light-dark(#e0e0e0, #303030),
+      outline: light-dark(#6e6e6e, #9a9a9a),
+      outline-variant: light-dark(#c8c8c8, #4a4a4a),
+      inverse-surface: light-dark(#2e2e2e, #e6e6e6),
+      inverse-on-surface: light-dark(#f5f5f5, #1a1a1a),
+      inverse-primary: light-dark(#d6d6d6, #3f3f3f),
+      surface-tint: light-dark(#3f3f3f, #d6d6d6),
+    )
+  );
+}
+
+html[data-accent='high-contrast'] {
+  @include mat.theme-overrides(
+    (
+      primary: light-dark(#000000, #ffffff),
+      on-primary: light-dark(#ffffff, #000000),
+      primary-container: light-dark(#e6e6e6, #1a1a1a),
+      on-primary-container: light-dark(#000000, #ffffff),
+      primary-fixed: light-dark(#e6e6e6, #1a1a1a),
+      primary-fixed-dim: light-dark(#b0b0b0, #4a4a4a),
+      on-primary-fixed: light-dark(#000000, #ffffff),
+      on-primary-fixed-variant: light-dark(#1a1a1a, #e6e6e6),
+      secondary: light-dark(#000000, #ffffff),
+      on-secondary: light-dark(#ffffff, #000000),
+      secondary-container: light-dark(#e6e6e6, #1a1a1a),
+      on-secondary-container: light-dark(#000000, #ffffff),
+      tertiary: light-dark(#000000, #ffffff),
+      on-tertiary: light-dark(#ffffff, #000000),
+      tertiary-container: light-dark(#e6e6e6, #1a1a1a),
+      on-tertiary-container: light-dark(#000000, #ffffff),
+      background: light-dark(#ffffff, #000000),
+      on-background: light-dark(#000000, #ffffff),
+      surface: light-dark(#ffffff, #000000),
+      on-surface: light-dark(#000000, #ffffff),
+      surface-variant: light-dark(#ffffff, #000000),
+      on-surface-variant: light-dark(#1a1a1a, #e6e6e6),
+      surface-container-lowest: light-dark(#ffffff, #000000),
+      surface-container-low: light-dark(#ffffff, #000000),
+      surface-container: light-dark(#ffffff, #000000),
+      surface-container-high: light-dark(#ffffff, #000000),
+      surface-container-highest: light-dark(#ffffff, #000000),
+      outline: light-dark(#000000, #ffffff),
+      outline-variant: light-dark(#000000, #ffffff),
+      inverse-surface: light-dark(#000000, #ffffff),
+      inverse-on-surface: light-dark(#ffffff, #000000),
+      inverse-primary: light-dark(#ffffff, #000000),
+      surface-tint: light-dark(#000000, #ffffff),
+    )
+  );
+}
+
+:root {
+  --page-width: 1120px;
+  --page-gutter: clamp(1rem, 4vw, 2rem);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --gap-sm: 0.5rem;
+  --gap-md: 1rem;
+  --gap-lg: 1.5rem;
+  --surface: var(--mat-sys-surface-container);
+  --surface-raised: var(--mat-sys-surface-container-high);
+  --line: var(--mat-sys-outline-variant);
+  --muted: var(--mat-sys-on-surface-variant);
+  // State colours keep their meaning under every accent and mode.
+  --heal: light-dark(#1b6b32, #7bd88c);
+  --damage: var(--mat-sys-error);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
-
-  // Reset the user agent margin.
   margin: 0;
-  height: 100%;
+  min-height: 100%;
+  overscroll-behavior-y: none;
+  -webkit-font-smoothing: antialiased;
 }
-
-/* You can add global styles to this file, and also import other style files */
 
 html,
 body,
@@ -48,8 +611,187 @@ h2,
 h3,
 h4,
 h5,
-h6,
-ul {
+h6 {
   margin: 0;
   padding: 0;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+a {
+  color: var(--mat-sys-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+// ---- Shared page furniture ----
+
+.page {
+  width: min(var(--page-width), calc(100% - 2 * var(--page-gutter)));
+  margin-inline: auto;
+  padding-block: var(--gap-lg);
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  margin-block-end: var(--gap-lg);
+}
+
+.page-title {
+  font: var(--mat-sys-headline-small);
+  letter-spacing: -0.01em;
+}
+
+.page-subtitle {
+  color: var(--muted);
+  max-width: 62ch;
+  margin-block-start: 0.25rem;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--gap-lg);
+}
+
+.card-title {
+  font: var(--mat-sys-title-medium);
+  margin-block-end: 0.35rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.hint {
+  color: var(--muted);
+  font: var(--mat-sys-body-small);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: var(--mat-sys-label-medium);
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  margin-block-end: var(--gap-md);
+}
+
+.problems {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+  margin-block-end: var(--gap-md);
+  list-style: none;
+}
+
+.problems li::before {
+  content: '•';
+  margin-inline-end: 0.5rem;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-md);
+  padding: var(--gap-lg);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+}
+
+// ---- Dice ----
+// A die carries its silhouette as a class (`die-d8`), because the roll that
+// prints it knows the size only at run time. These live here rather than in
+// the sheet so the shape is a primitive, not sheet furniture.
+
+.die {
+  display: grid;
+  place-items: center;
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 4px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: var(--mat-sys-title-large);
+  font-variant-numeric: tabular-nums;
+  clip-path: polygon(8% 0, 92% 0, 100% 50%, 92% 100%, 8% 100%, 0 50%);
+}
+
+.die-d4 {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  padding-block-start: 0.5rem;
+}
+
+.die-d6 {
+  border-radius: 6px;
+  clip-path: none;
+}
+
+.die-d8 {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.die-d10 {
+  clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%);
+}
+
+.die-d12 {
+  clip-path: polygon(50% 0, 95% 26%, 95% 74%, 50% 100%, 5% 74%, 5% 26%);
+}
+
+.die-d20 {
+  clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+}
+
+.roll-layer.rolling .die {
+  animation: tumble 140ms linear infinite;
+}
+
+@keyframes tumble {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(12deg) scale(0.94);
+  }
+  100% {
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-layer.rolling .die {
+    animation: none;
+  }
 }

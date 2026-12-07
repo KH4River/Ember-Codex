@@ -1,0 +1,11 @@
+.authoring-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  max-width: 46rem;
+}
+
+.saved {
+  margin: 0;
+  color: var(--heal);
+}

@@ -1,7 +1,27 @@
-<nav>
-  <h1 class="title">Ember Codex</h1>
+<nav [attr.aria-label]="locale.t({ key: 'nav.main' })">
+  <a class="brand" routerLink="/">
+    <span class="mark" aria-hidden="true">EC</span>
+    <span>Ember Codex</span>
+  </a>
+
+  <span class="spacer"></span>
+
   <div class="links">
-    <a mat-button routerLink="/characters">Characters</a>
-    <a mat-button routerLink="/packs">Packs</a>
+    <a mat-button routerLink="/characters" routerLinkActive="active">
+      {{ locale.t({ key: 'nav.characters' }) }}
+    </a>
+    <a mat-button routerLink="/packs" routerLinkActive="active">
+      {{ locale.t({ key: 'nav.packs' }) }}
+    </a>
+    <a mat-button routerLink="/creation" routerLinkActive="active">
+      {{ locale.t({ key: 'nav.creation' }) }}
+    </a>
+    <a mat-button routerLink="/settings" routerLinkActive="active">
+      {{ locale.t({ key: 'nav.settings' }) }}
+    </a>
   </div>
+
+  <a matButton="filled" routerLink="/character/new" class="cta">
+    {{ locale.t({ key: 'nav.newCharacter' }) }}
+  </a>
 </nav>

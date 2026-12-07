@@ -1,0 +1,575 @@
+import type { MessageRef } from '../i18n/messages';
+import type { AbilityCode, ArmourType, PackRollCondition } from '../models/ContentPack';
+import type {
+  Character,
+  CharacterAbility,
+  CharacterAsiBonus,
+  CharacterBackgroundAsi,
+} from '../models/Character';
+import { ABILITY_CODES } from '../models/Character';
+import type {
+  EffectRollScope,
+  SenseKind,
+  SheetData,
+  SheetDerived,
+  SheetEffect,
+  SheetEffectArmourClass,
+  SheetEffectRollModifier,
+  SheetItemContent,
+  SheetSense,
+  SheetSpeed,
+  SpeedKind,
+} from '../models/Sheet';
+
+/** Rules-derived values that must not be typed in by the player: saving-throw
+ *  proficiency and hit points come from the chosen class and ability scores. */
+
+/** The final score from one base score and its two bonus sources. */
+export function effectiveAbilityScoreFor(
+  ability: AbilityCode,
+  base: number,
+  backgroundAsi: readonly CharacterBackgroundAsi[],
+  asiBonuses: readonly CharacterAsiBonus[],
+): number {
+  const background = bonusFor(backgroundAsi, ability);
+  const asi = bonusFor(asiBonuses, ability);
+  return base + background + asi;
+}
+
+function bonusFor(
+  bonuses: readonly { ability: AbilityCode; bonus: number }[],
+  ability: AbilityCode,
+): number {
+  return bonuses
+    .filter((entry) => entry.ability === ability)
+    .reduce((sum, entry) => sum + entry.bonus, 0);
+}
+
+/** The final score: the base, the background bonuses, every ASI bonus and the
+ *  modifiers the character's own effects contribute. An effect's `amount` is
+ *  a modifier delta, so it moves the score by twice that many points. */
+export function effectiveAbilityScore(
+  character: Character,
+  ability: AbilityCode,
+  effects: readonly SheetEffect[] = [],
+): number {
+  const base = character.abilities.find((entry) => entry.ability === ability)?.base ?? 10;
+  let score = effectiveAbilityScoreFor(
+    ability,
+    base,
+    character.backgroundAsi,
+    character.asiBonuses,
+  );
+  const chosen = character.featureChoices
+    .filter((pick) => 'ability' in pick.payload && pick.payload.ability === ability)
+    .reduce((sum, pick) => sum + (pick.bonus ?? 0), 0);
+  if (chosen > 0) score = Math.min(20, score + chosen);
+  for (const effect of effects) {
+    for (const modifier of effect.abilityModifiers) {
+      if (modifier.ability !== ability) continue;
+      if (modifier.amount === 0) continue;
+      if (score >= modifier.maxScore) continue;
+      score = Math.min(modifier.maxScore, score + modifier.amount * 2);
+    }
+  }
+  return score;
+}
+
+export function abilityModifier(score: number): number {
+  return Math.floor((score - 10) / 2);
+}
+
+/** 2024: level 1 is the class die plus the CON modifier. Each level after that
+ *  adds the fixed value (half the die + 1) plus CON. */
+export function derivedHpMax(character: Character, hitDie: number, level: number): number {
+  const max = derivedHpMaxForClasses(character, [{ hitDie, level }]);
+  if (max === null) return 1;
+  return max;
+}
+
+/** The same rule across classes: the first class's first level takes the full
+ *  die, and every other class level -- including all of a second class -- takes
+ *  the fixed value. */
+export function derivedHpMaxForClasses(
+  character: Character,
+  classes: readonly { hitDie: number; level: number }[],
+): number | null {
+  const chosen = classes.filter((entry) => entry.level > 0);
+  const first = chosen[0];
+  if (first === undefined) return null;
+
+  const modifier = abilityModifier(effectiveAbilityScore(character, 'CON'));
+  const firstLevel = Math.max(1, first.hitDie + modifier);
+  const firstExtraLevels = Math.max(0, first.level - 1);
+  let max = firstLevel + firstExtraLevels * perLevelHp(first.hitDie, modifier);
+  for (const entry of chosen.slice(1)) {
+    max += entry.level * perLevelHp(entry.hitDie, modifier);
+  }
+  return max;
+}
+
+function perLevelHp(hitDie: number, modifier: number): number {
+  return Math.max(1, Math.floor(hitDie / 2) + 1 + modifier);
+}
+
+/** A class grants exactly its own saving-throw proficiencies; the player does
+ *  not choose them. Features that grant more are content-level and not part of
+ *  the level-1 creation step. */
+export function applyClassSavingThrows(
+  abilities: readonly CharacterAbility[],
+  savingThrows: readonly AbilityCode[],
+): CharacterAbility[] {
+  const proficient = new Set(savingThrows);
+  return abilities.map((ability) => ({
+    ...ability,
+    proficient: proficient.has(ability.ability),
+  }));
+}
+
+/** 2024 proficiency: +2, then +1 at levels 5, 9, 13 and 17. */
+export function proficiencyBonusFor(level: number): number {
+  return 2 + Math.floor((Math.max(1, level) - 1) / 4);
+}
+
+/** What the sheet displays. Everything here is computed from the character and
+ *  the content definitions `loadSheet` supplies; the component does no rules. */
+export function deriveSheet(sheet: SheetData): SheetDerived {
+  const character = sheet.character;
+  const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
+  const proficiencyBonus = proficiencyBonusFor(level);
+  const effects = liveEffects(sheet);
+  const score = (ability: AbilityCode): number =>
+    effectiveAbilityScore(character, ability, effects);
+  const abilityScores = Object.fromEntries(
+    ABILITY_CODES.map((ability) => [ability, score(ability)]),
+  ) as Record<AbilityCode, number>;
+  const context = (proficient: boolean): RollContext => ({
+    proficiencyBonus,
+    proficient,
+    abilityScores,
+    level,
+  });
+  const dexterity = abilityModifier(score('DEX'));
+  const baseArmourClass = armourClass(character, sheet.items, dexterity, effects, score);
+  const baseSpeed = speedWithEffects(sheet.speed, effects);
+  const speeds = speedsWithEffects(sheet.speed, effects);
+  const shownSpeeds = speeds.map((entry) => {
+    if (entry.kind !== 'walk' || character.rules.speedOverride === null) return entry;
+    return { kind: entry.kind, value: character.rules.speedOverride };
+  });
+
+  const skills = sheet.skills.map((skill) => {
+    const pick = character.skills.find((entry) => entry.skill === skill.ref);
+    const modifier = abilityModifier(score(skill.ability));
+    const proficient = pick?.proficient === true || pick?.expertise === true;
+    let total = modifier;
+    if (pick?.proficient === true) total += proficiencyBonus;
+    if (pick?.expertise === true) total += proficiencyBonus;
+    total += effectRollBonus(
+      effects,
+      ['ability_check', 'skill_check'],
+      skill.ability,
+      context(proficient),
+    ).modifier;
+    return {
+      ref: skill.ref,
+      name: skill.name,
+      ability: skill.ability,
+      proficient: pick?.proficient === true,
+      expertise: pick?.expertise === true,
+      modifier: total,
+    };
+  });
+
+  /** Whether the initiative roll already adds a proficiency bonus, which is
+   *  what Alert gives it. A half-proficiency row (Jack of All Trades) must not
+   *  stack on that. */
+  const initiativeProficient = effects.some((effect) =>
+    effect.rollModifiers.some(
+      (roll) =>
+        roll.scope === 'initiative' &&
+        roll.kind === 'proficiency' &&
+        (roll.when === null || conditionHolds(roll.when, context(false))),
+    ),
+  );
+  /** Initiative is a DEX ability check, and one you cannot be proficient in
+   *  except through a feat, so a skill-check row such as Jack of All Trades
+   *  reaches it unless Alert already supplies the proficiency bonus. */
+  const initiative =
+    dexterity +
+    effectRollBonus(
+      effects,
+      ['initiative', 'ability_check', 'skill_check'],
+      'DEX',
+      context(initiativeProficient),
+    ).modifier;
+
+  return {
+    proficiencyBonus,
+    armourClass: character.rules.armourClassOverride ?? baseArmourClass,
+    armourClassBase: baseArmourClass,
+    initiative,
+    initiativeProficient,
+    speed: character.rules.speedOverride ?? baseSpeed,
+    speedBase: baseSpeed,
+    speeds: shownSpeeds,
+    senses: sensesWithEffects(effects),
+    saves: savingThrows(character, proficiencyBonus, effects, context),
+    skills,
+    passives: skills.map((skill) => ({
+      ref: skill.ref,
+      name: skill.name,
+      value: 10 + skill.modifier,
+    })),
+    spellcasting: spellcasting(sheet, proficiencyBonus, effects, context),
+  };
+}
+
+/** The effects that are always on, plus the ones an open active row names. A
+ *  timed effect is read into `sheet.effects` only while its row exists, and
+ *  `requiresActive` keeps a hand-built sheet honest: closed means off. */
+export function liveEffects(sheet: SheetData): SheetEffect[] {
+  const open = new Set<string>();
+  for (const active of sheet.activeEffects) {
+    if (active.effect !== null) open.add(active.effect);
+  }
+  return sheet.effects.filter((effect) => !effect.requiresActive || open.has(effect.ref));
+}
+
+/** A speed effect adds to the species base; a manual override wins above. */
+export function speedWithEffects(
+  baseSpeed: number | null,
+  effects: readonly SheetEffect[],
+): number | null {
+  if (baseSpeed === null) return null;
+  let delta = 0;
+  for (const effect of effects) {
+    for (const speed of effect.speeds) {
+      if (speed.kind !== 'walk') continue;
+      delta += speed.delta;
+    }
+  }
+  return Math.max(0, baseSpeed + delta);
+}
+
+const SPEED_KINDS: readonly SpeedKind[] = ['fly', 'climb', 'swim', 'hover'];
+
+/** Every movement mode an effect names, as the Speed it reaches: a mode's row
+ *  is a delta from the creature's Speed, so Roving's Climb and Swim are 0. */
+export function speedsWithEffects(
+  baseSpeed: number | null,
+  effects: readonly SheetEffect[],
+): SheetSpeed[] {
+  const walk = speedWithEffects(baseSpeed, effects);
+  if (walk === null) return [];
+  const rows: SheetSpeed[] = [{ kind: 'walk', value: walk }];
+  for (const kind of SPEED_KINDS) {
+    let present = false;
+    let delta = 0;
+    for (const effect of effects) {
+      for (const speed of effect.speeds) {
+        if (speed.kind !== kind) continue;
+        present = true;
+        delta += speed.delta;
+      }
+    }
+    if (!present) continue;
+    rows.push({ kind, value: Math.max(0, walk + delta) });
+  }
+  return rows;
+}
+
+const SENSE_KINDS: readonly SenseKind[] = [
+  'darkvision',
+  'blindsight',
+  'tremorsense',
+  'truesight',
+];
+
+/** The highest range the character has for each sense. */
+export function sensesWithEffects(
+  effects: readonly SheetEffect[],
+): SheetSense[] {
+  const ranges = new Map<SenseKind, number>();
+  for (const effect of effects) {
+    for (const sense of effect.senses) {
+      const current = ranges.get(sense.kind) ?? 0;
+      if (sense.rangeFeet > current) ranges.set(sense.kind, sense.rangeFeet);
+    }
+  }
+  const rows: SheetSense[] = [];
+  for (const kind of SENSE_KINDS) {
+    const range = ranges.get(kind);
+    if (range === undefined) continue;
+    rows.push({ kind, rangeFeet: range });
+  }
+  return rows;
+}
+
+/** The lowest critical threshold an owned effect declares; 20 when none does. */
+export function criticalThreshold(effects: readonly SheetEffect[]): number {
+  let threshold = 20;
+  for (const effect of effects) {
+    if (effect.critThreshold === null) continue;
+    threshold = Math.min(threshold, effect.critThreshold);
+  }
+  return threshold;
+}
+
+export type EffectRollMode = 'normal' | 'advantage' | 'disadvantage';
+
+export interface EffectRollBonus {
+  /** Flat modifiers that add to the d20 check. */
+  modifier: number;
+  mode: EffectRollMode;
+  /** Dice riders, rolled by the caller so the sheet owns randomness. */
+  dice: SheetEffectRollModifier[];
+  /** Named contributions, for the log detail. The view renders them. */
+  notes: MessageRef[];
+  /** Limited riders that fired; the sheet remembers them by id. */
+  usedTurn: number[];
+  usedRest: number[];
+}
+
+/** What a conditional roll modifier needs to know that the roll itself does
+ *  not carry. Without it a row with a predicate is skipped, never guessed. */
+export interface RollContext {
+  proficiencyBonus: number;
+  /** Whether the roll's own bonus already includes proficiency. */
+  proficient: boolean;
+  abilityScores: Readonly<Record<AbilityCode, number>>;
+  /** The character's total level, for a `level` basis. */
+  level: number;
+}
+
+/** The effect modifiers that match a roll's scopes and ability. An advantage
+ *  and a disadvantage cancel; a rider whose scope names an ability applies
+ *  only to that ability. A base kind adds a fraction of the proficiency bonus,
+ *  a level or an ability modifier. */
+export function effectRollBonus(
+  effects: readonly SheetEffect[],
+  scopes: readonly EffectRollScope[],
+  ability: AbilityCode | null,
+  context?: RollContext,
+  spent?: { turn: ReadonlySet<number>; rest: ReadonlySet<number> },
+): EffectRollBonus {
+  let modifier = 0;
+  let advantage = false;
+  let disadvantage = false;
+  const dice: SheetEffectRollModifier[] = [];
+  const notes: MessageRef[] = [];
+  const usedTurn: number[] = [];
+  const usedRest: number[] = [];
+  for (const effect of effects) {
+    for (const roll of effect.rollModifiers) {
+      if (!scopes.includes(roll.scope)) continue;
+      if (roll.ability !== null && ability !== null && roll.ability !== ability) continue;
+      if (roll.when !== null) {
+        if (context === undefined) continue;
+        if (!conditionHolds(roll.when, context)) continue;
+      }
+      if (roll.limit === 'turn' && spent?.turn.has(roll.id)) continue;
+      if (roll.limit === 'rest' && spent?.rest.has(roll.id)) continue;
+      if (roll.limit === 'turn') usedTurn.push(roll.id);
+      if (roll.limit === 'rest') usedRest.push(roll.id);
+      if (roll.kind === 'proficiency' || roll.kind === 'ability' || roll.kind === 'level') {
+        if (context === undefined) continue;
+        const contribution = basisContribution(roll, context);
+        modifier += contribution;
+        notes.push({
+          key: 'sheet.roll.effect.flat',
+          values: { effect: effect.name, amount: signed(contribution) },
+        });
+        continue;
+      }
+      if (roll.kind === 'flat') {
+        modifier += roll.amount;
+        notes.push({
+          key: 'sheet.roll.effect.flat',
+          values: { effect: effect.name, amount: signed(roll.amount) },
+        });
+        continue;
+      }
+      if (roll.kind === 'dice' && roll.dice !== null) {
+        dice.push(roll);
+        notes.push({
+          key: 'sheet.roll.effect.dice',
+          values: { effect: effect.name, dice: roll.dice },
+        });
+        continue;
+      }
+      if (roll.kind === 'advantage') {
+        advantage = true;
+        notes.push({ key: 'sheet.roll.effect.advantage', values: { effect: effect.name } });
+        continue;
+      }
+      if (roll.kind === 'disadvantage') {
+        disadvantage = true;
+        notes.push({
+          key: 'sheet.roll.effect.disadvantage',
+          values: { effect: effect.name },
+        });
+        continue;
+      }
+      notes.push({
+        key: 'sheet.roll.effect.other',
+        values: { effect: effect.name, kind: roll.kind },
+      });
+    }
+  }
+  let mode: EffectRollMode = 'normal';
+  if (advantage && !disadvantage) mode = 'advantage';
+  if (disadvantage && !advantage) mode = 'disadvantage';
+  return { modifier, mode, dice, notes, usedTurn, usedRest };
+}
+
+function conditionHolds(when: PackRollCondition, context: RollContext): boolean {
+  if (when.kind === 'proficient') return context.proficient;
+  if (when.kind === 'not_proficient') return !context.proficient;
+  return context.abilityScores[when.ability] >= when.score;
+}
+
+/** The fraction of the basis the row adds, rounded down as the table does. */
+function basisContribution(roll: SheetEffectRollModifier, context: RollContext): number {
+  const { numerator, denominator } = roll.multiplier;
+  if (roll.kind === 'proficiency') {
+    return Math.floor((context.proficiencyBonus * numerator) / denominator);
+  }
+  if (roll.kind === 'level') {
+    return Math.floor((context.level * numerator) / denominator);
+  }
+  // A deleted ability leaves `basis` null; a missing ability is no modifier.
+  const score = roll.basis === null ? 10 : context.abilityScores[roll.basis];
+  return Math.floor((abilityModifier(score) * numerator) / denominator);
+}
+
+function signed(value: number): string {
+  if (value > 0) return `+${value}`;
+  return `${value}`;
+}
+
+function savingThrows(
+  character: Character,
+  proficiencyBonus: number,
+  effects: readonly SheetEffect[],
+  context: (proficient: boolean) => RollContext,
+) {
+  const rows = [];
+  for (const ability of ABILITY_CODES) {
+    const entry = character.abilities.find((row) => row.ability === ability);
+    const modifier = abilityModifier(effectiveAbilityScore(character, ability, effects));
+    const proficient =
+      entry?.proficient === true ||
+      effects.some((effect) => effect.saveProficiencies.includes(ability));
+    const bonus = effectRollBonus(effects, ['save'], ability, context(proficient));
+    rows.push({
+      ability,
+      proficient,
+      modifier: (proficient ? modifier + proficiencyBonus : modifier) + bonus.modifier,
+    });
+  }
+  return rows;
+}
+
+function spellcasting(
+  sheet: SheetData,
+  proficiencyBonus: number,
+  effects: readonly SheetEffect[],
+  context: (proficient: boolean) => RollContext,
+) {
+  const rows = [];
+  for (const entry of sheet.classes) {
+    if (entry.spellcastingAbility === null) continue;
+    const modifier = abilityModifier(
+      effectiveAbilityScore(sheet.character, entry.spellcastingAbility, effects),
+    );
+    const saveDc = effectRollBonus(
+      effects,
+      ['spell_save_dc'],
+      entry.spellcastingAbility,
+      context(false),
+    ).modifier;
+    const attack = effectRollBonus(
+      effects,
+      ['spell_attack'],
+      entry.spellcastingAbility,
+      context(false),
+    ).modifier;
+    rows.push({
+      class: entry.ref,
+      className: entry.name,
+      ability: entry.spellcastingAbility,
+      saveDc: 8 + proficiencyBonus + modifier + saveDc,
+      attackBonus: proficiencyBonus + modifier + attack,
+    });
+  }
+  return rows;
+}
+
+/** Light and medium armour cap the Dex bonus; heavy armour ignores it. A
+ *  shield adds its own base value on top of the body armour. An effect's
+ *  formula replaces the unarmored base (Unarmored Defense, Mage Armor), and
+ *  its bonus adds to the final AC (Shield). */
+function armourClass(
+  character: Character,
+  items: readonly SheetItemContent[],
+  dexterity: number,
+  effects: readonly SheetEffect[],
+  score: (ability: AbilityCode) => number,
+): number {
+  let body: number | null = null;
+  let bodyType: ArmourType | null = null;
+  let shield = 0;
+  for (const carried of character.items) {
+    if (!carried.equipped) continue;
+    const item = items.find((entry) => entry.ref === carried.item);
+    const armour = item?.armour;
+    if (armour === null || armour === undefined) continue;
+    if (armour.type === 'shield') {
+      shield = Math.max(shield, armour.baseAc);
+      continue;
+    }
+    let dexBonus = dexterity;
+    if (armour.maxDexBonus !== null) dexBonus = Math.min(dexterity, armour.maxDexBonus);
+    const candidate = armour.baseAc + dexBonus;
+    if (body === null || candidate > body) {
+      body = candidate;
+      bodyType = armour.type;
+    }
+  }
+
+  const blockedByHeavy = (gate: boolean): boolean =>
+    gate && (bodyType === 'medium' || bodyType === 'heavy');
+
+  let base = body ?? 10 + dexterity;
+  for (const effect of effects) {
+    const formula = effect.armourClass;
+    if (formula === null || formula.kind !== 'formula') continue;
+    if (formula.requiresNoArmour && body !== null) continue;
+    if (formula.requiresNoShield && shield > 0) continue;
+    if (blockedByHeavy(formula.requiresNoHeavyArmour)) continue;
+    base = Math.max(base, formulaValue(formula, score));
+  }
+
+  let total = base + shield;
+  for (const effect of effects) {
+    const bonus = effect.armourClass;
+    if (bonus === null || bonus.kind !== 'bonus') continue;
+    if (bonus.requiresNoArmour && body !== null) continue;
+    if (bonus.requiresNoShield && shield > 0) continue;
+    if (blockedByHeavy(bonus.requiresNoHeavyArmour)) continue;
+    total += formulaValue(bonus, score);
+  }
+  return total;
+}
+
+/** `base` plus the modifiers of the named abilities; a bonus that names INT is
+ *  how Bladesong adds the Intelligence modifier to AC. */
+function formulaValue(
+  formula: SheetEffectArmourClass,
+  score: (ability: AbilityCode) => number,
+): number {
+  let value = formula.base;
+  for (const ability of formula.abilities) value += abilityModifier(score(ability));
+  return value;
+}

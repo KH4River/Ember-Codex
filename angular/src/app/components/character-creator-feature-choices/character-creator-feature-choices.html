@@ -1,0 +1,109 @@
+<section class="step">
+  <h3>{{ locale.t({ key: 'creation.featureChoices.title' }) }}</h3>
+  @if (features().length === 0) {
+    <p class="empty">{{ locale.t({ key: 'creation.featureChoices.none' }) }}</p>
+  } @else {
+    @for (feature of features(); track feature.ref) {
+      @if ((feature.choices ?? []).length > 0) {
+        <article class="feature">
+          <h4>{{ feature.name }}</h4>
+          <p class="muted">{{ feature.description }}</p>
+          @for (choice of feature.choices ?? []; track choice.key) {
+            <section class="choice">
+              <header class="choice-head">
+                <h5>{{ choiceTitle(choice) }}</h5>
+                <span class="count">
+                  {{
+                    locale.t({
+                      key: 'creation.featureChoices.count',
+                      values: {
+                        actual: picksFor(feature.ref, choice.key).length,
+                        expected: expected(choice),
+                      },
+                    })
+                  }}
+                </span>
+              </header>
+
+              @if (picksFor(feature.ref, choice.key).length > 0) {
+                <p class="picks">
+                  <span class="picks-label">
+                    {{ locale.t({ key: 'creation.featureChoices.chosen' }) }}
+                  </span>
+                  @for (pick of picksFor(feature.ref, choice.key); track pick.pickNo) {
+                    <span class="pick">{{ pickName(choice, pick) }}</span>
+                  }
+                </p>
+              }
+
+              @for (row of rows(choice); track $index) {
+                <div class="option">
+                  @if (row.ref !== '') {
+                    <input
+                      type="checkbox"
+                      [checked]="isPicked(feature.ref, choice.key, row.ref, row.kind)"
+                      [attr.aria-label]="row.name"
+                      [disabled]="
+                        !isPicked(feature.ref, choice.key, row.ref, row.kind) &&
+                        (isExcluded(choice, row) ||
+                          picksFor(feature.ref, choice.key).length >= expected(choice))
+                      "
+                      (change)="
+                        toggle(feature, choice.key, row.kind, row.ref, $any($event.target).checked)
+                      "
+                    />
+                  }
+                  @if (row.text !== null) {
+                    <button
+                      type="button"
+                      class="option-head"
+                      [attr.aria-expanded]="isOpen(feature.ref, choice.key, row.target)"
+                      (click)="toggleRow(feature.ref, choice.key, row.target)"
+                    >
+                      <span class="option-name">{{ row.name }}</span>
+                      @if (row.cost !== null) {
+                        <span class="option-note">
+                          {{ locale.t({ key: 'creation.featureChoices.cost', values: { cost: row.cost } }) }}
+                        </span>
+                      }
+                      @if (row.note !== null) {
+                        <span class="option-note">{{ row.note }}</span>
+                      }
+                      <span class="expand" aria-hidden="true">
+                        {{ isOpen(feature.ref, choice.key, row.target) ? '−' : '+' }}
+                      </span>
+                    </button>
+                  } @else {
+                    <span class="option-head option-static">
+                      <span class="option-name">{{ row.name }}</span>
+                      @if (row.cost !== null) {
+                        <span class="option-note">
+                          {{ locale.t({ key: 'creation.featureChoices.cost', values: { cost: row.cost } }) }}
+                        </span>
+                      }
+                      @if (row.note !== null) {
+                        <span class="option-note">{{ row.note }}</span>
+                      }
+                    </span>
+                  }
+                </div>
+                @if (row.text !== null) {
+                  <p
+                    class="option-text"
+                    [hidden]="!isOpen(feature.ref, choice.key, row.target)"
+                  >
+                    {{ row.text }}
+                  </p>
+                }
+              }
+
+              @if (poolMessage(choice); as message) {
+                <p class="empty">{{ message }}</p>
+              }
+            </section>
+          }
+        </article>
+      }
+    }
+  }
+</section>
