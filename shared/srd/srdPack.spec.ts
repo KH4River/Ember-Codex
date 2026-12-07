@@ -49,6 +49,18 @@ describe('generated SRD pack', () => {
     expect(rows).toEqual([]);
   });
 
+  it('labels Paladin and Ranger as half casters in both editions', () => {
+    for (const json of [SRD_PACK_JSON, SRD_PACK_ES_JSON]) {
+      const pack = JSON.parse(json) as PackFile;
+      const halfCasters = pack.classes
+        ?.filter((entry) => entry.castingProgression === 'half')
+        .map((entry) => entry.key)
+        .sort();
+
+      expect(halfCasters).toEqual(['paladin', 'ranger']);
+    }
+  });
+
   it('keeps a Spanish class table as rows, not a colon run', () => {
     const pack = JSON.parse(SRD_PACK_ES_JSON) as PackFile;
     const spellcasting = pack.classes

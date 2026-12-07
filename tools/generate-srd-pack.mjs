@@ -756,13 +756,13 @@ function classFeatureGrants(levels) {
   return grants;
 }
 
-function castingProgression(index, ability, levels) {
+/** Named, not read from the level table: the 2024 Paladin and Ranger have slots
+ *  at level 1, as the full casters do. */
+function castingProgression(index, ability) {
   if (ability === null) return 'none';
   if (index === 'warlock') return 'pact';
-  const first = levels.find((level) => level.level === 1);
-  const slots = first?.spellcasting?.spell_slots_level_1 ?? 0;
-  if (slots > 0) return 'full';
-  return 'half';
+  if (index === 'paladin' || index === 'ranger') return 'half';
+  return 'full';
 }
 
 function slotRecovery(index, ability) {
@@ -2100,7 +2100,7 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
       name: row.name,
       hitDie: row.hit_die,
       spellcastingAbility: ability === null ? null : abilityCode(ability),
-      castingProgression: castingProgression(row.index, ability, levels),
+      castingProgression: castingProgression(row.index, ability),
       slotRecovery: slotRecovery(row.index, ability),
       grants: classFeatureGrants(levels),
       cantripCounts: progress.cantripCounts,

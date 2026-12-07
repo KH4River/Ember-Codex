@@ -219,11 +219,12 @@ describe('sheet repository', () => {
     expect(choicesFor('my-homebrew/word-of-light')).toEqual([]);
   });
 
-  it('counts half and third progression at the rounded-down level', async () => {
+  it('rounds half progression up and third progression down', async () => {
     const half = caster([{ class: 'my-homebrew/half-caster', level: 5, subclass: null }]);
     await saveCharacter(port, half);
     expect((await loadSheet(port, half.uuid))?.spellSlotMax).toEqual([
-      { pool: 'spellcasting', level: 1, max: 3 },
+      { pool: 'spellcasting', level: 1, max: 4 },
+      { pool: 'spellcasting', level: 2, max: 2 },
     ]);
 
     const third: Character = {

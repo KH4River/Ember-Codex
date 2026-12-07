@@ -932,7 +932,7 @@ async function readUseDetails(
  *  has its own pool and adds nothing here. */
 function progressionLevel(progression: string, level: number): number {
   if (progression === 'full') return level;
-  if (progression === 'half') return Math.floor(level / 2);
+  if (progression === 'half') return Math.ceil(level / 2);
   if (progression === 'third') return Math.floor(level / 3);
   return 0;
 }

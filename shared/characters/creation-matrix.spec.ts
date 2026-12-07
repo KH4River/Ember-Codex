@@ -196,6 +196,66 @@ describe('creation matrix', () => {
     }
   });
 
+  it('gives Paladin and Ranger their class table slots at every level', async () => {
+    // Slots per spell level 1-5, by class level. The two classes share a table.
+    const table = [
+      [2], [2], [3], [3], [4, 2], [4, 2], [4, 3], [4, 3], [4, 3, 2], [4, 3, 2],
+      [4, 3, 3], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 2],
+      [4, 3, 3, 3, 1], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2], [4, 3, 3, 3, 2],
+    ];
+
+    for (const classRef of ['srd-5.2.1/paladin', 'srd-5.2.1/ranger']) {
+      const character = await build({
+        classRef,
+        speciesRef: 'srd-5.2.1/human',
+        backgroundRef: 'srd-5.2.1/soldier',
+      });
+      for (const [index, counts] of table.entries()) {
+        const level = index + 1;
+        await save(
+          topUpPicks({ ...character, classes: [{ class: classRef, level, subclass: null }] }),
+        );
+
+        const sheet = await loadSheet(port, character.uuid);
+
+        expect(sheet?.spellSlotMax, `${classRef} ${level}`).toEqual(
+          counts.map((max, slot) => ({ pool: 'spellcasting', level: slot + 1, max })),
+        );
+      }
+    }
+  });
+
+  it('rounds half of a Paladin or Ranger level up when multiclassed', async () => {
+    const rows = [
+      { halfClass: 'srd-5.2.1/paladin', halfLevel: 3, sorcererLevel: 1, slots: [4, 2] },
+      { halfClass: 'srd-5.2.1/ranger', halfLevel: 4, sorcererLevel: 3, slots: [4, 3, 2] },
+    ];
+
+    for (const row of rows) {
+      const character = await build({
+        classRef: row.halfClass,
+        speciesRef: 'srd-5.2.1/human',
+        backgroundRef: 'srd-5.2.1/soldier',
+      });
+      await save(
+        topUpPicks({
+          ...character,
+          rules: { ...character.rules, obeyMulticlassRequirements: false },
+          classes: [
+            { class: row.halfClass, level: row.halfLevel, subclass: null },
+            { class: 'srd-5.2.1/sorcerer', level: row.sorcererLevel, subclass: null },
+          ],
+        }),
+      );
+
+      const sheet = await loadSheet(port, character.uuid);
+
+      expect(sheet?.spellSlotMax, row.halfClass).toEqual(
+        row.slots.map((max, slot) => ({ pool: 'spellcasting', level: slot + 1, max })),
+      );
+    }
+  });
+
   it('combines Cleric 3 and Wizard 2 into a caster level of five', async () => {
     const character = await build({
       classRef: 'srd-5.2.1/cleric',
