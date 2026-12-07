@@ -13,6 +13,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm install -g npm@12.2.0
       - run: npm ci
       - run: node tools/verify-migration.mjs
       - run: npm test
@@ -27,6 +28,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm install -g npm@12.2.0
       - run: npm ci
       - run: node tools/verify-migration.mjs
       - run: npm run build
