@@ -40,6 +40,7 @@ import { loadCharacter, findCharacterId } from './characters';
 import { deriveActions } from '../../characters/actions';
 import type { ClassAttackCount } from '../../characters/actions';
 import { proficiencyBonusFor } from '../../characters/derive';
+import { casterLevel, type CasterLevelEntry } from '../../characters/multiclass';
 import { ROLL_LOG_TTL_MS, rollLogIsFresh } from '../../characters/rollLog';
 
 /** The sheet reads content and state through this file. No component sees a
@@ -928,15 +929,6 @@ async function readUseDetails(
   }));
 }
 
-/** A class's or subclass's contribution to the shared caster level. Pact Magic
- *  has its own pool and adds nothing here. */
-function progressionLevel(progression: string, level: number): number {
-  if (progression === 'full') return level;
-  if (progression === 'half') return Math.ceil(level / 2);
-  if (progression === 'third') return Math.floor(level / 3);
-  return 0;
-}
-
 /** A character with two casting classes shares one slot table; Pact Magic is
  *  its own pool and comes from the Warlock's own rows. */
 async function readSpellSlotMax(
@@ -947,7 +939,7 @@ async function readSpellSlotMax(
     id: number;
     slug: string;
     owner: string | null;
-    casting_progression: string;
+    casting_progression: CastingProgression;
   }>(
     `SELECT c.id, c.slug, o.slug AS owner, c.casting_progression
        FROM class c LEFT JOIN source o ON o.id = c.source_id`,
@@ -955,12 +947,12 @@ async function readSpellSlotMax(
   const subclassRows = await port.all<{
     slug: string;
     owner: string | null;
-    casting_progression: string;
+    casting_progression: CastingProgression;
   }>(
     `SELECT s.slug, o.slug AS owner, s.casting_progression
        FROM subclass s LEFT JOIN source o ON o.id = s.source_id`,
   );
-  let casterLevel = 0;
+  const casting: CasterLevelEntry[] = [];
   let pactClassId: number | null = null;
   let pactLevel = 0;
   for (const entry of character.classes) {
@@ -968,7 +960,7 @@ async function readSpellSlotMax(
       (candidate) => reference(candidate.owner, candidate.slug) === entry.class,
     );
     if (row === undefined) continue;
-    casterLevel += progressionLevel(row.casting_progression, entry.level);
+    casting.push({ level: entry.level, progression: row.casting_progression });
     if (row.casting_progression === 'pact') {
       pactClassId = row.id;
       pactLevel = entry.level;
@@ -980,17 +972,18 @@ async function readSpellSlotMax(
       (candidate) => reference(candidate.owner, candidate.slug) === entry.subclass,
     );
     if (subclass !== undefined) {
-      casterLevel += progressionLevel(subclass.casting_progression, entry.level);
+      casting.push({ level: entry.level, progression: subclass.casting_progression });
     }
   }
 
+  const sharedLevel = casterLevel(casting);
   const combined = await port.all<{
     caster_level: number;
     slot_level: number;
     slot_count: number;
   }>('SELECT caster_level, slot_level, slot_count FROM multiclass_spell_slot');
   const rows: SheetSlotMax[] = combined
-    .filter((row) => row.caster_level === casterLevel && row.slot_count > 0)
+    .filter((row) => row.caster_level === sharedLevel && row.slot_count > 0)
     .map((row) => ({ pool: 'spellcasting', level: row.slot_level, max: row.slot_count }));
 
   if (pactClassId !== null) {

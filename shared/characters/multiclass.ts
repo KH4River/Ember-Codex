@@ -106,32 +106,15 @@ export interface CasterLevelEntry {
 }
 
 /** The summed caster level. Pact Magic contributes zero and keeps its own
- *  pool; a third-caster subclass contributes one third of its level. */
+ *  pool. A half caster's level rounds up and a third caster's rounds down. */
 export function casterLevel(entries: readonly CasterLevelEntry[]): number {
   let total = 0;
   for (const entry of entries) {
     if (entry.progression === 'full') total += entry.level;
-    if (entry.progression === 'half') total += Math.floor(entry.level / 2);
+    if (entry.progression === 'half') total += Math.ceil(entry.level / 2);
     if (entry.progression === 'third') total += Math.floor(entry.level / 3);
   }
   return Math.min(20, total);
-}
-
-/** A class with one casting class uses its own table; this combined table is
- *  for two or more. `slots[level]` holds the count per slot level. */
-export function combinedSlots(
-  casterLevelValue: number,
-  table: ReadonlyMap<number, ReadonlyMap<number, number>>,
-): Map<number, number> {
-  return new Map(table.get(casterLevelValue) ?? new Map());
-}
-
-/** The Warlock's own Pact Magic table, a separate pool. */
-export function pactSlots(
-  warlockLevel: number,
-  table: ReadonlyMap<number, ReadonlyMap<number, number>>,
-): Map<number, number> {
-  return new Map(table.get(warlockLevel) ?? new Map());
 }
 
 /** The highest slot either pool offers. */

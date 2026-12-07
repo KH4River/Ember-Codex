@@ -1,7 +1,12 @@
 import type { AbilityCode } from '../models/ContentPack';
 import type { CharacterClass, ClassChoice } from '../models/Character';
 
-import { classPrereqText, multiclassRequirementProblems, prereqText } from './multiclass';
+import {
+  casterLevel,
+  classPrereqText,
+  multiclassRequirementProblems,
+  prereqText,
+} from './multiclass';
 
 const fighter: ClassChoice = {
   ref: 'pack/fighter',
@@ -99,5 +104,22 @@ describe('multiclass prerequisites', () => {
       '2 of STR, DEX, CON at 13',
     );
     expect(classPrereqText(paladin)).toBe('STR 13; CHA 13');
+  });
+});
+
+describe('caster level', () => {
+  it('counts a half caster rounded up and a third caster rounded down', () => {
+    expect(casterLevel([{ level: 5, progression: 'half' }])).toBe(3);
+    expect(casterLevel([{ level: 5, progression: 'third' }])).toBe(1);
+  });
+
+  it('adds the casting classes and leaves Pact Magic out', () => {
+    expect(
+      casterLevel([
+        { level: 3, progression: 'full' },
+        { level: 2, progression: 'pact' },
+        { level: 4, progression: 'none' },
+      ]),
+    ).toBe(3);
   });
 });
