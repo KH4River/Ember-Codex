@@ -12,24 +12,31 @@ type Field = 'castingTime' | 'spellRange' | 'components' | 'duration';
 /** `checked` is the part of a value that has to be one of the accepted forms. */
 interface ReadValue { checked: string; values: SpellFields['values'] }
 
+/** A label as a scan may write it: any case, with spaces lost or added. */
+function labelPattern(letters: string): string {
+  return [...letters].join('\\s*');
+}
+
+const CASTING_TIME = labelPattern('castingtime');
+
 const FIELDS: Record<Field, { label: RegExp; accepted: RegExp; read: (value: string) => ReadValue }> = {
   castingTime: {
-    label: /^Casting Time\s*:\s*/,
+    label: new RegExp(`^${CASTING_TIME}\\s*:\\s*`, 'i'),
     accepted: /^(Action|Bonus Action|Reaction, .+|Bonus Action, .+|\d+ minutes?|\d+ hours?|1 action|1 bonus action|1 reaction.*)$/i,
     read: readCastingTime,
   },
   spellRange: {
-    label: /^Range\s*:\s*/,
+    label: new RegExp(`^${labelPattern('range')}\\s*:\\s*`, 'i'),
     accepted: /^(Self|Touch|Sight|Unlimited|Special|[\d,]+ (feet|foot|miles?))( \(.*\))?$/i,
     read: (value) => ({ checked: value, values: { spellRange: value } }),
   },
   components: {
-    label: /^Components?\s*:\s*/i,
+    label: new RegExp(`^${labelPattern('component')}(\\s*s)?\\s*:\\s*`, 'i'),
     accepted: /^(V|S|M( \(.*\))?)(, (V|S|M( \(.*\))?))*$/,
     read: readComponents,
   },
   duration: {
-    label: /^Duration\s*:\s*/,
+    label: new RegExp(`^${labelPattern('duration')}\\s*:\\s*`, 'i'),
     accepted: /^(Instantaneous|Special|Until dispelled( or triggered)?|(up to )?\d+ (round|minute|hour|day)s?)$/i,
     read: readDuration,
   },
@@ -200,7 +207,7 @@ function readDescription(lines: Line[], result: SpellFields): void {
 }
 
 function holdsAnotherEntry(description: string): boolean {
-  return description.includes('Casting Time:')
+  return new RegExp(`${CASTING_TIME}\\s*:`, 'i').test(description)
     || (/\bAC \d/.test(description) && /\bHP \d/.test(description));
 }
 

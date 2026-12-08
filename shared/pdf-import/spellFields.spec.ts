@@ -72,6 +72,17 @@ describe('readSpellFields', () => {
     }
   });
 
+  it('knows every label however the scan spaced it', () => {
+    const result = readSpellFields(body('casting Time: Action', 'R ange: Self', 'Compo nents: V',
+      'DURATION : Instantaneous', 'Text.'));
+    expect(result.values).toMatchObject({ castingTime: 'Action', spellRange: 'Self', verbal: true,
+      duration: 'Instantaneous', description: 'Text.' });
+    expect(result.notes).toEqual([]);
+    expect(readSpellFields(body('CastingTime: Action')).values.castingTime).toBe('Action');
+    expect(kinds(fields('Action', 'Self', 'V', 'Instantaneous', 'Text.', 'Casti ng Time: Action')))
+      .toContain('description:may-hold-another-entry');
+  });
+
   it('notes a swallowed stat block, odd components and text above the fields', () => {
     expect(kinds(fields('Action', 'Self', 'V', 'Instantaneous', 'AC 13', 'HP 22')))
       .toContain('description:may-hold-another-entry');
