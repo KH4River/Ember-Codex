@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+
+import { readSpellFields, type SpellFields } from './spellFields';
+import type { Line } from './types';
+
+const body = (...texts: string[]): Line[] => texts.map((text) => ({ text, page: 1, indent: false }));
+const fields = (casting: string, range: string, components: string, duration: string, ...rest: string[]) =>
+  readSpellFields(body(`Casting Time: ${casting}`, `Range: ${range}`, `Components: ${components}`,
+    `Duration: ${duration}`, ...rest));
+const kinds = (result: SpellFields) => result.notes.map((n) => `${n.field}:${n.kind}`);
+
+describe('readSpellFields', () => {
+  it('reads a clean spell with no notes', () => {
+    const result = fields('Action or Ritual', '150 feet', 'V, S, M (a pearl worth 1,000+ GP)',
+      'Concentration, up to 1 minute', 'Embers gather and strike a suc-', 'cessful blow.');
+    expect(result.values).toEqual({
+      castingTime: 'Action', ritual: true, spellRange: '150 feet', verbal: true, somatic: true,
+      material: true, materialCostCp: 100000, duration: 'up to 1 minute', concentration: true,
+      description: 'Embers gather and strike a successful blow.',
+    });
+    expect(result.notes).toEqual([]);
+  });
+
+  it('keeps a wrapped material and a new paragraph', () => {
+    const result = readSpellFields([
+      ...body('Casting Time: Action', 'Range: Touch', 'Components: V, M (a coil of', 'copper wire)',
+        'Duration: Instantaneous', 'First part.'),
+      { text: 'Second part.', page: 1, indent: true },
+      ...body('Cantrip Upgrade. Third part.'),
+    ]);
+    expect(result.values).toMatchObject({ somatic: false, material: true, materialCostCp: 0,
+      description: 'First part.\n\nSecond part.\n\nCantrip Upgrade. Third part.' });
+  });
+
+  it('takes a second line for a duration only when that completes it', () => {
+    const wrapped = fields('Action', 'Self', 'V', 'Concentration, up to', '1 hour', 'Text.');
+    expect(wrapped.values).toMatchObject({ duration: 'up to 1 hour', description: 'Text.' });
+    expect(wrapped.notes).toEqual([]);
+  });
+
+  it('flags what it cannot trust', () => {
+    expect(kinds(fields('Action', 'Self', 'V', 'lnstaritaneo•;s', 'Text.'))).toContain('duration:unexpected-value');
+    const dice = fields('Action', 'Self', 'V', 'Instantaneous', 'It deals ld6 Fire damage.');
+    expect(dice.values.description).toBe('It deals 1d6 Fire damage.');
+    expect(kinds(dice)).toContain('description:ocr-corrected');
+    expect(kinds(readSpellFields(body('Casting Time: Action', 'Text.')))).toContain('duration:not-found');
+    expect(kinds(fields('Action', 'Self', 'V', 'Instantaneous', 'Text.', 'Casting Time: Action')))
+      .toContain('description:may-hold-another-entry');
+  });
+
+  it('repairs a scanned value only into an accepted form, and says so', () => {
+    const result = fields('Actio n or Ritual', '120 fee t', 'V', 'Co ncentration , up to l minute', 'Text.');
+    expect(result.values).toMatchObject({ castingTime: 'Action', ritual: true, spellRange: '120 feet',
+      duration: 'up to 1 minute', concentration: true });
+    expect(kinds(result)).toEqual(['castingTime:ocr-corrected', 'spellRange:ocr-corrected', 'duration:ocr-corrected']);
+    expect(fields('Bonus Action , which you take after a hit', 'l mile', 'V', 'Instantaneous', 'Text.').values)
+      .toMatchObject({ castingTime: 'Bonus Action, which you take after a hit', spellRange: '1 mile' });
+  });
+
+  it('leaves a value it cannot repair as written', () => {
+    const result = fields('Action', 'l SO feet', 'V', 'Instantaneous', 'Text.');
+    expect(result.values.spellRange).toBe('l SO feet');
+    expect(kinds(result)).toEqual(['spellRange:unexpected-value']);
+  });
+
+  it('knows the components label as a scan writes it', () => {
+    for (const label of ['Component:', 'components:']) {
+      const result = readSpellFields(body('Casting Time: Action', 'Range: Self', `${label} V, S`,
+        'Duration: Instantaneous', 'Text.'));
+      expect(result.values).toMatchObject({ spellRange: 'Self', verbal: true, somatic: true });
+      expect(result.notes).toEqual([]);
+    }
+  });
+
+  it('notes a swallowed stat block, odd components and text above the fields', () => {
+    expect(kinds(fields('Action', 'Self', 'V', 'Instantaneous', 'AC 13', 'HP 22')))
+      .toContain('description:may-hold-another-entry');
+    expect(fields('Action', 'Self', 'V, 5', 'Instantaneous', 'Text.').notes)
+      .toEqual([{ kind: 'unexpected-value', field: 'components', detail: 'V, 5' }]);
+    expect(readSpellFields(body('A stray line', 'Casting Time: Action')).notes[0])
+      .toEqual({ kind: 'unread-text', field: 'description', detail: 'A stray line' });
+  });
+});
