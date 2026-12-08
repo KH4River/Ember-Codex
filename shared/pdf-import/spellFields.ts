@@ -19,7 +19,11 @@ function labelPattern(letters: string): string {
 
 const CASTING_TIME = labelPattern('castingtime');
 
-const FIELDS: Record<Field, { label: RegExp; accepted: RegExp; read: (value: string) => ReadValue }> = {
+/** `loose` is tried only after every repair, so that it cannot let a broken
+ *  stock phrase through as written. */
+interface FieldRule { label: RegExp; accepted: RegExp; loose?: RegExp; read: (value: string) => ReadValue }
+
+const FIELDS: Record<Field, FieldRule> = {
   castingTime: {
     label: new RegExp(`^${CASTING_TIME}\\s*:\\s*`, 'i'),
     accepted: /^(Action|Bonus Action|Reaction, .+|Bonus Action, .+|\d+ minutes?|\d+ hours?|1 action|1 bonus action|1 reaction.*)$/i,
@@ -38,6 +42,7 @@ const FIELDS: Record<Field, { label: RegExp; accepted: RegExp; read: (value: str
   duration: {
     label: new RegExp(`^${labelPattern('duration')}\\s*:\\s*`, 'i'),
     accepted: /^(Instantaneous|Special|Until dispelled( or triggered)?|(up to )?\d+ (round|minute|hour|day)s?)$/i,
+    loose: /^until \p{L}+( \p{L}+)*$/iu,
     read: readDuration,
   },
 };
@@ -137,15 +142,17 @@ function appendMaterial(material: string | undefined, result: SpellFields): void
 
 /** Reads a value, repairing a scanned one only when that gives an accepted
  *  form. Otherwise it stays as written. */
-function readValue(field: Field, text: string): ReadValue & { accepted: boolean; repaired: boolean } {
-  const { accepted, read } = FIELDS[field];
+function readValue(field: Field, written: string): ReadValue & { accepted: boolean; repaired: boolean } {
+  const { accepted, loose, read } = FIELDS[field];
+  const text = written.replace(/\.$/, '');
   for (const candidate of [text, text.replace(/\s+,/g, ','), respace(text)]) {
     const value = read(candidate);
     if (accepted.test(value.checked)) {
       return { ...value, accepted: true, repaired: candidate !== text };
     }
   }
-  return { ...read(text), accepted: false, repaired: false };
+  const value = read(text);
+  return { ...value, accepted: loose?.test(value.checked) ?? false, repaired: false };
 }
 
 /** Spaces a value out again from its words, ignoring the scan's own spaces. A

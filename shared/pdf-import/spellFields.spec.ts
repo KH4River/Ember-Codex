@@ -97,4 +97,12 @@ describe('readSpellFields', () => {
     expect(readSpellFields(body('A stray line', 'Casting Time: Action')).notes[0])
       .toEqual({ kind: 'unread-text', field: 'description', detail: 'A stray line' });
   });
+
+  it('accepts a duration that ends on an event, and drops a closing period', () => {
+    const result = fields('Action.', '60 feet.', 'V, S.', 'Until cured.', 'Text.');
+    expect(result.values).toMatchObject({ castingTime: 'Action', spellRange: '60 feet', somatic: true,
+      duration: 'Until cured' });
+    expect(result.notes).toEqual([]);
+    expect(fields('Action', 'Self', 'V', 'Until dispe lled', 'Text.').values.duration).toBe('Until dispelled');
+  });
 });
