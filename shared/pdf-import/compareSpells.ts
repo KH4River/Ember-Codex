@@ -15,10 +15,10 @@ export interface SpellScore {
 }
 
 /** Left out: the SRD pack holds no material costs and lists a class's spells on
- *  the class, and scaling and healing are not mapped. */
+ *  the class, and healing is not mapped. */
 const COMPARED = [
   'spellLevel', 'school', 'castingTime', 'spellRange', 'duration', 'concentration', 'ritual',
-  'verbal', 'somatic', 'material', 'description', 'save', 'attack', 'damage', 'damageTypes',
+  'verbal', 'somatic', 'material', 'description', 'save', 'attack', 'damage', 'damageTypes', 'scaling',
 ] as const;
 type ComparedField = (typeof COMPARED)[number];
 

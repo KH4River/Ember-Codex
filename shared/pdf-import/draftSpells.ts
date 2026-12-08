@@ -26,7 +26,7 @@ export function draftSpells(book: PdfBook, knownWords: Set<string>): SpellDraft 
 /** The status is set once every note is in. */
 function draftSpell(block: SpellBlock, knownWords: Set<string>): DraftSpell {
   const fields = readSpellFields(block.body);
-  const mechanics = readSpellMechanics(fields.values.description ?? '');
+  const mechanics = readSpellMechanics(fields.values.description ?? '', block.header.level);
   const classes = readClasses(block.header);
   return {
     spell: {
