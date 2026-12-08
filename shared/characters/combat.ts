@@ -32,12 +32,13 @@ export interface DiceRoll {
   total: number;
 }
 
-/** `2d6+3` or `d20`. Returns null for a formula this build cannot parse; the
+/** `2d6+3`, `d20` or a flat `70`. Returns null for a formula this build cannot parse; the
  *  caller shows it as a manual note instead of losing the action. */
 export function rollDice(
   formula: string,
   random: RandomSource = Math.random,
 ): DiceRoll | null {
+  if (/^\s*\d+\s*$/.test(formula)) return { dice: [], total: Number(formula) };
   const match = /^\s*(\d*)d(\d+)\s*([+-]\s*\d+)?\s*$/i.exec(formula);
   if (match === null) return null;
   const count = match[1] === '' ? 1 : Number(match[1]);

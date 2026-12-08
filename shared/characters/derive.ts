@@ -14,6 +14,7 @@ import type {
   SheetDerived,
   SheetEffect,
   SheetEffectArmourClass,
+  SheetEffectSpeed,
   SheetEffectRollModifier,
   SheetItemContent,
   SheetSense,
@@ -243,13 +244,15 @@ export function speedWithEffects(
 ): number | null {
   if (baseSpeed === null) return null;
   let delta = 0;
+  let multiplier = 1;
   for (const effect of effects) {
     for (const speed of effect.speeds) {
       if (speed.kind !== 'walk') continue;
       delta += speed.delta;
+      multiplier = Math.max(multiplier, speed.multiplier ?? 1);
     }
   }
-  return Math.max(0, baseSpeed + delta);
+  return Math.max(0, baseSpeed + delta) * multiplier;
 }
 
 const SPEED_KINDS: readonly SpeedKind[] = ['fly', 'climb', 'swim', 'hover'];
@@ -264,19 +267,20 @@ export function speedsWithEffects(
   if (walk === null) return [];
   const rows: SheetSpeed[] = [{ kind: 'walk', value: walk }];
   for (const kind of SPEED_KINDS) {
-    let present = false;
-    let delta = 0;
-    for (const effect of effects) {
-      for (const speed of effect.speeds) {
-        if (speed.kind !== kind) continue;
-        present = true;
-        delta += speed.delta;
-      }
-    }
-    if (!present) continue;
-    rows.push({ kind, value: Math.max(0, walk + delta) });
+    const named = effects.flatMap((effect) => effect.speeds.filter((speed) => speed.kind === kind));
+    if (named.length === 0) continue;
+    rows.push({ kind, value: modeSpeed(walk, named) });
   }
   return rows;
+}
+
+/** The better of a mode's own number and what it takes from the Speed. */
+function modeSpeed(walk: number, rows: readonly SheetEffectSpeed[]): number {
+  const fixed = rows.map((row) => row.fixed).filter((value) => value !== undefined);
+  const relative = rows.filter((row) => row.fixed === undefined);
+  if (relative.length === 0) return Math.max(...fixed);
+  const delta = relative.reduce((sum, row) => sum + row.delta, 0);
+  return Math.max(0, walk + delta, ...fixed);
 }
 
 const SENSE_KINDS: readonly SenseKind[] = [
@@ -322,6 +326,9 @@ export interface EffectRollBonus {
   /** Flat modifiers that add to the d20 check. */
   modifier: number;
   mode: EffectRollMode;
+  /** What the effects grant, before the two cancel each other in `mode`. */
+  advantage: boolean;
+  disadvantage: boolean;
   /** Dice riders, rolled by the caller so the sheet owns randomness. */
   dice: SheetEffectRollModifier[];
   /** Named contributions, for the log detail. The view renders them. */
@@ -420,7 +427,7 @@ export function effectRollBonus(
   let mode: EffectRollMode = 'normal';
   if (advantage && !disadvantage) mode = 'advantage';
   if (disadvantage && !advantage) mode = 'disadvantage';
-  return { modifier, mode, dice, notes, usedTurn, usedRest };
+  return { modifier, mode, advantage, disadvantage, dice, notes, usedTurn, usedRest };
 }
 
 function conditionHolds(when: PackRollCondition, context: RollContext): boolean {
@@ -559,6 +566,11 @@ function armourClass(
     if (bonus.requiresNoShield && shield > 0) continue;
     if (blockedByHeavy(bonus.requiresNoHeavyArmour)) continue;
     total += formulaValue(bonus, score);
+  }
+  for (const effect of effects) {
+    const minimum = effect.armourClass;
+    if (minimum === null || minimum.kind !== 'minimum') continue;
+    total = Math.max(total, minimum.base);
   }
   return total;
 }

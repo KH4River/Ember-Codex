@@ -1,3 +1,4 @@
+import { isAdvantagePreference, isRollKind } from '../models/Advantage';
 import type { DatabasePort } from '../db/DatabasePort';
 import { listAbilities } from '../db/repositories/abilities';
 import {
@@ -20,6 +21,7 @@ import { importCharacterResult } from '../characters/importCharacterResult';
 import { listPacks } from '../db/repositories/sources';
 import {
   readSettings,
+  writeRollPreference,
   writeUiAccent,
   writeUiLocale,
   writeUiScheme,
@@ -65,6 +67,13 @@ export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseAp
     async setUiAccent(accent) {
       if (!isAccent(accent)) throw new TypeError('unknown UI accent');
       await writeUiAccent(await port(), accent);
+    },
+
+    async setRollPreference(kind, preference) {
+      if (!isRollKind(kind) || !isAdvantagePreference(preference)) {
+        throw new TypeError('unknown advantage preference');
+      }
+      await writeRollPreference(await port(), kind, preference);
     },
 
     async listPacks() {

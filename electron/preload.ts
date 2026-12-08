@@ -16,6 +16,8 @@ const api: ElectronApi = {
     setUiLocale: (locale) => ipcRenderer.invoke('database:set-ui-locale', locale),
     setUiScheme: (scheme) => ipcRenderer.invoke('database:set-ui-scheme', scheme),
     setUiAccent: (accent) => ipcRenderer.invoke('database:set-ui-accent', accent),
+    setRollPreference: (kind, preference) =>
+      ipcRenderer.invoke('database:set-roll-preference', kind, preference),
     importPack: (contents, options, onProgress) => {
       if (onProgress === undefined) {
         return ipcRenderer.invoke('database:import-pack', contents, options);

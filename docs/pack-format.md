@@ -230,7 +230,7 @@ The effect's rows are flattened into one shape whatever the owner was:
 |---|---|
 | `speeds` | One entry per movement mode; `walk` adds to the species base Speed, and `fly`, `climb`, `swim` and `hover` add to that result. `speed` is the older single walk row |
 | `senses` | A sense and its range in feet; `darkvision` is the older single-sense row |
-| `armourClass` | A base AC formula or a flat AC bonus; see below |
+| `armourClass` | A base AC formula, a flat AC bonus or a minimum AC; see below |
 | `modifiers` | `amount` is added to that ability's modifier, so it moves the score by twice as many points; `maxScore` caps the score first |
 | `rollModifiers` | `flat` and `dice` add when the roll's scope matches; `advantage` and `disadvantage` roll two d20 and the log keeps both |
 | `crit` | The lowest threshold wins; a natural roll at or above it is logged as critical |
@@ -259,14 +259,16 @@ row is skipped when the roll has no context to judge it. The example above is
 Jack of All Trades: half the proficiency bonus on a check that does not already
 add it.
 
-An effect may set Armor Class in one of two ways:
+An effect may set Armor Class in one of three ways:
 
 ```json
 { "kind": "formula", "base": 10, "abilities": ["DEX", "WIS"], "requiresNoShield": true }
 { "kind": "bonus", "base": 5 }
+{ "kind": "minimum", "base": 17 }
 ```
 
-A `formula` replaces the unarmored base with `base` plus the named ability
+A `minimum` raises a final AC that would be lower than `base`, which is how
+Barkskin is written. A `formula` replaces the unarmored base with `base` plus the named ability
 modifiers, and is ignored while body armour is worn; it is how Unarmored Defense
 and Mage Armor are written. A `bonus` adds `base` plus the modifiers of any
 abilities it names to the final AC — `{ "kind": "bonus", "base": 0,
@@ -288,6 +290,14 @@ are 0:
 
 ```json
 { "speeds": [{ "kind": "climb", "speedDelta": 0 }, { "kind": "swim", "speedDelta": 0 }] }
+```
+
+A mode with a number of its own writes `fixed`, and the walk speed may be
+multiplied after every delta is added:
+
+```json
+{ "speeds": [{ "kind": "fly", "speedDelta": 0, "fixed": 60 }] }
+{ "speeds": [{ "kind": "walk", "speedDelta": 0, "multiplier": 2 }] }
 ```
 
 `kind` is `walk`, `fly`, `climb`, `swim` or `hover`; omitted means `walk`.
@@ -538,6 +548,16 @@ It may also carry the rows the sheet rolls without an `actions` entry:
   ]
 }
 ```
+
+`dice` ending in `+ MOD`, as in `1d8 + MOD`, adds the caster's spellcasting
+ability modifier to the damage. `heal` reads it the same way. `heal` may also be
+a flat amount such as `70`, end in `TEMP` for temporary hit points, as in
+`2d4 + 4 TEMP`, or be `HALF` for a spell that returns half the damage it deals.
+
+A damage entry with `"separate": true` is left out of the cast and gets its own
+button on the sheet, which spends no slot: the damage a wall deals to whoever
+passes through it. A scaling row repeats the flag on its own entry. `"save":
+"CON"` on a base damage entry names a saving throw that differs from the spell's.
 
 `attack.ability` defaults to the class's spellcasting ability. `scaling.level`
 is the slot level for a leveled spell and the character level for a cantrip. A

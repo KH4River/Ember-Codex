@@ -482,6 +482,177 @@ describe('derived actions', () => {
     ]);
   });
 
+  it('asks whether an effect lands on the caster only for a spell that can leave them', () => {
+    const ward: SheetEffect = {
+      ref: 'test/ward',
+      source: 'test/spell',
+      name: 'Ward',
+      speeds: [],
+      senses: [],
+      abilityModifiers: [],
+      armourClass: null,
+      rollModifiers: [],
+      requiresActive: true,
+      critThreshold: null,
+      weaponProperties: [],
+      conditionModifiers: [],
+      damageModifiers: [],
+      saveProficiencies: [],
+      actionOverrides: [],
+      extraActions: 0,
+      recharge: null,
+    };
+    const askedFor = (range: string) => {
+      const derived = deriveActions(
+        input({ classes: [mage()], spells: [spell({ range })], effects: [ward] }),
+      );
+      return actionFor(derived, 'spell:test/spell:test/mage').steps[0].askOnSelf ?? false;
+    };
+
+    expect(askedFor('Touch')).toBe(true);
+    expect(askedFor('30 feet')).toBe(true);
+    expect(askedFor('Self')).toBe(false);
+    expect(askedFor('Lanzador')).toBe(false);
+    expect(askedFor('Self (15-foot cone)')).toBe(false);
+  });
+
+  it('adds the spellcasting modifier to damage that asks for it, at any slot', () => {
+    const force = (dice: string) => [{ dice, type: 'force' }];
+    const derived = deriveActions(
+      input({
+        character: character({ abilities: [{ ability: 'INT', base: 16, proficient: false }] }),
+        classes: [mage()],
+        spells: [
+          spell({
+            attack: { ability: null, bonus: 0 },
+            damage: force('1d8 + MOD'),
+            scaling: [{ level: 2, damage: force('2d8 + MOD'), heal: null, note: null }],
+          }),
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/spell:test/mage');
+    const upcast = spellCastAt(cast, 2);
+
+    expect(cast.steps[0]).toMatchObject({ damage: force('1d8'), damageBonus: 3 });
+    expect(upcast.steps[0]).toMatchObject({ damage: force('2d8'), damageBonus: 3 });
+  });
+
+  it('keeps damage dealt on its own out of the cast, and grows it with the slot', () => {
+    const cold = (appears: string, crossed: string) => [
+      { dice: appears, type: 'cold' },
+      { dice: crossed, type: 'cold', separate: true },
+    ];
+    const derived = deriveActions(
+      input({
+        classes: [mage()],
+        spells: [
+          spell({
+            damage: cold('10d6', '5d6'),
+            scaling: [{ level: 2, damage: cold('12d6', '6d6'), heal: null, note: null }],
+          }),
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/spell:test/mage');
+    const upcast = spellCastAt(cast, 2);
+    const dice = (steps: readonly ActionStep[]) =>
+      steps.flatMap((step) => step.damage.map((damage) => damage.dice));
+
+    expect(dice(cast.steps)).toEqual(['10d6']);
+    expect(cast.separateDamage?.damage.map((damage) => damage.dice)).toEqual(['5d6']);
+    expect(dice(upcast.steps)).toEqual(['12d6']);
+    expect(upcast.separateDamage?.damage.map((damage) => damage.dice)).toEqual(['6d6']);
+  });
+
+  it('adds the spellcasting modifier to healing that asks for it, at any slot', () => {
+    const derived = deriveActions(
+      input({
+        character: character({ abilities: [{ ability: 'INT', base: 16, proficient: false }] }),
+        classes: [mage()],
+        spells: [
+          spell({
+            heal: '2d8 + MOD',
+            scaling: [{ level: 2, damage: [], heal: '4d8 + MOD', note: null }],
+          }),
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/spell:test/mage');
+
+    expect(cast.steps[0]).toMatchObject({ kind: 'heal', dice: '2d8', damageBonus: 3 });
+    expect(spellCastAt(cast, 2).steps[0]).toMatchObject({ dice: '4d8', damageBonus: 3 });
+  });
+
+  it('asks whom a heal lands on, unless the spell only reaches its caster', () => {
+    const healFor = (range: string) => {
+      const derived = deriveActions(
+        input({ classes: [mage()], spells: [spell({ heal: '2d8', range })] }),
+      );
+      return actionFor(derived, 'spell:test/spell:test/mage').steps[0];
+    };
+
+    expect(healFor('Touch')).toMatchObject({ healsSelf: true, askOnSelf: true });
+    expect(healFor('Self')).toMatchObject({ healsSelf: true, askOnSelf: false });
+  });
+
+  it('marks temporary hit points, at any slot', () => {
+    const derived = deriveActions(
+      input({
+        classes: [mage()],
+        spells: [
+          spell({
+            heal: '2d4 + 4 TEMP',
+            scaling: [{ level: 2, damage: [], heal: '2d4 + 9 TEMP', note: null }],
+          }),
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/spell:test/mage');
+
+    expect(cast.steps[0]).toMatchObject({ kind: 'heal', dice: '2d4 + 4', temporary: true });
+    expect(spellCastAt(cast, 2).steps[0]).toMatchObject({ dice: '2d4 + 9', temporary: true });
+  });
+
+  it('heals half the damage dealt without a roll of its own', () => {
+    const derived = deriveActions(
+      input({
+        classes: [mage()],
+        spells: [spell({ heal: 'HALF', damage: [{ dice: '3d6', type: 'necrotic' }] })],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/spell:test/mage');
+
+    expect(cast.healsHalf).toBe(true);
+    expect(cast.steps.some((step) => step.kind === 'heal')).toBe(false);
+  });
+
+  it('keeps the save of damage dealt on its own, at any slot', () => {
+    const derived = deriveActions(
+      input({
+        classes: [mage()],
+        spells: [
+          spell({
+            damage: [{ dice: '5d6', type: 'cold', separate: true, save: 'CON' }],
+            scaling: [
+              { level: 2, damage: [{ dice: '6d6', type: 'cold', separate: true }], heal: null, note: null },
+            ],
+          }),
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/spell:test/mage');
+
+    expect(cast.separateDamage?.ability).toBe('CON');
+    expect(spellCastAt(cast, 2).separateDamage?.ability).toBe('CON');
+  });
+
   it('logs the save DC a spell produces instead of rolling the character’s save', () => {
     const derived = deriveActions(
       input({

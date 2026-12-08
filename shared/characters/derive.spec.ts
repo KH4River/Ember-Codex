@@ -11,6 +11,8 @@ import {
   effectRollBonus,
   effectiveAbilityScore,
   liveEffects,
+  speedWithEffects,
+  speedsWithEffects,
 } from './derive';
 
 function effect(overrides: Partial<SheetEffect> = {}): SheetEffect {
@@ -551,6 +553,8 @@ describe('derived character values', () => {
     expect(effectRollBonus([abilityBasis], ['ability_check'], 'STR')).toEqual({
       modifier: 0,
       mode: 'normal',
+      advantage: false,
+      disadvantage: false,
       dice: [],
       notes: [],
       usedTurn: [],
@@ -767,5 +771,43 @@ describe('derived character values', () => {
       featureChoices: [choice],
     };
     expect(effectiveAbilityScore(capped, 'STR')).toBe(20);
+  });
+});
+
+describe('spell speeds and armour class', () => {
+  const walk = (speedDelta: number, multiplier = 1) =>
+    effect({ speeds: [{ kind: 'walk', delta: speedDelta, multiplier }] });
+
+  it('doubles the speed after the flat bonuses', () => {
+    expect(speedWithEffects(30, [walk(10), walk(0, 2)])).toBe(80);
+  });
+
+  it('reads a fixed mode as its own number, and the rest from the speed', () => {
+    const speeds = speedsWithEffects(30, [
+      walk(0, 2),
+      effect({ speeds: [{ kind: 'fly', delta: 0, fixed: 60 }] }),
+      effect({ speeds: [{ kind: 'climb', delta: 0 }] }),
+    ]);
+
+    expect(speeds).toEqual([
+      { kind: 'walk', value: 60 },
+      { kind: 'fly', value: 60 },
+      { kind: 'climb', value: 60 },
+    ]);
+  });
+
+  it('raises a low armour class to the minimum and leaves a high one', () => {
+    const bark = (base: number) =>
+      effect({
+        armourClass: {
+          kind: 'minimum', base, abilities: [],
+          requiresNoArmour: false, requiresNoShield: false, requiresNoHeavyArmour: false,
+        },
+      });
+    const sheet = basicSheet();
+    const plain = deriveSheet(sheet).armourClassBase;
+
+    expect(deriveSheet({ ...sheet, effects: [bark(plain + 5)] }).armourClassBase).toBe(plain + 5);
+    expect(deriveSheet({ ...sheet, effects: [bark(1)] }).armourClassBase).toBe(plain);
   });
 });

@@ -60,6 +60,18 @@ describe('saving and loading a character', () => {
     });
   });
 
+  it('keeps the advantage habits of one character', async () => {
+    const character = {
+      ...characterFixture,
+      rules: { ...characterFixture.rules, rollPreferences: { weapon_attack: 'always' as const } },
+    };
+
+    await saveCharacter(port, character);
+
+    const stored = await loadCharacter(port, character.uuid);
+    expect(stored?.rules.rollPreferences).toEqual({ weapon_attack: 'always' });
+  });
+
   it('stores the image columns 002 added', async () => {
     await saveCharacter(port, characterFixture);
 

@@ -2,7 +2,14 @@ import { Component, inject } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
+import { AdvantageService } from '@/data/advantage.service';
 import type { Locale } from '@/i18n/messages';
+import {
+  ADVANTAGE_PREFERENCES,
+  ROLL_KINDS,
+  type AdvantagePreference,
+  type RollKind,
+} from '@/models/Advantage';
 import type { Accent, Scheme } from '@/models/Theme';
 import { LanguageService } from '@/locale/language.service';
 import { LocaleService } from '@/locale/locale.service';
@@ -23,6 +30,25 @@ export class SettingsPage {
   protected readonly theme = inject(ThemeService);
   private readonly language = inject(LanguageService);
   private readonly themePreference = inject(ThemePreferenceService);
+  protected readonly advantage = inject(AdvantageService);
+  protected readonly rollKinds = ROLL_KINDS;
+  protected readonly preferences = ADVANTAGE_PREFERENCES;
+
+  constructor() {
+    void this.advantage.load();
+  }
+
+  selectPreference(kind: RollKind, preference: AdvantagePreference): void {
+    void this.advantage.setDefault(kind, preference);
+  }
+
+  protected kindLabel(kind: RollKind): string {
+    return this.locale.t({ key: `advantage.kind.${kind}` });
+  }
+
+  protected preferenceLabel(preference: AdvantagePreference): string {
+    return this.locale.t({ key: `advantage.${preference}` });
+  }
 
   selectLocale(value: Locale): void {
     void this.language.switchTo(value);

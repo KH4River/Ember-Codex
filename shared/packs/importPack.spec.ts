@@ -698,6 +698,54 @@ describe('importing a pack', () => {
     ]);
   });
 
+  it('round-trips a doubled speed, a fixed speed and a minimum AC', async () => {
+    const effects = [
+      {
+        key: 'barkskin-ac',
+        name: 'Barkskin',
+        baseValue: 0,
+        armourClass: { kind: 'minimum' as const, base: 17 },
+      },
+      {
+        key: 'haste-speed',
+        name: 'Haste',
+        baseValue: 0,
+        speeds: [
+          { kind: 'fly' as const, speedDelta: 0, fixed: 60 },
+          { kind: 'walk' as const, speedDelta: 0, multiplier: 2 },
+        ],
+      },
+    ];
+
+    await importPack(port, { ...anEnvelope(), effects });
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.effects).toEqual(effects);
+  });
+
+  it('round-trips damage dealt on its own, at the base slot and above', async () => {
+    const cold = (appears: string, crossed: string) => [
+      { dice: appears, type: 'cold' },
+      { dice: crossed, type: 'cold', separate: true },
+    ];
+    const [appears, crossed] = cold('10d6', '5d6');
+    const base = [appears, { ...crossed, save: 'CON' as const }];
+    const spells = [
+      aSpell({
+        key: 'frost-fence',
+        name: 'Frost Fence',
+        damage: base,
+        scaling: [{ level: 7, damage: cold('12d6', '6d6') }],
+      }),
+    ];
+
+    await importPack(port, { ...anEnvelope(), spells });
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.spells[0].damage).toEqual(base);
+    expect(exported.spells[0].scaling[0].damage).toEqual(cold('12d6', '6d6'));
+  });
+
   it('round-trips a heal step bonus', async () => {
     const pack: PackFile = {
       ...anEnvelope(),

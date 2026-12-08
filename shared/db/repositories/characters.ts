@@ -1,3 +1,4 @@
+import type { AdvantagePreference, RollKind, RollPreferences } from '../../models/Advantage';
 import type { DatabasePort } from '../DatabasePort';
 import type {
   Character,
@@ -34,6 +35,7 @@ import type { AbilityCode } from '../../models/ContentPack';
  *  forgotten table would look like a successful save. */
 const CHILD_TABLES = [
   'character_rule_preference',
+  'character_roll_preference',
   'character_ability',
   'character_background_asi',
   'character_skill',
@@ -274,6 +276,36 @@ export async function writeCharacterLevelStep(
   );
 }
 
+export async function writeRollPreferences(
+  port: DatabasePort,
+  characterId: number,
+  preferences: RollPreferences = {},
+): Promise<void> {
+  await port.run('DELETE FROM character_roll_preference WHERE character_id = ?', [characterId]);
+  for (const [kind, preference] of Object.entries(preferences)) {
+    await port.run(
+      `INSERT INTO character_roll_preference (character_id, roll_kind, preference)
+       VALUES (?, ?, ?)`,
+      [characterId, kind, preference],
+    );
+  }
+}
+
+async function readRollPreferences(
+  port: DatabasePort,
+  characterId: number,
+): Promise<{ rollPreferences?: RollPreferences }> {
+  const rows = await port.all<{ roll_kind: RollKind; preference: AdvantagePreference }>(
+    `SELECT roll_kind, preference FROM character_roll_preference
+      WHERE character_id = ? ORDER BY roll_kind`,
+    [characterId],
+  );
+  if (rows.length === 0) return {};
+  return {
+    rollPreferences: Object.fromEntries(rows.map((row) => [row.roll_kind, row.preference])),
+  };
+}
+
 async function writeRules(
   port: DatabasePort,
   characterId: number,
@@ -298,6 +330,7 @@ async function writeRules(
       character.rules.speedOverride,
     ],
   );
+  await writeRollPreferences(port, characterId, character.rules.rollPreferences);
 }
 
 async function writeAbilities(
@@ -829,6 +862,7 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
     allowCustomEquipment: row.allowCustomEquipment === 1,
     armourClassOverride: row.armourClassOverride,
     speedOverride: row.speedOverride,
+    ...(await readRollPreferences(port, characterId)),
   };
 }
 

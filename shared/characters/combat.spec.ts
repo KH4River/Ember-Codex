@@ -230,6 +230,7 @@ describe('combat engine', () => {
     expect(roll!.dice).toHaveLength(2);
     expect(roll!.total).toBe(roll!.dice[0] + roll!.dice[1] + 3);
     expect(rollDice('two dice')).toBeNull();
+    expect(rollDice('70')).toEqual({ dice: [], total: 70 });
   });
 
   it('keeps the higher or lower d20 for advantage and disadvantage', () => {

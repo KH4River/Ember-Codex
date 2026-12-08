@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 
+import type { AdvantagePreference, RollKind } from '@/models/Advantage';
 import { createDatabaseApi } from '@/api/createDatabaseApi';
 import type { DatabasePort } from '@/db/DatabasePort';
 import { openDatabase } from '@/db/openDatabase';
@@ -113,6 +114,11 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.setUiScheme(request.args[0] as Scheme);
     case 'setUiAccent':
       return api.setUiAccent(request.args[0] as Accent);
+    case 'setRollPreference':
+      return api.setRollPreference(
+        request.args[0] as RollKind,
+        request.args[1] as AdvantagePreference,
+      );
     case 'importPack': {
       const [contents, options] = request.args as [string, ImportTextOptions | undefined];
       return api.importPack(contents, options, (progress) => {

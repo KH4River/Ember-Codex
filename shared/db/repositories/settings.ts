@@ -1,4 +1,11 @@
 import { isLocale, type Locale } from '../../i18n/messages';
+import {
+  isAdvantagePreference,
+  ROLL_KINDS,
+  type AdvantagePreference,
+  type RollKind,
+  type RollPreferences,
+} from '../../models/Advantage';
 import type { AppSettings } from '../../models/AppSettings';
 import {
   DEFAULT_ACCENT,
@@ -20,6 +27,7 @@ const UI_SCHEME_KEY = 'ui_scheme';
 const UI_ACCENT_KEY = 'ui_accent';
 /** The first theme build stored brightness under this key. */
 const LEGACY_UI_THEME_KEY = 'ui_theme';
+const ADVANTAGE_KEY_PREFIX = 'advantage.';
 
 export async function readSettings(port: DatabasePort): Promise<AppSettings> {
   const locale = await readValue(port, UI_LOCALE_KEY);
@@ -29,7 +37,26 @@ export async function readSettings(port: DatabasePort): Promise<AppSettings> {
     uiLocale: isLocale(locale) ? locale : 'en',
     uiScheme: isScheme(scheme) ? scheme : DEFAULT_SCHEME,
     uiAccent: isAccent(accent) ? accent : DEFAULT_ACCENT,
+    ...(await readRollSettings(port)),
   };
+}
+
+async function readRollSettings(port: DatabasePort): Promise<{ rollPreferences?: RollPreferences }> {
+  const preferences: RollPreferences = {};
+  for (const kind of ROLL_KINDS) {
+    const stored = await readValue(port, `${ADVANTAGE_KEY_PREFIX}${kind}`);
+    if (isAdvantagePreference(stored)) preferences[kind] = stored;
+  }
+  if (Object.keys(preferences).length === 0) return {};
+  return { rollPreferences: preferences };
+}
+
+export async function writeRollPreference(
+  port: DatabasePort,
+  kind: RollKind,
+  preference: AdvantagePreference,
+): Promise<void> {
+  await writeSetting(port, `${ADVANTAGE_KEY_PREFIX}${kind}`, preference);
 }
 
 async function readScheme(port: DatabasePort): Promise<string | undefined> {

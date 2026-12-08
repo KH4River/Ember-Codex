@@ -1561,7 +1561,7 @@ async function effectArmourClass(
   effectId: number,
 ): Promise<PackEffectArmourClass | undefined> {
   const row = await pack.port.get<{
-    kind: 'formula' | 'bonus';
+    kind: 'formula' | 'bonus' | 'minimum';
     base_ac: number;
     requires_no_armour: number;
     requires_no_shield: number;
@@ -1598,12 +1598,23 @@ async function effectArmourClass(
   };
 }
 
+/** One is the column's default, so a pack never needs to say it. */
+function writtenMultiplier(multiplier: number): number | undefined {
+  if (multiplier > 1) return multiplier;
+  return undefined;
+}
+
 async function effectSpeeds(
   pack: Pack,
   effectId: number,
 ): Promise<PackEffectSpeed[]> {
-  const rows = await pack.port.all<{ kind: SpeedKind; speed_delta: number }>(
-    `SELECT kind, speed_delta FROM effect_speed
+  const rows = await pack.port.all<{
+    kind: SpeedKind;
+    speed_delta: number;
+    multiplier: number;
+    fixed_speed: number | null;
+  }>(
+    `SELECT kind, speed_delta, multiplier, fixed_speed FROM effect_speed
       WHERE effect_id = ? ORDER BY kind`,
     [effectId],
   );
@@ -1615,6 +1626,8 @@ async function effectSpeeds(
   return rows.map((row) => ({
     kind: row.kind,
     speedDelta: row.speed_delta,
+    multiplier: writtenMultiplier(row.multiplier),
+    fixed: row.fixed_speed ?? undefined,
     byLevel:
       row.kind === 'walk'
         ? orAbsent(
@@ -2631,17 +2644,34 @@ async function spellSave(pack: Pack, spellId: number): Promise<PackSpell['save']
   return { ability: row.ability };
 }
 
+interface DamageRow {
+  dice: string;
+  type: string;
+  separate: number;
+  save?: AbilityCode | null;
+}
+
+/** The flag and the save are written only where they are set. */
+function damageRow(row: DamageRow): PackAbilityDamage {
+  const damage: PackAbilityDamage = { dice: row.dice, type: row.type };
+  if (row.separate === 1) damage.separate = true;
+  if (row.save) damage.save = row.save;
+  return damage;
+}
+
 async function spellDamage(
   pack: Pack,
   spellId: number,
 ): Promise<NonNullable<PackSpell['damage']>> {
-  return pack.port.all<PackAbilityDamage>(
-    `SELECT d.dice, dt.slug AS type
+  const rows = await pack.port.all<DamageRow>(
+    `SELECT d.dice, dt.slug AS type, d.separate, a.code AS save
        FROM spell_damage d JOIN damage_type dt ON dt.id = d.damage_type_id
+       LEFT JOIN ability a ON a.id = d.save_ability_id
       WHERE d.spell_id = ?
       ORDER BY d.damage_no`,
     [spellId],
   );
+  return rows.map(damageRow);
 }
 
 async function spellHeal(pack: Pack, spellId: number): Promise<PackSpell['heal']> {
@@ -2663,8 +2693,9 @@ async function spellScaling(
     type: string | null;
     heal: string | null;
     note: string | null;
+    separate: number;
   }>(
-    `SELECT s.level, s.damage_no, s.dice, dt.slug AS type, s.heal, s.note
+    `SELECT s.level, s.damage_no, s.dice, dt.slug AS type, s.heal, s.note, s.separate
        FROM spell_scaling s LEFT JOIN damage_type dt ON dt.id = s.damage_type_id
       WHERE s.spell_id = ?
       ORDER BY s.level, s.damage_no`,
@@ -2683,7 +2714,7 @@ async function spellScaling(
       result.push(entry);
     }
     if (row.dice !== null && row.type !== null) {
-      entry.damage?.push({ dice: row.dice, type: row.type });
+      entry.damage?.push(damageRow({ dice: row.dice, type: row.type, separate: row.separate }));
     }
   }
   return result;

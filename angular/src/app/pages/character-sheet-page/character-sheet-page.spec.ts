@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
@@ -17,6 +18,8 @@ import type {
   SkillSummary,
 } from '@/models/Sheet';
 import { CharactersService } from '@/characters/characters.service';
+import { AdvantageService } from '@/data/advantage.service';
+import type { RollPreferences } from '@/models/Advantage';
 import { LocaleService } from '@/locale/locale.service';
 
 import { CharacterSheetPage } from './character-sheet-page';
@@ -24,6 +27,12 @@ import { CharacterSheetPage } from './character-sheet-page';
 const characters = {
   loadSheet: vi.fn(async () => null),
   saveCombatState: vi.fn(async () => undefined),
+};
+
+const advantageDefaults = signal<RollPreferences>({});
+const advantage = {
+  defaults: advantageDefaults,
+  load: vi.fn(async () => undefined),
 };
 
 const step = (overrides: Partial<ActionStep> = {}): ActionStep => ({
@@ -159,6 +168,26 @@ const sheetEffect = (overrides: Partial<SheetEffect> = {}): SheetEffect => ({
   ...overrides,
 });
 
+const advantageOnChecks = (): SheetEffect =>
+  sheetEffect({
+    rollModifiers: [
+      {
+        id: 90,
+        scope: 'ability_check',
+        ability: null,
+        kind: 'advantage',
+        amount: 0,
+        dice: null,
+        damageType: null,
+        trigger: null,
+        basis: null,
+        multiplier: { numerator: 1, denominator: 1 },
+        when: null,
+        limit: 'none',
+      },
+    ],
+  });
+
 /** Jack of All Trades as the pack stores it: half proficiency on a skill check
  *  that lacks proficiency. */
 const jackOfAllTrades = (): SheetEffect =>
@@ -281,11 +310,13 @@ describe('CharacterSheetPage', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    advantageDefaults.set({});
     await TestBed.configureTestingModule({
       imports: [CharacterSheetPage],
       providers: [
         provideRouter([]),
         { provide: CharactersService, useValue: characters },
+        { provide: AdvantageService, useValue: advantage },
       ],
     }).compileComponents();
   });
@@ -570,6 +601,103 @@ describe('CharacterSheetPage', () => {
       'Sun Veil',
     ]);
     expect(component.pendingReplace()).toBeNull();
+  });
+
+  it('rolls damage dealt on its own without spending a slot', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const { spell: wall, cast } = damagingConcentration();
+    const separateDamage = step({
+      kind: 'damage',
+      ability: null,
+      damage: [{ dice: '5d6', type: 'cold' }],
+    });
+    component.sheet.set(
+      sheetWith({
+        spells: [wall],
+        actions: [{ ...cast, separateDamage }],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
+      }),
+    );
+
+    expect(component.separateDamageText(wall, 1)).toBe('5d6');
+    component.rollSeparateDamage(wall, 1);
+
+    expect(component.rollDisplay()?.total).toBe(5);
+    expect(component.sheet()?.spellSlots).toEqual([]);
+    expect(component.sheet()?.activeEffects).toEqual([]);
+  });
+
+  it('names the save of damage dealt on its own', () => {
+    open();
+    const { spell: wall, cast } = damagingConcentration();
+    const separateDamage = step({
+      kind: 'damage',
+      ability: 'CON',
+      damage: [{ dice: '5d6', type: 'cold' }],
+    });
+    component.sheet.set(sheetWith({ spells: [wall], actions: [{ ...cast, separateDamage }] }));
+
+    expect(component.separateDamageText(wall, 1)).toMatch(/^5d6 · .*CON$/);
+  });
+
+  it('rolls a spell’s healing from its row without spending a slot', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const { spell: cure, cast } = damagingConcentration();
+    const steps = [step({ kind: 'heal', dice: '2d8', damage: [], damageBonus: 3 })];
+    component.sheet.set(
+      sheetWith({
+        spells: [cure],
+        actions: [{ ...cast, steps }],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
+      }),
+    );
+
+    expect(component.spellHealText(cure, 1)).toBe('Heal: 2d8+3');
+    component.rollSpellHeal(cure, 1);
+
+    expect(component.rollDisplay()?.total).toBe(5);
+    expect(component.sheet()?.spellSlots).toEqual([]);
+  });
+
+  it('calls temporary hit points what they are', () => {
+    open();
+    const { spell: ward, cast } = damagingConcentration();
+    const steps = [step({ kind: 'heal', dice: '2d4 + 4', damage: [], temporary: true })];
+    component.sheet.set(sheetWith({ spells: [ward], actions: [{ ...cast, steps }] }));
+
+    expect(component.spellHealText(ward, 1)).toBe('Temp HP: 2d4 + 4');
+  });
+
+  it('says how much a draining spell heals, rounded down', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const { cast } = damagingConcentration();
+    const drain = {
+      ...cast,
+      healsHalf: true,
+      steps: [step({ kind: 'damage', damage: [{ dice: '3d6', type: 'necrotic' }], dice: '3d6' })],
+    };
+    component.sheet.set(sheetWith({ actions: [drain] }));
+
+    component.rollDamage(drain, drain.steps[0]);
+
+    expect(component.rollDisplay()?.total).toBe(3);
+    expect(component.rollDisplay()?.extra.map((line) => line.total)).toEqual([1]);
+  });
+
+  it('adds the step bonus to a healing roll', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const cure = action({
+      steps: [step({ kind: 'heal', dice: '2d8', damage: [], damageBonus: 3 })],
+    });
+    component.sheet.set(sheetWith({ actions: [cure] }));
+
+    component.rollStep(cure, cure.steps[0]);
+
+    expect(component.rollDisplay()?.total).toBe(5);
   });
 
   it('starts a damaging concentration spell in the same press as its cast', () => {
@@ -1752,6 +1880,242 @@ describe('CharacterSheetPage', () => {
     expect(component.derived()?.initiative).toBe(2);
     component.rollInitiative();
     expect(component.rollDisplay()?.modifier).toBe(2);
+  });
+
+  it('sums only the kept die of two, each where it landed', () => {
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.3).mockReturnValueOnce(0.7);
+    open();
+    component.sheet.set(sheetWith({ effects: [advantageOnChecks()] }));
+
+    component.rollAbilityCheck('STR');
+    component.confirmRoll();
+
+    const shown = component.rollDisplay();
+    expect(shown?.dice.map((die) => [die.value, die.kept, die.counted])).toEqual([
+      [7, false, false],
+      [15, true, true],
+    ]);
+    expect(shown?.modifier).toBe((shown?.total ?? 0) - 15);
+  });
+
+  it('asks before an effect gives advantage, and cancelling records nothing', () => {
+    open();
+    component.sheet.set(sheetWith({ effects: [advantageOnChecks()] }));
+
+    component.rollAbilityCheck('STR');
+    expect(component.pendingRoll()?.suggested).toBe('advantage');
+    expect(component.rollDisplay()).toBeNull();
+
+    component.cancelRoll();
+    expect(component.pendingRoll()).toBeNull();
+    expect(component.sheet()?.rollLog).toEqual([]);
+  });
+
+  it('puts the focus on Roll, so Enter confirms and Escape cancels', () => {
+    open();
+    component.sheet.set(sheetWith({ effects: [advantageOnChecks()] }));
+
+    component.rollAbilityCheck('STR');
+    fixture.detectChanges();
+
+    expect(document.activeElement?.textContent?.trim()).toBe('Roll');
+  });
+
+  it('rolls one die when the player overrules the effect, and says so nowhere', () => {
+    open();
+    component.sheet.set(sheetWith({ effects: [advantageOnChecks()] }));
+
+    component.rollAbilityCheck('STR');
+    component.chosenMode.set('normal');
+    component.confirmRoll();
+
+    expect(component.rollDisplay()?.dice).toHaveLength(1);
+    expect(component.sheet()?.rollLog[0]?.detail).toBeNull();
+  });
+
+  it('rolls two dice unasked under always, the character over the app', () => {
+    advantageDefaults.set({ ability_check: 'always' });
+    open();
+    component.sheet.set(sheetWith({}));
+
+    component.rollAbilityCheck('STR');
+    expect(component.rollDisplay()?.dice).toHaveLength(2);
+    expect(component.rollDisplay()?.why).toContain('app default');
+
+    component.setRollPreference('ability_check', 'never');
+    component.rollAbilityCheck('STR');
+    expect(component.rollDisplay()?.dice).toHaveLength(1);
+  });
+
+  it('asks once for each attack of the action', () => {
+    advantageDefaults.set({ weapon_attack: 'ask' });
+    open();
+    const bolt = action({ attacks: 2, steps: [step()] });
+    component.sheet.set(sheetWith({ actions: [bolt] }));
+
+    component.rollAll(bolt, bolt.steps[0]);
+    component.confirmRoll();
+    expect(component.pendingRoll()).not.toBeNull();
+    component.confirmRoll();
+
+    expect(component.pendingRoll()).toBeNull();
+    expect(component.sheet()?.rollLog).toHaveLength(2);
+  });
+
+  function mend(overrides: Partial<ActionStep> = {}) {
+    const heal = step({
+      kind: 'heal',
+      dice: '2d8',
+      damage: [],
+      healsSelf: true,
+      askOnSelf: true,
+      ...overrides,
+    });
+    return action({ name: text('Mend'), steps: [heal] });
+  }
+
+  function hurt(current: number, temp = 0) {
+    component.sheet.update((sheet) => ({
+      ...sheet!,
+      character: { ...sheet!.character, hp: { max: 20, current, temp } },
+    }));
+  }
+
+  it('heals the caster up to the maximum once they say it lands on them', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const cast = mend();
+    component.sheet.set(sheetWith({ actions: [cast] }));
+    hurt(19);
+
+    component.rollStep(cast, cast.steps[0]);
+    expect(component.sheet()?.character.hp.current).toBe(19);
+    component.confirmTarget(true);
+
+    expect(component.sheet()?.character.hp.current).toBe(20);
+  });
+
+  it('leaves hit points alone when the heal goes to someone else', () => {
+    open();
+    const cast = mend();
+    component.sheet.set(sheetWith({ actions: [cast] }));
+    hurt(5);
+
+    component.rollStep(cast, cast.steps[0]);
+    component.confirmTarget(false);
+
+    expect(component.sheet()?.character.hp.current).toBe(5);
+    expect(component.sheet()?.rollLog).toHaveLength(1);
+  });
+
+  it('keeps the larger pool of temporary hit points', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const cast = mend({ temporary: true, askOnSelf: false });
+    component.sheet.set(sheetWith({ actions: [cast] }));
+    hurt(5, 9);
+
+    component.rollStep(cast, cast.steps[0]);
+    expect(component.sheet()?.character.hp).toMatchObject({ current: 5, temp: 9 });
+    hurt(5, 1);
+    component.rollStep(cast, cast.steps[0]);
+
+    expect(component.sheet()?.character.hp).toMatchObject({ current: 5, temp: 2 });
+  });
+
+  it('asks before healing from the spell’s row, and spends no slot', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    const { spell: cure, cast } = damagingConcentration();
+    component.sheet.set(
+      sheetWith({
+        spells: [cure],
+        actions: [{ ...cast, steps: mend().steps }],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
+      }),
+    );
+    hurt(5);
+
+    component.rollSpellHeal(cure, 1);
+    component.confirmTarget(true);
+
+    expect(component.sheet()?.character.hp.current).toBe(7);
+    expect(component.sheet()?.spellSlots).toEqual([]);
+  });
+
+  function wardCast() {
+    const ward = step({
+      kind: 'apply_effect',
+      label: text('Ward'),
+      effect: 'pack/ward',
+      concentration: true,
+      askOnSelf: true,
+    });
+    return action({ name: text('Ward'), steps: [ward] });
+  }
+
+  it('puts the effect on the sheet when the caster is the target', () => {
+    open();
+    const cast = wardCast();
+    component.sheet.set(sheetWith({ actions: [cast] }));
+
+    component.rollStep(cast, cast.steps[0]);
+    expect(component.sheet()?.activeEffects).toEqual([]);
+    component.confirmTarget(true);
+
+    expect(component.sheet()?.activeEffects.map((effect) => effect.effect)).toEqual(['pack/ward']);
+    expect(component.pendingTarget()).toBeNull();
+  });
+
+  it('holds concentration but changes nothing when someone else is the target', () => {
+    open();
+    const cast = wardCast();
+    component.sheet.set(sheetWith({ actions: [cast] }));
+
+    component.rollStep(cast, cast.steps[0]);
+    component.confirmTarget(false);
+
+    expect(component.sheet()?.concentration?.name).toBe('Ward');
+    expect(component.sheet()?.activeEffects.map((effect) => effect.effect)).toEqual([null]);
+  });
+
+  it('casts nothing when the question about the target is cancelled', () => {
+    open();
+    const cast = wardCast();
+    component.sheet.set(sheetWith({ actions: [cast] }));
+
+    component.rollStep(cast, cast.steps[0]);
+    component.cancelTarget();
+
+    expect(component.sheet()?.activeEffects).toEqual([]);
+    expect(component.sheet()?.rollLog).toEqual([]);
+  });
+
+  it('asks about the target after the concentration to replace', () => {
+    open();
+    const cast = wardCast();
+    component.sheet.set(
+      sheetWith({ actions: [cast], concentration: concentrating('Ember Veil') }),
+    );
+
+    component.rollStep(cast, cast.steps[0]);
+    expect(component.pendingTarget()).toBeNull();
+    component.confirmReplace();
+
+    expect(component.pendingTarget()).not.toBeNull();
+  });
+
+  it('spends no slot on a cast cancelled at the prompt', () => {
+    advantageDefaults.set({ spell_attack: 'ask' });
+    open();
+    const cast = damagingConcentration().cast;
+    const bolt = { ...cast, steps: [step({ proficiency: 'spell' })] };
+    component.sheet.set(sheetWith({ actions: [bolt] }));
+
+    component.rollStep(bolt, bolt.steps[0]);
+    component.cancelRoll();
+
+    expect(component.sheet()?.spellSlots).toEqual([]);
   });
 
   it('adds the untrained bonus when rolling a skill', () => {

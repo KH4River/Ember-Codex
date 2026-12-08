@@ -23,6 +23,7 @@ import type {
   PackInvocation,
   PackPremade,
   PackPreparedCount,
+  PackAbilityDamage,
   PackSpell,
   PackStartingEquipment,
   PackSubclass,
@@ -816,6 +817,14 @@ async function upsert(
     return existing;
   }
   return port.insertRow(table, sourceId, slug, columns, values);
+}
+
+async function damageSaveId(
+  port: ImportSession,
+  damage: PackAbilityDamage,
+): Promise<number | null> {
+  if (damage.save === undefined) return null;
+  return requiredCode(port, 'ability', damage.save);
 }
 
 async function requiredCode(
@@ -3120,9 +3129,17 @@ async function writeSpellRolls(
   await port.run('DELETE FROM spell_damage WHERE spell_id = ?', [spellId]);
   for (const [index, damage] of (spell.damage ?? []).entries()) {
     await port.run(
-      `INSERT INTO spell_damage (spell_id, damage_no, dice, damage_type_id)
-       VALUES (?, ?, ?, ?)`,
-      [spellId, index + 1, damage.dice, await requiredCode(port, 'damage_type', damage.type)],
+      `INSERT INTO spell_damage
+         (spell_id, damage_no, dice, damage_type_id, separate, save_ability_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        spellId,
+        index + 1,
+        damage.dice,
+        await requiredCode(port, 'damage_type', damage.type),
+        Number(damage.separate ?? false),
+        await damageSaveId(port, damage),
+      ],
     );
   }
 
@@ -3148,8 +3165,8 @@ async function writeSpellRolls(
     for (const [index, entry] of damage.entries()) {
       await port.run(
         `INSERT INTO spell_scaling
-           (spell_id, level, damage_no, dice, damage_type_id, heal, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           (spell_id, level, damage_no, dice, damage_type_id, heal, note, separate)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           spellId,
           row.level,
@@ -3158,6 +3175,7 @@ async function writeSpellRolls(
           await requiredCode(port, 'damage_type', entry.type),
           row.heal ?? null,
           row.note ?? null,
+          Number(entry.separate ?? false),
         ],
       );
     }
@@ -3400,8 +3418,9 @@ async function writeSpeed(port: ImportSession, effect: PackEffect, effectId: num
   for (const row of effect.speeds ?? []) rows.set(row.kind ?? 'walk', row);
   for (const [kind, row] of rows) {
     await port.run(
-      `INSERT INTO effect_speed (effect_id, kind, speed_delta) VALUES (?, ?, ?)`,
-      [effectId, kind, row.speedDelta],
+      `INSERT INTO effect_speed (effect_id, kind, speed_delta, multiplier, fixed_speed)
+       VALUES (?, ?, ?, ?, ?)`,
+      [effectId, kind, row.speedDelta, row.multiplier ?? 1, row.fixed ?? null],
     );
   }
   for (const row of rows.get('walk')?.byLevel ?? []) {

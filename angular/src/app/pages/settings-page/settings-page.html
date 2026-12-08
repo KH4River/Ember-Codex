@@ -70,6 +70,29 @@
     </div>
   </section>
 
+  <section class="card settings-card settings-card--appearance">
+    <h2 class="card-title">{{ locale.t({ key: 'advantage.title' }) }}</h2>
+    <p class="muted">{{ locale.t({ key: 'advantage.hint' }) }}</p>
+
+    <div class="appearance-grid">
+      @for (kind of rollKinds; track kind) {
+        <div class="appearance-item">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>{{ kindLabel(kind) }}</mat-label>
+            <mat-select
+              [value]="advantage.defaults()[kind] ?? 'never'"
+              (selectionChange)="selectPreference(kind, $event.value)"
+            >
+              @for (preference of preferences; track preference) {
+                <mat-option [value]="preference">{{ preferenceLabel(preference) }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+      }
+    </div>
+  </section>
+
   <section class="card settings-card">
     <h2 class="card-title">{{ locale.t({ key: 'settings.credits' }) }}</h2>
     <p class="muted">{{ locale.t({ key: 'settings.creditsSrd' }) }}</p>

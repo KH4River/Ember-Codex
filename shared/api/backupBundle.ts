@@ -1,3 +1,4 @@
+import { isAdvantagePreference, isRollKind, ROLL_KINDS, type RollPreferences } from '../models/Advantage';
 import type { PackFile } from '../models/ContentPack';
 import type { CharacterFile } from '../characters/exportCharacter';
 import type { DatabasePort } from '../db/DatabasePort';
@@ -5,6 +6,7 @@ import { listCharacters, loadCharacter } from '../db/repositories/characters';
 import { listPacks } from '../db/repositories/sources';
 import {
   readSettings,
+  writeRollPreference,
   writeUiAccent,
   writeUiLocale,
   writeUiScheme,
@@ -27,6 +29,7 @@ export interface BackupSettings {
   uiLocale?: Locale;
   uiScheme?: Scheme;
   uiAccent?: Accent;
+  rollPreferences?: RollPreferences;
 }
 
 export interface BackupBundle {
@@ -87,6 +90,7 @@ export async function exportBundle(port: DatabasePort): Promise<string> {
       uiLocale: settings.uiLocale,
       uiScheme: settings.uiScheme,
       uiAccent: settings.uiAccent,
+      rollPreferences: settings.rollPreferences,
     },
     characters,
     packs,
@@ -121,6 +125,10 @@ export async function restoreBundle(
   }
   if (settings?.uiAccent !== undefined) {
     await writeUiAccent(port, settings.uiAccent);
+  }
+  for (const kind of ROLL_KINDS) {
+    const preference = settings?.rollPreferences?.[kind];
+    if (preference !== undefined) await writeRollPreference(port, kind, preference);
   }
   const characters = await restoreCharacters(port, parsed.bundle.characters, resolved);
   return { status: 'ok', report: { characters, packs } };
@@ -252,6 +260,15 @@ function parseBundle(
   return { bundle };
 }
 
+function bundleRollPreferences(value: unknown): RollPreferences | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const known = Object.entries(value).filter(
+    ([kind, preference]) => isRollKind(kind) && isAdvantagePreference(preference),
+  );
+  if (known.length === 0) return undefined;
+  return Object.fromEntries(known);
+}
+
 /** A cosmetic setting never refuses the whole bundle: an unknown or malformed
  *  value is ignored and the installed value stays. Each understood field
  *  travels independently, so a bundle may carry a language, a scheme, an
@@ -262,6 +279,7 @@ function bundleSettings(value: unknown): BackupSettings | undefined {
     uiLocale?: unknown;
     uiScheme?: unknown;
     uiAccent?: unknown;
+    rollPreferences?: unknown;
     /** The first theme build put brightness here. */
     uiTheme?: unknown;
   };
@@ -277,10 +295,15 @@ function bundleSettings(value: unknown): BackupSettings | undefined {
   if (isAccent(record.uiAccent)) {
     settings.uiAccent = record.uiAccent;
   }
+  const rollPreferences = bundleRollPreferences(record.rollPreferences);
+  if (rollPreferences !== undefined) {
+    settings.rollPreferences = rollPreferences;
+  }
   if (
     settings.uiLocale === undefined &&
     settings.uiScheme === undefined &&
-    settings.uiAccent === undefined
+    settings.uiAccent === undefined &&
+    settings.rollPreferences === undefined
   ) {
     return undefined;
   }

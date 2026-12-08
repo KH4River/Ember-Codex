@@ -11,6 +11,7 @@ import type {
 import type { PackSummary } from '../models/PackSummary';
 import type { CustomItemInput, ItemFormOptions } from '../models/CustomItem';
 import type { CustomItemResult } from '../characters/customItems';
+import type { AdvantagePreference, RollKind } from '../models/Advantage';
 import type { AppSettings } from '../models/AppSettings';
 import type { ImportProgressHandler } from '../packs/importPack';
 import type { ImportTextOptions, PackImportOutcome } from '../packs/importPackText';
@@ -35,6 +36,8 @@ export interface DatabaseApi {
   setUiScheme(scheme: Scheme): Promise<void>;
   /** Records the accent the renderer chose, for the same reason. */
   setUiAccent(accent: Accent): Promise<void>;
+  /** The app default for one kind of d20 roll. */
+  setRollPreference(kind: RollKind, preference: AdvantagePreference): Promise<void>;
   listPacks(): Promise<PackSummary[]>;
   importPack(
     contents: string,

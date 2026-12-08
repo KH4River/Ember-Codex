@@ -11,6 +11,7 @@ const database: DatabaseApi = {
   setUiLocale: async () => undefined,
   setUiScheme: async () => undefined,
   setUiAccent: async () => undefined,
+  setRollPreference: async () => undefined,
   listPacks: async () => [],
   importPack: async () => ({ status: 'blocked', blockers: [] }),
   exportPack: async () => '',
