@@ -26,7 +26,14 @@ function reportDraft({ spells, missed }: SpellDraft): void {
   console.log(`bookmarked but not found: ${missed.length}`);
 }
 
-function reportComparison({ matched, unmatched, fields, good }: Comparison): void {
+/** The bar the design is held to, per spell. */
+function reportBar({ found, good, goodScored, goodWrong, goodWrongKeys }: Comparison['spells']): void {
+  console.log(`good spells: ${percentage(good, found)}, bar: at least 70%`);
+  console.log(`good but wrong: ${percentage(goodWrong, goodScored)}, bar: under 3%`);
+  console.log(`  ${goodWrongKeys.join(', ')}`);
+}
+
+function reportComparison({ matched, unmatched, fields, good, spells }: Comparison): void {
   console.log(`SRD spells matched: ${matched}, unmatched: ${unmatched.length}`);
   console.log(`  unmatched: ${unmatched.join(', ')}`);
   for (const { field, correct, compared, wrongKeys } of fields) {
@@ -35,6 +42,7 @@ function reportComparison({ matched, unmatched, fields, good }: Comparison): voi
   const total = (key: 'correct' | 'compared') => fields.reduce((sum, score) => sum + score[key], 0);
   console.log(`overall: ${percentage(total('correct'), total('compared'))}`);
   console.log(`good entries: ${percentage(good.correct, good.compared)}`);
+  reportBar(spells);
 }
 
 describe('pdf import on a real book', () => {

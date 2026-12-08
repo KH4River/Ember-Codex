@@ -7,6 +7,11 @@ export interface Comparison {
   unmatched: string[];                              // reference keys not found
   fields: FieldScore[];
   good: { compared: number; correct: number };      // fields of `good` entries only
+  spells: SpellScore;
+}
+/** Per spell: a `good` one is wrong when any compared field of it is. */
+export interface SpellScore {
+  found: number; good: number; goodScored: number; goodWrong: number; goodWrongKeys: string[];
 }
 
 /** Left out: the SRD pack holds no material costs and lists a class's spells on
@@ -24,6 +29,13 @@ export function compareSpells(draft: DraftSpell[], reference: PackSpell[]): Comp
     unmatched: [],
     fields: COMPARED.map((field) => ({ field, compared: 0, correct: 0, wrongKeys: [] })),
     good: { compared: 0, correct: 0 },
+    spells: {
+      found: draft.length,
+      good: draft.filter((entry) => entry.status === 'good').length,
+      goodScored: 0,
+      goodWrong: 0,
+      goodWrongKeys: [],
+    },
   };
   for (const expected of reference) {
     const entry = byName.get(letters(expected.name));
@@ -42,6 +54,7 @@ function letters(name: string): string {
 }
 
 function scoreSpell(entry: DraftSpell, expected: PackSpell, result: Comparison): void {
+  let allCorrect = true;
   COMPARED.forEach((field, index) => {
     if (entry.spell[field] === undefined && expected[field] === undefined) {
       return;
@@ -49,12 +62,24 @@ function scoreSpell(entry: DraftSpell, expected: PackSpell, result: Comparison):
     const correct = isSame(field, entry.spell[field], expected[field]);
     count(result.fields[index]!, correct);
     if (!correct) {
+      allCorrect = false;
       result.fields[index]!.wrongKeys.push(expected.key);
     }
     if (entry.status === 'good') {
       count(result.good, correct);
     }
   });
+  if (entry.status === 'good') {
+    countGoodSpell(result.spells, expected.key, allCorrect);
+  }
+}
+
+function countGoodSpell(score: SpellScore, key: string, allCorrect: boolean): void {
+  score.goodScored++;
+  if (!allCorrect) {
+    score.goodWrong++;
+    score.goodWrongKeys.push(key);
+  }
 }
 
 function count(score: { compared: number; correct: number }, correct: boolean): void {

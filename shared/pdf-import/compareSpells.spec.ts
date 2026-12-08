@@ -34,6 +34,19 @@ describe('compareSpells', () => {
     expect(result.good).toEqual({ compared: 0, correct: 0 });
   });
 
+  it('counts the good spells that have any field wrong', () => {
+    const lance = drafted({ ...reference, spellRange: '90 feet', duration: 'Instantaneous' });
+    const hymn = drafted({ ...reference, key: 'lost-hymn', name: 'Lost Hymn' });
+    const doubtful = drafted({ ...reference, key: 'ash-veil', name: 'Ash Veil' }, 'check');
+    const homebrew = drafted({ ...reference, key: 'own-spell', name: 'Own Spell' });
+    const result = compareSpells([lance, hymn, doubtful, homebrew], [
+      reference,
+      { ...reference, key: 'lost-hymn', name: 'Lost Hymn' },
+      { ...reference, key: 'ash-veil', name: 'Ash Veil' },
+    ]);
+    expect(result.spells).toEqual({ found: 4, good: 3, goodScored: 2, goodWrong: 1, goodWrongKeys: ['ember-lance'] });
+  });
+
   it('counts a field one side lacks as wrong', () => {
     const result = compareSpells([drafted({ ...reference, save: { ability: 'DEX' } })], [reference]);
     expect(result.fields.find((f) => f.field === 'save')).toMatchObject({ compared: 1, correct: 0 });
