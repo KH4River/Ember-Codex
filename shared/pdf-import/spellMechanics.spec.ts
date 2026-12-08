@@ -36,6 +36,14 @@ describe('readSpellMechanics', () => {
     }
   });
 
+  it('notes a mechanic the text names when none was read', () => {
+    const missed = (text: string) => readSpellMechanics(text).notes.map((n) => `${n.field}:${n.kind}`);
+    expect(missed('The target gains a bonus to saving throws.')).toEqual(['save:unmapped-mechanic']);
+    expect(missed('It deals extra Necrotic damage.')).toEqual(['damage:unmapped-mechanic']);
+    expect(missed('Your spell attack reaches further.')).toEqual(['attack:unmapped-mechanic']);
+    expect(missed('A lantern floats beside you.')).toEqual([]);
+  });
+
   it('notes two different saves and any healing', () => {
     const result = readSpellMechanics(
       'Make a Wisdom saving throw, then a Charisma saving throw. The target regains 2d4 Hit Points.');
