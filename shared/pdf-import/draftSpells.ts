@@ -77,11 +77,12 @@ function numberRepeatedKeys(spells: DraftSpell[]): void {
   }
 }
 
+/** A repair lands on an accepted form, so it is recorded but leaves no doubt. */
 function gradeNotes(notes: DraftNote[]): EntryStatus {
   if (notes.some((note) => note.kind === 'not-found')) {
     return 'missing';
   }
-  if (notes.length > 0) {
+  if (notes.some((note) => note.kind !== 'ocr-corrected')) {
     return 'check';
   }
   return 'good';

@@ -35,6 +35,12 @@ describe('draftSpells', () => {
     expect(gap.spells[0]?.status).toBe('missing');
   });
 
+  it('grades a repaired value good, keeping the note', () => {
+    const [repaired] = draftSpells(bookOf(...spell('Level 1 Evocation (Wizard)', 'l minute'))).spells;
+    expect(repaired).toMatchObject({ status: 'good', spell: { duration: '1 minute' },
+      notes: [{ kind: 'ocr-corrected', field: 'duration' }] });
+  });
+
   it('marks an older layout and keeps its ritual', () => {
     const [older] = draftSpells(bookOf(...spell('2nd-level illusion (ritual)'))).spells;
     expect(older).toMatchObject({ status: 'check', spell: { ritual: true },
