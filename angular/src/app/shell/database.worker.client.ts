@@ -1,3 +1,4 @@
+import type { AdvantagePreference, RollKind } from '@/models/Advantage';
 import type { DatabaseApi, PackImportResult } from '@/api/DatabaseApi';
 import type { CharacterImportResult } from '@/api/DatabaseApi';
 import type { Ability } from '@/models/Ability';
@@ -140,6 +141,10 @@ export class WorkerDatabaseClient implements DatabaseApi {
 
   setUiAccent(accent: Accent): Promise<void> {
     return this.call('setUiAccent', [accent]);
+  }
+
+  setRollPreference(kind: RollKind, preference: AdvantagePreference): Promise<void> {
+    return this.call('setRollPreference', [kind, preference]);
   }
 
   importPack(

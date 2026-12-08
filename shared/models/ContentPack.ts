@@ -568,6 +568,10 @@ export interface PackEffectSpeed {
   /** Omitted means `walk`, the column's backfill. */
   kind?: SpeedKind;
   speedDelta: number;
+  /** `walk` only: the sum is multiplied by this. Haste writes 2. */
+  multiplier?: number;
+  /** A mode with a number of its own. Fly writes 60. */
+  fixed?: number;
   /** `walk` only: breakpoints, the highest at or below the owner level wins. */
   byLevel?: { level: number; speedDelta: number }[];
 }
@@ -584,9 +588,10 @@ export interface PackSense {
 }
 
 export interface PackEffectArmourClass {
-  /** `formula` replaces the unarmored base; `bonus` adds to the final AC. */
-  kind: 'formula' | 'bonus';
-  /** The base of a formula, or the amount a bonus adds. */
+  /** `formula` replaces the unarmored base; `bonus` adds to the final AC;
+   *  `minimum` raises a final AC that would be lower. */
+  kind: 'formula' | 'bonus' | 'minimum';
+  /** The base of a formula, the amount a bonus adds, or the minimum. */
   base: number;
   /** `formula` only: the abilities whose modifiers add to the base. */
   abilities?: AbilityCode[];
@@ -710,6 +715,10 @@ export interface PackSpellScaling {
 export interface PackAbilityDamage {
   dice: string;
   type: Ref;
+  /** Spell damage only: rolled by hand, apart from the cast. */
+  separate?: boolean;
+  /** Spell damage only: its own saving throw, when not the spell's. */
+  save?: AbilityCode;
 }
 
 export interface PackSpellDamageType {

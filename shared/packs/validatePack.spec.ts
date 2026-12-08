@@ -283,6 +283,31 @@ describe('pack validation', () => {
       );
     });
 
+    it('warns about a speed shape the sheet would not apply', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        effects: [
+          {
+            key: 'odd',
+            name: 'Odd',
+            baseValue: 0,
+            speeds: [
+              { kind: 'walk', speedDelta: 0, multiplier: 2 },
+              { kind: 'fly', speedDelta: 0, multiplier: 2 },
+              { kind: 'walk', speedDelta: 0, fixed: 30 },
+            ],
+          },
+        ],
+      };
+
+      const warnings = packWarnings(file).filter((warning) => warning.includes('speeds['));
+
+      expect(warnings).toEqual([
+        expect.stringContaining('speeds[1].multiplier'),
+        expect.stringContaining('speeds[2].fixed'),
+      ]);
+    });
+
     it('warns about a misspelled collection rather than dropping its contents', () => {
       const file = { ...aPackFile(), spellz: [] };
       const result = validateStructure(file);

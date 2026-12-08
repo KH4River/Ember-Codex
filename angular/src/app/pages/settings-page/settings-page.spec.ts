@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
+import { AdvantageService } from '@/data/advantage.service';
 import { LanguageService } from '@/locale/language.service';
 import { ThemePreferenceService } from '@/theme/theme-preference.service';
 
@@ -18,6 +19,12 @@ describe('SettingsPage', () => {
     switchAccent: vi.fn<(accent: string) => Promise<void>>(async () => undefined),
   };
 
+  const advantage = {
+    defaults: () => ({ save: 'ask' as const }),
+    load: vi.fn(async () => undefined),
+    setDefault: vi.fn(async () => undefined),
+  };
+
   beforeEach(async () => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -29,6 +36,7 @@ describe('SettingsPage', () => {
       providers: [
         { provide: LanguageService, useValue: language },
         { provide: ThemePreferenceService, useValue: themePreference },
+        { provide: AdvantageService, useValue: advantage },
       ],
     }).compileComponents();
   });
@@ -37,6 +45,18 @@ describe('SettingsPage', () => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-scheme');
     document.documentElement.removeAttribute('data-accent');
+  });
+
+  it('lists every kind of roll with its habit and saves a new one', async () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    await fixture.whenStable();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    expect(text).toContain('Weapon attacks');
+    expect(text).toContain('Concentration saves');
+    expect(text).toContain('Ask');
+    fixture.componentInstance.selectPreference('initiative', 'always');
+    expect(advantage.setDefault).toHaveBeenCalledWith('initiative', 'always');
   });
 
   it('shows the current interface language', async () => {

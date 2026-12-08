@@ -59,6 +59,7 @@
     "@capacitor/share": "^8.0.3",
     "@capawesome/capacitor-file-picker": "^8.1.1",
     "concurrently": "^9.2.1",
+    "pdfjs-dist": "^6.5.438",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
@@ -70,7 +71,6 @@
     "electron": "^44.7.0",
     "electron-builder": "^26.18.0",
     "jsdom": "^27.1.0",
-    "pdfjs-dist": "^6.5.438",
     "typescript": "~5.9.2",
     "vitest": "^4.0.8"
   },

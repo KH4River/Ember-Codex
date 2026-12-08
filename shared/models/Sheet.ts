@@ -1,3 +1,4 @@
+import type { RollPreferences } from './Advantage';
 import type { DisplayText } from '../i18n/messages';
 
 import type {
@@ -314,6 +315,10 @@ export type ActionSource = 'core' | 'weapon' | 'unarmed' | 'spell' | 'content';
 export type ActionGroup = 'standard' | 'attack' | 'magic' | 'feature' | 'item';
 
 export interface ActionStep {
+  /** A heal step that grants temporary hit points instead. */
+  temporary?: boolean;
+  /** A heal step whose roll goes onto this sheet's hit points. */
+  healsSelf?: boolean;
   kind: PackAbilityStep['kind'];
   label: DisplayText;
   ability: AbilityCode | null;
@@ -332,6 +337,8 @@ export interface ActionStep {
   condition: Ref | null;
   /** The content effect an `apply_effect` step starts. */
   effect: Ref | null;
+  /** The effect could land on someone else, so the player says where. */
+  askOnSelf?: boolean;
   concentration: boolean;
   resource: Ref | null;
   amount: number | null;
@@ -384,6 +391,10 @@ export interface ActionDetail {
   owner: Ref;
   costs: ActionCost[];
   steps: ActionStep[];
+  /** A spell's damage rolled by hand, outside the cast. */
+  separateDamage?: ActionStep;
+  /** A spell that heals its caster half the damage it deals. */
+  healsHalf?: boolean;
   /** The rest boundary this action runs at, if any. */
   trigger?: RestTrigger | null;
   /** Its own uses, tracked with the same counters a resource uses. */
@@ -457,7 +468,7 @@ export interface SheetEffectAbilityModifier {
 
 /** A base AC formula or a flat AC bonus, as the sheet reads it. */
 export interface SheetEffectArmourClass {
-  kind: 'formula' | 'bonus';
+  kind: 'formula' | 'bonus' | 'minimum';
   base: number;
   /** The abilities a formula adds; empty for a bonus. */
   abilities: AbilityCode[];
@@ -509,6 +520,8 @@ export interface SheetEffectRecharge {
 export interface SheetEffectSpeed {
   kind: SpeedKind;
   delta: number;
+  multiplier?: number;
+  fixed?: number;
 }
 
 /** One sense and its range in feet. */
@@ -648,6 +661,10 @@ export interface SheetItemContent {
 export interface SheetSpellDamage {
   dice: string;
   type: Ref;
+  /** Rolled by hand, apart from the cast. */
+  separate?: boolean;
+  /** Its own saving throw, when not the spell's. */
+  save?: AbilityCode;
 }
 
 export interface SheetSpellScaling {
@@ -837,6 +854,7 @@ export interface SheetCombatSave {
   rollLog: CharacterRollLogEntry[];
   armourClassOverride: number | null;
   speedOverride: number | null;
+  rollPreferences?: RollPreferences;
 }
 
 /** The tracker's own vocabulary, kept separate from the content model. */

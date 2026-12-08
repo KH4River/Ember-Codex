@@ -405,6 +405,46 @@ expect('the manual overrides round-trip',
 expectFail('a negative AC override is rejected', () =>
   ins('UPDATE character_rule_preference SET armour_class_override = -1 WHERE character_id = ?', pc));
 
+// ---- Advantage habits ----
+// 062 keeps a character's own habit per kind of d20 roll.
+ins(`INSERT INTO character_roll_preference (character_id, roll_kind, preference)
+     VALUES (?, 'weapon_attack', 'always')`, pc);
+expect('an advantage habit round-trips',
+  q('SELECT preference FROM character_roll_preference WHERE character_id = ?', pc).preference,
+  'always');
+expectFail('an unknown habit is rejected', () =>
+  ins(`INSERT INTO character_roll_preference (character_id, roll_kind, preference)
+       VALUES (?, 'save', 'sometimes')`, pc));
+expectFail('an unknown kind of roll is rejected', () =>
+  ins(`INSERT INTO character_roll_preference (character_id, roll_kind, preference)
+       VALUES (?, 'damage', 'ask')`, pc));
+
+// ---- Spell speeds and a minimum AC ----
+// 063 adds a multiplier and a fixed number to a speed row; 064 adds the
+// minimum armour class.
+expect('a speed row can be multiplied or fixed',
+  columnsOf('effect_speed').filter((name) => name === 'multiplier' || name === 'fixed_speed'),
+  ['multiplier', 'fixed_speed']);
+ins(`INSERT INTO effect (source_id, slug, name) VALUES (?, 'barkskin-probe', 'Barkskin')`, src);
+const barkskin = idOf('effect', 'barkskin-probe');
+accepts('a minimum armour class is accepted', () =>
+  ins(`INSERT INTO effect_armour_class (effect_id, kind, base_ac) VALUES (?, 'minimum', 17)`, barkskin));
+expectFail('a multiplier below one is rejected', () =>
+  ins(`INSERT INTO effect_speed (effect_id, kind, speed_delta, multiplier)
+       VALUES (?, 'walk', 0, 0)`, barkskin));
+ins('DELETE FROM effect WHERE id = ?', barkskin);
+
+// ---- Spell damage rolled on its own ----
+// 065 marks damage that is not part of the cast, at the base slot and above.
+for (const table of ['spell_damage', 'spell_scaling']) {
+  expect(`${table} marks damage rolled on its own`,
+    columnsOf(table).filter((name) => name === 'separate'), ['separate']);
+}
+
+// 066 names the save of damage whose save is not the spell's own.
+expect('spell damage can name its own save',
+  columnsOf('spell_damage').filter((name) => name === 'save_ability_id'), ['save_ability_id']);
+
 // ---- Generalised grant model ----
 ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'fighter', 'Fighter', 10, 'none')`, src);
 const fighter = idOf('class', 'fighter');

@@ -3,7 +3,7 @@
   @if (restPrompt(); as prompt) {
     <div class="info-layer" (click)="cancelRest()">
       <section
-        class="card info-card rest-prompt"
+        class="card info-card prompt"
         role="dialog"
         aria-modal="true"
         (click)="$event.stopPropagation()"
@@ -399,17 +399,31 @@
       >
         <div class="roll-dice" aria-hidden="true">
           @for (die of shownDice(); track $index) {
-            <span [class]="'die die-d' + die.sides">{{ die.value }}</span>
+            <span
+              [class]="'die die-d' + die.sides"
+              [class.kept]="!rolling() && die.kept"
+              [class.spare]="!rolling() && pairRolled() && !die.kept"
+            >{{ die.value }}</span>
           }
         </div>
         <span class="roll-label">{{ rolled.label }}</span>
+        @if (rolled.why) {
+          <span class="roll-label">
+            {{ rolled.why }}
+            @if (!rolling()) {
+              <span class="spoken">{{ spokenPair(rolled.dice) }}</span>
+            }
+          </span>
+        }
         @if (!rolling()) {
           <div class="roll-math">
-            <span class="roll-faces">{{ shownTotal() }}</span>
-            @if (rolled.modifier !== 0) {
-              <span class="roll-modifier">{{ signed(rolled.modifier) }}</span>
+            @if (rolled.dice.length > 0) {
+              <span class="roll-faces">{{ shownTotal() }}</span>
+              @if (rolled.modifier !== 0) {
+                <span class="roll-modifier">{{ signed(rolled.modifier) }}</span>
+              }
+              <span class="roll-op">=</span>
             }
-            <span class="roll-op">=</span>
             <strong class="roll-total">{{ rolled.total }}</strong>
           </div>
         }
@@ -423,11 +437,13 @@
             <span class="roll-label">{{ line.label }}</span>
             @if (!rolling()) {
               <div class="roll-math">
-                <span class="roll-faces">{{ lineFaces(line) }}</span>
-                @if (line.modifier !== 0) {
-                  <span class="roll-modifier">{{ signed(line.modifier) }}</span>
+                @if (line.dice.length > 0) {
+                  <span class="roll-faces">{{ lineFaces(line) }}</span>
+                  @if (line.modifier !== 0) {
+                    <span class="roll-modifier">{{ signed(line.modifier) }}</span>
+                  }
+                  <span class="roll-op">=</span>
                 }
-                <span class="roll-op">=</span>
                 <strong class="roll-total">{{ line.total }}</strong>
               </div>
             }
@@ -514,6 +530,78 @@
             {{ locale.t({ key: 'sheet.cast' }) }}
           </button>
           <button mat-button type="button" (click)="closeMetamagicCast()">
+            {{ locale.t({ key: 'sheet.cancel' }) }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (pendingTarget(); as cast) {
+    <div class="info-layer" (click)="cancelTarget()" (keydown.escape)="cancelTarget()">
+      <div
+        class="card info-card prompt"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="locale.t({ key: 'advantage.onSelf.title' })"
+        (click)="$event.stopPropagation()"
+      >
+        <h2 class="card-title">{{ locale.t({ key: 'advantage.onSelf.title' }) }}</h2>
+        <p class="hint">{{ display(cast.action.name) }}</p>
+        <div class="actions">
+          <button #targetConfirm matButton="filled" type="button" (click)="confirmTarget(true)">
+            {{ locale.t({ key: 'advantage.onSelf.yes' }) }}
+          </button>
+          <button matButton="outlined" type="button" (click)="confirmTarget(false)">
+            {{ locale.t({ key: 'advantage.onSelf.no' }) }}
+          </button>
+          <button mat-button type="button" (click)="cancelTarget()">
+            {{ locale.t({ key: 'sheet.cancel' }) }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (pendingRoll(); as pending) {
+    <div class="info-layer" (click)="cancelRoll()" (keydown.escape)="cancelRoll()">
+      <div
+        class="card info-card prompt"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="pending.label"
+        (click)="$event.stopPropagation()"
+      >
+        <h2 class="card-title">{{ pending.label }}</h2>
+        <mat-button-toggle-group
+          class="roll-modes"
+          hideSingleSelectionIndicator
+          [attr.aria-label]="locale.t({ key: 'advantage.title' })"
+          [value]="chosenMode()"
+          (change)="chosenMode.set($event.value)"
+        >
+          @for (mode of rollModes; track mode) {
+            <mat-button-toggle [value]="mode">
+              {{ modeLabel(mode) }}
+            </mat-button-toggle>
+          }
+        </mat-button-toggle-group>
+        @if (pending.effects.length > 0) {
+          <ul class="metamagic-list hint">
+            @for (note of pending.effects; track $index) {
+              <li>{{ locale.t(note) }}</li>
+            }
+          </ul>
+        } @else {
+          <p class="hint">
+            {{ locale.t({ key: 'advantage.prompt.ask', values: { kind: kindLabel(pending.kind) } }) }}
+          </p>
+        }
+        <div class="actions">
+          <button #rollConfirm matButton="filled" type="button" (click)="confirmRoll()">
+            {{ locale.t({ key: 'advantage.roll' }) }}
+          </button>
+          <button mat-button type="button" (click)="cancelRoll()">
             {{ locale.t({ key: 'sheet.cancel' }) }}
           </button>
         </div>
@@ -748,6 +836,31 @@
             }
           </section>
         </div>
+
+        <section class="card">
+          <h2 class="card-title">{{ locale.t({ key: 'advantage.title' }) }}</h2>
+          <div class="state-grid">
+            @for (kind of rollKinds; track kind) {
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>{{ kindLabel(kind) }}</mat-label>
+                <mat-select
+                  [value]="character()?.rules?.rollPreferences?.[kind] ?? ''"
+                  (selectionChange)="setRollPreference(kind, $event.value)"
+                >
+                  <mat-option value="">
+                    {{ locale.t({
+                      key: 'advantage.useDefault',
+                      values: { value: preferenceLabel(defaultPreference(kind)) },
+                    }) }}
+                  </mat-option>
+                  @for (preference of preferences; track preference) {
+                    <mat-option [value]="preference">{{ preferenceLabel(preference) }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+          </div>
+        </section>
       }
 
       @if (activeView() === 'actions') {
@@ -1019,6 +1132,24 @@
                               (click)="rollSpellDamage(row.spell, row.level)"
                             >
                               {{ spellDamageText(row.spell, row.level) }}
+                            </button>
+                          }
+                          @if (separateDamageText(row.spell, row.level); as apart) {
+                            <button
+                              type="button"
+                              class="roll-box"
+                              (click)="rollSeparateDamage(row.spell, row.level)"
+                            >
+                              {{ locale.t({ key: 'sheet.spell.passThrough', values: { dice: apart } }) }}
+                            </button>
+                          }
+                          @if (spellHealText(row.spell, row.level); as healing) {
+                            <button
+                              type="button"
+                              class="roll-box"
+                              (click)="rollSpellHeal(row.spell, row.level)"
+                            >
+                              {{ healing }}
                             </button>
                           }
                         </td>

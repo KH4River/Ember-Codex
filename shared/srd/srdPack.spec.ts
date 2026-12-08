@@ -7,6 +7,47 @@ import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { SRD_PACK_JSON } from './srdPack';
 import { SRD_PACK_ES_JSON } from './srdPackEs';
 
+describe('generated SRD spell effects', () => {
+  const walk = (extra: object) => ({ kind: 'walk', speedDelta: 0, ...extra });
+  const saveAdvantage = (ability: string) => ({ scope: 'save', ability, kind: 'advantage' });
+  const expected: Record<string, object> = {
+    haste: {
+      armourClass: { kind: 'bonus', base: 2 },
+      speeds: [walk({ multiplier: 2 })],
+      rollModifiers: [saveAdvantage('DEX')],
+    },
+    'gaseous-form': {
+      speeds: [{ kind: 'fly', speedDelta: 0, fixed: 10 }],
+      rollModifiers: ['STR', 'DEX', 'CON'].map(saveAdvantage),
+    },
+    'beacon-of-hope': {
+      rollModifiers: [saveAdvantage('WIS'), { scope: 'death_save', kind: 'advantage' }],
+    },
+    'shield-of-faith': { armourClass: { kind: 'bonus', base: 2 } },
+    'warding-bond': {
+      armourClass: { kind: 'bonus', base: 1 },
+      rollModifiers: [{ scope: 'save', kind: 'flat', amount: 1 }],
+    },
+    barkskin: { armourClass: { kind: 'minimum', base: 17 } },
+    longstrider: { speeds: [walk({ speedDelta: 10 })] },
+    fly: { speeds: [{ kind: 'fly', speedDelta: 0, fixed: 60 }] },
+    'spider-climb': { speeds: [{ kind: 'climb', speedDelta: 0 }] },
+    'freedom-of-movement': { speeds: [{ kind: 'swim', speedDelta: 0 }] },
+  };
+
+  for (const [edition, json] of [['English', SRD_PACK_JSON], ['Spanish', SRD_PACK_ES_JSON]]) {
+    it(`carries what each spell changes on the sheet, in ${edition}`, () => {
+      const pack = JSON.parse(json) as PackFile;
+      for (const [key, shape] of Object.entries(expected)) {
+        const spell = pack.spells!.find((row) => row.key === key)!;
+        expect(spell.effects, key).toEqual([
+          { key: `${key}-effect`, name: spell.name, baseValue: 0, ...shape },
+        ]);
+      }
+    });
+  }
+});
+
 /** The generated pack is content: every mechanic it authors must survive the
  *  importer, including a number the API publishes outside the prose. */
 describe('generated SRD pack', () => {
@@ -47,6 +88,137 @@ describe('generated SRD pack', () => {
     );
 
     expect(rows).toEqual([]);
+  });
+
+  it('asks a saving throw only of the spells that force one, in both editions', () => {
+    const expected: Record<string, string | undefined> = {
+      'black-tentacles': 'STR',
+      'conjure-animals': 'DEX',
+      'irresistible-dance': 'WIS',
+      'beacon-of-hope': undefined,
+      'find-steed': undefined,
+      'giant-insect': undefined,
+      hallow: undefined,
+      haste: undefined,
+      light: undefined,
+      'plane-shift': undefined,
+      'poison-spray': undefined,
+      'summon-dragon': undefined,
+    };
+    for (const json of [SRD_PACK_JSON, SRD_PACK_ES_JSON]) {
+      const spells = (JSON.parse(json) as PackFile).spells ?? [];
+      const saves = Object.fromEntries(Object.keys(expected).map((key) =>
+        [key, spells.find((spell) => spell.key === key)?.save?.ability]));
+
+      expect(saves).toEqual(expected);
+    }
+  });
+
+  it('grows the 2024 cantrip dice in both editions', () => {
+    const expected = {
+      'chill-touch': ['1d10', '5:2d10', '11:3d10', '17:4d10'],
+      'starry-wisp': ['1d8', '5:2d8', '11:3d8', '17:4d8'],
+      'vicious-mockery': ['1d6', '5:2d6', '11:3d6', '17:4d6'],
+    };
+    for (const json of [SRD_PACK_JSON, SRD_PACK_ES_JSON]) {
+      const spells = (JSON.parse(json) as PackFile).spells ?? [];
+      const dice = Object.fromEntries(Object.keys(expected).map((key) => {
+        const spell = spells.find((entry) => entry.key === key);
+        const grown = (spell?.scaling ?? []).map((row) => `${row.level}:${row.damage?.[0]?.dice}`);
+        return [key, [spell?.damage?.[0]?.dice, ...grown]];
+      }));
+
+      expect(dice).toEqual(expected);
+    }
+  });
+
+  it('rolls the damage the 2024 text states, and grows it with the slot', () => {
+    const rows = (first: number, count: number, die: string, per = 1, tail = '') =>
+      Array.from({ length: 10 - first }, (_, step) => `${first + step}:${count + step * per}${die}${tail}`);
+    const expected: Record<string, (string | undefined)[]> = {
+      'arcane-hand': ['5d8', ...rows(6, 7, 'd8', 2)],
+      'arcane-sword': ['4d12 + MOD'],
+      'chromatic-orb': ['3d8', ...rows(2, 4, 'd8')],
+      disintegrate: ['10d6 + 40', ...rows(7, 13, 'd6', 3, ' + 40')],
+      'dragons-breath': ['3d6', ...rows(3, 4, 'd6')],
+      'flame-blade': ['3d6 + MOD', ...rows(3, 4, 'd6', 1, ' + MOD')],
+      'giant-insect': [undefined],
+      'glyph-of-warding': ['5d8', ...rows(4, 6, 'd8')],
+      'ice-knife': ['1d10 & 2d6', ...rows(2, 3, 'd6').map((row) => row.replace(':', ':1d10 & '))],
+      'spiritual-weapon': ['1d8 + MOD', ...rows(3, 2, 'd8', 1, ' + MOD')],
+      'wall-of-ice': ['10d6 & 5d6*', ...[7, 8, 9].map((level) =>
+        `${level}:${2 * level - 2}d6 & ${level - 1}d6*`)],
+      'wall-of-thorns': ['7d8 & 7d8*', ...[7, 8, 9].map((level) =>
+        `${level}:${level + 1}d8 & ${level + 1}d8*`)],
+    };
+    // A star marks damage rolled on its own.
+    const dice = (damage: { dice: string; separate?: boolean }[] | undefined) =>
+      damage?.map((entry) => (entry.separate ? `${entry.dice}*` : entry.dice)).join(' & ');
+    for (const json of [SRD_PACK_JSON, SRD_PACK_ES_JSON]) {
+      const spells = (JSON.parse(json) as PackFile).spells ?? [];
+      const found = Object.fromEntries(Object.keys(expected).map((key) => {
+        const spell = spells.find((entry) => entry.key === key);
+        const scaled = (spell?.scaling ?? []).map((row) => `${row.level}:${dice(row.damage)}`);
+        return [key, [dice(spell?.damage), ...scaled]];
+      }));
+
+      expect(found).toEqual(expected);
+    }
+  });
+
+  it('heals what the 2024 text states, and more from a higher slot', () => {
+    const rows = (first: number, count: number, die: string, per: number, tail = ' + MOD') =>
+      Array.from({ length: 10 - first }, (_, step) => `${first + step}:${count + step * per}${die}${tail}`);
+    const healing = (first: number, count: number, die: string, per: number, tail = ' + MOD') => [
+      `${count}${die}${tail}`,
+      ...rows(first, count, die, per, tail).slice(1),
+    ];
+    const expected = {
+      'cure-wounds': healing(1, 2, 'd8', 2),
+      'healing-word': healing(1, 2, 'd4', 2),
+      'mass-cure-wounds': healing(5, 5, 'd8', 1),
+      'mass-healing-word': healing(3, 2, 'd4', 1),
+      'prayer-of-healing': healing(2, 2, 'd8', 1, ''),
+      regenerate: ['4d8 + 15'],
+      heal: ['70', '7:80', '8:90', '9:100'],
+      'mass-heal': ['700'],
+      'false-life': ['2d4 + 4 TEMP', ...[2, 3, 4, 5, 6, 7, 8, 9].map((level) =>
+        `${level}:2d4 + ${5 * level - 1} TEMP`)],
+      'conjure-celestial': ['4d12 + MOD', '8:5d12 + MOD', '9:6d12 + MOD'],
+      'vampiric-touch': ['HALF', '4:undefined', '5:undefined', '6:undefined',
+        '7:undefined', '8:undefined', '9:undefined'],
+    };
+    for (const json of [SRD_PACK_JSON, SRD_PACK_ES_JSON]) {
+      const spells = (JSON.parse(json) as PackFile).spells ?? [];
+      const found = Object.fromEntries(Object.keys(expected).map((key) => {
+        const spell = spells.find((entry) => entry.key === key);
+        const scaled = (spell?.scaling ?? []).map((row) => `${row.level}:${row.heal}`);
+        return [key, [spell?.heal, ...scaled]];
+      }));
+
+      expect(found).toEqual(expected);
+    }
+  });
+
+  it('names the save of a wall’s damage on passing through', () => {
+    for (const json of [SRD_PACK_JSON, SRD_PACK_ES_JSON]) {
+      const spells = (JSON.parse(json) as PackFile).spells ?? [];
+      const saves = ['wall-of-ice', 'wall-of-thorns'].map(
+        (key) => spells.find((entry) => entry.key === key)?.damage?.find((d) => d.separate)?.save,
+      );
+
+      expect(saves).toEqual(['CON', 'DEX']);
+    }
+  });
+
+  it('lets the glyph deal the type its caster picks', () => {
+    for (const json of [SRD_PACK_JSON, SRD_PACK_ES_JSON]) {
+      const spells = (JSON.parse(json) as PackFile).spells ?? [];
+      const glyph = spells.find((entry) => entry.key === 'glyph-of-warding')!;
+
+      expect(glyph.damageTypes).toEqual(['acid', 'cold', 'fire', 'lightning', 'thunder']
+        .map((damageType) => ({ damageType, selection: 'choice', delivery: 'cast' })));
+    }
   });
 
   it('labels Paladin and Ranger as half casters in both editions', () => {

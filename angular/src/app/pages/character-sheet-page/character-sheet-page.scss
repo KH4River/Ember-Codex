@@ -487,7 +487,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.slot-choice {
+.roll-modes {
   margin-block: 0.5rem;
 }
 
@@ -607,8 +607,8 @@
   max-width: 32rem;
 }
 
-/* The rest panel's buttons need air under the sentence they confirm. */
-.rest-prompt .actions {
+/* A prompt's buttons need air under the sentence they confirm. */
+.prompt .actions {
   margin-block-start: 0.75rem;
 }
 
@@ -910,8 +910,9 @@ button.roll-box:focus-visible {
   color: var(--mat-sys-primary);
 }
 
-.damage-cell .roll-box + .roll-box {
-  margin-inline-start: 0.25rem;
+.damage-cell .roll-box {
+  margin: 0.125rem;
+  overflow-wrap: anywhere;
 }
 
 .reaction-cell {
@@ -1388,6 +1389,20 @@ button.roll-box:focus-visible {
   gap: 0.5rem;
 }
 
+/* The kept die grows where it stands, so neither die moves. */
+.kept {
+  scale: 1.25;
+}
+
+.spare {
+  opacity: 0.65;
+}
+
+/* Read aloud, not shown: the dice above already show it. */
+.spoken {
+  font-size: 0;
+}
+
 .roll-label {
   color: var(--muted);
   font: var(--mat-sys-label-medium);
@@ -1569,38 +1584,6 @@ button.roll-box:focus-visible {
   .ability-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-}
-
-@media (max-width: 640px) {
-  /* Two scores across leaves room for the skill names and their dots; three
-     squeezed every row until the labels ran off the card. */
-  /* Use more of the phone width: a narrower page gutter and a slimmer card
-     leave room for the two score columns and their skill names. */
-  .sheet-shell {
-    --page-gutter: 0.5rem;
-  }
-
-  .abilities-card {
-    padding-inline: 0.6rem;
-  }
-
-  .ability-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.4rem;
-  }
-
-  /* Two cards leave a narrow name column; wrap rather than clip, and break a
-     long single word instead of ending it in an ellipsis. */
-  .skill-name {
-    overflow-wrap: anywhere;
-    font: var(--mat-sys-body-small);
-    white-space: normal;
-  }
-
-  .skill-value,
-  .ability-save-value {
-    min-width: 1.4rem;
-  }
 
   /* A wide table becomes one card per row instead of a sideways scroll:
      each cell keeps its column name and the value wraps under it. */
@@ -1659,6 +1642,38 @@ button.roll-box:focus-visible {
     font: var(--mat-sys-label-small);
     letter-spacing: 0.04em;
     text-transform: uppercase;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Two scores across leaves room for the skill names and their dots; three
+     squeezed every row until the labels ran off the card. */
+  /* Use more of the phone width: a narrower page gutter and a slimmer card
+     leave room for the two score columns and their skill names. */
+  .sheet-shell {
+    --page-gutter: 0.5rem;
+  }
+
+  .abilities-card {
+    padding-inline: 0.6rem;
+  }
+
+  .ability-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  /* Two cards leave a narrow name column; wrap rather than clip, and break a
+     long single word instead of ending it in an ellipsis. */
+  .skill-name {
+    overflow-wrap: anywhere;
+    font: var(--mat-sys-body-small);
+    white-space: normal;
+  }
+
+  .skill-value,
+  .ability-save-value {
+    min-width: 1.4rem;
   }
 
   .slot-track {

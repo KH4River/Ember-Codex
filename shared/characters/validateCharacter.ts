@@ -1,3 +1,4 @@
+import { isAdvantagePreference, isRollKind, type RollPreferences } from '../models/Advantage';
 import type {
   Character,
   CharacterAbility,
@@ -548,7 +549,18 @@ function readRules(reader: CharacterReader, raw: Record<string, unknown>): Chara
       '"rules.armourClassOverride"',
     ),
     speedOverride: reader.integerOrNull(raw, 'speedOverride', '"rules.speedOverride"'),
+    ...readRollPreferences(raw['rollPreferences']),
   };
+}
+
+/** A habit this build does not know falls back to the app default. */
+function readRollPreferences(raw: unknown): { rollPreferences?: RollPreferences } {
+  if (typeof raw !== 'object' || raw === null) return {};
+  const known = Object.entries(raw).filter(
+    ([kind, preference]) => isRollKind(kind) && isAdvantagePreference(preference),
+  );
+  if (known.length === 0) return {};
+  return { rollPreferences: Object.fromEntries(known) };
 }
 
 /** Files written before the method existed are manual: that was the only

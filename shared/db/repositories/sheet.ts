@@ -1,3 +1,4 @@
+import { writeRollPreferences } from './characters';
 import { message, text, type DisplayText } from '../../i18n/messages';
 import type { DatabasePort } from '../DatabasePort';
 import type {
@@ -26,6 +27,7 @@ import type {
   SheetSkillContent,
   SheetSlotMax,
   SheetSpellContent,
+  SheetSpellDamage,
   SheetSpellFreeCast,
   SheetTraining,
   SheetUseDetail,
@@ -377,6 +379,17 @@ function stepValueBonus(row: {
   };
 }
 
+/** The columns a plain delta row leaves out. */
+function speedShape(row: { multiplier: number; fixed_speed: number | null }): {
+  multiplier?: number;
+  fixed?: number;
+} {
+  const shape: { multiplier?: number; fixed?: number } = {};
+  if (row.multiplier > 1) shape.multiplier = row.multiplier;
+  if (row.fixed_speed !== null) shape.fixed = row.fixed_speed;
+  return shape;
+}
+
 /** The row's predicate, or null when it always applies. `when_ability_id` and
  *  `basis_id` are SET NULL on delete, so a condition whose ability is gone
  *  cannot be evaluated and does not apply. */
@@ -615,7 +628,9 @@ async function readSheetEffects(
     effect_id: number;
     kind: SpeedKind;
     speed_delta: number;
-  }>('SELECT effect_id, kind, speed_delta FROM effect_speed');
+    multiplier: number;
+    fixed_speed: number | null;
+  }>('SELECT effect_id, kind, speed_delta, multiplier, fixed_speed FROM effect_speed');
   const senses = await port.all<{
     effect_id: number;
     kind: SenseKind;
@@ -727,7 +742,7 @@ async function readSheetEffects(
   );
   const armourClasses = await port.all<{
     effect_id: number;
-    kind: 'formula' | 'bonus';
+    kind: 'formula' | 'bonus' | 'minimum';
     base_ac: number;
     requires_no_armour: number;
     requires_no_shield: number;
@@ -797,6 +812,7 @@ async function readSheetEffects(
             entry.kind === 'walk'
               ? speedAtLevel?.speed_delta ?? entry.speed_delta
               : entry.speed_delta,
+          ...speedShape(entry),
         })),
       senses: senses
         .filter((entry) => entry.effect_id === row.id)
@@ -1473,6 +1489,19 @@ const NO_ROLLS: SpellRolls = {
   scaling: [],
 };
 
+/** The flag and the save are carried only where they are set. */
+function spellDamageRow(
+  dice: string,
+  type: string,
+  separate: number,
+  save: AbilityCode | null = null,
+): SheetSpellDamage {
+  const damage: SheetSpellDamage = { dice, type };
+  if (separate === 1) damage.separate = true;
+  if (save !== null) damage.save = save;
+  return damage;
+}
+
 /** The spell's own roll rows, including the scaling table. A spell with no row
  *  is still castable: the card logs the cast. */
 async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRolls>> {
@@ -1493,9 +1522,12 @@ async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRoll
     damage_no: number;
     dice: string;
     type: string;
+    separate: number;
+    save: AbilityCode | null;
   }>(
-    `SELECT d.spell_id, d.damage_no, d.dice, dt.slug AS type
+    `SELECT d.spell_id, d.damage_no, d.dice, dt.slug AS type, d.separate, a.code AS save
        FROM spell_damage d JOIN damage_type dt ON dt.id = d.damage_type_id
+       LEFT JOIN ability a ON a.id = d.save_ability_id
       ORDER BY d.spell_id, d.damage_no`,
   );
   const typeChoices = await port.all<{ spell_id: number; type: string }>(
@@ -1515,8 +1547,10 @@ async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRoll
     type: string | null;
     heal: string | null;
     note: string | null;
+    separate: number;
   }>(
-    `SELECT s.spell_id, s.level, s.damage_no, s.dice, dt.slug AS type, s.heal, s.note
+    `SELECT s.spell_id, s.level, s.damage_no, s.dice, dt.slug AS type, s.heal, s.note,
+            s.separate
        FROM spell_scaling s LEFT JOIN damage_type dt ON dt.id = s.damage_type_id
       ORDER BY s.spell_id, s.level, s.damage_no`,
   );
@@ -1542,7 +1576,9 @@ async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRoll
     entryFor(row.spell_id).save = { ability: row.ability };
   }
   for (const row of damages) {
-    entryFor(row.spell_id).damage.push({ dice: row.dice, type: row.type });
+    entryFor(row.spell_id).damage.push(
+      spellDamageRow(row.dice, row.type, row.separate, row.save),
+    );
   }
   for (const row of typeChoices) {
     const types = entryFor(row.spell_id).damageTypeChoices;
@@ -1559,7 +1595,7 @@ async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRoll
       scaling.push(level);
     }
     if (row.dice !== null && row.type !== null) {
-      level.damage.push({ dice: row.dice, type: row.type });
+      level.damage.push(spellDamageRow(row.dice, row.type, row.separate));
     }
   }
   return rolls;
@@ -2625,6 +2661,7 @@ export async function saveCombatState(
         WHERE character_id = ?`,
       [state.armourClassOverride, state.speedOverride, characterId],
     );
+    await writeRollPreferences(port, characterId, state.rollPreferences);
 
     await port.exec('COMMIT');
   } catch (error) {

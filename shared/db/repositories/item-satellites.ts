@@ -207,11 +207,11 @@ async function insertSpeeds(
   if (speed !== undefined) rows.set(speed.kind ?? 'walk', speed);
   for (const row of speeds) rows.set(row.kind ?? 'walk', row);
   for (const [kind, row] of rows) {
-    await port.run('INSERT INTO effect_speed (effect_id, kind, speed_delta) VALUES (?, ?, ?)', [
-      effectId,
-      kind,
-      row.speedDelta,
-    ]);
+    await port.run(
+      `INSERT INTO effect_speed (effect_id, kind, speed_delta, multiplier, fixed_speed)
+       VALUES (?, ?, ?, ?, ?)`,
+      [effectId, kind, row.speedDelta, row.multiplier ?? 1, row.fixed ?? null],
+    );
   }
   for (const row of rows.get('walk')?.byLevel ?? []) {
     await port.run(

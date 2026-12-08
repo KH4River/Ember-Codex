@@ -514,6 +514,61 @@ interface AttackSpec {
   label: DisplayText;
 }
 
+/** Content writes the caster's spellcasting modifier into the dice. */
+const MODIFIER_TERM = /\s*\+\s*MOD\b/;
+/** Content marks a heal that grants temporary hit points. */
+const TEMPORARY_TERM = /\s*\bTEMP\b/;
+/** Content writes this heal for a spell that returns half its damage. */
+const HALF_HEAL = 'HALF';
+
+function castingBonus(dice: readonly string[], modifier: number): number {
+  if (dice.some((entry) => MODIFIER_TERM.test(entry))) return modifier;
+  return 0;
+}
+
+function plainDice(dice: string): string {
+  return dice.replace(MODIFIER_TERM, '');
+}
+
+function plainHeal(heal: string | null): string | null {
+  if (heal === null || heal === HALF_HEAL) return null;
+  return plainDice(heal).replace(TEMPORARY_TERM, '');
+}
+
+/** The dice alone, so the modifier travels as the step's damage bonus. */
+function withPlainDice(spell: SheetSpellContent): SheetSpellContent {
+  const plain = (rows: SheetSpellContent['damage']) =>
+    rows.map((row) => ({ ...row, dice: plainDice(row.dice) }));
+  return {
+    ...spell,
+    damage: plain(spell.damage),
+    heal: plainHeal(spell.heal),
+    scaling: spell.scaling.map((row) => ({
+      ...row,
+      damage: plain(row.damage),
+      heal: plainHeal(row.heal),
+    })),
+  };
+}
+
+/** The damage a cast deals, without what is rolled by hand afterwards. */
+function castDamage(rows: readonly SheetSpellDamage[]): SheetSpellDamage[] {
+  return rows.filter((row) => row.separate !== true);
+}
+
+function separateStep(
+  rows: readonly SheetSpellDamage[],
+  damageBonus: number,
+): ActionStep | undefined {
+  const apart = rows.filter((row) => row.separate === true);
+  if (apart.length === 0) return undefined;
+  return {
+    ...damageStep(apart[0], damageBonus),
+    ability: apart[0].save ?? null,
+    damage: apart,
+  };
+}
+
 /** A spell cast is derived from its own rows: the attack and damage roll
  *  together, a save logs the DC, and a utility spell still has a Cast button
  *  that spends the slot. */
@@ -521,7 +576,8 @@ function spellActions(input: ActionInput): ActionDetail[] {
   return input.spells.map((spell) => spellAction(input, spell));
 }
 
-function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail {
+function spellAction(input: ActionInput, content: SheetSpellContent): ActionDetail {
+  const spell = withPlainDice(content);
   const caster = input.classes.find((entry) => entry.ref === spell.classRef);
   const ability =
     spell.attack?.ability ??
@@ -529,6 +585,11 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     highestCastingAbility(input);
   const modifier = ability === null ? 0 : modifierOf(input.character, ability, input.effects ?? []);
   const dc = 8 + modifier + input.proficiencyBonus;
+  const damageBonus = castingBonus(
+    content.damage.map((damage) => damage.dice),
+    modifier,
+  );
+  const healBonus = castingBonus([content.heal ?? ''], modifier);
   const steps: ActionStep[] = [];
 
   if (spell.attack !== null && ability !== null) {
@@ -539,9 +600,9 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
       ability,
       proficiency: 'spell',
       bonus: spell.attack.bonus,
-      damageBonus: 0,
+      damageBonus,
       dc: null,
-      damage: scaling.damage.length > 0 ? scaling.damage : spell.damage,
+      damage: castDamage(scaling.damage.length > 0 ? scaling.damage : spell.damage),
       dice: null,
       note: null,
       duration: null,
@@ -560,11 +621,19 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     );
   }
   if (spell.attack === null) {
-    for (const damage of spell.damage) {
-      steps.push(damageStep(damage));
+    for (const damage of castDamage(spell.damage)) {
+      steps.push(damageStep(damage, damageBonus));
     }
   }
-  if (spell.heal !== null) steps.push(healStep(spell.heal));
+  if (spell.heal !== null) {
+    const temporary = TEMPORARY_TERM.test(content.heal ?? '');
+    steps.push({
+      ...healStep(spell.heal, healBonus),
+      temporary,
+      healsSelf: true,
+      askOnSelf: !isSelfRange(spell.range),
+    });
+  }
   // A spell's own effect starts when the spell is cast, and the active row is
   // what makes its rows live. It replaces the generic concentration note: the
   // effect carries the same window and a name.
@@ -601,6 +670,8 @@ function spellAction(input: ActionInput, spell: SheetSpellContent): ActionDetail
     costs,
     rangeText: spell.range,
     steps,
+    separateDamage: separateStep(spell.damage, damageBonus),
+    healsHalf: content.heal === HALF_HEAL,
     slotLevel: spell.level,
     slotPool: slotPoolOf(costs),
     scaling: spell.scaling,
@@ -691,13 +762,27 @@ export function spellCastAt(action: ActionDetail, slotLevel: number): ActionDeta
   if (action.slotLevel === 0) return action;
 
   const row = (action.scaling ?? []).find((entry) => entry.level === slotLevel);
-  const steps = row === undefined ? action.steps : scaledSteps(action.steps, row);
-  return {
+  const upcast: ActionDetail = {
     ...action,
     name: castName(action, slotLevel),
     costs: action.costs.map((cost) => slotCostAt(cost, slotLevel)),
-    steps,
   };
+  if (row === undefined) return upcast;
+  return {
+    ...upcast,
+    steps: scaledSteps(action.steps, row),
+    separateDamage: scaledSeparate(action.separateDamage, row),
+  };
+}
+
+function scaledSeparate(
+  step: ActionStep | undefined,
+  row: SheetSpellScaling,
+): ActionStep | undefined {
+  if (step === undefined) return undefined;
+  const scaled = separateStep(row.damage, step.damageBonus);
+  if (scaled === undefined) return step;
+  return { ...scaled, ability: step.ability };
 }
 
 function castName(action: ActionDetail, slotLevel: number): DisplayText {
@@ -728,7 +813,7 @@ function scaledSteps(
   steps: readonly ActionStep[],
   row: SheetSpellScaling,
 ): ActionStep[] {
-  let scaled = replaceDamage(steps, row.damage);
+  let scaled = replaceDamage(steps, castDamage(row.damage));
   scaled = replaceHeal(scaled, row.heal);
   if (row.note !== null) scaled.push(noteStep(text(row.note)));
   return scaled;
@@ -753,21 +838,21 @@ function replaceDamage(
   for (const step of steps) {
     if (step.kind === 'damage') {
       if (inserted) continue;
-      for (const entry of damage) scaled.push(damageStep(entry));
+      for (const entry of damage) scaled.push(damageStep(entry, step.damageBonus));
       inserted = true;
       continue;
     }
     scaled.push(step);
   }
   if (inserted) return scaled;
-  for (const entry of damage) scaled.push(damageStep(entry));
+  for (const entry of damage) scaled.push(damageStep(entry, 0));
   return scaled;
 }
 
 function replaceHeal(steps: ActionStep[], heal: string | null): ActionStep[] {
   if (heal === null) return steps;
   const index = steps.findIndex((step) => step.kind === 'heal');
-  if (index === -1) return [...steps, healStep(heal)];
+  if (index === -1) return [...steps, healStep(heal, 0)];
   return steps.map((step, position) => {
     if (position !== index) return step;
     return { ...step, dice: heal };
@@ -861,14 +946,14 @@ function activationOf(castingTime: string): ActionDetail['activation'] {
   return 'manual';
 }
 
-function damageStep(damage: SheetSpellDamage): ActionStep {
+function damageStep(damage: SheetSpellDamage, damageBonus: number): ActionStep {
   return {
     kind: 'damage',
     label: [],
     ability: null,
     proficiency: 'none',
     bonus: 0,
-    damageBonus: 0,
+    damageBonus,
     dc: null,
     damage: [damage],
     dice: damage.dice,
@@ -882,14 +967,14 @@ function damageStep(damage: SheetSpellDamage): ActionStep {
   };
 }
 
-function healStep(dice: string): ActionStep {
+function healStep(dice: string, damageBonus: number): ActionStep {
   return {
     kind: 'heal',
     label: [],
     ability: null,
     proficiency: 'none',
     bonus: 0,
-    damageBonus: 0,
+    damageBonus,
     dc: null,
     damage: [],
     dice,
@@ -927,10 +1012,15 @@ function concentrationStep(
   };
 }
 
+function isSelfRange(range: string): boolean {
+  return /^(self|lanzador)\b/i.test(range);
+}
+
 /** A spell that ships its own effect starts that effect, not a bare note. The
  *  effect stays off the sheet until this step creates the active row. */
 function spellEffectStep(effect: SheetEffect, spell: SheetSpellContent): ActionStep {
   return {
+    askOnSelf: !isSelfRange(spell.range),
     kind: 'apply_effect',
     label: text(effect.name),
     ability: null,

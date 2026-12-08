@@ -3,6 +3,7 @@ import { NodeSqlitePort } from '../../testing/node-sqlite.port';
 
 import {
   readSettings,
+  writeRollPreference,
   writeUiAccent,
   writeUiLocale,
   writeUiScheme,
@@ -28,6 +29,19 @@ describe('the settings repository', () => {
       uiLocale: 'en',
       uiScheme: 'dark',
       uiAccent: 'ember',
+    });
+  });
+
+  it('round-trips an advantage habit and ignores one it cannot read', async () => {
+    await writeRollPreference(port, 'weapon_attack', 'always');
+    await writeRollPreference(port, 'save', 'ask');
+    await port.run(
+      "INSERT INTO app_setting (setting_key, value) VALUES ('advantage.initiative', 'sometimes')",
+    );
+
+    expect((await readSettings(port)).rollPreferences).toEqual({
+      weapon_attack: 'always',
+      save: 'ask',
     });
   });
 

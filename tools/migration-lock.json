@@ -59,5 +59,10 @@
   "058_class_spell_owner.sql": "78ac1a7276e4e04e6e25f949efc2c0766af94e11ce49f9defaf3393526503174",
   "059_custom_items.sql": "7f0c0c85bad71b4f96841159227fe1c28a394883e23d7df4443a05016596e178",
   "060_spell_duration_rounds.sql": "7980569bb9503178f1ce805a588e205875c78b414487abe4c0df3c5cd00cea7d",
-  "061_skill_check_scope.sql": "bbb57993ff468d59901156d8229f360270f1b7e2200e752599ac43162f31f1ab"
+  "061_skill_check_scope.sql": "bbb57993ff468d59901156d8229f360270f1b7e2200e752599ac43162f31f1ab",
+  "062_character_roll_preference.sql": "cdb86ff5f51e50a6b395c2b7da66bbb4d3be4a015b1963520985c82e8b4c80c9",
+  "063_effect_speed_shapes.sql": "d7523f38c0dba1cd1a04dce7366ccc2ca7747dbdec5662b5eb013b482bfe0109",
+  "064_armour_class_minimum.sql": "f633dd9bdaadffe5c40e086dd2703fcedc2ca18cc75b0775c1da359b84aadfa7",
+  "065_spell_separate_damage.sql": "862af3bd3739e62ca52ab761f82896ebbda6b7ba1a59119657eba75ecbb59711",
+  "066_spell_damage_save.sql": "7c88adc192a42dfa9cff74de830ff23186fdf1d084c319a80efce0ebd8a93aac"
 }

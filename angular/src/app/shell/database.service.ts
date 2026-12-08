@@ -1,3 +1,4 @@
+import type { AdvantagePreference, RollKind } from '@/models/Advantage';
 import { Injectable, inject, signal } from '@angular/core';
 
 import type { DatabaseApi, PackImportResult } from '@/api/DatabaseApi';
@@ -83,6 +84,10 @@ export class DatabaseService implements DatabaseApi {
 
   setUiAccent(accent: Accent): Promise<void> {
     return this.call((api) => api.setUiAccent(accent));
+  }
+
+  setRollPreference(kind: RollKind, preference: AdvantagePreference): Promise<void> {
+    return this.call((api) => api.setRollPreference(kind, preference));
   }
 
   importPack(

@@ -1715,6 +1715,12 @@ function collectEffectWarnings(
       if (kind !== 'walk' && row.byLevel !== undefined) {
         warnings.push(t({ key: 'pack.warning.speedLevelKind', values: { path: at } }));
       }
+      if (kind !== 'walk' && row.multiplier !== undefined) {
+        warnings.push(t({ key: 'pack.warning.speedMultiplier', values: { path: at } }));
+      }
+      if (kind === 'walk' && row.fixed !== undefined) {
+        warnings.push(t({ key: 'pack.warning.speedFixed', values: { path: at } }));
+      }
     }
     const senseRows: { kind: SenseKind; rangeFeet: number; at: string }[] = [];
     if (effect.darkvision !== undefined) {

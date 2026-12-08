@@ -9,6 +9,7 @@
  * database stores ids; the repository translates at its edge.
  */
 
+import type { RollPreferences } from './Advantage';
 import type {
   AbilityCode,
   ArmourType,
@@ -93,6 +94,8 @@ export interface CharacterRules {
   /** NULL means the sheet derives the value; a number overrides it. */
   armourClassOverride: number | null;
   speedOverride: number | null;
+  /** Only the kinds where this character differs from the app default. */
+  rollPreferences?: RollPreferences;
 }
 
 export interface CharacterHp {

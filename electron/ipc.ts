@@ -1,3 +1,4 @@
+import { isAdvantagePreference, isRollKind } from '../shared/models/Advantage';
 import { app, dialog, ipcMain } from 'electron';
 import { basename, join } from 'node:path';
 
@@ -141,6 +142,12 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
   ipcMain.handle('database:set-ui-accent', (_event, accent: unknown) => {
     assertAccent(accent);
     return api.setUiAccent(accent);
+  });
+  ipcMain.handle('database:set-roll-preference', (_event, kind: unknown, preference: unknown) => {
+    if (!isRollKind(kind) || !isAdvantagePreference(preference)) {
+      throw new TypeError('unknown advantage preference');
+    }
+    return api.setRollPreference(kind, preference);
   });
   ipcMain.handle(
     'database:import-pack',
