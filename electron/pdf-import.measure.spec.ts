@@ -5,6 +5,7 @@ import type { PackFile } from '../shared/models/ContentPack';
 import { compareSpells, type Comparison } from '../shared/pdf-import/compareSpells';
 import { draftSpells } from '../shared/pdf-import/draftSpells';
 import type { SpellDraft } from '../shared/pdf-import/types';
+import { knownWords } from '../shared/pdf-import/vocabulary';
 import { SRD_PACK_JSON } from '../shared/srd/srdPack';
 import { readPdfBook } from './pdf-book';
 
@@ -47,7 +48,8 @@ function reportComparison({ matched, unmatched, fields, good, spells }: Comparis
 
 describe('pdf import on a real book', () => {
   it.skipIf(!bookPath)('reports how it does against the SRD spells', async () => {
-    const draft = draftSpells(await readPdfBook(await readFile(bookPath!)));
+    const book = await readPdfBook(await readFile(bookPath!));
+    const draft = draftSpells(book, knownWords(SRD_PACK_JSON));
     reportDraft(draft);
     const srd = JSON.parse(SRD_PACK_JSON) as PackFile;
     reportComparison(compareSpells(draft.spells, srd.spells ?? []));

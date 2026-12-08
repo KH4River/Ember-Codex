@@ -3,15 +3,19 @@ import { findSpells, type SpellBlock, type SpellHeader } from './spellEntries';
 import { readSpellFields } from './spellFields';
 import { readSpellMechanics } from './spellMechanics';
 import type { DraftNote, DraftSpell, EntryStatus, PdfBook, SpellDraft } from './types';
+import { wordsOf } from './vocabulary';
 
 const CLASSES = new Set([
   'barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk',
   'paladin', 'ranger', 'rogue', 'sorcerer', 'warlock', 'wizard',
 ]);
 
-export function draftSpells(book: PdfBook): SpellDraft {
+/** A description with more than this share of unknown words is doubted. */
+const UNKNOWN_SHARE = 0.05;
+
+export function draftSpells(book: PdfBook, knownWords: Set<string>): SpellDraft {
   const { blocks, missed } = findSpells(book.pages.flatMap(assembleLines), book.outline);
-  const spells = blocks.map(draftSpell);
+  const spells = blocks.map((block) => draftSpell(block, knownWords));
   numberRepeatedKeys(spells);
   spells.forEach((draft) => {
     draft.status = gradeNotes(draft.notes);
@@ -20,7 +24,7 @@ export function draftSpells(book: PdfBook): SpellDraft {
 }
 
 /** The status is set once every note is in. */
-function draftSpell(block: SpellBlock): DraftSpell {
+function draftSpell(block: SpellBlock, knownWords: Set<string>): DraftSpell {
   const fields = readSpellFields(block.body);
   const mechanics = readSpellMechanics(fields.values.description ?? '');
   const classes = readClasses(block.header);
@@ -37,8 +41,20 @@ function draftSpell(block: SpellBlock): DraftSpell {
     },
     page: block.page,
     status: 'good',
-    notes: [...block.notes, ...olderLayout(block.header), ...classes.notes, ...fields.notes, ...mechanics.notes],
+    notes: [
+      ...block.notes, ...olderLayout(block.header), ...classes.notes, ...fields.notes, ...mechanics.notes,
+      ...unknownWords(fields.values.description ?? '', knownWords),
+    ],
   };
+}
+
+function unknownWords(description: string, knownWords: Set<string>): DraftNote[] {
+  const words = wordsOf(description);
+  const share = words.filter((word) => !knownWords.has(word)).length / Math.max(1, words.length);
+  if (share <= UNKNOWN_SHARE) {
+    return [];
+  }
+  return [{ kind: 'unknown-words', field: 'description', detail: `${Math.round(share * 100)}%` }];
 }
 
 function spellKey(name: string): string {

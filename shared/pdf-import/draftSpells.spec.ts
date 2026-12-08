@@ -11,7 +11,9 @@ const bookOf = (...texts: string[]): PdfBook => ({
 });
 const spell = (header: string, duration = 'Instantaneous') => ['EMBER LANCE', header,
   'Casting Time: Action', 'Range: 60 feet', 'Components: V, S', `Duration: ${duration}`, 'A lance of embers.'];
-const [good] = draftSpells(bookOf(...spell('Level 3 Evocation (Wizard)'))).spells;
+const WORDS = new Set(['a', 'lance', 'of', 'embers']);
+const draft = (...texts: string[]) => draftSpells(bookOf(...texts), WORDS);
+const [good] = draft(...spell('Level 3 Evocation (Wizard)')).spells;
 
 describe('draftSpells', () => {
   it('grades a clean spell good', () => {
@@ -28,32 +30,38 @@ describe('draftSpells', () => {
   });
 
   it('grades doubt as check and a gap as missing', () => {
-    const check = draftSpells(bookOf(...spell('Level 1 Evocation (Bellwright)', 'lnstaritaneo•;s')));
+    const check = draft(...spell('Level 1 Evocation (Bellwright)', 'lnstaritaneo•;s'));
     expect(check.spells[0]?.status).toBe('check');
     expect(check.spells[0]?.notes.map((n) => n.kind).sort()).toEqual(['unexpected-value', 'unknown-class']);
-    const gap = draftSpells(bookOf('EMBER LANCE', 'Level 1 Evocation (Wizard)', 'Casting Time: Action'));
+    const gap = draft('EMBER LANCE', 'Level 1 Evocation (Wizard)', 'Casting Time: Action');
     expect(gap.spells[0]?.status).toBe('missing');
   });
 
   it('grades a repaired value good, keeping the note', () => {
-    const [repaired] = draftSpells(bookOf(...spell('Level 1 Evocation (Wizard)', 'l minute'))).spells;
+    const [repaired] = draft(...spell('Level 1 Evocation (Wizard)', 'l minute')).spells;
     expect(repaired).toMatchObject({ status: 'good', spell: { duration: '1 minute' },
       notes: [{ kind: 'ocr-corrected', field: 'duration' }] });
   });
 
   it('marks an older layout and keeps its ritual', () => {
-    const [older] = draftSpells(bookOf(...spell('2nd-level illusion (ritual)'))).spells;
+    const [older] = draft(...spell('2nd-level illusion (ritual)')).spells;
     expect(older).toMatchObject({ status: 'check', spell: { ritual: true },
       notes: [{ kind: 'older-layout', field: 'spellLevel' }] });
   });
 
+  it('doubts a description full of words it does not know', () => {
+    const [garbled] = draft(...spell('Level 1 Evocation (Wizard)').slice(0, -1), 'A lanee of embcrs.').spells;
+    expect(garbled).toMatchObject({ status: 'check',
+      notes: [{ kind: 'unknown-words', field: 'description', detail: '50%' }] });
+  });
+
   it('numbers a repeated name', () => {
-    const twice = draftSpells(bookOf(...spell('Level 1 Evocation (Wizard)'), ...spell('Level 1 Evocation (Wizard)')));
+    const twice = draft(...spell('Level 1 Evocation (Wizard)'), ...spell('Level 1 Evocation (Wizard)'));
     expect(twice.spells.map((s) => s.spell.key)).toEqual(['ember-lance', 'ember-lance-2']);
     expect(twice.spells[1]).toMatchObject({ status: 'check', notes: [{ kind: 'duplicate-key', field: 'key' }] });
   });
 
   it('gives an empty draft for a book with no text', () => {
-    expect(draftSpells(bookOf())).toEqual({ spells: [], missed: [] });
+    expect(draft()).toEqual({ spells: [], missed: [] });
   });
 });
