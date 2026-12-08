@@ -558,14 +558,23 @@ function copySpellMechanics(target, source) {
 }
 
 function applyRow(row, table, entries) {
+  const englishName = row.name;
   applyText(row, table, entries);
   for (const feature of row.features ?? []) applyFeature(feature, entries);
   for (const effect of row.effects ?? []) applyText(effect, 'effect', entries);
+  if (table === 'spell') renameSpellEffects(row, englishName);
   if (table === 'species') {
     for (const variant of row.variants ?? []) applyRow(variant, 'species_variant', entries);
   }
   if (table === 'class') {
     for (const subclass of row.subclasses ?? []) applyRow(subclass, 'subclass', entries);
+  }
+}
+
+/** A spell's effect is named after the spell, so it follows its translation. */
+function renameSpellEffects(spell, englishName) {
+  for (const effect of spell.effects ?? []) {
+    if (effect.name === englishName) effect.name = spell.name;
   }
 }
 

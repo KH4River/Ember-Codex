@@ -864,10 +864,14 @@ describe('the SRD pack the app ships', () => {
     expect(rows).toEqual([
       { effect: 'barbarian-unarmored-defense', kind: 'formula', base: 10, ability: 'CON' },
       { effect: 'barbarian-unarmored-defense', kind: 'formula', base: 10, ability: 'DEX' },
+      { effect: 'barkskin-effect', kind: 'minimum', base: 17, ability: null },
+      { effect: 'haste-effect', kind: 'bonus', base: 2, ability: null },
       { effect: 'mage-armor-ac', kind: 'formula', base: 13, ability: 'DEX' },
       { effect: 'monk-unarmored-defense', kind: 'formula', base: 10, ability: 'DEX' },
       { effect: 'monk-unarmored-defense', kind: 'formula', base: 10, ability: 'WIS' },
       { effect: 'shield-ac', kind: 'bonus', base: 5, ability: null },
+      { effect: 'shield-of-faith-effect', kind: 'bonus', base: 2, ability: null },
+      { effect: 'warding-bond-effect', kind: 'bonus', base: 1, ability: null },
     ]);
 
     const gates = await port.all<{

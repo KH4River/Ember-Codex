@@ -371,54 +371,73 @@ function featureKeysByName(classes) {
   return names;
 }
 
-/** The 2024 API omits the target's save and the cantrip upgrade table; the
- *  2014 endpoint for the same index publishes both. A renamed or removed
- *  spell simply has no legacy row. */
-async function legacySpell(index) {
+/** The 2024 API publishes no damage for a few spells, and the 2014 table for
+ *  the same index fills them. A renamed or new spell has no legacy row. */
+async function legacyDamage(index) {
   const response = await fetch(`${LEGACY_BASE}/spells/${index}`);
-  if (!response.ok) return null;
-  return response.json();
+  if (!response.ok) return undefined;
+  return (await response.json()).damage?.[0];
 }
 
-function spellRolls(row, legacy) {
+function spellRolls(row, damage) {
   const rolls = { attack: undefined, save: undefined, damage: [], heal: undefined, scaling: [] };
   if (row.attack_type !== undefined) rolls.attack = { bonus: 0 };
-  const saveIndex = legacy?.dc?.dc_type?.index;
+  const saveIndex = row.dc?.dc_type?.index;
   if (saveIndex !== undefined) rolls.save = { ability: saveIndex.toUpperCase() };
 
-  const type =
-    row.damage?.damage_type?.index ?? legacy?.damage?.[0]?.damage_type?.index;
-  if (type === undefined) return rolls;
+  for (const part of [damage ?? []].flat()) addDamage(rolls, row.level, part);
+  addHeal(rolls, row.level, SPELL_HEAL[row.index] ?? {});
+  return rolls;
+}
 
-  const slotRows = row.damage?.damage_at_slot_level ?? {};
-  const legacyRows = legacy?.damage?.[0] ?? {};
-  let rows;
-  if (row.level === 0) {
-    rows = legacyRows.damage_at_character_level ?? slotRows;
-  } else {
-    rows =
-      Object.keys(slotRows).length > 0
-        ? slotRows
-        : (legacyRows.damage_at_slot_level ?? {});
+function addDamage(rolls, spellLevel, damage) {
+  const type = damage.damage_type?.index;
+  if (type === undefined) return;
+
+  let rows = damage.damage_at_slot_level ?? {};
+  if (spellLevel === 0) {
+    rows = damage.damage_at_character_level ?? rows;
   }
+  // A cantrip's table is keyed by character level and starts at 1.
+  const baseLevel = Math.max(1, spellLevel);
+  const roll = (dice) => {
+    if (damage.separate) return { dice, type, separate: true };
+    return { dice, type };
+  };
+  // The save is stored once, with the damage at the spell's own level.
+  const baseRoll = (dice) => {
+    if (damage.save === undefined) return roll(dice);
+    return { ...roll(dice), save: damage.save };
+  };
 
   for (const [key, dice] of Object.entries(rows)) {
     const level = Number(key);
-    if (row.level === 0) {
-      if (level <= 1) rolls.damage.push({ dice, type });
-      else rolls.scaling.push({ level, damage: [{ dice, type }] });
-      continue;
-    }
-    if (level === row.level) rolls.damage.push({ dice, type });
-    else if (level > row.level) rolls.scaling.push({ level, damage: [{ dice, type }] });
+    if (level <= 1 && spellLevel === 0) rolls.damage.push(roll(dice));
+    else if (level === spellLevel) rolls.damage.push(baseRoll(dice));
+    else if (level > baseLevel) scalingRow(rolls, level).damage.push(roll(dice));
   }
-  return rolls;
+}
+
+function addHeal(rolls, spellLevel, rows) {
+  for (const [key, dice] of Object.entries(rows)) {
+    const level = Number(key);
+    if (level === spellLevel) rolls.heal = dice;
+    else scalingRow(rolls, level).heal = dice;
+  }
+}
+
+function scalingRow(rolls, level) {
+  let found = rolls.scaling.find((entry) => entry.level === level);
+  if (found === undefined) {
+    found = { level, damage: [] };
+    rolls.scaling.push(found);
+  }
+  return found;
 }
 
 async function buildSpells() {
   return mapLimit(await list('/spells'), 8, async (spell) => {
     const row = await detail(spell);
-    const legacy = await legacySpell(row.index);
     const components = new Set(row.components ?? []);
     const description = [row.description];
     if (row.higher_level) description.push(`Using a Higher-Level Spell Slot. ${row.higher_level}`);
@@ -440,19 +459,21 @@ async function buildSpells() {
       materialCostCp: materialCostCp(row.material),
       description: description.join('\n\n'),
     };
-    if (row.damage?.damage_type) {
-      result.damageTypes = [
-        {
-          damageType: row.damage.damage_type.index,
-          selection: 'fixed',
-          delivery: 'cast',
-        },
-      ];
+    const damage = SPELL_DAMAGE[row.index] ?? row.damage ?? (await legacyDamage(row.index));
+    const published = [SPELL_DAMAGE[row.index] ?? row.damage ?? []].flat();
+    const types = [...new Set(published.map((part) => part.damage_type?.index).filter(Boolean))];
+    if (types.length > 0) {
+      result.damageTypes = types.map((type) => ({
+        damageType: type,
+        selection: 'fixed',
+        delivery: 'cast',
+      }));
     }
-    const rolls = spellRolls(row, legacy);
+    const rolls = spellRolls(row, damage);
     if (rolls.attack !== undefined) result.attack = rolls.attack;
     if (rolls.save !== undefined) result.save = rolls.save;
     if (rolls.damage.length > 0) result.damage = rolls.damage;
+    if (rolls.heal !== undefined) result.heal = rolls.heal;
     if (rolls.scaling.length > 0) result.scaling = rolls.scaling;
     const effects = SPELL_EFFECTS[row.index];
     if (effects !== undefined) result.effects = effects;
@@ -1539,6 +1560,143 @@ const SUBCLASS_FEATURE_EFFECTS = {
   ],
 };
 
+/** Healing by slot level, none of which the published data carries. */
+const SPELL_HEAL = {
+  'cure-wounds': {
+    1: '2d8 + MOD', 2: '4d8 + MOD', 3: '6d8 + MOD', 4: '8d8 + MOD',
+    5: '10d8 + MOD', 6: '12d8 + MOD', 7: '14d8 + MOD', 8: '16d8 + MOD',
+    9: '18d8 + MOD',
+  },
+  'healing-word': {
+    1: '2d4 + MOD', 2: '4d4 + MOD', 3: '6d4 + MOD', 4: '8d4 + MOD',
+    5: '10d4 + MOD', 6: '12d4 + MOD', 7: '14d4 + MOD', 8: '16d4 + MOD',
+    9: '18d4 + MOD',
+  },
+  'mass-cure-wounds': {
+    5: '5d8 + MOD', 6: '6d8 + MOD', 7: '7d8 + MOD', 8: '8d8 + MOD',
+    9: '9d8 + MOD',
+  },
+  'mass-healing-word': {
+    3: '2d4 + MOD', 4: '3d4 + MOD', 5: '4d4 + MOD', 6: '5d4 + MOD',
+    7: '6d4 + MOD', 8: '7d4 + MOD', 9: '8d4 + MOD',
+  },
+  'prayer-of-healing': {
+    2: '2d8', 3: '3d8', 4: '4d8', 5: '5d8',
+    6: '6d8', 7: '7d8', 8: '8d8', 9: '9d8',
+  },
+  regenerate: { 7: '4d8 + 15' },
+  heal: { 6: '70', 7: '80', 8: '90', 9: '100' },
+  'mass-heal': { 9: '700' },
+  'false-life': {
+    1: '2d4 + 4 TEMP', 2: '2d4 + 9 TEMP', 3: '2d4 + 14 TEMP',
+    4: '2d4 + 19 TEMP', 5: '2d4 + 24 TEMP', 6: '2d4 + 29 TEMP',
+    7: '2d4 + 34 TEMP', 8: '2d4 + 39 TEMP', 9: '2d4 + 44 TEMP',
+  },
+  'conjure-celestial': { 7: '4d12 + MOD', 8: '5d12 + MOD', 9: '6d12 + MOD' },
+  'vampiric-touch': { 3: 'HALF' },
+};
+
+/** Spells whose published damage is missing, stops at the base slot or
+ *  disagrees with the 2024 text. A list is a spell with more than one damage;
+ *  a separate one is rolled by hand, apart from the cast. */
+const SPELL_DAMAGE = {
+  'arcane-hand': {
+    damage_type: { index: 'force' },
+    damage_at_slot_level: {
+      5: '5d8', 6: '7d8', 7: '9d8', 8: '11d8',
+      9: '13d8',
+    },
+  },
+  'arcane-sword': {
+    damage_type: { index: 'force' },
+    damage_at_slot_level: { 7: '4d12 + MOD' },
+  },
+  'chromatic-orb': {
+    damage_type: { index: 'acid' },
+    damage_at_slot_level: {
+      1: '3d8', 2: '4d8', 3: '5d8', 4: '6d8',
+      5: '7d8', 6: '8d8', 7: '9d8', 8: '10d8',
+      9: '11d8',
+    },
+  },
+  disintegrate: {
+    damage_type: { index: 'force' },
+    damage_at_slot_level: {
+      6: '10d6 + 40', 7: '13d6 + 40', 8: '16d6 + 40', 9: '19d6 + 40',
+    },
+  },
+  'dragons-breath': {
+    damage_type: { index: 'acid' },
+    damage_at_slot_level: {
+      2: '3d6', 3: '4d6', 4: '5d6', 5: '6d6',
+      6: '7d6', 7: '8d6', 8: '9d6', 9: '10d6',
+    },
+  },
+  'flame-blade': {
+    damage_type: { index: 'fire' },
+    damage_at_slot_level: {
+      2: '3d6 + MOD', 3: '4d6 + MOD', 4: '5d6 + MOD', 5: '6d6 + MOD',
+      6: '7d6 + MOD', 7: '8d6 + MOD', 8: '9d6 + MOD', 9: '10d6 + MOD',
+    },
+  },
+  'glyph-of-warding': {
+    damage_type: { index: 'acid' },
+    damage_at_slot_level: {
+      3: '5d8', 4: '6d8', 5: '7d8', 6: '8d8',
+      7: '9d8', 8: '10d8', 9: '11d8',
+    },
+  },
+  'ice-knife': [
+    {
+      damage_type: { index: 'piercing' },
+      damage_at_slot_level: {
+        1: '1d10', 2: '1d10', 3: '1d10', 4: '1d10',
+        5: '1d10', 6: '1d10', 7: '1d10', 8: '1d10',
+        9: '1d10',
+      },
+    },
+    {
+      damage_type: { index: 'cold' },
+      damage_at_slot_level: {
+        1: '2d6', 2: '3d6', 3: '4d6', 4: '5d6',
+        5: '6d6', 6: '7d6', 7: '8d6', 8: '9d6',
+        9: '10d6',
+      },
+    },
+  ],
+  'spiritual-weapon': {
+    damage_type: { index: 'force' },
+    damage_at_slot_level: {
+      2: '1d8 + MOD', 3: '2d8 + MOD', 4: '3d8 + MOD', 5: '4d8 + MOD',
+      6: '5d8 + MOD', 7: '6d8 + MOD', 8: '7d8 + MOD', 9: '8d8 + MOD',
+    },
+  },
+  'wall-of-ice': [
+    {
+      damage_type: { index: 'cold' },
+      damage_at_slot_level: { 6: '10d6', 7: '12d6', 8: '14d6', 9: '16d6' },
+    },
+    {
+      damage_type: { index: 'cold' },
+      separate: true,
+      save: 'CON',
+      damage_at_slot_level: { 6: '5d6', 7: '6d6', 8: '7d6', 9: '8d6' },
+    },
+  ],
+  'wall-of-thorns': [
+    {
+      damage_type: { index: 'piercing' },
+      damage_at_slot_level: { 6: '7d8', 7: '8d8', 8: '9d8', 9: '10d8' },
+    },
+    {
+      damage_type: { index: 'slashing' },
+      separate: true,
+      save: 'DEX',
+      damage_at_slot_level: { 6: '7d8', 7: '8d8', 8: '9d8', 9: '10d8' },
+    },
+  ],
+};
+
 /** Spell effects that change the sheet while the cast is live. They hang on
  *  the spell, and the derived cast button starts them, so nothing applies
  *  until the slot is spent. */
@@ -1557,6 +1715,109 @@ const SPELL_EFFECTS = {
       name: 'Mage Armor',
       baseValue: 0,
       armourClass: { kind: 'formula', base: 13, abilities: ['DEX'] },
+    },
+  ],
+  // "the target's Speed is doubled, it gains a +2 bonus to Armor Class, it has
+  // Advantage on Dexterity saving throws"
+  haste: [
+    {
+      key: 'haste-effect',
+      name: 'Haste',
+      baseValue: 0,
+      armourClass: { kind: 'bonus', base: 2 },
+      speeds: [{ kind: 'walk', speedDelta: 0, multiplier: 2 }],
+      rollModifiers: [{ scope: 'save', ability: 'DEX', kind: 'advantage' }],
+    },
+  ],
+  // "a Fly Speed of 10 feet" and "Advantage on Strength, Dexterity, and
+  // Constitution saving throws"
+  'gaseous-form': [
+    {
+      key: 'gaseous-form-effect',
+      name: 'Gaseous Form',
+      baseValue: 0,
+      speeds: [{ kind: 'fly', speedDelta: 0, fixed: 10 }],
+      rollModifiers: [
+        { scope: 'save', ability: 'STR', kind: 'advantage' },
+        { scope: 'save', ability: 'DEX', kind: 'advantage' },
+        { scope: 'save', ability: 'CON', kind: 'advantage' },
+      ],
+    },
+  ],
+  // "Advantage on Wisdom saving throws and Death Saving Throws"
+  'beacon-of-hope': [
+    {
+      key: 'beacon-of-hope-effect',
+      name: 'Beacon of Hope',
+      baseValue: 0,
+      rollModifiers: [
+        { scope: 'save', ability: 'WIS', kind: 'advantage' },
+        { scope: 'death_save', kind: 'advantage' },
+      ],
+    },
+  ],
+  // "a +2 bonus to AC"
+  'shield-of-faith': [
+    {
+      key: 'shield-of-faith-effect',
+      name: 'Shield of Faith',
+      baseValue: 0,
+      armourClass: { kind: 'bonus', base: 2 },
+    },
+  ],
+  // "a +1 bonus to AC and saving throws"
+  'warding-bond': [
+    {
+      key: 'warding-bond-effect',
+      name: 'Warding Bond',
+      baseValue: 0,
+      armourClass: { kind: 'bonus', base: 1 },
+      rollModifiers: [{ scope: 'save', kind: 'flat', amount: 1 }],
+    },
+  ],
+  // "an Armor Class of 17 if its AC is lower than that"
+  barkskin: [
+    {
+      key: 'barkskin-effect',
+      name: 'Barkskin',
+      baseValue: 0,
+      armourClass: { kind: 'minimum', base: 17 },
+    },
+  ],
+  // "The target's Speed increases by 10 feet"
+  longstrider: [
+    {
+      key: 'longstrider-effect',
+      name: 'Longstrider',
+      baseValue: 0,
+      speeds: [{ kind: 'walk', speedDelta: 10 }],
+    },
+  ],
+  // "a Fly Speed of 60 feet"
+  fly: [
+    {
+      key: 'fly-effect',
+      name: 'Fly',
+      baseValue: 0,
+      speeds: [{ kind: 'fly', speedDelta: 0, fixed: 60 }],
+    },
+  ],
+  // "a Climb Speed equal to its Speed"
+  'spider-climb': [
+    {
+      key: 'spider-climb-effect',
+      name: 'Spider Climb',
+      baseValue: 0,
+      speeds: [{ kind: 'climb', speedDelta: 0 }],
+    },
+  ],
+  // "a Swim Speed equal to its Speed"
+  'freedom-of-movement': [
+    {
+      key: 'freedom-of-movement-effect',
+      name: 'Freedom of Movement',
+      baseValue: 0,
+      speeds: [{ kind: 'swim', speedDelta: 0 }],
     },
   ],
 };

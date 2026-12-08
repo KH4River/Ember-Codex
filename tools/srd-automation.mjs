@@ -128,10 +128,18 @@ const CHOICE_DAMAGE = {
     types: ['acid', 'cold', 'fire', 'lightning', 'poison', 'thunder'],
   },
   'dragons-breath': {
-    dice: '2d6', delivery: 'aura',
+    dice: '3d6', delivery: 'aura',
     types: ['acid', 'cold', 'fire', 'lightning', 'poison'],
   },
+  'glyph-of-warding': {
+    dice: '5d8', delivery: 'cast',
+    types: ['acid', 'cold', 'fire', 'lightning', 'thunder'],
+  },
 };
+
+/** Spells that summon something: the dice in their text belong to its attacks,
+ *  not to the cast. */
+const NO_OWN_DAMAGE = new Set(['giant-insect']);
 
 function visit(features, onFeature) {
   for (const feature of features ?? []) {
@@ -280,9 +288,15 @@ export function applySrdAutomation(pack, locale = 'en') {
   }
 
   for (const spell of pack.spells ?? []) {
+    if (NO_OWN_DAMAGE.has(spell.key)) {
+      delete spell.damage;
+      delete spell.damageTypes;
+      delete spell.scaling;
+      continue;
+    }
     const text = spell.description ?? '';
     const choice = CHOICE_DAMAGE[spell.key];
-    if (choice && !(spell.damageTypes ?? []).length) {
+    if (choice) {
       spell.damageTypes = choice.types.map((type) => ({
         damageType: type,
         selection: 'choice',
@@ -291,14 +305,6 @@ export function applySrdAutomation(pack, locale = 'en') {
       if (!(spell.damage ?? []).length) {
         spell.damage = [{ dice: choice.dice, type: choice.types[0] }];
       }
-    }
-    if (!spell.save) {
-      const found = new Set();
-      for (const match of text.matchAll(/(fuerza|strength|destreza|dexterity|constitución|constitution|inteligencia|intelligence|sabiduría|wisdom|carisma|charisma)/gi)) {
-        const window = text.slice(Math.max(0, match.index - 45), match.index + 45).toLowerCase();
-        if (/saving throw|salvación/.test(window)) found.add(ABILITIES.get(match[1].toLowerCase()));
-      }
-      if (found.size === 1) spell.save = { ability: [...found][0] };
     }
     if (!(spell.damage ?? []).length) {
       const dice = [...text.matchAll(/(\d+d\d+)[^.]{0,40}?\b([a-záéíóúñ]+)\b/gi)]
