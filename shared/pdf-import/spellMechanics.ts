@@ -1,12 +1,9 @@
-import type { AbilityCode, PackAbilityDamage, PackSpell } from '../models/ContentPack';
+import type { PackAbilityDamage, PackSpell } from '../models/ContentPack';
+import { ABILITIES, readSpellEffect, withoutGrantedRolls, type SpellChange } from './spellEffects';
 import type { DraftNote } from './types';
 
 type Mechanics = Pick<PackSpell, 'save' | 'attack' | 'damage' | 'damageTypes' | 'scaling'>;
 
-const ABILITIES: Record<string, AbilityCode> = {
-  strength: 'STR', dexterity: 'DEX', constitution: 'CON',
-  intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA',
-};
 const TYPE = '(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)';
 const SAVE = new RegExp(`(${Object.keys(ABILITIES).join('|')}) saving throw`, 'gi');
 const ATTACK = /makes? a (ranged|melee) spell attack/i;
@@ -31,7 +28,7 @@ const NAMED = {
 /** Takes only what a stock phrase states exactly. Anything else stays in the
  *  description and is noted. */
 export function readSpellMechanics(description: string, spellLevel: number):
-  { values: Mechanics; notes: DraftNote[] } {
+  { values: Mechanics; effect: SpellChange | null; notes: DraftNote[] } {
   const values: Mechanics = {};
   const notes: DraftNote[] = [];
   const paragraphs = description.split('\n\n');
@@ -40,15 +37,28 @@ export function readSpellMechanics(description: string, spellLevel: number):
   if (scalingStart >= 0) {
     base = paragraphs.slice(0, scalingStart).join('\n\n');
   }
-  readSave(base, values, notes);
+  const forced = withoutGrantedRolls(base);
+  readSave(forced, values, notes);
   readAttack(base, values);
   readDamage(base, values, notes);
-  noteSilentMisses(base, values, notes);
+  noteSilentMisses(forced, values, notes);
+  const effect = readOwnEffect(base, forced, notes);
   readScaling(paragraphs[scalingStart], spellLevel, values, notes);
   if (HEALING.test(description)) {
     notes.push({ kind: 'unmapped-mechanic', field: 'heal' });
   }
-  return { values, notes };
+  return { values, effect, notes };
+}
+
+function readOwnEffect(text: string, forced: string, notes: DraftNote[]): SpellChange | null {
+  if (NAMED.save.test(forced) || NAMED.attack.test(forced)) {
+    return null;
+  }
+  const { change, unread } = readSpellEffect(text);
+  if (unread) {
+    notes.push({ kind: 'unmapped-mechanic', field: 'effects' });
+  }
+  return change;
 }
 
 function readSave(text: string, values: Mechanics, notes: DraftNote[]): void {

@@ -1,6 +1,8 @@
+import type { PackEffect } from '../models/ContentPack';
 import { assembleLines } from './lines';
 import { findSpells, type SpellBlock, type SpellHeader } from './spellEntries';
 import { readSpellFields } from './spellFields';
+import type { SpellChange } from './spellEffects';
 import { readSpellMechanics } from './spellMechanics';
 import type { DraftNote, DraftSpell, EntryStatus, PdfBook, SpellDraft } from './types';
 import { wordsOf } from './vocabulary';
@@ -38,6 +40,7 @@ function draftSpell(block: SpellBlock, knownWords: Set<string>): DraftSpell {
       ...fields.values,
       ...mechanics.values,
       ritual: block.header.ritual || fields.values.ritual === true,
+      ...ownEffects(spellKey(block.name), block.name, mechanics.effect),
     },
     page: block.page,
     status: 'good',
@@ -46,6 +49,13 @@ function draftSpell(block: SpellBlock, knownWords: Set<string>): DraftSpell {
       ...unknownWords(fields.values.description ?? '', knownWords),
     ],
   };
+}
+
+function ownEffects(key: string, name: string, change: SpellChange | null): { effects?: PackEffect[] } {
+  if (change === null) {
+    return {};
+  }
+  return { effects: [{ key: `${key}-effect`, name, ...change }] };
 }
 
 function unknownWords(description: string, knownWords: Set<string>): DraftNote[] {
@@ -93,6 +103,9 @@ function numberRepeatedKeys(spells: DraftSpell[]): void {
     seen.set(spell.key, count);
     if (count > 1) {
       spell.key = `${spell.key}-${count}`;
+      spell.effects?.forEach((effect) => {
+        effect.key = `${spell.key}-effect`;
+      });
       notes.push({ kind: 'duplicate-key', field: 'key' });
     }
   }
