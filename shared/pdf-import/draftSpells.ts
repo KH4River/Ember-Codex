@@ -1,0 +1,88 @@
+import { assembleLines } from './lines';
+import { findSpells, type SpellBlock, type SpellHeader } from './spellEntries';
+import { readSpellFields } from './spellFields';
+import { readSpellMechanics } from './spellMechanics';
+import type { DraftNote, DraftSpell, EntryStatus, PdfBook, SpellDraft } from './types';
+
+const CLASSES = new Set([
+  'barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk',
+  'paladin', 'ranger', 'rogue', 'sorcerer', 'warlock', 'wizard',
+]);
+
+export function draftSpells(book: PdfBook): SpellDraft {
+  const { blocks, missed } = findSpells(book.pages.flatMap(assembleLines), book.outline);
+  const spells = blocks.map(draftSpell);
+  numberRepeatedKeys(spells);
+  spells.forEach((draft) => {
+    draft.status = gradeNotes(draft.notes);
+  });
+  return { spells, missed };
+}
+
+/** The status is set once every note is in. */
+function draftSpell(block: SpellBlock): DraftSpell {
+  const fields = readSpellFields(block.body);
+  const mechanics = readSpellMechanics(fields.values.description ?? '');
+  const classes = readClasses(block.header);
+  return {
+    spell: {
+      key: spellKey(block.name),
+      name: block.name,
+      spellLevel: block.header.level,
+      school: block.header.school,
+      ...classes.values,
+      ...fields.values,
+      ...mechanics.values,
+      ritual: block.header.ritual || fields.values.ritual === true,
+    },
+    page: block.page,
+    status: 'good',
+    notes: [...block.notes, ...olderLayout(block.header), ...classes.notes, ...fields.notes, ...mechanics.notes],
+  };
+}
+
+function spellKey(name: string): string {
+  return name.toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function readClasses(header: SpellHeader): { values: { classes?: string[] }; notes: DraftNote[] } {
+  const known = header.classes.filter((name) => CLASSES.has(name.toLowerCase()));
+  const unknown = header.classes.filter((name) => !CLASSES.has(name.toLowerCase()));
+  const values: { classes?: string[] } = {};
+  if (known.length > 0) {
+    values.classes = known.map((name) => `srd-5.2.1/${name.toLowerCase()}`);
+  }
+  return { values, notes: unknown.map((name) => ({ kind: 'unknown-class', field: 'classes', detail: name })) };
+}
+
+function olderLayout(header: SpellHeader): DraftNote[] {
+  if (!header.older) {
+    return [];
+  }
+  return [{ kind: 'older-layout', field: 'spellLevel' }];
+}
+
+function numberRepeatedKeys(spells: DraftSpell[]): void {
+  const seen = new Map<string, number>();
+  for (const { spell, notes } of spells) {
+    const count = (seen.get(spell.key) ?? 0) + 1;
+    seen.set(spell.key, count);
+    if (count > 1) {
+      spell.key = `${spell.key}-${count}`;
+      notes.push({ kind: 'duplicate-key', field: 'key' });
+    }
+  }
+}
+
+function gradeNotes(notes: DraftNote[]): EntryStatus {
+  if (notes.some((note) => note.kind === 'not-found')) {
+    return 'missing';
+  }
+  if (notes.length > 0) {
+    return 'check';
+  }
+  return 'good';
+}
