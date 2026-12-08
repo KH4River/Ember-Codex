@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import { assembleLines } from './lines';
 import type { PdfPage, TextRun } from './types';
 
