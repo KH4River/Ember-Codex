@@ -64,4 +64,9 @@ describe('draftSpells', () => {
   it('gives an empty draft for a book with no text', () => {
     expect(draft()).toEqual({ spells: [], missed: [] });
   });
+
+  it('knows a class name the page broke apart', () => {
+    const [broken] = draft(...spell('Level 1 Evocation (War- lock, Wi zard)')).spells;
+    expect(broken).toMatchObject({ status: 'good', spell: { classes: ['srd-5.2.1/warlock', 'srd-5.2.1/wizard'] } });
+  });
 });

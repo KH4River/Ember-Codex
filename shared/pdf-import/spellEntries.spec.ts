@@ -66,4 +66,17 @@ describe('findSpells', () => {
     expect(block?.body.at(-1)?.text).toBe('still the spell');
     expect(block?.notes.map((n) => n.kind)).toContain('cut-short');
   });
+
+  it('reads a header with a tag before its class list', () => {
+    const tagged = lines(1, 'ASH VEIL', 'Level 2 Necromancy (Cinder Rite) (Druid,', 'Bard)');
+    const [block] = findSpells(tagged, []).blocks;
+    expect(block?.header.classes).toEqual(['Druid', 'Bard']);
+    expect(block?.notes).toEqual([{ kind: 'unread-text', field: 'school', detail: 'Cinder Rite' }]);
+  });
+
+  it('leaves a heading above the name out when the outline says so', () => {
+    const headed = lines(1, 'SPELLS BY NAME', 'ASH VEIL', 'Level 2 Illusion (Bard)');
+    const outline = [{ title: 'Ash Veil', page: 1, depth: 3 }];
+    expect(findSpells(headed, outline).blocks[0]?.name).toBe('Ash Veil');
+  });
 });

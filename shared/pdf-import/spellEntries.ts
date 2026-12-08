@@ -3,6 +3,8 @@ import type { DraftNote, Line, OutlineEntry } from './types';
 
 export interface SpellHeader {
   level: number; school: SpellSchool; classes: string[]; ritual: boolean; older: boolean;
+  /** A bracket a book adds between the school and the class list. */
+  tag?: string;
 }
 export interface SpellBlock {
   name: string; page: number; header: SpellHeader; body: Line[]; notes: DraftNote[];
@@ -13,6 +15,7 @@ const SCHOOLS = [
   'evocation', 'illusion', 'necromancy', 'transmutation',
 ] as const satisfies readonly SpellSchool[];
 const SCHOOL = `(?<school>${SCHOOLS.join('|')})`;
+const CLASS_LIST = '(?:\\((?<tag>[^()]*)\\)\\s*)?\\((?<classes>.*)\\)';
 
 /** Matched with the spaces before the bracket removed, since a scan loses and
  *  adds them. The older layouts come first: their `(ritual)` would otherwise
@@ -20,8 +23,8 @@ const SCHOOL = `(?<school>${SCHOOLS.join('|')})`;
 const HEADERS = [
   { older: true, pattern: new RegExp(`^(?<level>\\d)(?:st|nd|rd|th)-level${SCHOOL}(?<ritual>\\(ritual\\))?$`, 'i') },
   { older: true, pattern: new RegExp(`^${SCHOOL}cantrip(?<ritual>\\(ritual\\))?$`, 'i') },
-  { older: false, pattern: new RegExp(`^level(?<level>\\d)${SCHOOL}\\((?<classes>.*)\\)$`, 'i') },
-  { older: false, pattern: new RegExp(`^${SCHOOL}cantrip\\((?<classes>.*)\\)$`, 'i') },
+  { older: false, pattern: new RegExp(`^level(?<level>\\d)${SCHOOL}${CLASS_LIST}$`, 'i') },
+  { older: false, pattern: new RegExp(`^${SCHOOL}cantrip${CLASS_LIST}$`, 'i') },
 ];
 
 const SMALL_WORDS = new Set([
@@ -33,7 +36,7 @@ interface FoundSpell { nameStart: number; headerStart: number; bodyStart: number
 
 export function findSpells(lines: Line[], outline: OutlineEntry[]):
   { blocks: SpellBlock[]; missed: OutlineEntry[] } {
-  const found = findHeaders(lines);
+  const found = findHeaders(lines, outline);
   const matched = new Set<OutlineEntry>();
   const blocks = found.map((spell, index) => {
     const end = found[index + 1]?.nameStart ?? lines.length;
@@ -42,13 +45,13 @@ export function findSpells(lines: Line[], outline: OutlineEntry[]):
   return { blocks, missed: missedEntries(outline, matched, blocks) };
 }
 
-function findHeaders(lines: Line[]): FoundSpell[] {
+function findHeaders(lines: Line[], outline: OutlineEntry[]): FoundSpell[] {
   const found: FoundSpell[] = [];
   lines.forEach((_, index) => {
     const { text, next } = joinBrackets(lines, index);
     const header = readHeader(text);
     if (header && index > 0) {
-      found.push({ nameStart: nameStart(lines, index), headerStart: index, bodyStart: next, header });
+      found.push({ nameStart: nameStart(lines, index, outline), headerStart: index, bodyStart: next, header });
     }
   });
   return found;
@@ -58,11 +61,15 @@ function findHeaders(lines: Line[]): FoundSpell[] {
 function joinBrackets(lines: Line[], index: number): { text: string; next: number } {
   let text = lines[index]?.text ?? '';
   let next = index + 1;
-  while (text.includes('(') && !text.includes(')') && next < lines.length) {
+  while (isOpen(text) && next < lines.length) {
     text += ` ${lines[next]?.text}`;
     next++;
   }
   return { text, next };
+}
+
+function isOpen(text: string): boolean {
+  return text.split('(').length > text.split(')').length;
 }
 
 function readHeader(text: string): SpellHeader | null {
@@ -70,25 +77,38 @@ function readHeader(text: string): SpellHeader | null {
   for (const { older, pattern } of HEADERS) {
     const groups = pattern.exec(squeezed)?.groups;
     if (groups) {
-      return {
+      const header: SpellHeader = {
         level: Number(groups['level'] ?? 0),
         school: groups['school']?.toLowerCase() as SpellSchool,
         classes: (groups['classes'] ?? '').split(',').map((name) => name.trim()).filter(Boolean),
         ritual: groups['ritual'] !== undefined,
         older,
       };
+      if (groups['tag']) {
+        header.tag = groups['tag'];
+      }
+      return header;
     }
   }
   return null;
 }
 
-function nameStart(lines: Line[], header: number): number {
+/** Two capital lines are one name, unless the outline names only the second. */
+function nameStart(lines: Line[], header: number, outline: OutlineEntry[]): number {
   const last = lines[header - 1];
   const before = lines[header - 2];
-  if (last && before && isCapitals(last.text) && isCapitals(before.text)) {
-    return header - 2;
+  if (!last || !before || !isCapitals(last.text) || !isCapitals(before.text)) {
+    return header - 1;
   }
-  return header - 1;
+  if (isBookmarked(last.text, last.page, outline)
+    && !isBookmarked(`${before.text} ${last.text}`, before.page, outline)) {
+    return header - 1;
+  }
+  return header - 2;
+}
+
+function isBookmarked(name: string, page: number, outline: OutlineEntry[]): boolean {
+  return outline.some((entry) => entry.page === page && letters(outlineName(entry)) === letters(name));
 }
 
 function isCapitals(text: string): boolean {
@@ -105,6 +125,9 @@ function toBlock(
   const { name, notes } = settleName(parsed, outline.filter((entry) => entry.page === page), matched);
   const rest = lines.slice(spell.bodyStart - spell.nameStart);
   const body = rest.filter((line) => line.page <= page + 1);
+  if (spell.header.tag) {
+    notes.push({ kind: 'unread-text', field: 'school', detail: spell.header.tag });
+  }
   if (body.length < rest.length) {
     notes.push({ kind: 'cut-short', field: 'description' });
   }

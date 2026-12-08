@@ -64,12 +64,17 @@ function spellKey(name: string): string {
     .replace(/^-|-$/g, '');
 }
 
+/** By letters alone, since a page may break a name with a hyphen or a space. */
+function classSlug(name: string): string {
+  return name.toLowerCase().replace(/\P{L}/gu, '');
+}
+
 function readClasses(header: SpellHeader): { values: { classes?: string[] }; notes: DraftNote[] } {
-  const known = header.classes.filter((name) => CLASSES.has(name.toLowerCase()));
-  const unknown = header.classes.filter((name) => !CLASSES.has(name.toLowerCase()));
+  const known = header.classes.filter((name) => CLASSES.has(classSlug(name)));
+  const unknown = header.classes.filter((name) => !CLASSES.has(classSlug(name)));
   const values: { classes?: string[] } = {};
   if (known.length > 0) {
-    values.classes = known.map((name) => `srd-5.2.1/${name.toLowerCase()}`);
+    values.classes = known.map((name) => `srd-5.2.1/${classSlug(name)}`);
   }
   return { values, notes: unknown.map((name) => ({ kind: 'unknown-class', field: 'classes', detail: name })) };
 }
