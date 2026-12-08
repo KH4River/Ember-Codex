@@ -16,7 +16,7 @@ describe('readSpellFields', () => {
     expect(result.values).toEqual({
       castingTime: 'Action', ritual: true, spellRange: '150 feet', verbal: true, somatic: true,
       material: true, materialCostCp: 100000, duration: 'up to 1 minute', concentration: true,
-      description: 'Embers gather and strike a successful blow.',
+      description: 'Embers gather and strike a successful blow.\n\nMaterial: a pearl worth 1,000+ GP',
     });
     expect(result.notes).toEqual([]);
   });
@@ -29,7 +29,13 @@ describe('readSpellFields', () => {
       ...body('Cantrip Upgrade. Third part.'),
     ]);
     expect(result.values).toMatchObject({ somatic: false, material: true, materialCostCp: 0,
-      description: 'First part.\n\nSecond part.\n\nCantrip Upgrade. Third part.' });
+      description: 'First part.\n\nSecond part.\n\nCantrip Upgrade. Third part.\n\nMaterial: a coil of copper wire' });
+  });
+
+  it('keeps the material even when no other description was found', () => {
+    const result = fields('Action', 'Self', 'V, M (a sprig of yew)', 'Instantaneous');
+    expect(result.values.description).toBe('Material: a sprig of yew');
+    expect(kinds(result)).toEqual(['description:not-found']);
   });
 
   it('takes a second line for a duration only when that completes it', () => {

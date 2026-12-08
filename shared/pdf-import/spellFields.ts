@@ -10,7 +10,7 @@ export interface SpellFields {
 type Field = 'castingTime' | 'spellRange' | 'components' | 'duration';
 
 /** `checked` is the part of a value that has to be one of the accepted forms. */
-interface ReadValue { checked: string; values: SpellFields['values'] }
+interface ReadValue { checked: string; values: SpellFields['values']; materialText?: string }
 
 /** A label as a scan may write it: any case, with spaces lost or added. */
 function labelPattern(letters: string): string {
@@ -58,11 +58,10 @@ export function readSpellFields(body: Line[]): SpellFields {
   const result: SpellFields = { values: {}, notes: [] };
   const found = findLabels(body);
   noteUnread(body.slice(0, found[0]?.start ?? 0), result.notes);
-  for (const field of Object.keys(FIELDS) as Field[]) {
-    readField(field, body, found, result);
-  }
+  const read = (Object.keys(FIELDS) as Field[]).map((field) => readField(field, body, found, result));
   const fieldsEnd = Math.max(0, ...found.map((label) => valueEnd(body, found, label)));
   readDescription(body.slice(fieldsEnd), result);
+  appendMaterial(read.find((value) => value?.materialText)?.materialText, result);
   return result;
 }
 
@@ -103,14 +102,15 @@ function valueText(body: Line[], field: Field, start: number, end: number): stri
   return joinLines(body.slice(start, end)).replace(FIELDS[field].label, '');
 }
 
-function readField(field: Field, body: Line[], found: Label[], result: SpellFields): void {
+function readField(field: Field, body: Line[], found: Label[], result: SpellFields): ReadValue | null {
   const label = found.find((candidate) => candidate.field === field);
   if (!label) {
     addNote(result.notes, 'not-found', field);
-    return;
+    return null;
   }
   const text = valueText(body, field, label.start, valueEnd(body, found, label));
-  const { checked, values, accepted, repaired } = readValue(field, cleanScan(field, text, result.notes));
+  const value = readValue(field, cleanScan(field, text, result.notes));
+  const { checked, values, accepted, repaired } = value;
   Object.assign(result.values, values);
   if (repaired) {
     addNote(result.notes, 'ocr-corrected', field);
@@ -123,6 +123,16 @@ function readField(field: Field, body: Line[], found: Label[], result: SpellFiel
     }
     addNote(result.notes, 'unexpected-value', field, detail);
   }
+  return value;
+}
+
+/** A pack has no field for what the material is, so it ends the description. */
+function appendMaterial(material: string | undefined, result: SpellFields): void {
+  if (!material) {
+    return;
+  }
+  const paragraphs = [result.values.description, `Material: ${material}`];
+  result.values.description = paragraphs.filter(Boolean).join('\n\n');
 }
 
 /** Reads a value, repairing a scanned one only when that gives an accepted
@@ -168,6 +178,7 @@ function readComponents(value: string): ReadValue {
   const material = /\((.*)\)/.exec(value)?.[1] ?? '';
   return {
     checked: value,
+    materialText: material,
     values: {
       verbal: letters.includes('V'),
       somatic: letters.includes('S'),
