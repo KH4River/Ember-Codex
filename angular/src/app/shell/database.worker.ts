@@ -2,6 +2,7 @@
 
 import type { AdvantagePreference, RollKind } from '@/models/Advantage';
 import { createDatabaseApi } from '@/api/createDatabaseApi';
+import { scheduleDatabaseCalls } from '@/api/scheduleDatabaseCalls';
 import type { DatabasePort } from '@/db/DatabasePort';
 import { openDatabase } from '@/db/openDatabase';
 import { ensureSrdContent } from '@/srd/ensureSrdContent';
@@ -50,8 +51,7 @@ function port(): Promise<DatabasePort> {
   return connection;
 }
 
-const api = createDatabaseApi(port);
-let queue: Promise<void> = Promise.resolve();
+const api = scheduleDatabaseCalls(createDatabaseApi(port));
 
 worker.addEventListener('message', (event: MessageEvent) => {
   const message = event.data as ConnectMessage | ApiRequest;
@@ -62,10 +62,7 @@ worker.addEventListener('message', (event: MessageEvent) => {
     void announceBoot();
     return;
   }
-  queue = queue.then(
-    () => handle(message),
-    () => handle(message),
-  );
+  void handle(message);
 });
 
 /** The renderer paints before this resolves; these messages move it from the
