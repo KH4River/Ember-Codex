@@ -5,16 +5,21 @@ import { Router, provideRouter } from '@angular/router';
 import { emptyCharacter } from '@/characters/emptyCharacter';
 import { EN } from '@/i18n/en';
 import { renderDisplay, text } from '@/i18n/messages';
+import {
+  action,
+  concentrating,
+  damagingConcentration,
+  feature,
+  sheetEffect,
+  sheetWith,
+  spell,
+  step,
+} from '@/testing/sheet-fixture';
 import type { CharacterRollLogEntry } from '@/models/Character';
 import type {
-  ActionDetail,
   ActionStep,
   ActiveEffect,
-  ConcentrationState,
-  SheetData,
   SheetEffect,
-  SheetFeatureContent,
-  SheetSpellContent,
   SkillSummary,
 } from '@/models/Sheet';
 import { CharactersService } from '@/characters/characters.service';
@@ -34,139 +39,6 @@ const advantage = {
   defaults: advantageDefaults,
   load: vi.fn(async () => undefined),
 };
-
-const step = (overrides: Partial<ActionStep> = {}): ActionStep => ({
-  kind: 'attack',
-  label: [],
-  ability: 'CHA',
-  proficiency: 'weapon',
-  bonus: 0,
-  damageBonus: 0,
-  dc: null,
-  damage: [],
-  dice: null,
-  note: null,
-  duration: null,
-  condition: null,
-  effect: null,
-  concentration: false,
-  resource: null,
-  amount: null,
-  ...overrides,
-});
-
-const action = (overrides: Partial<ActionDetail> = {}): ActionDetail => ({
-  ref: 'test/fate-bolt',
-  key: 'fate-bolt',
-  name: text('Fate Bolt'),
-  source: 'content',
-  group: 'feature',
-  activation: 'action',
-  note: null,
-  ownerKind: 'feature',
-  owner: 'test/oracle',
-  costs: [],
-  steps: [],
-  ...overrides,
-});
-
-const spell = (overrides: Partial<SheetSpellContent> = {}): SheetSpellContent => ({
-  ref: 'test/spell',
-  name: 'Spell',
-  level: 1,
-  school: 'evocation',
-  ritual: false,
-  concentration: false,
-  castingTime: '1 action',
-  range: '60 feet',
-  duration: 'Instantaneous',
-  durationRounds: null,
-  components: 'V, S',
-  description: null,
-  classRef: 'test/mage',
-  prepared: false,
-  inSpellbook: false,
-  granted: false,
-  attack: null,
-  save: null,
-  damage: [],
-  damageTypeChoices: [],
-  heal: null,
-  scaling: [],
-  ...overrides,
-});
-
-/** A spell that both rolls damage and opens a concentration window: the row
- *  the Cast button used to roll without ever starting the effect. */
-const damagingConcentration = (): { spell: SheetSpellContent; cast: ActionDetail } => ({
-  spell: spell({
-    ref: 'test/moonbeam',
-    name: 'Moonbeam',
-    classRef: 'test/mage',
-    concentration: true,
-    durationRounds: 10,
-  }),
-  cast: action({
-    ref: 'spell:test/moonbeam:test/mage',
-    name: text('Moonbeam'),
-    source: 'spell',
-    ownerKind: 'spell',
-    owner: 'test/moonbeam',
-    slotLevel: 1,
-    slotPool: 'spellcasting',
-    costs: [
-      {
-        kind: 'spell_slot',
-        label: text('Slot 1'),
-        resource: null,
-        level: 1,
-        amount: 1,
-        pool: 'spellcasting',
-      },
-    ],
-    steps: [
-      step({ kind: 'damage', damage: [{ dice: '2d10', type: 'radiant' }], dice: '2d10' }),
-      step({
-        kind: 'apply_effect',
-        label: text('Moonbeam'),
-        concentration: true,
-        duration: { kind: 'rounds', amount: 10, expiresOn: 'turn_end' },
-      }),
-    ],
-  }),
-});
-
-const feature = (overrides: Partial<SheetFeatureContent> = {}): SheetFeatureContent => ({
-  ref: 'test/feature',
-  name: 'Feature',
-  description: null,
-  ownerKind: 'class',
-  owner: 'test/fighter',
-  ownerName: 'Fighter',
-  level: 1,
-  ...overrides,
-});
-
-const sheetEffect = (overrides: Partial<SheetEffect> = {}): SheetEffect => ({
-  ref: 'test/effect',
-  source: 'test/feature',
-  name: 'Test Effect',
-  speeds: [],
-  senses: [],
-  abilityModifiers: [],
-  armourClass: null,
-  rollModifiers: [],
-  requiresActive: false,
-  critThreshold: null,
-  weaponProperties: [],
-  conditionModifiers: [],
-  damageModifiers: [],
-  saveProficiencies: [],
-  actionOverrides: [],
-  extraActions: 0,
-  recharge: null,
-  ...overrides,
-});
 
 const advantageOnChecks = (): SheetEffect =>
   sheetEffect({
@@ -224,52 +96,6 @@ const emberVeil = (name: string): ActiveEffect => ({
   concentration: true,
   note: null,
   startedRound: 0,
-});
-
-const concentrating = (name: string): ConcentrationState => ({
-  spell: null,
-  feature: null,
-  item: null,
-  name,
-  startedRound: 0,
-  durationKind: 'minutes',
-  remaining: 10,
-  note: null,
-});
-
-const sheetWith = (overrides: Partial<SheetData> = {}): SheetData => ({
-  character: {
-    ...emptyCharacter('test-uuid', 'Seer'),
-    hp: { max: 10, current: 10, temp: 0 },
-  },
-  resources: [],
-  actions: [],
-  activeEffects: [],
-  concentration: null,
-  combat: {
-    round: 0,
-    turn: 0,
-    active: false,
-    deathSaveSuccesses: 0,
-    deathSaveFailures: 0,
-  },
-  conditions: [],
-  conditionContent: [],
-  uses: [],
-  actionUses: [],
-  spellSlots: [],
-  rollLog: [],
-  skills: [],
-  classes: [],
-  items: [],
-  spells: [],
-  features: [],
-  effects: [],
-  training: { armourTypes: [], weaponCategories: [], tools: [], languages: [] },
-  speed: null,
-  useDetails: [],
-  spellSlotMax: [],
-  ...overrides,
 });
 
 const latestLog = (

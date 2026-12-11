@@ -3,7 +3,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
 import { LocaleService } from '@/locale/locale.service';
-import { languageLabel } from '@/locale/vocabulary';
+import { languageLabel } from '@/i18n/vocabulary';
 import type { MessageKey } from '@/i18n/en';
 import type { SpeciesSize } from '@/models/ContentPack';
 import type {
