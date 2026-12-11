@@ -2,6 +2,7 @@ import type { AdvantagePreference, RollKind } from '../shared/models/Advantage';
 import type { DatabaseApi, PackImportResult } from '../shared/api/DatabaseApi';
 import type { CharacterImportResult } from '../shared/api/DatabaseApi';
 import { createDatabaseApi } from '../shared/api/createDatabaseApi';
+import { scheduleDatabaseCalls } from '../shared/api/scheduleDatabaseCalls';
 import type { DatabasePort } from '../shared/db/DatabasePort';
 import type { Ability } from '../shared/models/Ability';
 import type { Character, CharacterSummary, ClassChoice, ClassOptions, CreationContent, OriginChoices, PremadeChoice, SpeciesDetail } from '../shared/models/Character';
@@ -27,7 +28,7 @@ export class MainDatabaseApi implements DatabaseApi {
   private readonly api: DatabaseApi;
 
   constructor(port: DatabasePort) {
-    this.api = createDatabaseApi(async () => port);
+    this.api = scheduleDatabaseCalls(createDatabaseApi(async () => port));
   }
 
   listAbilities(): Promise<Ability[]> {
