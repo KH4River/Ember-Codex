@@ -495,7 +495,7 @@ export const ES = {
   'advantage.ask': 'Preguntar',
   'advantage.always': 'Siempre',
   'advantage.useDefault': 'Valor de la app ({value})',
-  'advantage.hint': 'Nunca: se tira un dado. Preguntar: eliges antes de cada tirada. Siempre: se tiran dos y vale el mayor. Si un conjuro o rasgo dice otra cosa, se pregunta igual. Repetir con una reacción cuenta como tirada de salvación.',
+  'advantage.hint': 'Nunca: se tira un dado. Preguntar: eliges antes de cada tirada. Siempre: se tiran dos y vale el mayor. Si un conjuro o rasgo dice otra cosa, se pregunta igual.',
   'advantage.mode.normal': 'Normal',
   'advantage.mode.advantage': 'Ventaja',
   'advantage.mode.disadvantage': 'Desventaja',

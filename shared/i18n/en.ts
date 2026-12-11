@@ -495,7 +495,7 @@ export const EN = {
   'advantage.ask': 'Ask',
   'advantage.always': 'Always',
   'advantage.useDefault': 'Use app default ({value})',
-  'advantage.hint': 'Never: roll one die. Ask: choose before each roll. Always: roll two and keep the higher. A spell or feature that disagrees still asks. A reaction reroll counts as a saving throw.',
+  'advantage.hint': 'Never: roll one die. Ask: choose before each roll. Always: roll two and keep the higher. A spell or feature that disagrees still asks.',
   'advantage.mode.normal': 'Normal',
   'advantage.mode.advantage': 'Advantage',
   'advantage.mode.disadvantage': 'Disadvantage',
