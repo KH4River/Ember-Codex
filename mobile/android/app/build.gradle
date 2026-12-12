@@ -84,6 +84,14 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
+    // Windows stops at 260 characters, and CMake only shortens object names when
+    // the build folder leaves it room.
+    externalNativeBuild {
+        cmake {
+            buildStagingDirectory = rootProject.file('../.cxx')
+        }
+    }
+
     namespace "com.embercodex.app"
     defaultConfig {
         applicationId "com.embercodex.app"
