@@ -87,6 +87,35 @@ function endsConcentration(
   );
 }
 
+/** A condition the player sets has no countdown; it lasts until removed. */
+export function addCondition(sheet: SheetData, ref: Ref): SheetData {
+  return { ...sheet, conditions: withAppliedCondition(sheet.conditions, ref, null) };
+}
+
+export function removeCondition(sheet: SheetData, ref: Ref): SheetData {
+  return { ...sheet, conditions: sheet.conditions.filter((entry) => entry.condition !== ref) };
+}
+
+/** Ending a concentration effect by hand ends the concentration with it. */
+export function endEffect(
+  sheet: SheetData,
+  id: number,
+  t: Translate,
+  now: () => number,
+): SheetData {
+  const effect = sheet.activeEffects.find((entry) => entry.id === id);
+  if (effect === undefined) return sheet;
+  if (effect.concentration && effect.name === sheet.concentration?.name) {
+    return endConcentration(sheet, t, now);
+  }
+  const message = { key: 'sheet.log.ended', values: { name: effect.name } } as const;
+  return {
+    ...sheet,
+    activeEffects: sheet.activeEffects.filter((entry) => entry.id !== id),
+    rollLog: appendLogs(sheet.rollLog, [logMessage(message, 'other', t, now)], now),
+  };
+}
+
 /** A concentration saved with no round count can never be ended by the turn
  *  counter. Give it the count stored for the spell, or the one its prose
  *  prints when the backfill has not reached the row yet. */
