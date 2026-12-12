@@ -19,16 +19,14 @@ import { firstValueFrom, skip } from 'rxjs';
 import { CharactersService } from '@/characters/characters.service';
 import { customItemContent } from '@/characters/customItems';
 import { proseSections, type ProseSection } from '@/characters/prose';
-import { mitigationFlat, rerollBonus, spellCastAt } from '@/characters/actions';
+import { spellCastAt } from '@/characters/actions';
 import { rollLogIsFresh } from '@/characters/rollLog';
 import {
   abilityModifier,
   concentrationSaveDc,
   deathSaveState,
   resolveDeathSave,
-  resourceMax,
   rollD20,
-  rollDice,
   type D20Roll,
   type DeathSaveOutcome,
   type ResourceContext,
@@ -45,9 +43,8 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import {
-  criticalThreshold,
+  signed,
   deriveSheet,
-  effectRollBonus,
   effectiveAbilityScore,
   liveEffects,
   type EffectRollBonus,
@@ -68,8 +65,6 @@ import type {
   SheetData,
   SheetEffect,
   SheetEffectRollModifier,
-  SheetActionMitigation,
-  SheetActionReroll,
   SheetFeatureContent,
   SheetMetamagicContent,
   SheetSpellContent,
@@ -77,7 +72,6 @@ import type {
 } from '@/models/Sheet';
 import type { CharacterItem, CharacterRollLogEntry } from '@/models/Character';
 import type { AbilityCode, Ref } from '@/models/ContentPack';
-import type { PackResourceTerm } from '@/models/Sheet';
 import { abilityShortLabel, languageLabel, skillLabel, toolLabel } from '@/i18n/vocabulary';
 import type { Translate } from '@/packs/diagnostics';
 import {
@@ -119,11 +113,11 @@ import {
 import {
   d20Dice,
   d20Formula,
-  diceSides,
   diceSum,
   randomFace,
   tumbles,
   type RollDie,
+  type RollDisplay,
   type RollLine,
 } from '@/characters/sheetDice';
 import {
@@ -170,7 +164,6 @@ import {
 import {
   applyAction,
   applyCost,
-  effectName,
   endConcentration,
   endTurn,
   resetTurns,
@@ -195,6 +188,22 @@ import {
   skillBase,
   type D20Request,
 } from '@/characters/sheetRolls';
+import {
+  castAt,
+  damageForStep,
+  damageOutcome,
+  healStepAt,
+  reactionOutcome,
+  replacesConcentration,
+  rollCard,
+  rollDetail,
+  rollEffectDice,
+  rollsFor,
+  withDamageBonus,
+  withDamageType,
+  type RollEnv,
+} from '@/characters/sheetOutcomes';
+import type { Spent } from '@/characters/sheetRest';
 import {
   healFromHitDice,
   longRest,
@@ -232,21 +241,6 @@ interface PendingRoll {
 /** A d20 roll with the work it does once the mode is known. */
 interface RollRequest extends D20Request {
   run: (mode: RollMode) => void;
-}
-
-/** What the roll banner shows: the dice as rolled, everything the sheet adds
- *  to them, and the number they add up to. The animation only changes the
- *  faces on screen. */
-interface RollDisplay {
-  label: string;
-  dice: RollDie[];
-  /** The total minus the faces: the character's bonus, an effect's bonus and
-   *  any dice a rider contributed, in one number that keeps the sum honest. */
-  modifier: number;
-  total: number;
-  extra: RollLine[];
-  /** Why there are two dice. */
-  why?: string;
 }
 
 /** The sheet is one page with one section on screen; the URL names the
@@ -700,8 +694,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   });
 
   signed(value: number): string {
-    if (value > 0) return `+${value}`;
-    return `${value}`;
+    return signed(value);
   }
 
   lineFaces(line: RollLine): number {
@@ -1029,50 +1022,20 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** Damage on its own. An attack roll decides whether a hit lands; the dice
    *  come after it, so the two are separate presses and separate entries. */
   rollDamage(action: ActionDetail, step: ActionStep): void {
-    const rolled = this.damageRolls(action, step);
-    const head = rolled.lines[0];
-    if (head === undefined) return;
-    const damage = this.withDrain(action, rolled);
-    this.showRoll(
-      this.rollCard(
-        { key: 'sheet.log.actionDamage', values: { action: this.display(action.name) } },
-        head.dice,
-        head.total,
-        damage.lines.slice(1),
-      ),
-    );
+    const sheet = this.sheet();
+    if (sheet === null) return;
+    const outcome = damageOutcome(sheet, action, step, this.spentNow(), this.rollEnv());
+    this.commitSpent(outcome.spent);
+    if (outcome.display === null) return;
+    this.showRoll(outcome.display);
     this.update((current) => ({
       ...current,
-      rollLog: this.appendLogs(current.rollLog, damage.entries),
+      rollLog: this.appendLogs(current.rollLog, outcome.entries),
     }));
   }
 
-  /** A draining spell returns half of what it dealt, rounded down. */
-  private withDrain(
-    action: ActionDetail,
-    damage: { entries: CharacterRollLogEntry[]; lines: RollLine[] },
-  ): { entries: CharacterRollLogEntry[]; lines: RollLine[] } {
-    if (!action.healsHalf) return damage;
-    const dealt = damage.lines.reduce((sum, line) => sum + line.total, 0);
-    const total = Math.floor(dealt / 2);
-    const message: MessageRef = {
-      key: 'sheet.log.actionHeal',
-      values: { action: this.display(action.name) },
-    };
-    const entry = { ...this.logMessage(message, 'damage'), total };
-    const line: RollLine = {
-      label: this.locale.t({ key: 'sheet.spell.regained' }),
-      dice: [],
-      modifier: 0,
-      total,
-    };
-    return { entries: [...damage.entries, entry], lines: [...damage.lines, line] };
-  }
-
   damageForStep(step: ActionStep): string {
-    return step.damage
-      .map((damage) => withDamageBonus(damage.dice, step.damageBonus))
-      .join(' + ');
+    return damageForStep(step);
   }
 
   /** The Use button's one entry point: a reaction rolls its rule, an
@@ -1117,8 +1080,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   private resolveReaction(action: ActionDetail, mode: RollMode): void {
-    if (this.sheet() === null) return;
-    const outcome = this.reactionOutcome(action, this.resourceContext(), mode);
+    const sheet = this.sheet();
+    if (sheet === null) return;
+    const outcome = reactionOutcome(sheet, action, mode, this.rollEnv());
     if (outcome === null) return;
     if (outcome.display !== null) this.showRoll(outcome.display);
     this.update((current) => {
@@ -1166,97 +1130,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         ),
       ]),
     }));
-  }
-
-  private reactionOutcome(
-    action: ActionDetail,
-    context: ResourceContext,
-    mode: RollMode,
-  ): { entries: CharacterRollLogEntry[]; display: RollDisplay | null } | null {
-    if (action.mitigation !== undefined && action.mitigation !== null) {
-      return this.mitigationOutcome(action, action.mitigation, context);
-    }
-    if (action.reroll !== undefined && action.reroll !== null) {
-      return this.rerollOutcome(action, action.reroll, context, mode);
-    }
-    return null;
-  }
-
-  private mitigationOutcome(
-    action: ActionDetail,
-    mitigation: SheetActionMitigation,
-    context: ResourceContext,
-  ): { entries: CharacterRollLogEntry[]; display: RollDisplay | null } {
-    const actionName = this.display(action.name);
-    if (mitigation.operation === 'half') {
-      return {
-        entries: [
-          this.logMessage(
-            { key: 'sheet.log.reactionHalf', values: { action: actionName } },
-            'other',
-          ),
-        ],
-        display: null,
-      };
-    }
-    const formula = mitigation.dice;
-    const roll = formula === null ? null : rollDice(formula);
-    const flat = mitigationFlat(mitigation, context);
-    const total = (roll?.total ?? 0) + flat;
-    const message: MessageRef = {
-      key: 'sheet.log.reactionReduce',
-      values: { action: actionName, amount: total },
-    };
-    const detail =
-      roll === null
-        ? null
-        : join(roll.dice.join(', '), flat !== 0 ? this.signed(flat) : '');
-    return {
-      entries: [
-        {
-          ...this.logMessage(message, 'other'),
-          formula,
-          total,
-          detail,
-        },
-      ],
-      display: this.rollCard(
-        message,
-        roll === null
-          ? []
-          : roll.dice.map((value) => ({ sides: diceSides(formula ?? ''), value })),
-        total,
-      ),
-    };
-  }
-
-  private rerollOutcome(
-    action: ActionDetail,
-    reroll: SheetActionReroll,
-    context: ResourceContext,
-    mode: RollMode,
-  ): { entries: CharacterRollLogEntry[]; display: RollDisplay | null } {
-    const bonus = rerollBonus(reroll, context);
-    const roll = rollD20(bonus, mode);
-    const message: MessageRef = {
-      key: 'sheet.log.reactionReroll',
-      values: { action: this.display(action.name), bonus: this.signed(bonus) },
-    };
-    return {
-      entries: [
-        {
-          ...this.logMessage(message, 'save'),
-          formula: d20Formula(roll.dice.length),
-          total: roll.total,
-          detail: join(roll.dice.join(', '), bonus !== 0 ? this.signed(bonus) : ''),
-        },
-      ],
-      display: this.rollCard(
-        message,
-        d20Dice(roll),
-        roll.total,
-      ),
-    };
   }
 
   /** The number the row rolls: an attack's bonus, or a save's DC. Effect
@@ -1475,10 +1348,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   ): { cast: ActionDetail; step: ActionStep } | null {
     const action = this.spellCastAction(spell);
     if (action === null) return null;
-    const cast = level > spell.level ? spellCastAt(action, level) : action;
-    const step = cast.steps.find((entry) => entry.kind === 'heal');
-    if (step === undefined) return null;
-    return { cast, step };
+    return healStepAt(action, spell.level, level);
   }
 
   spellTime(spell: SheetSpellContent): string {
@@ -1632,26 +1502,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.castDamageTypes()[action.ref] ?? null;
   }
 
-  private withDamageType(action: ActionDetail, type: string | null): ActionDetail {
-    if (type === null) return action;
-    return {
-      ...action,
-      steps: action.steps.map((step) => ({
-        ...step,
-        damage: step.damage.map((damage) => ({
-          ...damage,
-          type: type as typeof damage.type,
-        })),
-      })),
-    };
-  }
-
   /** The spell's action with its own chosen damage type applied, before any
    *  slot cost: the row's damage reads the same choice. */
   private spellCastAction(spell: SheetSpellContent): ActionDetail | null {
     const action = this.spellActionFor(spell);
     if (action === null) return null;
-    return this.withDamageType(action, this.selectedDamageTypeFor(action));
+    return withDamageType(action, this.selectedDamageTypeFor(action));
   }
 
   /** A short sentence a player can read at the table. */
@@ -2461,11 +2317,19 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     ability: AbilityCode | null,
     context: RollContext,
   ): EffectRollBonus {
-    const current = { turn: this.usedTurn(), rest: this.usedRest() };
-    const { bonus, spent } = rollBonus(effects, scopes, ability, context, current);
-    if (spent.turn !== current.turn) this.usedTurn.set(spent.turn);
-    if (spent.rest !== current.rest) this.usedRest.set(spent.rest);
+    const { bonus, spent } = rollBonus(effects, scopes, ability, context, this.spentNow());
+    this.commitSpent(spent);
     return bonus;
+  }
+
+  private spentNow(): Spent {
+    return { turn: this.usedTurn(), rest: this.usedRest() };
+  }
+
+  /** The riders a roll fired are kept only once it runs. */
+  private commitSpent(spent: Spent): void {
+    if (spent.turn !== this.usedTurn()) this.usedTurn.set(spent.turn);
+    if (spent.rest !== this.usedRest()) this.usedRest.set(spent.rest);
   }
 
   /** `modifier` is already the character's own bonus; an effect adds to it. The
@@ -2525,46 +2389,20 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   ): void {
     const sheet = this.sheet();
     if (sheet === null) return;
-    const cast = this.castAt(action, step, slotLevel);
+    const cast = castAt(action, step, slotLevel, this.selectedDamageTypeFor(action));
     const effects = extraEffects.map((effect) => {
       const index = action.steps.indexOf(effect);
       if (index === -1) return effect;
       return cast.action.steps[index] ?? effect;
     });
     const replaced = [cast.step, ...effects].find((entry) =>
-      this.replacesConcentration(entry, cast.action, sheet),
+      replacesConcentration(entry, cast.action, sheet, (value) => this.display(value)),
     );
     if (replaced !== undefined) {
       this.pendingReplace.set({ action: cast.action, step: cast.step, effects, after });
       return;
     }
     this.askTarget({ action: cast.action, step: cast.step, effects, after });
-  }
-
-  /** A concentration step replaces a live one under a different name. */
-  private replacesConcentration(
-    step: ActionStep,
-    action: ActionDetail,
-    sheet: SheetData,
-  ): boolean {
-    if (step.kind !== 'apply_effect' || !step.concentration) return false;
-    if (sheet.concentration === null) return false;
-    const name = effectName(action, step, (value) => this.display(value));
-    return sheet.concentration.name !== name;
-  }
-
-  /** The chosen slot replaces the base damage and the cost level; the step
-   *  keeps its position, so the button that was pressed still rolls. */
-  private castAt(
-    action: ActionDetail,
-    step: ActionStep,
-    slotLevel: number | null,
-  ): { action: ActionDetail; step: ActionStep } {
-    const base = slotLevel === null ? action : spellCastAt(action, slotLevel);
-    const typed = this.withDamageType(base, this.selectedDamageTypeFor(action));
-    const index = action.steps.indexOf(step);
-    const castStep = index === -1 ? step : typed.steps[index] ?? step;
-    return { action: typed, step: castStep };
   }
 
   /** The player accepted ending the current concentration in favour of the
@@ -2638,7 +2476,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   ): void {
     const sheet = this.sheet();
     if (sheet === null || this.character() === null) return;
-    const outcome = this.rollsFor(sheet, action, step, mode);
+    const outcome = rollsFor(sheet, action, step, mode, this.spentNow(), this.rollEnv());
+    this.commitSpent(outcome.spent);
     // An applied effect logs itself, so it is the one step with no roll entry.
     const appliesEffect = step.kind === 'apply_effect' || effects.length > 0;
     if (outcome.entries.length === 0 && !appliesEffect) return;
@@ -2657,245 +2496,21 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     );
   }
 
-  /** One entry per thing the step rolls, plus the dice the banner shows. An
-   *  attack rolls its own damage too, because the pack declares the dice beside
-   *  the attack; the banner shows the d20 that decided it. */
-  private rollsFor(
-    sheet: SheetData,
-    action: ActionDetail,
-    step: ActionStep,
-    mode: RollMode,
-  ): { entries: CharacterRollLogEntry[]; display: RollDisplay | null } {
-    const character = sheet.character;
-    const effects = liveEffects(sheet);
-    if (step.kind === 'note') {
-      return {
-        entries: [
-          this.logMessage(
-            {
-              key: 'sheet.log.note',
-              values: { action: this.display(action.name), note: this.display(step.label) },
-            },
-            'other',
-          ),
-        ],
-        display: null,
-      };
-    }
-    if (step.kind === 'attack') {
-      const bonus = this.rollBonus(
-        effects,
-        attackScopes(step),
-        step.ability,
-        rollContext(character, effects, step.proficiency !== 'none'),
-      );
-      const modifier = attackModifier(character, step, effects) + bonus.modifier;
-      const roll = rollD20(modifier, mode);
-      const riders = this.rollEffectDice(bonus.dice);
-      const message: MessageRef = {
-        key: 'sheet.log.attack',
-        values: { action: this.display(action.name) },
-      };
-      return {
-        entries: [
-          {
-            ...this.logMessage(message, 'attack'),
-            formula: d20Formula(roll.dice.length),
-            total: roll.total + riders.total,
-            detail: this.rollDetail(roll, bonus, riders, effects, true),
-          },
-        ],
-        display: this.rollCard(
-          message,
-          d20Dice(roll),
-          roll.total + riders.total,
-        ),
-      };
-    }
-    if (step.kind === 'save' || step.kind === 'check') {
-      const scopes = rollScopes(step.kind);
-      const proficient =
-        step.kind === 'save' && step.ability !== null
-          ? saveProficient(character, step.ability, effects)
-          : false;
-      const bonus = this.rollBonus(
-        effects,
-        scopes,
-        step.ability,
-        rollContext(character, effects, proficient),
-      );
-      let base = step.bonus;
-      if (step.ability !== null) {
-        base = saveModifier(character, step.ability, effects);
-      }
-      const roll = rollD20(base + bonus.modifier, mode);
-      const riders = this.rollEffectDice(bonus.dice);
-      const detail = this.rollDetail(roll, bonus, riders, effects, false);
-      const message: MessageRef =
-        step.kind === 'save'
-          ? { key: 'sheet.log.save', values: { action: this.display(action.name) } }
-          : { key: 'sheet.log.check', values: { action: this.display(action.name) } };
-      return {
-        entries: [
-          {
-            ...this.logMessage(message, step.kind === 'save' ? 'save' : 'check'),
-            formula: d20Formula(roll.dice.length),
-            total: roll.total + riders.total,
-            detail: withDc(step.dc, detail, (message) => this.locale.t(message)),
-          },
-        ],
-        display: this.rollCard(
-          message,
-          d20Dice(roll),
-          roll.total + riders.total,
-        ),
-      };
-    }
-    if (step.kind === 'damage' || step.kind === 'heal') {
-      if (step.dice === null) return { entries: [], display: null };
-      const dice = step.dice;
-      const roll = rollDice(dice);
-      if (roll === null) return { entries: [], display: null };
-      const bonus = step.damageBonus + stepBonusValue(step, this.resourceContext());
-      const total = roll.total + bonus;
-      const message: MessageRef = {
-        key: rollLogKey(step),
-        values: { action: this.display(action.name) },
-      };
-      return {
-        entries: [
-          {
-            ...this.logMessage(message, 'damage'),
-            formula: dice,
-            total,
-            detail: join(roll.dice.join(', '), bonus !== 0 ? this.signed(bonus) : ''),
-          },
-        ],
-        display: this.rollCard(
-          message,
-          roll.dice.map((value) => ({ sides: diceSides(dice), value })),
-          total,
-        ),
-      };
-    }
-    if (step.kind === 'spend' || step.kind === 'regain') {
-      return {
-        entries: [
-          this.logMessage(
-            {
-              key: 'sheet.log.note',
-              values: { action: this.display(action.name), note: this.display(step.label) },
-            },
-            'other',
-          ),
-        ],
-        display: null,
-      };
-    }
-    return { entries: [], display: null };
-  }
-
   /** Effect dice are part of the logged total; the log still names each one. */
   private rollEffectDice(
     dice: readonly SheetEffectRollModifier[],
   ): { total: number; notes: string[] } {
-    let total = 0;
-    const notes: string[] = [];
-    for (const rider of dice) {
-      if (rider.dice === null) continue;
-      const roll = rollDice(rider.dice);
-      if (roll === null) continue;
-      total += roll.total;
-      if (rider.damageType === null) {
-        notes.push(rider.dice);
-        continue;
-      }
-      notes.push(`${rider.dice} ${damageLabel(rider.damageType, this.t)}`);
-    }
-    return { total, notes };
+    return rollEffectDice(dice, this.rollEnv());
   }
 
-  /** A d20 with advantage logs both dice, and every named modifier stays in the
-   *  detail instead of being silently folded into the total. */
   private rollDetail(
     roll: { dice: number[]; natural: number },
-    bonus: ReturnType<typeof effectRollBonus>,
+    bonus: EffectRollBonus,
     riders: { total: number; notes: string[] },
     effects: readonly SheetEffect[],
     attack: boolean,
   ): string | null {
-    const parts: string[] = [];
-    if (roll.dice.length > 1) parts.push(`d20: ${roll.dice.join(', ')}`);
-    if (attack) {
-      const threshold = criticalThreshold(effects);
-      if (roll.natural >= threshold) {
-        parts.push(
-          this.locale.t({ key: 'sheet.log.critical', values: { threshold } }),
-        );
-      } else if (roll.natural === 1) {
-        parts.push(this.locale.t({ key: 'sheet.log.naturalOne' }));
-      }
-    }
-    const single = roll.dice.length === 1;
-    for (const note of bonus.notes) {
-      if (single && isModeNote(note)) continue;
-      parts.push(this.locale.t(note));
-    }
-    for (const note of riders.notes) parts.push(note);
-    if (parts.length === 0) return null;
-    return parts.join(' · ');
-  }
-
-  /** The damage a hit deals: one log row and one banner line per damage type,
-   *  both built from the same roll so the two cannot drift. */
-  private damageRolls(
-    action: ActionDetail,
-    step: ActionStep,
-  ): { entries: CharacterRollLogEntry[]; lines: RollLine[] } {
-    const sheet = this.sheet();
-    if (sheet === null) return { entries: [], lines: [] };
-    const effects = liveEffects(sheet);
-    const scopes: EffectRollScope[] =
-      step.kind === 'attack' && step.proficiency !== 'spell'
-        ? ['weapon_damage']
-        : ['spell_damage'];
-    const bonus = this.rollBonus(
-      effects,
-      scopes,
-      step.ability,
-      rollContext(sheet.character, effects, false),
-    );
-    const riders = this.rollEffectDice(bonus.dice);
-    const entries: CharacterRollLogEntry[] = [];
-    const lines: RollLine[] = [];
-    for (const [index, damage] of step.damage.entries()) {
-      const roll = rollDice(damage.dice);
-      if (roll === null) continue;
-      const extraModifier = index === 0 ? bonus.modifier : 0;
-      const extraDice = index === 0 ? riders.total : 0;
-      const total = roll.total + step.damageBonus + extraModifier + extraDice;
-      const label = damageLabel(damage.type, this.t);
-      const detail =
-        index === 0 && riders.notes.length > 0
-          ? join(label, riders.notes.join(' · '))
-          : label;
-      entries.push({
-        ...this.logMessage(
-          { key: 'sheet.log.actionDamage', values: { action: this.display(action.name) } },
-          'damage',
-        ),
-        formula: damage.dice,
-        total,
-        detail,
-      });
-      lines.push({
-        label,
-        dice: roll.dice.map((value) => ({ sides: diceSides(damage.dice), value })),
-        modifier: step.damageBonus + extraModifier,
-        total,
-      });
-    }
-    return { entries, lines };
+    return rollDetail(roll, bonus, riders, effects, attack, this.t);
   }
 
   /** The Attack action grants one roll per weapon attack; log each. */
@@ -2904,27 +2519,24 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     for (let index = 0; index < count; index += 1) this.rollStep(action, step, slotLevel);
   }
 
-  /** Only a pair of dice needs saying why it was thrown. */
-  private pairReason(dice: readonly RollDie[]): string | undefined {
-    if (!dice.some((die) => die.kept)) return undefined;
-    return this.rollReason ?? undefined;
-  }
-
-  /** The faces plus what the sheet adds to them must equal the total on
-   *  screen, so the banner shows the arithmetic as well as the answer. */
   private rollCard(
     label: MessageRef,
     dice: RollDie[],
     total: number,
     extra: RollLine[] = [],
   ): RollDisplay {
+    return rollCard(label, dice, total, this.rollEnv(), extra);
+  }
+
+  /** What a roll needs from outside the sheet. `why` is set while a d20 roll
+   *  runs, so the banner can say why two dice were thrown. */
+  private rollEnv(): RollEnv {
     return {
-      label: this.locale.t(label),
-      dice,
-      modifier: total - diceSum(dice),
-      total,
-      extra,
-      why: this.pairReason(dice),
+      t: this.t,
+      render: (value) => this.display(value),
+      now: Date.now,
+      random: Math.random,
+      why: this.rollReason,
     };
   }
 
@@ -3063,42 +2675,6 @@ function titleCase(value: string): string {
 function castElsewhere(step: ActionStep): ActionStep {
   if (!step.askOnSelf) return step;
   return { ...step, effect: null, condition: null, healsSelf: false };
-}
-
-function withDc(
-  dc: number | null,
-  detail: string | null,
-  t: Translate,
-): string | null {
-  if (dc === null) return detail;
-  return join(t({ key: 'sheet.dcOnly', values: { dc } }), detail);
-}
-
-/** A heal or damage step's value bonus, beside its dice. */
-function withDamageBonus(dice: string, bonus: number): string {
-  if (bonus === 0) return dice;
-  if (bonus > 0) return `${dice}+${bonus}`;
-  return `${dice}${bonus}`;
-}
-
-function rollLogKey(step: ActionStep): MessageKey {
-  if (step.kind === 'damage') return 'sheet.log.actionDamage';
-  if (step.temporary) return 'sheet.log.actionTempHp';
-  return 'sheet.log.actionHeal';
-}
-
-function stepBonusValue(step: ActionStep, context: ResourceContext): number {
-  const bonus = step.valueBonus;
-  if (bonus === undefined || bonus === null) return 0;
-  const terms: PackResourceTerm[] = [
-    {
-      kind: bonus.kind,
-      amount: bonus.amount,
-      ability: bonus.ability,
-      class: bonus.class,
-    },
-  ];
-  return resourceMax(terms, context) ?? 0;
 }
 
 function optionalNumber(value: string): number | null {

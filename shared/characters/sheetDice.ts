@@ -19,6 +19,21 @@ export interface RollLine {
   total: number;
 }
 
+/** What the dice banner shows: the faces, the modifier that brings them to
+ *  the total, and the number they add up to. The animation only changes the
+ *  faces on screen. */
+export interface RollDisplay {
+  label: string;
+  dice: RollDie[];
+  /** The total minus the faces: the character's bonus, an effect's bonus and
+   *  any dice a rider contributed, in one number that keeps the sum honest. */
+  modifier: number;
+  total: number;
+  extra: RollLine[];
+  /** Why there are two dice. */
+  why?: string;
+}
+
 export function d20Dice(roll: { dice: number[]; natural: number }): RollDie[] {
   if (roll.dice.length === 1) return [{ sides: 20, value: roll.natural }];
   return d20Faces(roll).map((face) => ({ sides: 20, ...face }));
