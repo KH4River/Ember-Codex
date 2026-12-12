@@ -23,8 +23,10 @@ import {
   abilityText,
   bonusText,
   conditionLabel,
+  conditionTiming,
   damageLabel,
   damageText,
+  effectTiming,
   join,
   shortRef,
   withDcLine,
@@ -107,5 +109,19 @@ describe('sheet text builders', () => {
 
   it('joins the parts that hold something', () => {
     expect(join('a', null, '', undefined, 'b')).toBe('a · b');
+  });
+
+  it('says how long an effect has left, or what kind of duration it is', () => {
+    const base = { durationKind: 'until_rest', expiresOn: 'turn_end' } as const;
+
+    expect(effectTiming({ ...base, remaining: null }, english)).toBe('Until a rest');
+    expect(effectTiming({ ...base, remaining: 3 }, english)).toBe(
+      '3 rounds · ends at end of turn',
+    );
+  });
+
+  it('says how long a condition has left', () => {
+    expect(conditionTiming({ remainingRounds: null }, english)).toBe('No duration');
+    expect(conditionTiming({ remainingRounds: 1 }, english)).toBe('1 round left');
   });
 });

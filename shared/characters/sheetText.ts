@@ -13,6 +13,7 @@ import type {
   SheetEffectRollModifier,
   SpeedKind,
 } from '../models/Sheet';
+import type { CharacterCondition } from '../models/Character';
 
 export const ABILITY_NAMES: Record<AbilityCode, MessageKey> = {
   STR: 'ability.STR',
@@ -172,6 +173,30 @@ export const EXPIRY_LABELS: Record<ActiveEffect['expiresOn'], MessageKey> = {
   turn_start: 'sheet.expiry.turnStart',
   turn_end: 'sheet.expiry.turnEnd',
 };
+
+export function roundsText(rounds: number, t: Translate): string {
+  if (rounds === 1) return t({ key: 'sheet.roundsOne' });
+  return t({ key: 'sheet.roundsMany', values: { count: rounds } });
+}
+
+/** What an open effect has left, or the kind of duration when nothing counts it. */
+export function effectTiming(
+  effect: Pick<ActiveEffect, 'remaining' | 'durationKind' | 'expiresOn'>,
+  t: Translate,
+): string {
+  if (effect.remaining === null) return t({ key: DURATION_LABELS[effect.durationKind] });
+  const when = t({ key: EXPIRY_LABELS[effect.expiresOn] });
+  return join(roundsText(effect.remaining, t), t({ key: 'sheet.endsAt', values: { when } }));
+}
+
+export function conditionTiming(
+  condition: Pick<CharacterCondition, 'remainingRounds'>,
+  t: Translate,
+): string {
+  if (condition.remainingRounds === null) return t({ key: 'sheet.noDuration' });
+  const value = roundsText(condition.remainingRounds, t);
+  return t({ key: 'sheet.turnsLeft', values: { value } });
+}
 
 export const RELATION_LABELS: Record<
   SheetEffect['conditionModifiers'][number]['relation'],

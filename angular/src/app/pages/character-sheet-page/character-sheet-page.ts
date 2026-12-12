@@ -116,8 +116,6 @@ import {
   ABILITY_NAMES,
   ACTIVATION_LABELS,
   ARMOUR_LABELS,
-  DURATION_LABELS,
-  EXPIRY_LABELS,
   INTERVAL_LABELS,
   PASSIVE_SPOTLIGHT,
   RECOVERY_LABELS,
@@ -130,6 +128,9 @@ import {
   STEP_LABELS,
   WEAPON_LABELS,
   conditionLabel,
+  conditionTiming,
+  effectTiming,
+  roundsText,
   damageLabel,
   join,
   shortRef,
@@ -805,8 +806,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   roundsText(rounds: number): string {
-    if (rounds === 1) return this.locale.t({ key: 'sheet.roundsOne' });
-    return this.locale.t({ key: 'sheet.roundsMany', values: { count: rounds } });
+    return roundsText(rounds, this.t);
   }
 
   recoveryText(resource: SheetData['resources'][number]): string {
@@ -854,23 +854,11 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   effectTiming(effect: ActiveEffect): string {
-    if (effect.remaining === null) {
-      return this.locale.t({ key: DURATION_LABELS[effect.durationKind] });
-    }
-    return `${this.roundsText(effect.remaining)} · ${this.locale.t({
-      key: 'sheet.endsAt',
-      values: { when: this.locale.t({ key: EXPIRY_LABELS[effect.expiresOn] }) },
-    })}`;
+    return effectTiming(effect, this.t);
   }
 
   conditionTiming(condition: SheetData['conditions'][number]): string {
-    if (condition.remainingRounds === null) {
-      return this.locale.t({ key: 'sheet.noDuration' });
-    }
-    return this.locale.t({
-      key: 'sheet.turnsLeft',
-      values: { value: this.roundsText(condition.remainingRounds) },
-    });
+    return conditionTiming(condition, this.t);
   }
 
   activationLabel(action: ActionDetail): string {
