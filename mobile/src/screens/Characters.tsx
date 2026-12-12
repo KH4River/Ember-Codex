@@ -5,6 +5,7 @@ import type { CharacterSummary } from '../../../shared/models/Character';
 import { classText, matching } from '../characters/listRows';
 import { database } from '../data/opSqlite';
 import { useAppearance } from '../ui/appearance';
+import { Icon } from '../ui/Icon';
 
 export function Characters() {
   const { palette, t } = useAppearance();
@@ -33,6 +34,9 @@ export function Characters() {
         {t('list.title')}
       </Text>
       <View style={[styles.search, { borderColor: palette.line }]}>
+        <View style={styles.lead}>
+          <Icon name="search" color={palette.muted} />
+        </View>
         <TextInput
           style={[styles.field, { color: palette.text }]}
           placeholder={t('mobile.search')}
@@ -43,8 +47,13 @@ export function Characters() {
           onChangeText={setQuery}
         />
         {query !== '' && (
-          <Pressable accessibilityRole="button" style={styles.action} onPress={() => setQuery('')}>
-            <Text style={{ color: palette.primary }}>{t('mobile.clear')}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('mobile.clear')}
+            style={styles.action}
+            onPress={() => setQuery('')}
+          >
+            <Icon name="close" color={palette.muted} />
           </Pressable>
         )}
       </View>
@@ -103,24 +112,31 @@ function Row({ character }: { character: CharacterSummary }) {
 
 function Portrait({ character }: { character: CharacterSummary }) {
   const { palette } = useAppearance();
+  const [broken, setBroken] = useState(false);
   const frame = [styles.portrait, { borderColor: palette.line, backgroundColor: palette.raised }];
-  if (character.imageSrc) {
+  if (character.imageSrc && !broken) {
     return (
       <Image
         source={{ uri: character.imageSrc }}
         accessibilityLabel={character.imageAltText ?? character.name}
         style={frame}
+        onError={() => setBroken(true)}
       />
     );
   }
-  return <View style={frame} />;
+  return (
+    <View style={[frame, styles.placeholder]}>
+      <Icon name="person" color={palette.muted} />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 16 },
   title: { fontSize: 24, paddingVertical: 12 },
   search: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 8 },
-  field: { flex: 1, minHeight: 48, paddingHorizontal: 12, fontSize: 16 },
+  lead: { paddingLeft: 12 },
+  field: { flex: 1, minHeight: 48, paddingHorizontal: 8, fontSize: 16 },
   action: { minHeight: 48, minWidth: 48, justifyContent: 'center', paddingHorizontal: 12 },
   notice: { paddingVertical: 8, gap: 4 },
   row: {
@@ -132,6 +148,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   portrait: { width: 40, height: 40, borderRadius: 20, borderWidth: 2 },
+  placeholder: { alignItems: 'center', justifyContent: 'center' },
   names: { flex: 1 },
   name: { fontSize: 16, fontWeight: '500' },
   empty: { marginTop: 16, padding: 24, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12 },

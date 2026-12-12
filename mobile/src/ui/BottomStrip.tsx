@@ -4,10 +4,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ScreenName } from '../navigation/stack';
 import { useAppearance } from './appearance';
+import { Icon } from './Icon';
 
 const PLACES = [
-  { screen: 'hub', label: 'mobile.hub' },
-  { screen: 'characters', label: 'nav.characters' },
+  { screen: 'hub', label: 'mobile.hub', icon: 'home' },
+  { screen: 'characters', label: 'nav.characters', icon: 'groups' },
 ] as const;
 
 /** The bar at the foot of every screen, and the menu its dots open. */
@@ -41,9 +42,7 @@ export function BottomStrip({
         accessibilityLabel={t('mobile.menu')}
         onPress={() => setMenuOpen(true)}
       >
-        {[0, 1, 2].map((dot) => (
-          <View key={dot} style={[styles.dot, { backgroundColor: palette.text }]} />
-        ))}
+        <Icon name="more_vert" color={palette.text} />
       </Pressable>
       <Modal
         visible={menuOpen}
@@ -59,7 +58,7 @@ export function BottomStrip({
           onPress={() => setMenuOpen(false)}
         />
         <View style={[styles.sheet, { backgroundColor: palette.card, paddingBottom: bottom + 16 }]}>
-          {PLACES.map(({ screen, label }) => (
+          {PLACES.map(({ screen, label, icon }) => (
             <Pressable
               key={screen}
               accessibilityRole="button"
@@ -71,6 +70,7 @@ export function BottomStrip({
               ]}
               onPress={() => choose(screen)}
             >
+              <Icon name={icon} color={palette.primary} />
               <Text style={[styles.tileText, { color: palette.text }]}>{t(label)}</Text>
             </Pressable>
           ))}
@@ -94,14 +94,7 @@ function useSheetAnimation(): 'slide' | 'none' {
 
 const styles = StyleSheet.create({
   strip: { flexDirection: 'row', justifyContent: 'flex-end', borderTopWidth: 1 },
-  dots: {
-    width: 56,
-    height: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  dot: { width: 4, height: 4, borderRadius: 2 },
+  dots: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
   scrim: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   sheet: {
     flexDirection: 'row',
@@ -115,11 +108,14 @@ const styles = StyleSheet.create({
     flexBasis: '45%',
     flexGrow: 1,
     minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
     paddingHorizontal: 16,
     borderWidth: 1,
     borderRadius: 12,
   },
   currentTile: { borderWidth: 2 },
-  tileText: { fontSize: 16, textAlign: 'center' },
+  tileText: { fontSize: 16, flexShrink: 1 },
 });

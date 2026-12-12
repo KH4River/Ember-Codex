@@ -6,7 +6,7 @@ one serves reads, one serves backups and
 exports), and measures whether that is fast enough.
 
 Its screens so far are a hub and the characters list, in the colours and
-language the database stores. There is no character sheet yet, and no icons.
+language the database stores. There is no character sheet yet.
 
 It installs as `com.embercodex.app.r0`, beside the Capacitor build, with its
 own database.
@@ -29,6 +29,9 @@ The release build is signed with the debug key. From the repository root,
 
 The palettes are generated from the desktop stylesheet. After a theme change
 there, run `node tools/generate-mobile-theme.mjs`.
+
+Icons are [Material Symbols Outlined](https://github.com/google/material-design-icons),
+Apache License 2.0, in `android/app/src/main/assets/fonts/`.
 
 Windows stops a path at 260 characters. The app builds its native code in
 `mobile/.cxx` to stay under that; a clone in a much deeper folder can still
