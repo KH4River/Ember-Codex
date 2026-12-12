@@ -17,6 +17,7 @@ import {
 } from '../../../shared/characters/sheetText';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
+import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import type { SheetStore } from './sheetStore';
 
@@ -50,7 +51,7 @@ function Concentration({ sheet, store }: Props) {
       {held === null && <Empty text={t('mobile.noConcentration')} />}
       {held !== null && (
         <Row name={held.name}>
-          <TextButton
+          <Button
             text={t('mobile.end')}
             label={t('mobile.endNamed', { name: held.name })}
             onPress={() => store.update((past) => endConcentration(past, translate, Date.now))}
@@ -81,7 +82,9 @@ function Conditions({ sheet, store, add }: Props & { add: () => void }) {
           </Row>
         );
       })}
-      <TextButton text={t('mobile.addCondition')} onPress={add} />
+      <View style={styles.add}>
+        <Button text={t('mobile.addCondition')} onPress={add} />
+      </View>
     </Section>
   );
 }
@@ -110,7 +113,9 @@ function ConditionPicker({ sheet, store, done }: Props & { done: () => void }) {
           </Text>
         </Pressable>
       ))}
-      <TextButton text={t('sheet.cancel')} onPress={done} />
+      <View style={styles.add}>
+        <Button text={t('sheet.cancel')} onPress={done} />
+      </View>
     </Section>
   );
 }
@@ -122,7 +127,7 @@ function Effects({ sheet, store }: Props) {
       {sheet.activeEffects.length === 0 && <Empty text={t('sheet.noActiveEffect')} />}
       {sheet.activeEffects.map((effect) => (
         <Row key={effect.id} name={effect.name} note={effectTiming(effect, translate)}>
-          <TextButton
+          <Button
             text={t('mobile.end')}
             label={t('mobile.endNamed', { name: effect.name })}
             onPress={() => store.update((past) => endEffect(past, effect.id, translate, Date.now))}
@@ -134,7 +139,7 @@ function Effects({ sheet, store }: Props) {
 }
 
 function Turn({ sheet, store }: Props) {
-  const { palette, t, translate } = useAppearance();
+  const { t, translate } = useAppearance();
 
   function end() {
     store.update((past) => endTurn(past, translate, Date.now));
@@ -144,16 +149,8 @@ function Turn({ sheet, store }: Props) {
   return (
     <Section title={t('sheet.turn')}>
       <Row name={t('sheet.turnNumber', { turn: sheet.combat.turn })}>
-        <TextButton text={t('sheet.resetTurn')} onPress={() => store.update(resetTurns)} />
-        <Pressable
-          accessibilityRole="button"
-          style={[styles.filled, { backgroundColor: palette.primary }]}
-          onPress={end}
-        >
-          <Text style={[styles.buttonText, { color: palette.onPrimary }]}>
-            {t('sheet.endTurn')}
-          </Text>
-        </Pressable>
+        <Button text={t('sheet.resetTurn')} onPress={() => store.update(resetTurns)} />
+        <Button tone="filled" text={t('sheet.endTurn')} onPress={end} />
       </Row>
     </Section>
   );
@@ -189,28 +186,6 @@ function Row({ name, note, children }: { name: string; note?: string; children: 
   );
 }
 
-function TextButton({
-  text,
-  label,
-  onPress,
-}: {
-  text: string;
-  label?: string;
-  onPress: () => void;
-}) {
-  const { palette } = useAppearance();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={styles.textButton}
-      onPress={onPress}
-    >
-      <Text style={[styles.buttonText, { color: palette.primary }]}>{text}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   title: { fontSize: 12, fontWeight: '500', paddingBottom: 4 },
   empty: { fontSize: 14, paddingVertical: 8 },
@@ -219,18 +194,5 @@ const styles = StyleSheet.create({
   name: { fontSize: 16 },
   note: { fontSize: 12, fontVariant: ['tabular-nums'] },
   close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  textButton: {
-    minHeight: 48,
-    minWidth: 48,
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  filled: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    borderRadius: 999,
-  },
-  buttonText: { fontSize: 14, fontWeight: '500' },
+  add: { alignSelf: 'flex-start' },
 });

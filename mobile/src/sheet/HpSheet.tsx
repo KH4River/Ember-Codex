@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { applyDamage, setTempHp, withHealing } from '../../../shared/characters/sheetHp';
-import type { SheetData } from '../../../shared/models/Sheet';
-import type { Translate } from '../../../shared/packs/diagnostics';
+import { setTempHp, withHealing } from '../../../shared/characters/sheetHp';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 import { keypad } from './keypad';
+import type { RollFlow } from './rollFlow';
 import type { SheetStore } from './sheetStore';
 
 /** What each button says, its meaning's colour, whether it is filled and what it does. */
@@ -15,20 +14,20 @@ const ACTS = {
     label: 'sheet.damage',
     colour: 'error',
     filled: true,
-    change: (amount: number, translate: Translate) => (sheet: SheetData) =>
-      applyDamage(sheet, amount, translate, Date.now),
+    apply: (amount: number, _store: SheetStore, flow: RollFlow) => flow.damage(amount),
   },
   heal: {
     label: 'sheet.heal',
     colour: 'heal',
     filled: true,
-    change: (amount: number) => (sheet: SheetData) => withHealing(sheet, amount),
+    apply: (amount: number, store: SheetStore) =>
+      store.update((sheet) => withHealing(sheet, amount)),
   },
   temp: {
     label: 'sheet.tempHp',
     colour: 'primary',
     filled: false,
-    change: (amount: number) => (sheet: SheetData) => setTempHp(sheet, amount),
+    apply: (amount: number, store: SheetStore) => store.update((sheet) => setTempHp(sheet, amount)),
   },
 } as const;
 
@@ -42,12 +41,20 @@ const KEYS = [
 ] as const;
 
 /** Type the amount, then tap what it is: the three buttons apply it. */
-export function HpSheet({ store, close }: { store: SheetStore; close: () => void }) {
-  const { palette, t, translate } = useAppearance();
+export function HpSheet({
+  store,
+  flow,
+  close,
+}: {
+  store: SheetStore;
+  flow: RollFlow;
+  close: () => void;
+}) {
+  const { palette, t } = useAppearance();
   const [amount, setAmount] = useState(0);
 
   function apply(act: Act) {
-    store.update(ACTS[act].change(amount, translate));
+    ACTS[act].apply(amount, store, flow);
     close();
   }
 

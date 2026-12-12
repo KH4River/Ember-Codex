@@ -4,7 +4,9 @@ import { deathSaveState } from '../../../shared/characters/combat';
 import { deathState } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
+import { Button } from '../ui/Button';
 import { setDeathSaves } from './deathPips';
+import type { RollFlow } from './rollFlow';
 import type { SheetStore } from './sheetStore';
 
 const LINES = [
@@ -16,10 +18,12 @@ const LINES = [
 export function DeathSaves({
   sheet,
   store,
+  flow,
   heal,
 }: {
   sheet: SheetData;
   store: SheetStore;
+  flow: RollFlow;
   heal: () => void;
 }) {
   const { palette, t, translate } = useAppearance();
@@ -53,6 +57,9 @@ export function DeathSaves({
           >
             {deathState(sheet, translate)}
           </Text>
+        )}
+        {!settled && (
+          <Button tone="filled" text={t('sheet.rollDeathSave')} onPress={flow.deathSave} />
         )}
       </View>
       <View>
@@ -105,6 +112,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     paddingRight: 4,
+    paddingVertical: 8,
   },
   side: { flex: 1, alignItems: 'center', gap: 4, paddingHorizontal: 4 },
   value: { minHeight: 48, justifyContent: 'center' },

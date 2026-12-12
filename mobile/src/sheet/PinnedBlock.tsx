@@ -1,12 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { signed } from '../../../shared/characters/derive';
-import { applyDamage, withHealing } from '../../../shared/characters/sheetHp';
+import { withHealing } from '../../../shared/characters/sheetHp';
 import { classLine, totalLevel } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 import { DeathSaves } from './DeathSaves';
+import type { RollFlow } from './rollFlow';
 import type { SheetStore } from './sheetStore';
 import { vitals } from './vitals';
 
@@ -17,19 +18,21 @@ type Numbers = ReturnType<typeof vitals>;
 export function PinnedBlock({
   sheet,
   store,
+  flow,
   openHp,
 }: {
   sheet: SheetData;
   store: SheetStore;
+  flow: RollFlow;
   openHp: () => void;
 }) {
   const numbers = vitals(sheet);
   return (
     <View style={styles.block}>
       <NameLine sheet={sheet} />
-      {numbers.hp > 0 && <HpStat numbers={numbers} store={store} open={openHp} />}
-      {numbers.hp === 0 && <DeathSaves sheet={sheet} store={store} heal={openHp} />}
-      <StatRow numbers={numbers} />
+      {numbers.hp > 0 && <HpStat numbers={numbers} store={store} flow={flow} open={openHp} />}
+      {numbers.hp === 0 && <DeathSaves sheet={sheet} store={store} flow={flow} heal={openHp} />}
+      <StatRow numbers={numbers} rollInitiative={flow.initiative} />
     </View>
   );
 }
@@ -62,13 +65,15 @@ function levelText(sheet: SheetData, level: string): string {
 function HpStat({
   numbers,
   store,
+  flow,
   open,
 }: {
   numbers: Numbers;
   store: SheetStore;
+  flow: RollFlow;
   open: () => void;
 }) {
-  const { palette, t, translate } = useAppearance();
+  const { palette, t } = useAppearance();
   let colour = palette.text;
   let muted = palette.muted;
   if (numbers.bloodied) {
@@ -90,7 +95,7 @@ function HpStat({
         icon="remove"
         label={t('mobile.loseHp')}
         colour={colour}
-        onPress={() => store.update((sheet) => applyDamage(sheet, 1, translate, Date.now))}
+        onPress={() => flow.damage(1)}
       />
       <Pressable accessibilityRole="button" style={styles.hpCentre} onPress={open}>
         <Text style={[styles.hpValue, { color: colour }]}>
@@ -141,12 +146,16 @@ function Step({
   );
 }
 
-function StatRow({ numbers }: { numbers: Numbers }) {
+function StatRow({ numbers, rollInitiative }: { numbers: Numbers; rollInitiative: () => void }) {
   const { palette, t } = useAppearance();
   return (
     <View style={styles.row}>
       <Stat label={t('sheet.ac')} value={String(numbers.armourClass)} outline={palette.primary} />
-      <Stat label={t('sheet.initiative')} value={signed(numbers.initiative)} />
+      <Stat
+        label={t('sheet.initiative')}
+        value={signed(numbers.initiative)}
+        roll={rollInitiative}
+      />
       {numbers.speed !== null && (
         <Stat label={t('sheet.speed')} value={t('sheet.speedFeet', { value: numbers.speed })} />
       )}
@@ -154,19 +163,36 @@ function StatRow({ numbers }: { numbers: Numbers }) {
   );
 }
 
-function Stat({ label, value, outline }: { label: string; value: string; outline?: string }) {
+function Stat({
+  label,
+  value,
+  outline,
+  roll,
+}: {
+  label: string;
+  value: string;
+  outline?: string;
+  /** Makes the stat a button, marked with the die glyph. */
+  roll?: () => void;
+}) {
   const { palette } = useAppearance();
   return (
-    <View
+    <Pressable
+      disabled={roll === undefined}
+      accessibilityRole={roll && 'button'}
+      onPress={roll}
       style={[
         styles.stat,
         { backgroundColor: palette.raised, borderColor: palette.line },
         outline !== undefined && [styles.outlined, { borderColor: outline }],
       ]}
     >
-      <Text style={[styles.note, styles.centred, { color: palette.muted }]}>{label}</Text>
+      <View style={styles.caption}>
+        <Text style={[styles.note, styles.centred, { color: palette.muted }]}>{label}</Text>
+        {roll !== undefined && <Icon name="casino" color={palette.muted} size={12} />}
+      </View>
       <Text style={[styles.statValue, { color: palette.text }]}>{value}</Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -192,7 +218,8 @@ const styles = StyleSheet.create({
   hpValue: { fontSize: 28, fontVariant: ['tabular-nums'] },
   hpMax: { fontSize: 18 },
   note: { fontSize: 12, fontVariant: ['tabular-nums'] },
-  centred: { textAlign: 'center' },
+  centred: { flexShrink: 1, textAlign: 'center' },
+  caption: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   badge: {
     fontSize: 12,
     paddingHorizontal: 8,

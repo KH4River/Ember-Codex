@@ -13,6 +13,8 @@ import type { SheetData } from '../../../shared/models/Sheet';
 import { database } from '../data/opSqlite';
 import type { Place } from '../navigation/stack';
 import { HpSheet } from '../sheet/HpSheet';
+import { PromptSheet } from '../sheet/PromptSheet';
+import { rollFlow, type RollFlow } from '../sheet/rollFlow';
 import { createSheetStore, type SheetStore } from '../sheet/sheetStore';
 import { PinnedBlock } from '../sheet/PinnedBlock';
 import { StatusRow } from '../sheet/StatusRow';
@@ -25,7 +27,7 @@ import { BottomSheet } from '../ui/Sheet';
 import { useReducedMotion } from '../ui/useReducedMotion';
 
 export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }) {
-  const { store, sheet, failure } = useSheet(uuid);
+  const { store, flow, sheet, failure } = useSheet(uuid);
   if (sheet === null) {
     return (
       <>
@@ -37,7 +39,9 @@ export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }
       </>
     );
   }
-  return <Loaded uuid={uuid} go={go} store={store} sheet={sheet} failed={failure !== null} />;
+  return (
+    <Loaded uuid={uuid} go={go} store={store} flow={flow} sheet={sheet} failed={failure !== null} />
+  );
 }
 
 /** The store of the open sheet, written out when the sheet is left or the app
@@ -45,6 +49,10 @@ export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }
 function useSheet(uuid: string) {
   const [store] = useState(() => createSheetStore(database.api, uuid));
   const state = useSyncExternalStore(store.subscribe, store.state);
+  const { translate, render } = useAppearance();
+  const [flow] = useState(() =>
+    rollFlow(store, { t: translate, render, now: Date.now, random: Math.random })
+  );
 
   useEffect(() => {
     store.load();
@@ -59,19 +67,21 @@ function useSheet(uuid: string) {
     };
   }, [store]);
 
-  return { store, ...state };
+  return { store, flow, ...state };
 }
 
 function Loaded({
   uuid,
   go,
   store,
+  flow,
   sheet,
   failed,
 }: {
   uuid: string;
   go: (place: Place) => void;
   store: SheetStore;
+  flow: RollFlow;
   sheet: SheetData;
   failed: boolean;
 }) {
@@ -81,6 +91,11 @@ function Loaded({
   const reduced = useReducedMotion();
   const [prompt, setPrompt] = useState<'hp' | 'status' | null>(null);
   const close = () => setPrompt(null);
+  const rolling = useSyncExternalStore(flow.subscribe, flow.pending);
+  let dismiss = close;
+  if (rolling !== null) {
+    dismiss = flow.cancel;
+  }
   const views: ViewName[] = ['actions'];
   if (sheet.spells.length > 0) {
     views.push('spells');
@@ -101,7 +116,7 @@ function Loaded({
   return (
     <>
       <View style={styles.screen}>
-        <PinnedBlock sheet={sheet} store={store} openHp={() => setPrompt('hp')} />
+        <PinnedBlock sheet={sheet} store={store} flow={flow} openHp={() => setPrompt('hp')} />
         <StatusRow sheet={sheet} open={() => setPrompt('status')} />
         {failed && <Notice message="error.saveSheet" retry={store.flush} />}
         <ScrollView
@@ -121,9 +136,10 @@ function Loaded({
       <BottomStrip current={{ name: 'sheet', uuid }} go={go}>
         <ViewTabs views={views} open={open} choose={choose} />
       </BottomStrip>
-      <BottomSheet visible={prompt !== null} onClose={close}>
-        {prompt === 'hp' && <HpSheet store={store} close={close} />}
-        {prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
+      <BottomSheet visible={prompt !== null || rolling !== null} onClose={dismiss}>
+        {rolling !== null && <PromptSheet prompt={rolling} cancel={flow.cancel} />}
+        {rolling === null && prompt === 'hp' && <HpSheet store={store} flow={flow} close={close} />}
+        {rolling === null && prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
       </BottomSheet>
     </>
   );
