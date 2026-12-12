@@ -1993,10 +1993,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   takeDamage(): void {
     const amount = this.damageAmount();
     if (amount <= 0) return;
+    this.update((sheet) => applyDamage(sheet, amount, this.t, Date.now));
     if (this.sheet()?.concentration != null) {
       this.pendingConcentrationSave.set({ dc: concentrationSaveDc(amount), amount });
     }
-    this.update((sheet) => applyDamage(sheet, amount, this.t, Date.now));
   }
 
   /** The player rolls the save; a failure drops the concentration and the

@@ -911,6 +911,7 @@ describe('CharacterSheetPage', () => {
     open();
     component.sheet.set(
       sheetWith({
+        character: { ...emptyCharacter('test-uuid', 'Seer'), hp: { max: 40, current: 40, temp: 0 } },
         concentration: concentrating('Ember Veil'),
         activeEffects: [emberVeil('Ember Veil')],
       }),
@@ -930,6 +931,17 @@ describe('CharacterSheetPage', () => {
     expect(sheet?.rollLog.some((entry) => entry.label.includes('Concentration broken'))).toBe(
       true,
     );
+  });
+
+  it('asks for no concentration save when the damage drops to 0 hit points', () => {
+    open();
+    component.sheet.set(sheetWith({ concentration: concentrating('Ember Veil') }));
+    component.damageAmount.set(30);
+
+    component.takeDamage();
+
+    expect(component.sheet()?.concentration).toBeNull();
+    expect(component.pendingConcentrationSave()).toBeNull();
   });
 
   it('counts the concentration down with the turn and ends it at zero', () => {

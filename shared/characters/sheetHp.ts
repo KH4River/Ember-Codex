@@ -8,6 +8,7 @@ import {
   type DeathSaveCounts,
   type DeathSaveOutcome,
 } from './combat';
+import { endConcentration } from './sheetConcentration';
 import { d20Formula } from './sheetDice';
 import { appendLogs, logMessage } from './sheetLog';
 import { DEATH_SAVE_KEYS } from './sheetText';
@@ -20,9 +21,14 @@ export function withDeathSaves(combat: CombatState, counts: DeathSaveCounts): Co
   };
 }
 
+/** At 0 hit points a character is Unconscious: nothing to do but death saves. */
+export function canAct(sheet: SheetData): boolean {
+  return sheet.character.hp.current > 0;
+}
+
 /** Temporary hit points go first. Damage that lands on a character already at
  *  0 is a failed death save; damage that takes the last hit point away starts
- *  the counts again. */
+ *  the counts again, and ends concentration. */
 export function applyDamage(
   sheet: SheetData,
   amount: number,
@@ -50,12 +56,14 @@ export function applyDamage(
     combat = withDeathSaves(combat, resetDeathSaves());
   }
 
-  return {
+  const damaged: SheetData = {
     ...sheet,
     character: { ...sheet.character, hp: { ...hp, temp, current } },
     combat,
     rollLog: appendLogs(sheet.rollLog, logs, now),
   };
+  if (current > 0) return damaged;
+  return endConcentration(damaged, t, now);
 }
 
 /** Healing a character from 0 starts the death-save counts again. */

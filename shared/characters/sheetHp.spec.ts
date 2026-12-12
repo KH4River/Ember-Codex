@@ -4,12 +4,13 @@ import { EN } from '../i18n/en';
 import { ES } from '../i18n/es';
 import { translate } from '../i18n/messages';
 import type { SheetData } from '../models/Sheet';
-import { deepFreeze, sheetWith } from '../testing/sheet-fixture';
+import { concentrating, deepFreeze, sheetWith } from '../testing/sheet-fixture';
 import { resolveDeathSave, rollD20, seededRandom, type D20Roll } from './combat';
 import {
   adjustDeathSave,
   applyDamage,
   applyDeathSave,
+  canAct,
   setTempHp,
   withHealing,
   withRegained,
@@ -91,6 +92,54 @@ describe('applyDamage', () => {
     expect(next.rollLog[0].label).not.toBe(base.rollLog[0].label);
     expect(next.rollLog[0].messageKey).toBe('sheet.log.damage');
     expect(next.rollLog[0].values).toEqual({ amount: 2 });
+  });
+});
+
+describe('concentration at 0 hit points', () => {
+  const holding = (current: number) => {
+    const base = at({ max: 10, current, temp: 0 });
+    return deepFreeze({
+      ...base,
+      concentration: concentrating('Bless'),
+      activeEffects: [
+        {
+          id: 1,
+          spell: null,
+          feature: null,
+          item: null,
+          effect: null,
+          name: 'Bless',
+          durationKind: 'minutes' as const,
+          durationAmount: 1,
+          remaining: 10,
+          expiresOn: 'turn_end' as const,
+          concentration: true,
+          note: null,
+          startedRound: 0,
+        },
+      ],
+    });
+  };
+
+  it('ends concentration and its effect at 0 hit points', () => {
+    const next = applyDamage(holding(4), 9, english, now);
+    expect(next.concentration).toBeNull();
+    expect(next.activeEffects).toEqual([]);
+    expect(next.rollLog.map((entry) => entry.messageKey)).toContain('sheet.log.endedConcentration');
+  });
+
+  it('keeps concentration while hit points remain', () => {
+    const next = applyDamage(holding(8), 3, english, now);
+    expect(next.concentration?.name).toBe('Bless');
+    expect(next.activeEffects).toHaveLength(1);
+  });
+});
+
+describe('canAct', () => {
+  it('canAct is false at 0, stable or not, and true at 1', () => {
+    expect(canAct(at({ max: 10, current: 0, temp: 0 }))).toBe(false);
+    expect(canAct(at({ max: 10, current: 0, temp: 0 }, { successes: 3, failures: 0 }))).toBe(false);
+    expect(canAct(at({ max: 10, current: 1, temp: 0 }))).toBe(true);
   });
 });
 

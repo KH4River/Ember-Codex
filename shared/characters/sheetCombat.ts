@@ -11,20 +11,12 @@ import {
   tickEffects,
 } from './combat';
 import { appendLogs, logMessage } from './sheetLog';
+import { endConcentration, withoutConcentration } from './sheetConcentration';
 import { adjustResource, spendAmmunition, spendSlot } from './sheetResources';
 import { withRegained } from './sheetHp';
 import { conditionLabel, type RenderText } from './sheetText';
 
-/** An effect that needed concentration ends with it. */
-export function withoutConcentration(
-  effects: readonly ActiveEffect[],
-  concentration: { name: string } | null,
-): ActiveEffect[] {
-  if (concentration === null) return [...effects];
-  return effects.filter(
-    (effect) => !(effect.concentration && effect.name === concentration.name),
-  );
-}
+export { endConcentration, withoutConcentration };
 
 /** A fight that ended outside the app leaves the counter where it stopped;
  *  this starts it again without touching anything else. */
@@ -93,27 +85,6 @@ function endsConcentration(
   return expired.some(
     (effect) => effect.concentration && effect.name === sheet.concentration?.name,
   );
-}
-
-export function endConcentration(sheet: SheetData, t: Translate, now: () => number): SheetData {
-  const concentration = sheet.concentration;
-  const entries: CharacterRollLogEntry[] = [];
-  if (concentration !== null) {
-    entries.push(
-      logMessage(
-        { key: 'sheet.log.endedConcentration', values: { name: concentration.name } },
-        'other',
-        t,
-        now,
-      ),
-    );
-  }
-  return {
-    ...sheet,
-    concentration: null,
-    activeEffects: withoutConcentration(sheet.activeEffects, concentration),
-    rollLog: appendLogs(sheet.rollLog, entries, now),
-  };
 }
 
 /** A concentration saved with no round count can never be ended by the turn
