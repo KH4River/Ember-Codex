@@ -28,6 +28,7 @@ import {
   damageText,
   effectTiming,
   join,
+  rangeText,
   shortRef,
   withDcLine,
 } from './sheetText';
@@ -123,5 +124,12 @@ describe('sheet text builders', () => {
   it('says how long a condition has left', () => {
     expect(conditionTiming({ remainingRounds: null }, english)).toBe('No duration');
     expect(conditionTiming({ remainingRounds: 1 }, english)).toBe('1 round left');
+  });
+
+  it('prints the range an action has, or nothing', () => {
+    expect(rangeText({ range: { normal: 5, long: null } }, english)).toBe('5 ft.');
+    expect(rangeText({ range: { normal: 20, long: 60 } }, english)).toBe('20/60 ft.');
+    expect(rangeText({ rangeText: 'Self', range: null }, english)).toBe('Self');
+    expect(rangeText({}, english)).toBeNull();
   });
 });

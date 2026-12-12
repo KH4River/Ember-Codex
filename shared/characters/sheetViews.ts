@@ -310,6 +310,19 @@ export function resourceForAction(
   return sheet.resources.find((entry) => entry.ref === cost.resource) ?? null;
 }
 
+/** The prose behind a pool: its feature's, matched by ref and then by name. */
+export function resourceText(
+  sheet: SheetData,
+  resource: SheetData['resources'][number],
+): string | null {
+  if (resource.featureRef !== null) {
+    const owner = sheet.features.find((feature) => feature.ref === resource.featureRef);
+    if (owner !== undefined) return owner.description;
+  }
+  const named = sheet.features.find((feature) => feature.name === resource.name);
+  return named?.description ?? null;
+}
+
 /** A pool row spends a tracker: it belongs with the other trackers. */
 export function isTracker(sheet: SheetData, action: ActionDetail): boolean {
   const activation = activationOf(sheet, action);

@@ -86,6 +86,7 @@ import {
   passiveRank,
   passiveRows,
   resourceForAction,
+  resourceText,
   slotLevels,
   slotRows,
   spellActionFor,
@@ -129,6 +130,7 @@ import {
   WEAPON_LABELS,
   conditionLabel,
   conditionTiming,
+  rangeText,
   effectTiming,
   roundsText,
   damageLabel,
@@ -831,13 +833,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
    *  names one, otherwise the feature sharing its name, which is how the SRD
    *  writes Ki, Rage or Channel Divinity. */
   resourceText(resource: SheetData['resources'][number]): string | null {
-    const features = this.sheet()?.features ?? [];
-    if (resource.featureRef !== null) {
-      const owner = features.find((feature) => feature.ref === resource.featureRef);
-      if (owner !== undefined) return owner.description;
-    }
-    const named = features.find((feature) => feature.name === resource.name);
-    return named?.description ?? null;
+    const sheet = this.sheet();
+    if (sheet === null) return null;
+    return resourceText(sheet, resource);
   }
 
   isManualMax(resource: SheetData['resources'][number]): boolean {
@@ -1101,18 +1099,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** Feet as the weapon prints them, or the spell's own words. */
   rangeLabel(action: ActionDetail): string {
-    if (action.rangeText !== undefined && action.rangeText !== null && action.rangeText !== '') {
-      return action.rangeText;
-    }
-    const range = action.range ?? null;
-    if (range === null) return '—';
-    if (range.long === null) {
-      return this.locale.t({ key: 'sheet.rangeFeet', values: { value: range.normal } });
-    }
-    return this.locale.t({
-      key: 'sheet.rangePair',
-      values: { normal: range.normal, long: range.long },
-    });
+    return rangeText(action, this.t) ?? '—';
   }
 
   /** The damage each step deals, as the DMG column prints it. */

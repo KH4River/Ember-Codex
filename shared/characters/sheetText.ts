@@ -198,6 +198,18 @@ export function conditionTiming(
   return t({ key: 'sheet.turnsLeft', values: { value } });
 }
 
+/** The range a row prints: the pack's words, or its feet. Null when it has none. */
+export function rangeText(
+  action: Pick<ActionDetail, 'range' | 'rangeText'>,
+  t: Translate,
+): string | null {
+  if (action.rangeText) return action.rangeText;
+  const range = action.range ?? null;
+  if (range === null) return null;
+  if (range.long === null) return t({ key: 'sheet.rangeFeet', values: { value: range.normal } });
+  return t({ key: 'sheet.rangePair', values: { normal: range.normal, long: range.long } });
+}
+
 export const RELATION_LABELS: Record<
   SheetEffect['conditionModifiers'][number]['relation'],
   MessageKey
