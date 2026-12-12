@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { EN } from '../i18n/en';
 import { ES } from '../i18n/es';
 import { renderDisplay, text, translate } from '../i18n/messages';
-import type { SheetData, SheetEffectRollModifier } from '../models/Sheet';
+import type { ActiveEffect, SheetData, SheetEffectRollModifier } from '../models/Sheet';
 import {
   action,
+  concentrating,
   deepFreeze,
   sheetEffect,
   sheetWith,
@@ -15,7 +16,9 @@ import {
 import { seededRandom } from './combat';
 import {
   castAt,
+  concentrationSaveRoll,
   damageForStep,
+  deathSaveRoll,
   damageOutcome,
   healStepAt,
   reactionOutcome,
@@ -309,6 +312,141 @@ describe('rollCard', () => {
     const spanish = envWith({ t: (message) => translate(ES, message) });
     const label = { key: 'sheet.log.attack' as const, values: { action: 'Golpe' } };
     expect(rollCard(label, [], 0, spanish).label).not.toBe(rollCard(label, [], 0, envWith()).label);
+  });
+});
+
+const held = (): SheetData => {
+  const effect: ActiveEffect = {
+    id: 1,
+    spell: null,
+    feature: null,
+    item: null,
+    effect: null,
+    name: 'Bless',
+    durationKind: 'minutes',
+    durationAmount: 1,
+    remaining: 10,
+    expiresOn: 'turn_end',
+    concentration: true,
+    note: null,
+    startedRound: 0,
+  };
+  return sheet({ concentration: concentrating('Bless'), activeEffects: [effect] });
+};
+
+describe('concentrationSaveRoll', () => {
+  const dc10 = { dc: 10 };
+
+  it('builds the card without changing the sheet it was given', () => {
+    const before = held();
+    const rolled = concentrationSaveRoll(before, dc10, 'normal', none, envWith());
+    expect(rolled.card.total).toBe(11);
+    expect(rolled.card.label).toContain('10');
+    expect(before.concentration).not.toBeNull();
+  });
+
+  it('drops the concentration and its effect on a failure, and logs both', () => {
+    const rolled = concentrationSaveRoll(held(), dc10, 'normal', none, envWith({ random: () => 0 }));
+    const next = rolled.commit(held());
+    expect(next.concentration).toBeNull();
+    expect(next.activeEffects).toEqual([]);
+    expect(next.rollLog.map((entry) => entry.messageKey)).toEqual([
+      'sheet.log.concentrationSave',
+      'sheet.log.concentrationBroken',
+    ]);
+    expect(next.rollLog[0].detailKey).toBe('sheet.log.concentrationFailed');
+  });
+
+  it('keeps the concentration on a pass, and a total equal to the DC passes', () => {
+    const rolled = concentrationSaveRoll(held(), { dc: 11 }, 'normal', none, envWith());
+    const next = rolled.commit(held());
+    expect(next.concentration?.name).toBe('Bless');
+    expect(next.rollLog).toHaveLength(1);
+    expect(next.rollLog[0].detailKey).toBe('sheet.log.concentrationPassed');
+  });
+
+  it('adds the CON modifier and a save rider to the roll', () => {
+    const base = held();
+    const strong = sheet({
+      ...base,
+      character: {
+        ...base.character,
+        abilities: base.character.abilities.map((row) =>
+          row.ability === 'CON' ? { ...row, base: 14 } : row,
+        ),
+      },
+    });
+    expect(concentrationSaveRoll(strong, dc10, 'normal', none, envWith()).card.total).toBe(13);
+  });
+
+  it('applies its own result to the sheet that exists when it commits', () => {
+    const rolled = concentrationSaveRoll(held(), dc10, 'normal', none, envWith({ random: () => 0 }));
+    const later = deepFreeze({
+      ...held(),
+      conditions: [{ condition: 'srd/prone', remainingRounds: null, severity: 1 }],
+    });
+    const next = rolled.commit(later);
+    expect(next.conditions).toHaveLength(1);
+    expect(next.concentration).toBeNull();
+  });
+
+  it('writes no broken row when the concentration already ended', () => {
+    const rolled = concentrationSaveRoll(held(), dc10, 'normal', none, envWith({ random: () => 0 }));
+    const next = rolled.commit(sheet());
+    expect(next.rollLog.map((entry) => entry.messageKey)).toEqual(['sheet.log.concentrationSave']);
+  });
+
+  it('leaves the sheet as it was when the roll is never committed', () => {
+    const before = held();
+    concentrationSaveRoll(before, dc10, 'normal', none, envWith({ random: () => 0 }));
+    expect(before.concentration?.name).toBe('Bless');
+    expect(before.rollLog).toEqual([]);
+  });
+});
+
+describe('deathSaveRoll', () => {
+  const down = (saves = { successes: 0, failures: 0 }): SheetData => {
+    const base = sheet();
+    return sheet({
+      character: { ...base.character, hp: { max: 10, current: 0, temp: 0 } },
+      combat: { ...base.combat, deathSaveSuccesses: saves.successes, deathSaveFailures: saves.failures },
+    });
+  };
+
+  it('builds the card first, with the sheet unchanged', () => {
+    const before = down();
+    const rolled = deathSaveRoll(before, 'normal', none, envWith());
+    expect(rolled.card.total).toBe(11);
+    expect(before.combat.deathSaveSuccesses).toBe(0);
+  });
+
+  it('records a success on commit', () => {
+    const next = deathSaveRoll(down(), 'normal', none, envWith()).commit(down());
+    expect([next.combat.deathSaveSuccesses, next.combat.deathSaveFailures]).toEqual([1, 0]);
+    expect(next.rollLog[0].detailKey).toBe('sheet.deathSave.success');
+  });
+
+  it('counts a natural 1 as two failures and a natural 20 as 1 hit point', () => {
+    const one = deathSaveRoll(down(), 'normal', none, envWith({ random: () => 0 })).commit(down());
+    expect(one.combat.deathSaveFailures).toBe(2);
+    const twenty = deathSaveRoll(down({ successes: 1, failures: 2 }), 'normal', none, envWith({ random: () => 0.99 }))
+      .commit(down({ successes: 1, failures: 2 }));
+    expect(twenty.character.hp.current).toBe(1);
+    expect([twenty.combat.deathSaveSuccesses, twenty.combat.deathSaveFailures]).toEqual([0, 0]);
+  });
+
+  it('commits onto a sheet that changed while the dice tumbled, keeping the change', () => {
+    const rolled = deathSaveRoll(down(), 'normal', none, envWith());
+    const later = deepFreeze({ ...down(), conditions: [{ condition: 'srd/prone', remainingRounds: null, severity: 1 }] });
+    const next = rolled.commit(later);
+    expect(next.conditions).toHaveLength(1);
+    expect(next.combat.deathSaveSuccesses).toBe(1);
+  });
+
+  it('leaves the sheet alone when the commit is never called', () => {
+    const before = down();
+    deathSaveRoll(before, 'normal', none, envWith());
+    expect(before.rollLog).toEqual([]);
   });
 });
 

@@ -25,10 +25,7 @@ import {
   abilityModifier,
   concentrationSaveDc,
   deathSaveState,
-  resolveDeathSave,
   rollD20,
-  type D20Roll,
-  type DeathSaveOutcome,
   type ResourceContext,
 } from '@/characters/combat';
 import type { RollMode } from '@/characters/advantage';
@@ -156,7 +153,6 @@ import {
 import {
   adjustDeathSave,
   applyDamage,
-  applyDeathSave,
   setTempHp,
   withDeathSaves,
   withHealing,
@@ -168,7 +164,6 @@ import {
   endTurn,
   resetTurns,
   withConcentrationDuration,
-  withoutConcentration,
 } from '@/characters/sheetCombat';
 import {
   abilityScore,
@@ -190,7 +185,9 @@ import {
 } from '@/characters/sheetRolls';
 import {
   castAt,
+  concentrationSaveRoll,
   damageForStep,
+  deathSaveRoll,
   damageOutcome,
   healStepAt,
   reactionOutcome,
@@ -2023,61 +2020,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sheet = this.sheet();
     if (pending === null || sheet === null) return;
     this.pendingConcentrationSave.set(null);
-    const character = sheet.character;
-    const ability: AbilityCode = 'CON';
-    const effects = liveEffects(sheet);
-    const proficient = saveProficient(character, ability, effects);
-    const bonus = this.rollBonus(
-      effects,
-      ['save'],
-      ability,
-      rollContext(character, effects, proficient),
-    );
-    const modifier = saveModifier(character, ability, effects) + bonus.modifier;
-    const roll = rollD20(modifier, mode);
-    const failed = roll.total < pending.dc;
-    this.showRoll(
-      this.rollCard(
-        { key: 'sheet.log.concentrationSave', values: { dc: pending.dc } },
-        d20Dice(roll),
-        roll.total,
-      ),
-    );
-    this.update((current) => {
-      const concentration = current.concentration;
-      return {
-        ...current,
-        concentration: failed ? null : concentration,
-        activeEffects:
-          failed && concentration !== null
-            ? withoutConcentration(current.activeEffects, concentration)
-            : current.activeEffects,
-        rollLog: this.appendLogs(current.rollLog, [
-          {
-            ...this.logMessage(
-              { key: 'sheet.log.concentrationSave', values: { dc: pending.dc } },
-              'save',
-            ),
-            formula: d20Formula(roll.dice.length),
-            total: roll.total,
-            detailKey: failed
-              ? 'sheet.log.concentrationFailed'
-              : 'sheet.log.concentrationPassed',
-          },
-          ...(failed && concentration !== null
-            ? [
-                this.logMessage(
-                  {
-                    key: 'sheet.log.concentrationBroken',
-                    values: { name: concentration.name },
-                  },
-                  'other',
-                ),
-              ]
-            : []),
-        ]),
-      };
-    });
+    const rolled = concentrationSaveRoll(sheet, pending, mode, this.spentNow(), this.rollEnv());
+    this.commitSpent(rolled.spent);
+    this.showRoll(rolled.card);
+    this.update(rolled.commit);
   }
 
   dismissConcentrationSave(): void {
@@ -2114,39 +2060,15 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     });
   }
 
+  /** The card answers the save only when the dice settle, so the player reads
+   *  the pip before it fills. Dismissing the tumble settles it at once. */
   private resolveDeath(mode: RollMode): void {
     const sheet = this.sheet();
     if (sheet === null) return;
     if (this.deathOutcome() !== 'rolling') return;
-    const effects = liveEffects(sheet);
-    const bonus = this.rollBonus(
-      effects,
-      ['death_save'],
-      null,
-      rollContext(sheet.character, effects, false),
-    );
-    const roll = rollD20(bonus.modifier, mode);
-    const outcome = resolveDeathSave(
-      {
-        successes: sheet.combat.deathSaveSuccesses,
-        failures: sheet.combat.deathSaveFailures,
-      },
-      roll,
-    );
-    this.showRoll(
-      this.rollCard(
-        { key: 'sheet.log.deathSave' },
-        d20Dice(roll),
-        roll.total,
-      ),
-      () => this.applyDeathSave(outcome, roll),
-    );
-  }
-
-  /** The card answers the save only when the dice settle, so the player reads
-   *  the pip before it fills. Dismissing the tumble settles it at once. */
-  private applyDeathSave(outcome: DeathSaveOutcome, roll: D20Roll): void {
-    this.update((current) => applyDeathSave(current, outcome, roll, this.t, Date.now));
+    const rolled = deathSaveRoll(sheet, mode, this.spentNow(), this.rollEnv());
+    this.commitSpent(rolled.spent);
+    this.showRoll(rolled.card, () => this.update(rolled.commit));
   }
 
   /** The manual buttons move the same counters, so a table that rolled its own

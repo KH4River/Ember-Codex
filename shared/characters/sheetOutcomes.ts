@@ -16,6 +16,7 @@ import type { Translate } from '../packs/diagnostics';
 import { mitigationFlat, rerollBonus, spellCastAt } from './actions';
 import type { RollMode } from './advantage';
 import {
+  resolveDeathSave,
   resourceMax as termsMax,
   rollD20,
   rollDice,
@@ -32,8 +33,9 @@ import {
   type RollDisplay,
   type RollLine,
 } from './sheetDice';
-import { logMessage } from './sheetLog';
-import { effectName } from './sheetCombat';
+import { effectName, withoutConcentration } from './sheetCombat';
+import { applyDeathSave } from './sheetHp';
+import { appendLogs, logMessage } from './sheetLog';
 import type { Spent } from './sheetRest';
 import { resourceContext } from './sheetResources';
 import {
@@ -538,4 +540,93 @@ export function replacesConcentration(
   if (step.kind !== 'apply_effect' || !step.concentration) return false;
   if (sheet.concentration === null) return false;
   return sheet.concentration.name !== effectName(action, step, render);
+}
+
+/** A save whose card is shown first and whose result is written afterwards.
+ *  The caller applies `commit` to the sheet it holds at that moment, once, and
+ *  never if the roll was cancelled. */
+export interface DeferredRoll {
+  card: RollDisplay;
+  commit: (sheet: SheetData) => SheetData;
+  spent: Spent;
+}
+
+/** The saving throw that keeps concentration after damage. A failure drops
+ *  the concentration and the effect that carried it. */
+export function concentrationSaveRoll(
+  sheet: SheetData,
+  pending: { dc: number },
+  mode: RollMode,
+  spent: Spent,
+  env: RollEnv,
+): DeferredRoll {
+  const character = sheet.character;
+  const effects = liveEffects(sheet);
+  const context = rollContext(character, effects, saveProficient(character, 'CON', effects));
+  const fired = rollBonus(effects, ['save'], 'CON', context, spent);
+  const modifier = saveModifier(character, 'CON', effects) + fired.bonus.modifier;
+  const roll = rollD20(modifier, mode, env.random);
+  const failed = roll.total < pending.dc;
+  const message: MessageRef = {
+    key: 'sheet.log.concentrationSave',
+    values: { dc: pending.dc },
+  };
+  const commit = (current: SheetData): SheetData => {
+    const concentration = current.concentration;
+    const entry: CharacterRollLogEntry = {
+      ...logMessage(message, 'save', env.t, env.now),
+      formula: d20Formula(roll.dice.length),
+      total: roll.total,
+      detailKey: failed ? 'sheet.log.concentrationFailed' : 'sheet.log.concentrationPassed',
+    };
+    const entries = [entry];
+    if (failed && concentration !== null) {
+      entries.push(
+        logMessage(
+          { key: 'sheet.log.concentrationBroken', values: { name: concentration.name } },
+          'other',
+          env.t,
+          env.now,
+        ),
+      );
+    }
+    let activeEffects = current.activeEffects;
+    if (failed && concentration !== null) {
+      activeEffects = withoutConcentration(current.activeEffects, concentration);
+    }
+    return {
+      ...current,
+      concentration: failed ? null : concentration,
+      activeEffects,
+      rollLog: appendLogs(current.rollLog, entries, env.now),
+    };
+  };
+  return {
+    card: rollCard(message, d20Dice(roll), roll.total, env),
+    commit,
+    spent: fired.spent,
+  };
+}
+
+/** A death save. The counts and the log row are written when the dice settle,
+ *  so the player reads the pip before it fills. */
+export function deathSaveRoll(
+  sheet: SheetData,
+  mode: RollMode,
+  spent: Spent,
+  env: RollEnv,
+): DeferredRoll {
+  const effects = liveEffects(sheet);
+  const context = rollContext(sheet.character, effects, false);
+  const fired = rollBonus(effects, ['death_save'], null, context, spent);
+  const roll = rollD20(fired.bonus.modifier, mode, env.random);
+  const outcome = resolveDeathSave(
+    { successes: sheet.combat.deathSaveSuccesses, failures: sheet.combat.deathSaveFailures },
+    roll,
+  );
+  return {
+    card: rollCard({ key: 'sheet.log.deathSave' }, d20Dice(roll), roll.total, env),
+    commit: (current) => applyDeathSave(current, outcome, roll, env.t, env.now),
+    spent: fired.spent,
+  };
 }
