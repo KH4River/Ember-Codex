@@ -5,7 +5,7 @@ import { expectedCount } from '@/characters/featureChoices';
 import type { MessageKey } from '@/i18n/en';
 import type { MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
-import { languageLabel, skillLabel, toolLabel } from '@/locale/vocabulary';
+import { languageLabel, skillLabel, toolLabel } from '@/i18n/vocabulary';
 import type { AbilityCode, Ref } from '@/models/ContentPack';
 
 type Translate = (message: MessageRef) => string;

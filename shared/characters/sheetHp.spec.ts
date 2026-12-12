@@ -1,0 +1,182 @@
+import { readFileSync } from 'node:fs';
+
+import { EN } from '../i18n/en';
+import { ES } from '../i18n/es';
+import { translate } from '../i18n/messages';
+import type { SheetData } from '../models/Sheet';
+import { deepFreeze, sheetWith } from '../testing/sheet-fixture';
+import { resolveDeathSave, rollD20, seededRandom, type D20Roll } from './combat';
+import {
+  adjustDeathSave,
+  applyDamage,
+  applyDeathSave,
+  setTempHp,
+  withHealing,
+  withRegained,
+} from './sheetHp';
+
+const NOW = Date.parse('2026-12-12T12:00:00Z');
+const now = () => NOW;
+const english = (message: Parameters<typeof translate>[1]) => translate(EN, message);
+
+const at = (
+  hp: { max: number; current: number; temp: number },
+  saves: { successes: number; failures: number } = { successes: 0, failures: 0 },
+): SheetData => {
+  const base = sheetWith();
+  return deepFreeze(
+    sheetWith({
+      character: { ...base.character, hp },
+      combat: {
+        ...base.combat,
+        deathSaveSuccesses: saves.successes,
+        deathSaveFailures: saves.failures,
+      },
+    }),
+  );
+};
+
+const counts = (sheet: SheetData) => [
+  sheet.combat.deathSaveSuccesses,
+  sheet.combat.deathSaveFailures,
+];
+
+const rolled = (natural: number): D20Roll => ({
+  dice: [natural],
+  total: natural,
+  natural,
+  advantage: false,
+  disadvantage: false,
+});
+
+describe('applyDamage', () => {
+  it('spends temporary hit points before real ones', () => {
+    const next = applyDamage(at({ max: 10, current: 8, temp: 3 }), 5, english, now);
+    expect(next.character.hp).toEqual({ max: 10, current: 6, temp: 0 });
+  });
+
+  it('logs the damage with its key', () => {
+    const next = applyDamage(at({ max: 10, current: 8, temp: 0 }), 2, english, now);
+    expect(next.rollLog).toHaveLength(1);
+    expect(next.rollLog[0].messageKey).toBe('sheet.log.damage');
+    expect(next.rollLog[0].values).toEqual({ amount: 2 });
+  });
+
+  it('adds a death-save failure for damage that lands at 0', () => {
+    const next = applyDamage(at({ max: 10, current: 0, temp: 0 }, { successes: 1, failures: 0 }), 2, english, now);
+    expect(counts(next)).toEqual([1, 1]);
+    expect(next.rollLog.map((entry) => entry.messageKey)).toEqual([
+      'sheet.log.damage',
+      'sheet.log.deathSaveFailure',
+    ]);
+  });
+
+  it('starts the counts again when the damage takes the last hit point', () => {
+    const next = applyDamage(at({ max: 10, current: 3, temp: 0 }, { successes: 2, failures: 2 }), 5, english, now);
+    expect(next.character.hp.current).toBe(0);
+    expect(counts(next)).toEqual([0, 0]);
+  });
+
+  it('pins current behaviour: temp-HP-absorbed damage at 0 HP', () => {
+    const next = applyDamage(at({ max: 10, current: 0, temp: 5 }, { successes: 1, failures: 2 }), 3, english, now);
+    expect(next.character.hp).toEqual({ max: 10, current: 0, temp: 2 });
+    expect(counts(next)).toEqual([0, 0]);
+  });
+
+  it('writes a Spanish label and keeps the key and values', () => {
+    const spanish = (message: Parameters<typeof translate>[1]) => translate(ES, message);
+    const sheet = at({ max: 10, current: 8, temp: 0 });
+    const next = applyDamage(sheet, 2, spanish, now);
+    const base = applyDamage(sheet, 2, english, now);
+    expect(next.rollLog[0].label).not.toBe(base.rollLog[0].label);
+    expect(next.rollLog[0].messageKey).toBe('sheet.log.damage');
+    expect(next.rollLog[0].values).toEqual({ amount: 2 });
+  });
+});
+
+describe('healing', () => {
+  it('stops at the maximum', () => {
+    expect(withHealing(at({ max: 10, current: 8, temp: 0 }), 5).character.hp.current).toBe(10);
+  });
+
+  it('starts the death saves again when it brings a character up from 0', () => {
+    const up = withHealing(at({ max: 10, current: 0, temp: 0 }, { successes: 2, failures: 1 }), 4);
+    expect(up.character.hp.current).toBe(4);
+    expect(counts(up)).toEqual([0, 0]);
+  });
+
+  it('leaves the counts alone when nothing was regained', () => {
+    const same = withHealing(at({ max: 10, current: 0, temp: 0 }, { successes: 2, failures: 1 }), 0);
+    expect(counts(same)).toEqual([2, 1]);
+  });
+
+  it('keeps the larger temporary pool', () => {
+    const sheet = at({ max: 10, current: 5, temp: 4 });
+    expect(withRegained(sheet, true, 2).character.hp.temp).toBe(4);
+    expect(withRegained(sheet, true, 7).character.hp.temp).toBe(7);
+    expect(withRegained(sheet, false, 3).character.hp.current).toBe(8);
+  });
+
+  it('sets the temporary pool', () => {
+    expect(setTempHp(at({ max: 10, current: 5, temp: 4 }), 9).character.hp.temp).toBe(9);
+  });
+});
+
+describe('adjustDeathSave', () => {
+  it('records a success or a failure through the shared rule', () => {
+    const sheet = at({ max: 10, current: 0, temp: 0 });
+    expect(counts(adjustDeathSave(sheet, 'success', 1))).toEqual([1, 0]);
+    expect(counts(adjustDeathSave(sheet, 'failure', 1))).toEqual([0, 1]);
+  });
+
+  it('lowers a count by hand and stops between 0 and 3', () => {
+    const sheet = at({ max: 10, current: 0, temp: 0 }, { successes: 1, failures: 0 });
+    expect(counts(adjustDeathSave(sheet, 'success', -1))).toEqual([0, 0]);
+    expect(counts(adjustDeathSave(sheet, 'failure', -1))).toEqual([1, 0]);
+  });
+});
+
+describe('applyDeathSave', () => {
+  const sheet = at({ max: 10, current: 0, temp: 0 }, { successes: 1, failures: 1 });
+
+  it('writes the counts and a log row with the roll', () => {
+    const roll = rolled(4);
+    const outcome = resolveDeathSave({ successes: 1, failures: 1 }, roll);
+    const next = applyDeathSave(sheet, outcome, roll, english, now);
+    expect(counts(next)).toEqual([1, 2]);
+    expect(next.rollLog[0].total).toBe(4);
+    expect(next.rollLog[0].detailKey).toBe('sheet.deathSave.failure');
+  });
+
+  it('brings a natural 20 back at 1 hit point', () => {
+    const roll = rolled(20);
+    const outcome = resolveDeathSave({ successes: 1, failures: 1 }, roll);
+    const next = applyDeathSave(sheet, outcome, roll, english, now);
+    expect(next.character.hp.current).toBe(1);
+    expect(counts(next)).toEqual([0, 0]);
+  });
+
+  it('leaves hit points alone on any other result', () => {
+    const roll = rolled(12);
+    const outcome = resolveDeathSave({ successes: 1, failures: 1 }, roll);
+    expect(applyDeathSave(sheet, outcome, roll, english, now).character.hp.current).toBe(0);
+  });
+
+  it('is deterministic under a seeded source', () => {
+    const roll = rollD20(0, 'normal', seededRandom('death'));
+    const outcome = resolveDeathSave({ successes: 0, failures: 0 }, roll);
+    const again = rollD20(0, 'normal', seededRandom('death'));
+    expect(applyDeathSave(sheet, outcome, roll, english, now)).toEqual(
+      applyDeathSave(sheet, resolveDeathSave({ successes: 0, failures: 0 }, again), again, english, now),
+    );
+  });
+});
+
+describe('purity', () => {
+  it('reads no ambient randomness or clock', () => {
+    for (const file of ['./sheetHp.ts', './sheetLog.ts']) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+      expect(source).not.toMatch(/Math\.random|Date\.now/);
+    }
+  });
+});

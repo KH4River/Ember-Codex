@@ -1,0 +1,246 @@
+import type { MessageKey } from '../i18n/en';
+import type { MessageRef } from '../i18n/messages';
+import type { AdvantagePreference, RollKind } from '../models/Advantage';
+import { ABILITY_CODES } from '../models/Character';
+import type { AbilityCode } from '../models/ContentPack';
+import type {
+  ActionDetail,
+  ActionStep,
+  EffectRollScope,
+  SheetData,
+  SheetEffect,
+  SkillSummary,
+} from '../models/Sheet';
+import type { Translate } from '../packs/diagnostics';
+import { planRoll, type RollMode, type RollPlan } from './advantage';
+import { abilityModifier } from './combat';
+import {
+  effectRollBonus,
+  effectiveAbilityScore,
+  liveEffects,
+  proficiencyBonusFor,
+  type EffectRollBonus,
+  type RollContext,
+} from './derive';
+import type { Spent } from './sheetRest';
+import type { RenderText } from './sheetText';
+
+/** What a d20 roll needs to know before it is thrown. */
+export interface D20Request {
+  kind: RollKind;
+  label: MessageRef;
+  scopes: readonly EffectRollScope[];
+  ability: AbilityCode | null;
+  proficient: boolean;
+}
+
+function totalLevel(character: SheetData['character']): number {
+  return character.classes.reduce((sum, entry) => sum + entry.level, 0);
+}
+
+/** One formula for the whole sheet: the same one `deriveSheet` uses, so a
+ *  roll and the tile that shows the bonus cannot disagree. */
+export function proficiencyBonus(character: SheetData['character']): number {
+  return proficiencyBonusFor(totalLevel(character));
+}
+
+/** The ability score a roll uses: the character's, with the live effects. */
+export function abilityScore(sheet: SheetData, ability: AbilityCode): number {
+  return effectiveAbilityScore(sheet.character, ability, liveEffects(sheet));
+}
+
+export function saveProficient(
+  character: SheetData['character'],
+  ability: AbilityCode,
+  effects: readonly SheetEffect[],
+): boolean {
+  const entry = character.abilities.find((row) => row.ability === ability);
+  return (
+    entry?.proficient === true ||
+    effects.some((effect) => effect.saveProficiencies.includes(ability))
+  );
+}
+
+export function saveModifier(
+  character: SheetData['character'],
+  ability: AbilityCode,
+  effects: readonly SheetEffect[],
+): number {
+  const modifier = abilityModifier(effectiveAbilityScore(character, ability, effects));
+  if (saveProficient(character, ability, effects)) {
+    return modifier + proficiencyBonus(character);
+  }
+  return modifier;
+}
+
+/** Attack proficiency is not save proficiency: a weapon adds PB when the
+ *  character is trained with its category, a spell attack always. */
+export function attackModifier(
+  character: SheetData['character'],
+  step: ActionStep,
+  effects: readonly SheetEffect[],
+): number {
+  if (step.ability === null) return step.bonus;
+  const base =
+    abilityModifier(effectiveAbilityScore(character, step.ability, effects)) + step.bonus;
+  if (step.proficiency === 'none') return base;
+  return base + proficiencyBonus(character);
+}
+
+/** The skill's own bonus without the effects: the roll adds those with the
+ *  context the conditional rows need. `deriveSheet` prints the same total, so
+ *  the row and the roll agree. */
+export function skillBase(sheet: SheetData, skill: SkillSummary): number {
+  const character = sheet.character;
+  let base = abilityModifier(abilityScore(sheet, skill.ability));
+  if (skill.proficient) base += proficiencyBonus(character);
+  if (skill.expertise) base += proficiencyBonus(character);
+  return base;
+}
+
+/** What a conditional modifier knows that the roll does not carry: the
+ *  character's own numbers and whether this roll already adds proficiency. */
+export function rollContext(
+  character: SheetData['character'],
+  effects: readonly SheetEffect[],
+  proficient: boolean,
+): RollContext {
+  const abilityScores = {} as Record<AbilityCode, number>;
+  for (const ability of ABILITY_CODES) {
+    abilityScores[ability] = effectiveAbilityScore(character, ability, effects);
+  }
+  return {
+    proficiencyBonus: proficiencyBonus(character),
+    proficient,
+    abilityScores,
+    level: totalLevel(character),
+  };
+}
+
+export function attackScopes(step: ActionStep): EffectRollScope[] {
+  if (step.proficiency === 'spell') {
+    return ['attack_roll', 'spell_attack', 'all_attacks'];
+  }
+  if (step.proficiency === 'weapon') {
+    return ['attack_roll', 'weapon_attack', 'all_attacks'];
+  }
+  return ['attack_roll', 'all_attacks'];
+}
+
+export function rollScopes(
+  kind: 'save' | 'check' | 'initiative',
+  skill = false,
+): EffectRollScope[] {
+  if (kind === 'save') return ['save'];
+  if (kind === 'initiative') return ['initiative', 'ability_check', 'skill_check'];
+  if (skill) return ['ability_check', 'skill_check'];
+  return ['ability_check'];
+}
+
+export function checkKind(kind: 'check' | 'save' | 'initiative', skill: boolean): RollKind {
+  if (kind !== 'check') return kind;
+  if (skill) return 'skill_check';
+  return 'ability_check';
+}
+
+export function isModeNote(note: MessageRef): boolean {
+  return note.key === 'sheet.roll.effect.advantage' || note.key === 'sheet.roll.effect.disadvantage';
+}
+
+/** The d20 a step throws, or null for a step that throws none. */
+export function d20Request(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  render: RenderText,
+): D20Request | null {
+  const values = { action: render(action.name) };
+  if (step.kind === 'attack') {
+    let kind: RollKind = 'weapon_attack';
+    if (step.proficiency === 'spell') kind = 'spell_attack';
+    return {
+      kind,
+      label: { key: 'sheet.log.attack', values },
+      scopes: attackScopes(step),
+      ability: step.ability,
+      proficient: step.proficiency !== 'none',
+    };
+  }
+  if (step.kind !== 'save' && step.kind !== 'check') return null;
+  let proficient = false;
+  let key: MessageKey = 'sheet.log.check';
+  if (step.kind === 'save') {
+    key = 'sheet.log.save';
+    if (step.ability !== null) {
+      proficient = saveProficient(sheet.character, step.ability, liveEffects(sheet));
+    }
+  }
+  return {
+    kind: checkKind(step.kind, false),
+    label: { key, values },
+    scopes: rollScopes(step.kind),
+    ability: step.ability,
+    proficient,
+  };
+}
+
+/** What a roll would ask and suggest, without spending anything: a rider that
+ *  would fire is listed in the preview, and only `rollBonus` marks it used. */
+export function planD20(
+  sheet: SheetData,
+  request: D20Request,
+  spent: Spent,
+  preference: AdvantagePreference,
+): { plan: RollPlan; preview: EffectRollBonus } {
+  const effects = liveEffects(sheet);
+  const context = rollContext(sheet.character, effects, request.proficient);
+  const preview = effectRollBonus(effects, request.scopes, request.ability, context, spent);
+  return { plan: planRoll(preference, preview), preview };
+}
+
+/** The effect bonus for one roll, with the riders it fires added to the set
+ *  the caller keeps. The caller commits `spent` when the roll runs. */
+export function rollBonus(
+  effects: readonly SheetEffect[],
+  scopes: readonly EffectRollScope[],
+  ability: AbilityCode | null,
+  context: RollContext,
+  spent: Spent,
+): { bonus: EffectRollBonus; spent: Spent } {
+  const bonus = effectRollBonus(effects, scopes, ability, context, spent);
+  let turn = spent.turn;
+  let rest = spent.rest;
+  if (bonus.usedTurn.length > 0) turn = new Set([...spent.turn, ...bonus.usedTurn]);
+  if (bonus.usedRest.length > 0) rest = new Set([...spent.rest, ...bonus.usedRest]);
+  return { bonus, spent: { turn, rest } };
+}
+
+/** Why the roll has the mode it has, for the dice banner. */
+export function reasonFor(
+  sheet: SheetData,
+  mode: RollMode,
+  kind: RollKind,
+  preview: EffectRollBonus,
+  preference: AdvantagePreference,
+  t: Translate,
+): string | null {
+  if (mode === 'normal') return null;
+  const label = t({ key: `advantage.mode.${mode}` });
+  const sources = preview.notes
+    .filter((note) => note.key === `sheet.roll.effect.${mode}`)
+    .map((note) => String(note.values?.['effect'] ?? ''));
+  if (sources.length > 0) {
+    return t({
+      key: 'advantage.reason.effects',
+      values: { mode: label, source: sources.join(', ') },
+    });
+  }
+  if (mode !== 'advantage' || preference !== 'always') {
+    return t({ key: 'advantage.reason.choice', values: { mode: label } });
+  }
+  let key: MessageKey = 'advantage.reason.app';
+  if (sheet.character.rules.rollPreferences?.[kind] !== undefined) {
+    key = 'advantage.reason.character';
+  }
+  return t({ key, values: { mode: label, kind: t({ key: `advantage.kind.${kind}` }) } });
+}

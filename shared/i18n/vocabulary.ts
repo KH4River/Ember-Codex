@@ -1,6 +1,6 @@
-import type { MessageKey } from '@/i18n/en';
-import { EN } from '@/i18n/en';
-import { translate, type MessageRef } from '@/i18n/messages';
+import type { MessageKey } from './en';
+import { EN } from './en';
+import { translate, type MessageRef } from './messages';
 
 type Translate = (message: MessageRef) => string;
 

@@ -2,7 +2,7 @@ import { Component, inject, input, output } from '@angular/core';
 
 import type { MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
-import { conditionLabel, languageLabel, skillLabel, toolLabel } from '@/locale/vocabulary';
+import { conditionLabel, languageLabel, skillLabel, toolLabel } from '@/i18n/vocabulary';
 import type {
   CharacterCondition,
   CharacterIdentity,

@@ -18,7 +18,7 @@ import { AbilitiesService } from '@/data/abilities.service';
 import type { MessageKey } from '@/i18n/en';
 import type { MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
-import { abilityLabel, abilityShortLabel } from '@/locale/vocabulary';
+import { abilityLabel, abilityShortLabel } from '@/i18n/vocabulary';
 import type {
   AbilityMethod,
   CharacterAbility,
