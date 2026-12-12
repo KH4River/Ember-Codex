@@ -3,7 +3,6 @@ import type { DatabaseApi } from '../../../shared/api/DatabaseApi';
 import { scheduleDatabaseCalls } from '../../../shared/api/scheduleDatabaseCalls';
 import type { DatabasePort } from '../../../shared/db/DatabasePort';
 import { openDatabase, openReader, enableWriteAheadLog } from '../../../shared/db/openDatabase';
-import type { Locale } from '../../../shared/i18n/messages';
 import type { ImportProgressHandler } from '../../../shared/packs/importPack';
 import { ensureSrdContent } from '../../../shared/srd/ensureSrdContent';
 
@@ -14,10 +13,7 @@ export interface Ports {
   bulk: DatabasePort;
 }
 
-export function createDatabase(
-  { writer, reader, bulk }: Ports,
-  locale: Locale
-): {
+export function createDatabase({ writer, reader, bulk }: Ports): {
   api: DatabaseApi;
   boot(onProgress?: ImportProgressHandler): Promise<void>;
 } {
@@ -27,7 +23,8 @@ export function createDatabase(
   async function seed(onProgress?: ImportProgressHandler): Promise<void> {
     await enableWriteAheadLog(writer);
     await openDatabase(writer);
-    await ensureSrdContent(writer, locale, onProgress);
+    // No language is passed, so the stored one is kept.
+    await ensureSrdContent(writer, undefined, onProgress);
     await openReader(reader);
     await openReader(bulk);
   }

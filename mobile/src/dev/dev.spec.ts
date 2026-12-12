@@ -13,7 +13,7 @@ describe('device measurements', () => {
   const directory = mkdtempSync(join(tmpdir(), 'ember-dev-'));
   const port = () => new OpSqlitePort(() => nodeConnection(join(directory, 'dev.db')));
   const ports = { writer: port(), reader: port(), bulk: port() };
-  const database = createDatabase(ports, 'en');
+  const database = createDatabase(ports);
 
   beforeAll(() => database.boot(), 60_000);
 

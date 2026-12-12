@@ -93,7 +93,7 @@ async function contentCounts(port: DatabasePort) {
 
 describe('createDatabase', () => {
   it('boots to the bundled packs and finishes the progress bar', async () => {
-    const database = createDatabase(portsOn(freshPath()), 'en');
+    const database = createDatabase(portsOn(freshPath()));
     const frames: ImportProgress[] = [];
 
     await database.boot((progress) => frames.push(progress));
@@ -105,12 +105,24 @@ describe('createDatabase', () => {
     expect(frames.at(-1)?.percent).toBe(100);
   });
 
+  it('starts in the language the player left it in', async () => {
+    const path = freshPath();
+    const first = createDatabase(portsOn(path));
+    await first.boot();
+    await first.api.setUiLocale('es');
+
+    const second = createDatabase(portsOn(path));
+    await second.boot();
+
+    expect((await second.api.getSettings()).uiLocale).toBe('es');
+  }, 30_000);
+
   it('boots again after a failed boot', async () => {
     const clean = portsOn(freshPath());
-    await createDatabase(clean, 'en').boot();
+    await createDatabase(clean).boot();
     const path = freshPath();
     const port = portOn(path);
-    const database = createDatabase(portsOn(path, failingOnce(port)), 'en');
+    const database = createDatabase(portsOn(path, failingOnce(port)));
 
     await expect(database.boot()).rejects.toThrow('disk full');
     await database.boot();
@@ -128,7 +140,7 @@ describe('createDatabase', () => {
       return nodeConnection(path);
     });
     opened.push(reader);
-    const database = createDatabase({ ...portsOn(path), reader }, 'en');
+    const database = createDatabase({ ...portsOn(path), reader });
 
     await expect(database.boot()).rejects.toThrow('cannot open');
     await database.boot();
@@ -163,14 +175,14 @@ describe('createDatabase', () => {
       async (_label, dies) => {
         const path = freshPath();
         const { wrapped, death } = killable(nodeConnection(path), dies());
-        void createDatabase(portsOn(path, new OpSqlitePort(() => wrapped)), 'en').boot();
+        void createDatabase(portsOn(path, new OpSqlitePort(() => wrapped))).boot();
         await death;
         wrapped.close();
 
         const port = portOn(path);
-        await createDatabase(portsOn(path, port), 'en').boot();
+        await createDatabase(portsOn(path, port)).boot();
         const clean = portsOn(freshPath());
-        await createDatabase(clean, 'en').boot();
+        await createDatabase(clean).boot();
 
         expect(await contentCounts(port)).toEqual(await contentCounts(clean.writer));
         await port.close();
