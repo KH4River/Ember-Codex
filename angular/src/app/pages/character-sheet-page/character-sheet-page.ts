@@ -33,7 +33,7 @@ import {
   type DeathSaveOutcome,
   type ResourceContext,
 } from '@/characters/combat';
-import { planRoll, type RollMode } from '@/characters/advantage';
+import type { RollMode } from '@/characters/advantage';
 import { AdvantageService } from '@/data/advantage.service';
 import {
   ADVANTAGE_PREFERENCES,
@@ -50,7 +50,6 @@ import {
   effectRollBonus,
   effectiveAbilityScore,
   liveEffects,
-  proficiencyBonusFor,
   type EffectRollBonus,
   type RollContext,
 } from '@/characters/derive';
@@ -77,7 +76,6 @@ import type {
   SkillSummary,
 } from '@/models/Sheet';
 import type { CharacterItem, CharacterRollLogEntry } from '@/models/Character';
-import { ABILITY_CODES } from '@/models/Character';
 import type { AbilityCode, Ref } from '@/models/ContentPack';
 import type { PackResourceTerm } from '@/models/Sheet';
 import { abilityShortLabel, languageLabel, skillLabel, toolLabel } from '@/i18n/vocabulary';
@@ -180,6 +178,24 @@ import {
   withoutConcentration,
 } from '@/characters/sheetCombat';
 import {
+  abilityScore,
+  attackModifier,
+  attackScopes,
+  checkKind,
+  d20Request,
+  isModeNote,
+  planD20,
+  proficiencyBonus,
+  reasonFor,
+  rollBonus,
+  rollContext,
+  rollScopes,
+  saveModifier,
+  saveProficient,
+  skillBase,
+  type D20Request,
+} from '@/characters/sheetRolls';
+import {
   healFromHitDice,
   longRest,
   markActionUsed,
@@ -213,13 +229,8 @@ interface PendingRoll {
   run: (mode: RollMode) => void;
 }
 
-/** What a d20 roll needs to know before it is thrown. */
-interface D20Request {
-  kind: RollKind;
-  label: MessageRef;
-  scopes: readonly EffectRollScope[];
-  ability: AbilityCode | null;
-  proficient: boolean;
+/** A d20 roll with the work it does once the mode is known. */
+interface RollRequest extends D20Request {
   run: (mode: RollMode) => void;
 }
 
@@ -1255,7 +1266,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const effects = this.sheet()?.effects ?? [];
     const attack = action.steps.find((step) => step.kind === 'attack');
     if (attack !== undefined && character !== null) {
-      return this.signed(this.attackModifier(character, attack, effects));
+      return this.signed(attackModifier(character, attack, effects));
     }
     const save = action.steps.find(
       (step) => (step.kind === 'save' || step.kind === 'check') && step.dc !== null,
@@ -2146,7 +2157,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       label: { key: 'sheet.log.concentrationSave', values: { dc: waiting.dc } },
       scopes: ['save'],
       ability: 'CON',
-      proficient: this.saveProficient(character, 'CON', liveEffects(sheet)),
+      proficient: saveProficient(character, 'CON', liveEffects(sheet)),
       run: (mode) => this.resolveConcentrationSave(mode),
     });
   }
@@ -2159,14 +2170,14 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const character = sheet.character;
     const ability: AbilityCode = 'CON';
     const effects = liveEffects(sheet);
-    const proficient = this.saveProficient(character, ability, effects);
+    const proficient = saveProficient(character, ability, effects);
     const bonus = this.rollBonus(
       effects,
       ['save'],
       ability,
-      this.rollContext(character, effects, proficient),
+      rollContext(character, effects, proficient),
     );
-    const modifier = this.saveModifier(character, ability, effects) + bonus.modifier;
+    const modifier = saveModifier(character, ability, effects) + bonus.modifier;
     const roll = rollD20(modifier, mode);
     const failed = roll.total < pending.dc;
     this.showRoll(
@@ -2256,7 +2267,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       effects,
       ['death_save'],
       null,
-      this.rollContext(sheet.character, effects, false),
+      rollContext(sheet.character, effects, false),
     );
     const roll = rollD20(bonus.modifier, mode);
     const outcome = resolveDeathSave(
@@ -2288,62 +2299,14 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.update((sheet) => adjustDeathSave(sheet, result, delta));
   }
 
-  saveModifier(
-    character: SheetData['character'],
-    ability: AbilityCode,
-    effects: readonly SheetEffect[] = [],
-  ): number {
-    const modifier = abilityModifier(effectiveAbilityScore(character, ability, effects));
-    if (this.saveProficient(character, ability, effects)) {
-      return modifier + this.proficiencyBonus(character);
-    }
-    return modifier;
-  }
-
-  private saveProficient(
-    character: SheetData['character'],
-    ability: AbilityCode,
-    effects: readonly SheetEffect[] = [],
-  ): boolean {
-    const entry = character.abilities.find((row) => row.ability === ability);
-    return (
-      entry?.proficient === true ||
-      effects.some((effect) => effect.saveProficiencies.includes(ability))
-    );
-  }
-
-  /** What a conditional modifier knows that the roll does not carry: the
-   *  character's own numbers and whether this roll already adds proficiency. */
-  private rollContext(
-    character: SheetData['character'],
-    effects: readonly SheetEffect[],
-    proficient: boolean,
-  ): RollContext {
-    const abilityScores = {} as Record<AbilityCode, number>;
-    for (const ability of ABILITY_CODES) {
-      abilityScores[ability] = effectiveAbilityScore(character, ability, effects);
-    }
-    return {
-      proficiencyBonus: this.proficiencyBonus(character),
-      proficient,
-      abilityScores,
-      level: character.classes.reduce((sum, entry) => sum + entry.level, 0),
-    };
-  }
-
   private abilityScore(ability: AbilityCode): number {
-    const character = this.character();
-    if (character === null) return 10;
     const sheet = this.sheet();
-    const effects = sheet === null ? [] : liveEffects(sheet);
-    return effectiveAbilityScore(character, ability, effects);
+    if (sheet === null) return 10;
+    return abilityScore(sheet, ability);
   }
 
-  /** One formula for the whole sheet: the same one `deriveSheet` uses, so a
-   *  roll and the tile that shows the bonus cannot disagree. */
   proficiencyBonus(character: SheetData['character']): number {
-    const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
-    return proficiencyBonusFor(level);
+    return proficiencyBonus(character);
   }
 
   // ---- advantage ----
@@ -2402,18 +2365,15 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** Asks first when the habit and the effects disagree. Nothing is spent
    *  until `run`. */
-  private withRollMode(request: D20Request): void {
+  private withRollMode(request: RollRequest): void {
     const sheet = this.sheet();
     if (sheet === null) return;
-    const effects = liveEffects(sheet);
-    const preview = effectRollBonus(
-      effects,
-      request.scopes,
-      request.ability,
-      this.rollContext(sheet.character, effects, request.proficient),
+    const { plan, preview } = planD20(
+      sheet,
+      request,
       { turn: this.usedTurn(), rest: this.usedRest() },
+      this.rollPreference(request.kind),
     );
-    const plan = planRoll(this.rollPreference(request.kind), preview);
     const run = (mode: RollMode): void => {
       this.rollReason = this.reasonFor(mode, request.kind, preview);
       request.run(mode);
@@ -2436,28 +2396,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   private reasonFor(mode: RollMode, kind: RollKind, preview: EffectRollBonus): string | null {
-    if (mode === 'normal') return null;
-    const label = this.locale.t({ key: `advantage.mode.${mode}` });
-    const sources = preview.notes
-      .filter((note) => note.key === `sheet.roll.effect.${mode}`)
-      .map((note) => String(note.values?.['effect'] ?? ''));
-    if (sources.length > 0) {
-      return this.locale.t({
-        key: 'advantage.reason.effects',
-        values: { mode: label, source: sources.join(', ') },
-      });
-    }
-    if (mode !== 'advantage' || this.rollPreference(kind) !== 'always') {
-      return this.locale.t({ key: 'advantage.reason.choice', values: { mode: label } });
-    }
-    let key: MessageKey = 'advantage.reason.app';
-    if (this.character()?.rules.rollPreferences?.[kind] !== undefined) {
-      key = 'advantage.reason.character';
-    }
-    return this.locale.t({
-      key,
-      values: { mode: label, kind: this.locale.t({ key: `advantage.kind.${kind}` }) },
-    });
+    const sheet = this.sheet();
+    if (sheet === null) return null;
+    return reasonFor(sheet, mode, kind, preview, this.rollPreference(kind), this.t);
   }
 
   // ---- ability checks, saves and initiative ----
@@ -2480,34 +2421,24 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const effects = liveEffects(sheet);
     this.rollAgainst(
       { key: 'sheet.log.save', values: { action: this.abilityName(ability) } },
-      this.saveModifier(character, ability, effects),
+      saveModifier(character, ability, effects),
       'save',
       ability,
-      this.saveProficient(character, ability, effects),
+      saveProficient(character, ability, effects),
     );
   }
 
   rollSkill(skill: SkillSummary): void {
+    const sheet = this.sheet();
+    if (sheet === null) return;
     this.rollAgainst(
       { key: 'sheet.log.check', values: { action: this.skillName(skill) } },
-      this.skillBase(skill),
+      skillBase(sheet, skill),
       'check',
       skill.ability,
       skill.proficient || skill.expertise,
       true,
     );
-  }
-
-  /** The skill's own bonus without the effects: `rollAgainst` adds those with
-   *  the context the conditional rows need. `deriveSheet` prints the same
-   *  total, so the row and the roll agree. */
-  private skillBase(skill: SkillSummary): number {
-    const character = this.character();
-    let base = abilityModifier(this.abilityScore(skill.ability));
-    if (character === null) return base;
-    if (skill.proficient) base += this.proficiencyBonus(character);
-    if (skill.expertise) base += this.proficiencyBonus(character);
-    return base;
   }
 
   rollInitiative(): void {
@@ -2528,18 +2459,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     effects: readonly SheetEffect[],
     scopes: readonly EffectRollScope[],
     ability: AbilityCode | null,
-    context?: RollContext,
+    context: RollContext,
   ): EffectRollBonus {
-    const bonus = effectRollBonus(effects, scopes, ability, context, {
-      turn: this.usedTurn(),
-      rest: this.usedRest(),
-    });
-    if (bonus.usedTurn.length > 0) {
-      this.usedTurn.update((set) => new Set([...set, ...bonus.usedTurn]));
-    }
-    if (bonus.usedRest.length > 0) {
-      this.usedRest.update((set) => new Set([...set, ...bonus.usedRest]));
-    }
+    const current = { turn: this.usedTurn(), rest: this.usedRest() };
+    const { bonus, spent } = rollBonus(effects, scopes, ability, context, current);
+    if (spent.turn !== current.turn) this.usedTurn.set(spent.turn);
+    if (spent.rest !== current.rest) this.usedRest.set(spent.rest);
     return bonus;
   }
 
@@ -2568,7 +2493,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
           effects,
           scopes,
           ability,
-          this.rollContext(sheet.character, effects, proficient),
+          rollContext(sheet.character, effects, proficient),
         );
         const roll = rollD20(modifier + bonus.modifier, mode);
         const riders = this.rollEffectDice(bonus.dice);
@@ -2699,38 +2624,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.withRollMode({ ...request, run });
   }
 
-  private d20Request(action: ActionDetail, step: ActionStep): Omit<D20Request, 'run'> | null {
-    const character = this.character();
+  private d20Request(action: ActionDetail, step: ActionStep): D20Request | null {
     const sheet = this.sheet();
-    if (character === null || sheet === null) return null;
-    const values = { action: this.display(action.name) };
-    if (step.kind === 'attack') {
-      let kind: RollKind = 'weapon_attack';
-      if (step.proficiency === 'spell') kind = 'spell_attack';
-      return {
-        kind,
-        label: { key: 'sheet.log.attack', values },
-        scopes: attackScopes(step),
-        ability: step.ability,
-        proficient: step.proficiency !== 'none',
-      };
-    }
-    if (step.kind !== 'save' && step.kind !== 'check') return null;
-    let proficient = false;
-    let key: MessageKey = 'sheet.log.check';
-    if (step.kind === 'save') {
-      key = 'sheet.log.save';
-      if (step.ability !== null) {
-        proficient = this.saveProficient(character, step.ability, liveEffects(sheet));
-      }
-    }
-    return {
-      kind: checkKind(step.kind, false),
-      label: { key, values },
-      scopes: rollScopes(step.kind),
-      ability: step.ability,
-      proficient,
-    };
+    if (sheet === null) return null;
+    return d20Request(sheet, action, step, (value) => this.display(value));
   }
 
   private resolveStep(
@@ -2790,9 +2687,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         effects,
         attackScopes(step),
         step.ability,
-        this.rollContext(character, effects, step.proficiency !== 'none'),
+        rollContext(character, effects, step.proficiency !== 'none'),
       );
-      const modifier = this.attackModifier(character, step, effects) + bonus.modifier;
+      const modifier = attackModifier(character, step, effects) + bonus.modifier;
       const roll = rollD20(modifier, mode);
       const riders = this.rollEffectDice(bonus.dice);
       const message: MessageRef = {
@@ -2819,17 +2716,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       const scopes = rollScopes(step.kind);
       const proficient =
         step.kind === 'save' && step.ability !== null
-          ? this.saveProficient(character, step.ability, effects)
+          ? saveProficient(character, step.ability, effects)
           : false;
       const bonus = this.rollBonus(
         effects,
         scopes,
         step.ability,
-        this.rollContext(character, effects, proficient),
+        rollContext(character, effects, proficient),
       );
       let base = step.bonus;
       if (step.ability !== null) {
-        base = this.saveModifier(character, step.ability, effects);
+        base = saveModifier(character, step.ability, effects);
       }
       const roll = rollD20(base + bonus.modifier, mode);
       const riders = this.rollEffectDice(bonus.dice);
@@ -2896,20 +2793,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       };
     }
     return { entries: [], display: null };
-  }
-
-  /** Attack proficiency is not save proficiency: a weapon adds PB when the
-   *  character is trained with its category, a spell attack always. */
-  private attackModifier(
-    character: SheetData['character'],
-    step: ActionStep,
-    effects: readonly SheetEffect[],
-  ): number {
-    if (step.ability === null) return step.bonus;
-    const base =
-      abilityModifier(effectiveAbilityScore(character, step.ability, effects)) + step.bonus;
-    if (step.proficiency === 'none') return base;
-    return base + this.proficiencyBonus(character);
   }
 
   /** Effect dice are part of the logged total; the log still names each one. */
@@ -2980,7 +2863,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       effects,
       scopes,
       step.ability,
-      this.rollContext(sheet.character, effects, false),
+      rollContext(sheet.character, effects, false),
     );
     const riders = this.rollEffectDice(bonus.dice);
     const entries: CharacterRollLogEntry[] = [];
@@ -3180,36 +3063,6 @@ function titleCase(value: string): string {
 function castElsewhere(step: ActionStep): ActionStep {
   if (!step.askOnSelf) return step;
   return { ...step, effect: null, condition: null, healsSelf: false };
-}
-
-function isModeNote(note: MessageRef): boolean {
-  return note.key === 'sheet.roll.effect.advantage' || note.key === 'sheet.roll.effect.disadvantage';
-}
-
-function checkKind(kind: 'check' | 'save' | 'initiative', skill: boolean): RollKind {
-  if (kind !== 'check') return kind;
-  if (skill) return 'skill_check';
-  return 'ability_check';
-}
-
-function attackScopes(step: ActionStep): EffectRollScope[] {
-  if (step.proficiency === 'spell') {
-    return ['attack_roll', 'spell_attack', 'all_attacks'];
-  }
-  if (step.proficiency === 'weapon') {
-    return ['attack_roll', 'weapon_attack', 'all_attacks'];
-  }
-  return ['attack_roll', 'all_attacks'];
-}
-
-function rollScopes(
-  kind: 'save' | 'check' | 'initiative',
-  skill = false,
-): EffectRollScope[] {
-  if (kind === 'save') return ['save'];
-  if (kind === 'initiative') return ['initiative', 'ability_check', 'skill_check'];
-  if (skill) return ['ability_check', 'skill_check'];
-  return ['ability_check'];
 }
 
 function withDc(
