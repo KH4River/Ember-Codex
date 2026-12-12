@@ -188,3 +188,13 @@ export const sheetWith = (overrides: Partial<SheetData> = {}): SheetData => ({
   spellSlotMax: [],
   ...overrides,
 });
+
+/** Freezes a value and everything inside it, so a reducer that writes to its
+ *  input throws instead of passing. */
+export const deepFreeze = <T>(value: T): T => {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const inner of Object.values(value)) deepFreeze(inner);
+  }
+  return value;
+};
