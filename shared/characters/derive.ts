@@ -450,7 +450,7 @@ function basisContribution(roll: SheetEffectRollModifier, context: RollContext):
   return Math.floor((abilityModifier(score) * numerator) / denominator);
 }
 
-function signed(value: number): string {
+export function signed(value: number): string {
   if (value > 0) return `+${value}`;
   return `${value}`;
 }

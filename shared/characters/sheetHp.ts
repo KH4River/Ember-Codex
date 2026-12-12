@@ -1,0 +1,135 @@
+import type { CharacterRollLogEntry } from '../models/Character';
+import type { CombatState, SheetData } from '../models/Sheet';
+import type { Translate } from '../packs/diagnostics';
+import {
+  recordDeathSave,
+  resetDeathSaves,
+  type D20Roll,
+  type DeathSaveCounts,
+  type DeathSaveOutcome,
+} from './combat';
+import { d20Formula } from './sheetDice';
+import { appendLogs, logMessage } from './sheetLog';
+import { DEATH_SAVE_KEYS } from './sheetText';
+
+export function withDeathSaves(combat: CombatState, counts: DeathSaveCounts): CombatState {
+  return {
+    ...combat,
+    deathSaveSuccesses: counts.successes,
+    deathSaveFailures: counts.failures,
+  };
+}
+
+/** Temporary hit points go first. Damage that lands on a character already at
+ *  0 is a failed death save; damage that takes the last hit point away starts
+ *  the counts again. */
+export function applyDamage(
+  sheet: SheetData,
+  amount: number,
+  t: Translate,
+  now: () => number,
+): SheetData {
+  const hp = sheet.character.hp;
+  const wasDown = hp.current === 0;
+  const temp = Math.max(0, hp.temp - amount);
+  const overflow = Math.max(0, amount - hp.temp);
+  const current = Math.max(0, hp.current - overflow);
+  let combat = sheet.combat;
+  const logs: CharacterRollLogEntry[] = [
+    logMessage({ key: 'sheet.log.damage', values: { amount } }, 'other', t, now),
+  ];
+
+  if (wasDown && overflow > 0) {
+    const counts = recordDeathSave(
+      { successes: combat.deathSaveSuccesses, failures: combat.deathSaveFailures },
+      'failure',
+    );
+    combat = withDeathSaves(combat, counts);
+    logs.push(logMessage({ key: 'sheet.log.deathSaveFailure' }, 'other', t, now));
+  } else if (current === 0) {
+    combat = withDeathSaves(combat, resetDeathSaves());
+  }
+
+  return {
+    ...sheet,
+    character: { ...sheet.character, hp: { ...hp, temp, current } },
+    combat,
+    rollLog: appendLogs(sheet.rollLog, logs, now),
+  };
+}
+
+/** Healing a character from 0 starts the death-save counts again. */
+export function withHealing(sheet: SheetData, amount: number): SheetData {
+  const hp = sheet.character.hp;
+  const current = Math.min(hp.max, hp.current + amount);
+  const next: SheetData = {
+    ...sheet,
+    character: { ...sheet.character, hp: { ...hp, current } },
+  };
+  if (hp.current !== 0 || current === 0) return next;
+  return { ...next, combat: withDeathSaves(sheet.combat, resetDeathSaves()) };
+}
+
+/** Temporary hit points do not stack, so the larger pool stays. */
+export function withRegained(sheet: SheetData, temporary: boolean, amount: number): SheetData {
+  if (!temporary) return withHealing(sheet, amount);
+  const hp = sheet.character.hp;
+  const temp = Math.max(hp.temp, amount);
+  return { ...sheet, character: { ...sheet.character, hp: { ...hp, temp } } };
+}
+
+/** The player sets the temporary pool; the sheet does not add a second one. */
+export function setTempHp(sheet: SheetData, temp: number): SheetData {
+  return {
+    ...sheet,
+    character: { ...sheet.character, hp: { ...sheet.character.hp, temp } },
+  };
+}
+
+/** The manual buttons move the same counters, so a table that rolled its own
+ *  dice records the result without the app deciding it. */
+export function adjustDeathSave(
+  sheet: SheetData,
+  result: 'success' | 'failure',
+  delta: number,
+): SheetData {
+  const combat = sheet.combat;
+  if (delta > 0) {
+    const counts = recordDeathSave(
+      { successes: combat.deathSaveSuccesses, failures: combat.deathSaveFailures },
+      result,
+    );
+    return { ...sheet, combat: withDeathSaves(combat, counts) };
+  }
+  const key: 'deathSaveSuccesses' | 'deathSaveFailures' =
+    result === 'success' ? 'deathSaveSuccesses' : 'deathSaveFailures';
+  const value = Math.max(0, Math.min(3, combat[key] + delta));
+  return { ...sheet, combat: { ...combat, [key]: value } };
+}
+
+/** Writes a death save's result: the counts, the hit point a natural 20
+ *  gives, and the log row. */
+export function applyDeathSave(
+  sheet: SheetData,
+  outcome: DeathSaveOutcome,
+  roll: D20Roll,
+  t: Translate,
+  now: () => number,
+): SheetData {
+  let character = sheet.character;
+  if (outcome.hitPoints > 0) {
+    character = { ...character, hp: { ...character.hp, current: outcome.hitPoints } };
+  }
+  const entry: CharacterRollLogEntry = {
+    ...logMessage({ key: 'sheet.log.deathSave' }, 'save', t, now),
+    formula: d20Formula(roll.dice.length),
+    total: roll.total,
+    detailKey: DEATH_SAVE_KEYS[outcome.code],
+  };
+  return {
+    ...sheet,
+    character,
+    combat: withDeathSaves(sheet.combat, outcome),
+    rollLog: appendLogs(sheet.rollLog, [entry], now),
+  };
+}

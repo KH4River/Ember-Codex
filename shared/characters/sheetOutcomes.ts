@@ -1,0 +1,632 @@
+import type { MessageKey } from '../i18n/en';
+import type { MessageRef } from '../i18n/messages';
+import type { CharacterRollLogEntry } from '../models/Character';
+import type {
+  ActionDetail,
+  ActionStep,
+  EffectRollScope,
+  PackResourceTerm,
+  SheetActionMitigation,
+  SheetActionReroll,
+  SheetData,
+  SheetEffect,
+  SheetEffectRollModifier,
+} from '../models/Sheet';
+import type { Translate } from '../packs/diagnostics';
+import { mitigationFlat, rerollBonus, spellCastAt } from './actions';
+import type { RollMode } from './advantage';
+import {
+  resolveDeathSave,
+  resourceMax as termsMax,
+  rollD20,
+  rollDice,
+  type RandomSource,
+  type ResourceContext,
+} from './combat';
+import { criticalThreshold, liveEffects, signed, type EffectRollBonus } from './derive';
+import {
+  d20Dice,
+  d20Formula,
+  diceSides,
+  diceSum,
+  type RollDie,
+  type RollDisplay,
+  type RollLine,
+} from './sheetDice';
+import { effectName, withoutConcentration } from './sheetCombat';
+import { applyDeathSave } from './sheetHp';
+import { appendLogs, logMessage } from './sheetLog';
+import type { Spent } from './sheetRest';
+import { resourceContext } from './sheetResources';
+import {
+  attackModifier,
+  attackScopes,
+  isModeNote,
+  rollBonus,
+  rollContext,
+  rollScopes,
+  saveModifier,
+  saveProficient,
+} from './sheetRolls';
+import { damageLabel, join, type RenderText } from './sheetText';
+
+/** What a roll needs from outside the sheet: the words, the clock, the dice,
+ *  and why a pair of d20 was thrown, when it was. */
+export interface RollEnv {
+  t: Translate;
+  render: RenderText;
+  now: () => number;
+  random: RandomSource;
+  why: string | null;
+}
+
+/** The log rows a roll writes and the banner it shows. */
+export interface RollOutcome {
+  entries: CharacterRollLogEntry[];
+  display: RollDisplay | null;
+}
+
+/** A roll that may fire a once-per-turn or once-per-rest rider: the caller
+ *  keeps `spent` once the roll runs. */
+export interface SpendingOutcome extends RollOutcome {
+  spent: Spent;
+}
+
+/** Only a pair of dice needs saying why it was thrown. */
+function pairReason(dice: readonly RollDie[], why: string | null): string | undefined {
+  if (!dice.some((die) => die.kept)) return undefined;
+  return why ?? undefined;
+}
+
+/** The faces plus what the sheet adds to them must equal the total on
+ *  screen, so the banner shows the arithmetic as well as the answer. */
+export function rollCard(
+  label: MessageRef,
+  dice: RollDie[],
+  total: number,
+  env: RollEnv,
+  extra: RollLine[] = [],
+): RollDisplay {
+  return {
+    label: env.t(label),
+    dice,
+    modifier: total - diceSum(dice),
+    total,
+    extra,
+    why: pairReason(dice, env.why),
+  };
+}
+
+/** Effect dice are part of the logged total; the log still names each one. */
+export function rollEffectDice(
+  dice: readonly SheetEffectRollModifier[],
+  env: RollEnv,
+): { total: number; notes: string[] } {
+  let total = 0;
+  const notes: string[] = [];
+  for (const rider of dice) {
+    if (rider.dice === null) continue;
+    const roll = rollDice(rider.dice, env.random);
+    if (roll === null) continue;
+    total += roll.total;
+    if (rider.damageType === null) {
+      notes.push(rider.dice);
+      continue;
+    }
+    notes.push(`${rider.dice} ${damageLabel(rider.damageType, env.t)}`);
+  }
+  return { total, notes };
+}
+
+/** A d20 with advantage logs both dice, and every named modifier stays in the
+ *  detail instead of being silently folded into the total. */
+export function rollDetail(
+  roll: { dice: number[]; natural: number },
+  bonus: EffectRollBonus,
+  riders: { total: number; notes: string[] },
+  effects: readonly SheetEffect[],
+  attack: boolean,
+  t: Translate,
+): string | null {
+  const parts: string[] = [];
+  if (roll.dice.length > 1) parts.push(`d20: ${roll.dice.join(', ')}`);
+  if (attack) {
+    const threshold = criticalThreshold(effects);
+    if (roll.natural >= threshold) {
+      parts.push(t({ key: 'sheet.log.critical', values: { threshold } }));
+    } else if (roll.natural === 1) {
+      parts.push(t({ key: 'sheet.log.naturalOne' }));
+    }
+  }
+  const single = roll.dice.length === 1;
+  for (const note of bonus.notes) {
+    if (single && isModeNote(note)) continue;
+    parts.push(t(note));
+  }
+  for (const note of riders.notes) parts.push(note);
+  if (parts.length === 0) return null;
+  return parts.join(' · ');
+}
+
+function withDc(dc: number | null, detail: string | null, t: Translate): string | null {
+  if (dc === null) return detail;
+  return join(t({ key: 'sheet.dcOnly', values: { dc } }), detail);
+}
+
+/** A heal or damage step's value bonus, beside its dice. */
+export function withDamageBonus(dice: string, bonus: number): string {
+  if (bonus === 0) return dice;
+  if (bonus > 0) return `${dice}+${bonus}`;
+  return `${dice}${bonus}`;
+}
+
+/** The damage each of a step's rows deals, as the DMG column prints it. */
+export function damageForStep(step: ActionStep): string {
+  return step.damage.map((damage) => withDamageBonus(damage.dice, step.damageBonus)).join(' + ');
+}
+
+function rollLogKey(step: ActionStep): MessageKey {
+  if (step.kind === 'damage') return 'sheet.log.actionDamage';
+  if (step.temporary) return 'sheet.log.actionTempHp';
+  return 'sheet.log.actionHeal';
+}
+
+function stepBonusValue(step: ActionStep, context: ResourceContext): number {
+  const bonus = step.valueBonus;
+  if (bonus === undefined || bonus === null) return 0;
+  const terms: PackResourceTerm[] = [
+    { kind: bonus.kind, amount: bonus.amount, ability: bonus.ability, class: bonus.class },
+  ];
+  return termsMax(terms, context) ?? 0;
+}
+
+function noteOutcome(action: ActionDetail, step: ActionStep, env: RollEnv): RollOutcome {
+  const values = { action: env.render(action.name), note: env.render(step.label) };
+  return {
+    entries: [logMessage({ key: 'sheet.log.note', values }, 'other', env.t, env.now)],
+    display: null,
+  };
+}
+
+function attackOutcome(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  mode: RollMode,
+  spent: Spent,
+  env: RollEnv,
+): SpendingOutcome {
+  const character = sheet.character;
+  const effects = liveEffects(sheet);
+  const context = rollContext(character, effects, step.proficiency !== 'none');
+  const fired = rollBonus(effects, attackScopes(step), step.ability, context, spent);
+  const modifier = attackModifier(character, step, effects) + fired.bonus.modifier;
+  const roll = rollD20(modifier, mode, env.random);
+  const riders = rollEffectDice(fired.bonus.dice, env);
+  const total = roll.total + riders.total;
+  const message: MessageRef = {
+    key: 'sheet.log.attack',
+    values: { action: env.render(action.name) },
+  };
+  const entry: CharacterRollLogEntry = {
+    ...logMessage(message, 'attack', env.t, env.now),
+    formula: d20Formula(roll.dice.length),
+    total,
+    detail: rollDetail(roll, fired.bonus, riders, effects, true, env.t),
+  };
+  return {
+    entries: [entry],
+    display: rollCard(message, d20Dice(roll), total, env),
+    spent: fired.spent,
+  };
+}
+
+function checkOutcome(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  kind: 'save' | 'check',
+  mode: RollMode,
+  spent: Spent,
+  env: RollEnv,
+): SpendingOutcome {
+  const character = sheet.character;
+  const effects = liveEffects(sheet);
+  let proficient = false;
+  if (kind === 'save' && step.ability !== null) {
+    proficient = saveProficient(character, step.ability, effects);
+  }
+  const context = rollContext(character, effects, proficient);
+  const fired = rollBonus(effects, rollScopes(kind), step.ability, context, spent);
+  let base = step.bonus;
+  if (step.ability !== null) base = saveModifier(character, step.ability, effects);
+  const roll = rollD20(base + fired.bonus.modifier, mode, env.random);
+  const riders = rollEffectDice(fired.bonus.dice, env);
+  const detail = rollDetail(roll, fired.bonus, riders, effects, false, env.t);
+  const total = roll.total + riders.total;
+  const values = { action: env.render(action.name) };
+  let message: MessageRef = { key: 'sheet.log.check', values };
+  if (kind === 'save') message = { key: 'sheet.log.save', values };
+  const entry: CharacterRollLogEntry = {
+    ...logMessage(message, kind, env.t, env.now),
+    formula: d20Formula(roll.dice.length),
+    total,
+    detail: withDc(step.dc, detail, env.t),
+  };
+  return {
+    entries: [entry],
+    display: rollCard(message, d20Dice(roll), total, env),
+    spent: fired.spent,
+  };
+}
+
+function diceOutcome(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  env: RollEnv,
+): RollOutcome {
+  const none: RollOutcome = { entries: [], display: null };
+  if (step.dice === null) return none;
+  const dice = step.dice;
+  const roll = rollDice(dice, env.random);
+  if (roll === null) return none;
+  const bonus = step.damageBonus + stepBonusValue(step, resourceContext(sheet));
+  const total = roll.total + bonus;
+  const message: MessageRef = {
+    key: rollLogKey(step),
+    values: { action: env.render(action.name) },
+  };
+  const entry: CharacterRollLogEntry = {
+    ...logMessage(message, 'damage', env.t, env.now),
+    formula: dice,
+    total,
+    detail: join(roll.dice.join(', '), bonus !== 0 ? signed(bonus) : ''),
+  };
+  const faces = roll.dice.map((value) => ({ sides: diceSides(dice), value }));
+  return { entries: [entry], display: rollCard(message, faces, total, env) };
+}
+
+function plainOutcome(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  env: RollEnv,
+): RollOutcome {
+  if (step.kind === 'damage' || step.kind === 'heal') return diceOutcome(sheet, action, step, env);
+  if (step.kind === 'note' || step.kind === 'spend' || step.kind === 'regain') {
+    return noteOutcome(action, step, env);
+  }
+  return { entries: [], display: null };
+}
+
+/** One entry per thing the step rolls, plus the dice the banner shows. An
+ *  attack rolls its own damage too, because the pack declares the dice beside
+ *  the attack; the banner shows the d20 that decided it. */
+export function rollsFor(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  mode: RollMode,
+  spent: Spent,
+  env: RollEnv,
+): SpendingOutcome {
+  if (step.kind === 'attack') return attackOutcome(sheet, action, step, mode, spent, env);
+  if (step.kind === 'save') return checkOutcome(sheet, action, step, 'save', mode, spent, env);
+  if (step.kind === 'check') return checkOutcome(sheet, action, step, 'check', mode, spent, env);
+  return { ...plainOutcome(sheet, action, step, env), spent };
+}
+
+/** The damage a hit deals: one log row and one banner line per damage type,
+ *  both built from the same roll so the two cannot drift. */
+function damageRolls(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  spent: Spent,
+  env: RollEnv,
+): { entries: CharacterRollLogEntry[]; lines: RollLine[]; spent: Spent } {
+  const effects = liveEffects(sheet);
+  let scopes: EffectRollScope[] = ['spell_damage'];
+  if (step.kind === 'attack' && step.proficiency !== 'spell') scopes = ['weapon_damage'];
+  const context = rollContext(sheet.character, effects, false);
+  const fired = rollBonus(effects, scopes, step.ability, context, spent);
+  const riders = rollEffectDice(fired.bonus.dice, env);
+  const entries: CharacterRollLogEntry[] = [];
+  const lines: RollLine[] = [];
+  for (const [index, damage] of step.damage.entries()) {
+    const roll = rollDice(damage.dice, env.random);
+    if (roll === null) continue;
+    const extraModifier = index === 0 ? fired.bonus.modifier : 0;
+    const extraDice = index === 0 ? riders.total : 0;
+    const total = roll.total + step.damageBonus + extraModifier + extraDice;
+    const label = damageLabel(damage.type, env.t);
+    let detail = label;
+    if (index === 0 && riders.notes.length > 0) detail = join(label, riders.notes.join(' · '));
+    entries.push({
+      ...logMessage(
+        { key: 'sheet.log.actionDamage', values: { action: env.render(action.name) } },
+        'damage',
+        env.t,
+        env.now,
+      ),
+      formula: damage.dice,
+      total,
+      detail,
+    });
+    lines.push({
+      label,
+      dice: roll.dice.map((value) => ({ sides: diceSides(damage.dice), value })),
+      modifier: step.damageBonus + extraModifier,
+      total,
+    });
+  }
+  return { entries, lines, spent: fired.spent };
+}
+
+/** A draining spell returns half of what it dealt, rounded down. */
+function withDrain(
+  action: ActionDetail,
+  damage: { entries: CharacterRollLogEntry[]; lines: RollLine[] },
+  env: RollEnv,
+): { entries: CharacterRollLogEntry[]; lines: RollLine[] } {
+  if (!action.healsHalf) return damage;
+  const dealt = damage.lines.reduce((sum, line) => sum + line.total, 0);
+  const total = Math.floor(dealt / 2);
+  const message: MessageRef = {
+    key: 'sheet.log.actionHeal',
+    values: { action: env.render(action.name) },
+  };
+  const entry = { ...logMessage(message, 'damage', env.t, env.now), total };
+  const line: RollLine = {
+    label: env.t({ key: 'sheet.spell.regained' }),
+    dice: [],
+    modifier: 0,
+    total,
+  };
+  return { entries: [...damage.entries, entry], lines: [...damage.lines, line] };
+}
+
+/** Damage on its own. An attack roll decides whether a hit lands; the dice
+ *  come after it, so the two are separate presses and separate entries. The
+ *  banner shows the first damage type with the rest beneath it. */
+export function damageOutcome(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  spent: Spent,
+  env: RollEnv,
+): SpendingOutcome {
+  const rolled = damageRolls(sheet, action, step, spent, env);
+  const head = rolled.lines[0];
+  if (head === undefined) return { entries: [], display: null, spent: rolled.spent };
+  const damage = withDrain(action, rolled, env);
+  const message: MessageRef = {
+    key: 'sheet.log.actionDamage',
+    values: { action: env.render(action.name) },
+  };
+  return {
+    entries: damage.entries,
+    display: rollCard(message, head.dice, head.total, env, damage.lines.slice(1)),
+    spent: rolled.spent,
+  };
+}
+
+function mitigationOutcome(
+  action: ActionDetail,
+  mitigation: SheetActionMitigation,
+  context: ResourceContext,
+  env: RollEnv,
+): RollOutcome {
+  const actionName = env.render(action.name);
+  if (mitigation.operation === 'half') {
+    const half = logMessage(
+      { key: 'sheet.log.reactionHalf', values: { action: actionName } },
+      'other',
+      env.t,
+      env.now,
+    );
+    return { entries: [half], display: null };
+  }
+  const formula = mitigation.dice;
+  const roll = formula === null ? null : rollDice(formula, env.random);
+  const flat = mitigationFlat(mitigation, context);
+  const total = (roll?.total ?? 0) + flat;
+  const message: MessageRef = {
+    key: 'sheet.log.reactionReduce',
+    values: { action: actionName, amount: total },
+  };
+  let detail: string | null = null;
+  let faces: RollDie[] = [];
+  if (roll !== null) {
+    detail = join(roll.dice.join(', '), flat !== 0 ? signed(flat) : '');
+    faces = roll.dice.map((value) => ({ sides: diceSides(formula ?? ''), value }));
+  }
+  const entry: CharacterRollLogEntry = {
+    ...logMessage(message, 'other', env.t, env.now),
+    formula,
+    total,
+    detail,
+  };
+  return { entries: [entry], display: rollCard(message, faces, total, env) };
+}
+
+function rerollOutcome(
+  action: ActionDetail,
+  reroll: SheetActionReroll,
+  context: ResourceContext,
+  mode: RollMode,
+  env: RollEnv,
+): RollOutcome {
+  const bonus = rerollBonus(reroll, context);
+  const roll = rollD20(bonus, mode, env.random);
+  const message: MessageRef = {
+    key: 'sheet.log.reactionReroll',
+    values: { action: env.render(action.name), bonus: signed(bonus) },
+  };
+  const entry: CharacterRollLogEntry = {
+    ...logMessage(message, 'save', env.t, env.now),
+    formula: d20Formula(roll.dice.length),
+    total: roll.total,
+    detail: join(roll.dice.join(', '), bonus !== 0 ? signed(bonus) : ''),
+  };
+  return { entries: [entry], display: rollCard(message, d20Dice(roll), roll.total, env) };
+}
+
+/** What a reaction row produces: the reduction or the reroll is the whole
+ *  effect. The sheet logs it and never decides whether the attack hit. */
+export function reactionOutcome(
+  sheet: SheetData,
+  action: ActionDetail,
+  mode: RollMode,
+  env: RollEnv,
+): RollOutcome | null {
+  const context = resourceContext(sheet);
+  if (action.mitigation !== undefined && action.mitigation !== null) {
+    return mitigationOutcome(action, action.mitigation, context, env);
+  }
+  if (action.reroll !== undefined && action.reroll !== null) {
+    return rerollOutcome(action, action.reroll, context, mode, env);
+  }
+  return null;
+}
+
+/** The action with the damage type the caster chose, on every damage row. */
+export function withDamageType(action: ActionDetail, type: string | null): ActionDetail {
+  if (type === null) return action;
+  return {
+    ...action,
+    steps: action.steps.map((step) => ({
+      ...step,
+      damage: step.damage.map((damage) => ({ ...damage, type: type as typeof damage.type })),
+    })),
+  };
+}
+
+/** The chosen slot replaces the base damage and the cost level; the step
+ *  keeps its position, so the button that was pressed still rolls. */
+export function castAt(
+  action: ActionDetail,
+  step: ActionStep,
+  slotLevel: number | null,
+  damageType: string | null,
+): { action: ActionDetail; step: ActionStep } {
+  const base = slotLevel === null ? action : spellCastAt(action, slotLevel);
+  const typed = withDamageType(base, damageType);
+  const index = action.steps.indexOf(step);
+  const castStep = index === -1 ? step : typed.steps[index] ?? step;
+  return { action: typed, step: castStep };
+}
+
+/** A spell's heal row at the level it is cast, with the cast it belongs to. */
+export function healStepAt(
+  action: ActionDetail,
+  spellLevel: number,
+  level: number,
+): { cast: ActionDetail; step: ActionStep } | null {
+  const cast = level > spellLevel ? spellCastAt(action, level) : action;
+  const step = cast.steps.find((entry) => entry.kind === 'heal');
+  if (step === undefined) return null;
+  return { cast, step };
+}
+
+/** A concentration step replaces a live one under a different name. */
+export function replacesConcentration(
+  step: ActionStep,
+  action: ActionDetail,
+  sheet: SheetData,
+  render: RenderText,
+): boolean {
+  if (step.kind !== 'apply_effect' || !step.concentration) return false;
+  if (sheet.concentration === null) return false;
+  return sheet.concentration.name !== effectName(action, step, render);
+}
+
+/** A save whose card is shown first and whose result is written afterwards.
+ *  The caller applies `commit` to the sheet it holds at that moment, once, and
+ *  never if the roll was cancelled. */
+export interface DeferredRoll {
+  card: RollDisplay;
+  commit: (sheet: SheetData) => SheetData;
+  spent: Spent;
+}
+
+/** The saving throw that keeps concentration after damage. A failure drops
+ *  the concentration and the effect that carried it. */
+export function concentrationSaveRoll(
+  sheet: SheetData,
+  pending: { dc: number },
+  mode: RollMode,
+  spent: Spent,
+  env: RollEnv,
+): DeferredRoll {
+  const character = sheet.character;
+  const effects = liveEffects(sheet);
+  const context = rollContext(character, effects, saveProficient(character, 'CON', effects));
+  const fired = rollBonus(effects, ['save'], 'CON', context, spent);
+  const modifier = saveModifier(character, 'CON', effects) + fired.bonus.modifier;
+  const roll = rollD20(modifier, mode, env.random);
+  const failed = roll.total < pending.dc;
+  const message: MessageRef = {
+    key: 'sheet.log.concentrationSave',
+    values: { dc: pending.dc },
+  };
+  const commit = (current: SheetData): SheetData => {
+    const concentration = current.concentration;
+    const entry: CharacterRollLogEntry = {
+      ...logMessage(message, 'save', env.t, env.now),
+      formula: d20Formula(roll.dice.length),
+      total: roll.total,
+      detailKey: failed ? 'sheet.log.concentrationFailed' : 'sheet.log.concentrationPassed',
+    };
+    const entries = [entry];
+    if (failed && concentration !== null) {
+      entries.push(
+        logMessage(
+          { key: 'sheet.log.concentrationBroken', values: { name: concentration.name } },
+          'other',
+          env.t,
+          env.now,
+        ),
+      );
+    }
+    let activeEffects = current.activeEffects;
+    if (failed && concentration !== null) {
+      activeEffects = withoutConcentration(current.activeEffects, concentration);
+    }
+    return {
+      ...current,
+      concentration: failed ? null : concentration,
+      activeEffects,
+      rollLog: appendLogs(current.rollLog, entries, env.now),
+    };
+  };
+  return {
+    card: rollCard(message, d20Dice(roll), roll.total, env),
+    commit,
+    spent: fired.spent,
+  };
+}
+
+/** A death save. The counts and the log row are written when the dice settle,
+ *  so the player reads the pip before it fills. */
+export function deathSaveRoll(
+  sheet: SheetData,
+  mode: RollMode,
+  spent: Spent,
+  env: RollEnv,
+): DeferredRoll {
+  const effects = liveEffects(sheet);
+  const context = rollContext(sheet.character, effects, false);
+  const fired = rollBonus(effects, ['death_save'], null, context, spent);
+  const roll = rollD20(fired.bonus.modifier, mode, env.random);
+  const outcome = resolveDeathSave(
+    { successes: sheet.combat.deathSaveSuccesses, failures: sheet.combat.deathSaveFailures },
+    roll,
+  );
+  return {
+    card: rollCard({ key: 'sheet.log.deathSave' }, d20Dice(roll), roll.total, env),
+    commit: (current) => applyDeathSave(current, outcome, roll, env.t, env.now),
+    spent: fired.spent,
+  };
+}

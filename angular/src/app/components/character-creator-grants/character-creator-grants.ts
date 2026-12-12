@@ -10,7 +10,7 @@ import {
 } from '@/models/Character';
 import type { AbilityCode } from '@/models/ContentPack';
 import { LocaleService } from '@/locale/locale.service';
-import { abilityShortLabel } from '@/locale/vocabulary';
+import { abilityShortLabel } from '@/i18n/vocabulary';
 import {
   buildGrantPlan,
   featCategoriesFor,

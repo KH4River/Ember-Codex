@@ -1,6 +1,6 @@
-import { EN } from '@/i18n/en';
-import { ES } from '@/i18n/es';
-import { translate, type MessageRef } from '@/i18n/messages';
+import { EN } from './en';
+import { ES } from './es';
+import { translate, type MessageRef } from './messages';
 
 import {
   abilityLabel,

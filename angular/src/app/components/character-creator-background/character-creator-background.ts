@@ -11,7 +11,7 @@ import {
   languageLabel as languageLabelFn,
   skillLabel as skillLabelFn,
   toolLabel as toolLabelFn,
-} from '@/locale/vocabulary';
+} from '@/i18n/vocabulary';
 import type {
   BackgroundChoice,
   CharacterAbility,
