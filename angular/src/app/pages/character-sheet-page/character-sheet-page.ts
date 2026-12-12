@@ -25,7 +25,6 @@ import {
   abilityModifier,
   concentrationSaveDc,
   deathSaveState,
-  rollD20,
   type ResourceContext,
 } from '@/characters/combat';
 import type { RollMode } from '@/characters/advantage';
@@ -45,7 +44,6 @@ import {
   effectiveAbilityScore,
   liveEffects,
   type EffectRollBonus,
-  type RollContext,
 } from '@/characters/derive';
 import { HomebrewItemForm, type CreatedItem } from '@/components/homebrew-item-form/homebrew-item-form';
 import { HomebrewService } from '@/homebrew/homebrew.service';
@@ -57,7 +55,6 @@ import type {
   ActionDetail,
   ActionStep,
   ActiveEffect,
-  EffectRollScope,
   RestTrigger,
   SheetData,
   SheetEffect,
@@ -108,8 +105,6 @@ import {
   type SpellRow,
 } from '@/characters/sheetViews';
 import {
-  d20Dice,
-  d20Formula,
   diceSum,
   randomFace,
   tumbles,
@@ -150,16 +145,8 @@ import {
   spendSlot,
   spendUse,
 } from '@/characters/sheetResources';
+import { adjustDeathSave, applyDamage, setTempHp, withHealing } from '@/characters/sheetHp';
 import {
-  adjustDeathSave,
-  applyDamage,
-  setTempHp,
-  withDeathSaves,
-  withHealing,
-} from '@/characters/sheetHp';
-import {
-  applyAction,
-  applyCost,
   endConcentration,
   endTurn,
   resetTurns,
@@ -168,15 +155,12 @@ import {
 import {
   abilityScore,
   attackModifier,
-  attackScopes,
   checkKind,
   d20Request,
   isModeNote,
   planD20,
   proficiencyBonus,
   reasonFor,
-  rollBonus,
-  rollContext,
   rollScopes,
   saveModifier,
   saveProficient,
@@ -190,12 +174,8 @@ import {
   deathSaveRoll,
   damageOutcome,
   healStepAt,
-  reactionOutcome,
   replacesConcentration,
   rollCard,
-  rollDetail,
-  rollEffectDice,
-  rollsFor,
   withDamageBonus,
   withDamageType,
   type RollEnv,
@@ -204,7 +184,6 @@ import type { Spent } from '@/characters/sheetRest';
 import {
   healFromHitDice,
   longRest,
-  markActionUsed,
   restActions,
   restActionUsed,
   rollHitDice,
@@ -212,17 +191,26 @@ import {
   shortRest,
   spentAfter,
 } from '@/characters/sheetRest';
+import {
+  asksOnSelf,
+  castElsewhere,
+  checkRoll,
+  primaryStep,
+  resolveStep,
+  spellStep,
+  useOverride,
+  useReaction,
+  type PlayStep,
+  type StepResult,
+} from '@/characters/sheetPlay';
 import { appendLogs, logMessage } from '@/characters/sheetLog';
 import { toCombatSave } from '@/characters/sheetSave';
 
 /** The local sheet. It rolls what the content declares and tracks the state a
  *  player would otherwise keep on paper; it never decides whether an attack
  *  hits or whether a reaction is legal. */
-/** A pressed action that has not happened yet: nothing is spent or applied. */
-interface PendingCast {
-  action: ActionDetail;
-  step: ActionStep;
-  effects: readonly ActionStep[];
+/** A play waiting on a prompt. `after` runs once it has happened. */
+interface PendingCast extends PlayStep {
   after?: () => void;
 }
 
@@ -941,12 +929,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** The row's one roll: its attack when it has one, otherwise the first step
    *  the sheet can roll, so a row never loses its way in. */
   rollPrimary(action: ActionDetail): void {
-    const step =
-      action.steps.find((entry) => entry.kind === 'attack') ??
-      action.steps.find((entry) => entry.kind === 'save' || entry.kind === 'check') ??
-      action.steps[0];
-    if (step === undefined) return;
-    this.rollStep(action, step, this.castLevel(action));
+    const play = primaryStep(action);
+    if (play === null) return;
+    this.rollStep(action, play.step, this.castLevel(action));
   }
 
   /** Any step that deals damage, the attack step included: damage is rolled
@@ -1080,17 +1065,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private resolveReaction(action: ActionDetail, mode: RollMode): void {
     const sheet = this.sheet();
     if (sheet === null) return;
-    const outcome = reactionOutcome(sheet, action, mode, this.rollEnv());
-    if (outcome === null) return;
-    if (outcome.display !== null) this.showRoll(outcome.display);
-    this.update((current) => {
-      let next: SheetData = {
-        ...current,
-        rollLog: this.appendLogs(current.rollLog, outcome.entries),
-      };
-      for (const cost of action.costs) next = applyCost(next, cost);
-      return { ...next, actionUses: markActionUsed(next, action) };
-    });
+    const result = useReaction(sheet, action, mode, this.spentNow(), this.rollEnv());
+    if (result !== null) this.applyResult(result);
   }
 
   isReaction(action: ActionDetail): boolean {
@@ -1111,23 +1087,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** An overridden standard action has no roll of its own: the log names the
    *  activation the effect gave it. */
   runOverride(action: ActionDetail): void {
-    const override = this.actionOverrideFor(action);
-    if (override === null) return;
-    this.update((sheet) => ({
-      ...sheet,
-      rollLog: this.appendLogs(sheet.rollLog, [
-        this.logMessage(
-          {
-            key: 'sheet.log.actionOverride',
-            values: {
-              action: this.display(action.name),
-              activation: this.activationText(override.activation),
-            },
-          },
-          'other',
-        ),
-      ]),
-    }));
+    if (this.actionOverrideFor(action) === null) return;
+    this.update((sheet) => useOverride(sheet, action, this.rollEnv()));
   }
 
   /** The number the row rolls: an attack's bonus, or a save's DC. Effect
@@ -1220,18 +1181,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   castSpell(spell: SheetSpellContent, level: number, after?: () => void): void {
     const action = this.spellActionFor(spell);
     if (action === null) return;
-    const cast = level > spell.level ? spellCastAt(action, level) : action;
-    const step =
-      cast.steps.find((entry) => entry.kind === 'attack') ??
-      cast.steps.find((entry) => entry.damage.length > 0) ??
-      cast.steps.find((entry) => entry.kind === 'heal') ??
-      cast.steps.find((entry) => entry.kind === 'apply_effect') ??
-      cast.steps[0];
-    if (step === undefined) return;
-    const effects = cast.steps.filter(
-      (entry) => entry.kind === 'apply_effect' && entry !== step,
-    );
-    this.rollStep(cast, step, level, effects, after);
+    const play = spellStep(action, spell.level, level, this.selectedDamageTypeFor(action));
+    if (play === null) return;
+    this.startPlay({ ...play, after });
   }
 
   /** The damage half of a spell, rolled from its EFFECT cell. */
@@ -2232,19 +2184,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     );
   }
 
-  /** The effect bonus for one roll, with the limited riders already spent. A
-   *  rider that fires is marked before the roll is logged. */
-  private rollBonus(
-    effects: readonly SheetEffect[],
-    scopes: readonly EffectRollScope[],
-    ability: AbilityCode | null,
-    context: RollContext,
-  ): EffectRollBonus {
-    const { bonus, spent } = rollBonus(effects, scopes, ability, context, this.spentNow());
-    this.commitSpent(spent);
-    return bonus;
-  }
-
   private spentNow(): Spent {
     return { turn: this.usedTurn(), rest: this.usedRest() };
   }
@@ -2265,67 +2204,42 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     proficient = false,
     skill = false,
   ): void {
-    const scopes = rollScopes(kind, skill);
     this.withRollMode({
       kind: checkKind(kind, skill),
       label: message,
-      scopes,
+      scopes: rollScopes(kind, skill),
       ability,
       proficient,
       run: (mode) => {
         const sheet = this.sheet();
         if (sheet === null) return;
-        const effects = liveEffects(sheet);
-        const bonus = this.rollBonus(
-          effects,
-          scopes,
-          ability,
-          rollContext(sheet.character, effects, proficient),
-        );
-        const roll = rollD20(modifier + bonus.modifier, mode);
-        const riders = this.rollEffectDice(bonus.dice);
-        const total = roll.total + riders.total;
-        this.showRoll(this.rollCard(message, d20Dice(roll), total));
-        this.update((current) => ({
-          ...current,
-          rollLog: this.appendLogs(current.rollLog, [
-            {
-              ...this.logMessage(message, kind),
-              formula: d20Formula(roll.dice.length),
-              total,
-              detail: this.rollDetail(roll, bonus, riders, effects, false),
-            },
-          ]),
-        }));
+        const check = { label: message, modifier, kind, ability, proficient, skill };
+        const rolled = checkRoll(sheet, check, mode, this.spentNow(), this.rollEnv());
+        this.commitSpent(rolled.spent);
+        this.showRoll(rolled.card);
+        this.update(rolled.commit);
       },
     });
   }
 
   // ---- actions and rolls ----
 
-  rollStep(
-    action: ActionDetail,
-    step: ActionStep,
-    slotLevel: number | null = null,
-    extraEffects: readonly ActionStep[] = [],
-    after?: () => void,
-  ): void {
+  rollStep(action: ActionDetail, step: ActionStep, slotLevel: number | null = null): void {
+    const cast = castAt(action, step, slotLevel, this.selectedDamageTypeFor(action));
+    this.startPlay({ action: cast.action, step: cast.step, effects: [] });
+  }
+
+  private startPlay(cast: PendingCast): void {
     const sheet = this.sheet();
     if (sheet === null) return;
-    const cast = castAt(action, step, slotLevel, this.selectedDamageTypeFor(action));
-    const effects = extraEffects.map((effect) => {
-      const index = action.steps.indexOf(effect);
-      if (index === -1) return effect;
-      return cast.action.steps[index] ?? effect;
-    });
-    const replaced = [cast.step, ...effects].find((entry) =>
+    const replaced = [cast.step, ...cast.effects].find((entry) =>
       replacesConcentration(entry, cast.action, sheet, (value) => this.display(value)),
     );
     if (replaced !== undefined) {
-      this.pendingReplace.set({ action: cast.action, step: cast.step, effects, after });
+      this.pendingReplace.set(cast);
       return;
     }
-    this.askTarget({ action: cast.action, step: cast.step, effects, after });
+    this.askTarget(cast);
   }
 
   /** The player accepted ending the current concentration in favour of the
@@ -2342,11 +2256,11 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   private askTarget(cast: PendingCast): void {
-    if ([cast.step, ...cast.effects].some((step) => step.askOnSelf)) {
+    if (asksOnSelf(cast)) {
       this.pendingTarget.set(cast);
       return;
     }
-    this.applyRoll(cast.action, cast.step, cast.effects, cast.after);
+    this.applyRoll(cast);
   }
 
   confirmTarget(onSelf: boolean): void {
@@ -2354,11 +2268,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.pendingTarget.set(null);
     if (pending === null) return;
     if (onSelf) {
-      this.applyRoll(pending.action, pending.step, pending.effects, pending.after);
+      this.applyRoll(pending);
       return;
     }
-    const effects = pending.effects.map(castElsewhere);
-    this.applyRoll(pending.action, castElsewhere(pending.step), effects, pending.after);
+    this.applyRoll({ ...castElsewhere(pending), after: pending.after });
   }
 
   cancelTarget(): void {
@@ -2367,17 +2280,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** A step that throws a d20 asks how many first. `after` runs once the roll
    *  has happened, never on a cancel. */
-  private applyRoll(
-    action: ActionDetail,
-    step: ActionStep,
-    effects: readonly ActionStep[],
-    after?: () => void,
-  ): void {
+  private applyRoll(cast: PendingCast): void {
     const run = (mode: RollMode): void => {
-      this.resolveStep(action, step, effects, mode);
-      after?.();
+      this.resolvePlay(cast, mode);
+      cast.after?.();
     };
-    const request = this.d20Request(action, step);
+    const request = this.d20Request(cast.action, cast.step);
     if (request === null) {
       run('normal');
       return;
@@ -2391,49 +2299,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return d20Request(sheet, action, step, (value) => this.display(value));
   }
 
-  private resolveStep(
-    action: ActionDetail,
-    step: ActionStep,
-    effects: readonly ActionStep[],
-    mode: RollMode,
-  ): void {
+  private resolvePlay(play: PlayStep, mode: RollMode): void {
     const sheet = this.sheet();
-    if (sheet === null || this.character() === null) return;
-    const outcome = rollsFor(sheet, action, step, mode, this.spentNow(), this.rollEnv());
-    this.commitSpent(outcome.spent);
-    // An applied effect logs itself, so it is the one step with no roll entry.
-    const appliesEffect = step.kind === 'apply_effect' || effects.length > 0;
-    if (outcome.entries.length === 0 && !appliesEffect) return;
-    if (outcome.display !== null) this.showRoll(outcome.display);
-    this.update((current) =>
-      applyAction(
-        current,
-        action,
-        step,
-        outcome.entries,
-        effects,
-        (value) => this.display(value),
-        this.t,
-        Date.now,
-      ),
-    );
+    if (sheet === null) return;
+    const result = resolveStep(sheet, play, mode, this.spentNow(), this.rollEnv());
+    if (result !== null) this.applyResult(result);
   }
 
-  /** Effect dice are part of the logged total; the log still names each one. */
-  private rollEffectDice(
-    dice: readonly SheetEffectRollModifier[],
-  ): { total: number; notes: string[] } {
-    return rollEffectDice(dice, this.rollEnv());
-  }
-
-  private rollDetail(
-    roll: { dice: number[]; natural: number },
-    bonus: EffectRollBonus,
-    riders: { total: number; notes: string[] },
-    effects: readonly SheetEffect[],
-    attack: boolean,
-  ): string | null {
-    return rollDetail(roll, bonus, riders, effects, attack, this.t);
+  private applyResult(result: StepResult): void {
+    this.commitSpent(result.spent);
+    if (result.display !== null) this.showRoll(result.display);
+    this.update(result.commit);
   }
 
   /** The Attack action grants one roll per weapon attack; log each. */
@@ -2563,13 +2439,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   ): CharacterRollLogEntry[] {
     return appendLogs(log, entries, Date.now);
   }
-}
-
-/** The spell still runs its time and holds concentration, but changes
- *  nothing on this sheet. */
-function castElsewhere(step: ActionStep): ActionStep {
-  if (!step.askOnSelf) return step;
-  return { ...step, effect: null, condition: null, healsSelf: false };
 }
 
 function optionalNumber(value: string): number | null {
