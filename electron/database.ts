@@ -9,8 +9,8 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 export class GameDatabase {
   private readonly db: DatabaseSync;
 
-  constructor(path: string) {
-    this.db = new DatabaseSync(path);
+  constructor(path: string, options: { readOnly?: boolean } = {}) {
+    this.db = new DatabaseSync(path, options);
     // Every connection must issue this. SQLite ignores every FOREIGN KEY
     // without it, and the pragma is a no-op inside a transaction, so it cannot
     // live in the migration file.

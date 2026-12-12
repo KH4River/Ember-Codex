@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
 import { join } from 'node:path';
 
-import { openDatabase } from '../shared/db/openDatabase';
+import { enableWriteAheadLog, openDatabase, openReader } from '../shared/db/openDatabase';
 import { ensureSrdContent } from '../shared/srd/ensureSrdContent';
 
 import { GameDatabase } from './database';
@@ -183,11 +183,22 @@ const createWindow = () => {
 app.whenReady().then(async () => {
   // Main owns the database and the schema. The renderer gets typed operations
   // over IPC; it never sees a port, a statement or a migration.
-  const db = new GameDatabase(join(app.getPath('userData'), 'dnd.db'));
-  const port = new ElectronDatabasePort(db);
+  const path = join(app.getPath('userData'), 'dnd.db');
+  const connect = (readOnly: boolean) =>
+    new ElectronDatabasePort(new GameDatabase(path, { readOnly }));
+  let writer: ElectronDatabasePort;
+  let reader: ElectronDatabasePort;
+  let bulk: ElectronDatabasePort;
   try {
-    await openDatabase(port);
-    await ensureSrdContent(port);
+    writer = connect(false);
+    await enableWriteAheadLog(writer);
+    await openDatabase(writer);
+    await ensureSrdContent(writer);
+    // The readers open last, so they never see a half-migrated schema.
+    reader = connect(true);
+    bulk = connect(true);
+    await openReader(reader);
+    await openReader(bulk);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     dialog.showErrorBox(
@@ -198,7 +209,13 @@ app.whenReady().then(async () => {
     return;
   }
 
-  registerDatabaseIpc(new MainDatabaseApi(port));
+  registerDatabaseIpc(new MainDatabaseApi(writer, reader, bulk));
+  // The writer closes last, which folds the write-ahead log back into the file.
+  app.on('will-quit', () => {
+    void reader.close();
+    void bulk.close();
+    void writer.close();
+  });
   registerFileIpc();
 
   createWindow();

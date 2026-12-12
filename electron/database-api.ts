@@ -27,8 +27,15 @@ import type { CustomItemResult } from '../shared/characters/customItems';
 export class MainDatabaseApi implements DatabaseApi {
   private readonly api: DatabaseApi;
 
-  constructor(port: DatabasePort) {
-    this.api = scheduleDatabaseCalls(createDatabaseApi(async () => port));
+  constructor(writer: DatabasePort, reader = writer, bulk = writer) {
+    this.api = scheduleDatabaseCalls(
+      createDatabaseApi(
+        async () => writer,
+        async () => reader,
+        async () => bulk,
+      ),
+      { separateConnections: reader !== writer },
+    );
   }
 
   listAbilities(): Promise<Ability[]> {
