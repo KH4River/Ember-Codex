@@ -213,6 +213,7 @@ import {
   spentAfter,
 } from '@/characters/sheetRest';
 import { appendLogs, logMessage } from '@/characters/sheetLog';
+import { toCombatSave } from '@/characters/sheetSave';
 
 /** The local sheet. It rolls what the content declares and tracks the state a
  *  player would otherwise keep on paper; it never decides whether an attack
@@ -2530,30 +2531,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
       void this.characters
-        .saveCombatState(this.uuid(), {
-          hp: sheet.character.hp,
-          inspiration: sheet.character.inspiration,
-          rests: sheet.character.rests,
-          items: sheet.character.items,
-          resources: sheet.resources.map((resource) => ({
-            resource: resource.ref,
-            spent: resource.spent,
-            maxOverride: resource.maxOverride,
-            shortRestGeneration: resource.shortRestGeneration,
-            longRestGeneration: resource.longRestGeneration,
-          })),
-          activeEffects: sheet.activeEffects,
-          concentration: sheet.concentration,
-          combat: sheet.combat,
-          conditions: sheet.conditions,
-          uses: sheet.uses,
-          actionUses: sheet.actionUses,
-          spellSlots: sheet.spellSlots,
-          rollLog: sheet.rollLog,
-          armourClassOverride: sheet.character.rules.armourClassOverride,
-          speedOverride: sheet.character.rules.speedOverride,
-          rollPreferences: sheet.character.rules.rollPreferences,
-        })
+        .saveCombatState(this.uuid(), toCombatSave(sheet))
         .catch((error) =>
           this.problems.set([
             messageOf(error, this.locale.t({ key: 'error.saveSheet' })),
