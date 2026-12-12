@@ -1,0 +1,54 @@
+import { d20Faces } from './advantage';
+import type { RandomSource } from './combat';
+
+export interface RollDie {
+  sides: number;
+  value: number;
+  /** Of two d20s, the one that stands out. */
+  kept?: boolean;
+  /** False keeps a die on the card but out of the sum. */
+  counted?: boolean;
+}
+
+/** A second roll the same click produced: an attack's damage, one line per
+ *  damage type. */
+export interface RollLine {
+  label: string;
+  dice: RollDie[];
+  modifier: number;
+  total: number;
+}
+
+export function d20Dice(roll: { dice: number[]; natural: number }): RollDie[] {
+  if (roll.dice.length === 1) return [{ sides: 20, value: roll.natural }];
+  return d20Faces(roll).map((face) => ({ sides: 20, ...face }));
+}
+
+export function diceSum(dice: readonly RollDie[]): number {
+  return dice
+    .filter((die) => die.counted !== false)
+    .reduce((sum, die) => sum + die.value, 0);
+}
+
+export function d20Formula(diceCount: number): string {
+  if (diceCount > 1) return '2d20';
+  return 'd20';
+}
+
+export function diceSides(formula: string): number {
+  const match = /d(\d+)/i.exec(formula);
+  if (match === null) return 20;
+  return Number(match[1]);
+}
+
+export function randomFace(sides: number, random: RandomSource): number {
+  return 1 + Math.floor(random() * sides);
+}
+
+/** A damage line mid-tumble: same dice, new faces. */
+export function tumbles(line: RollLine, random: RandomSource): RollLine {
+  return {
+    ...line,
+    dice: line.dice.map((die) => ({ ...die, value: randomFace(die.sides, random) })),
+  };
+}

@@ -44,7 +44,7 @@ import {
   type DeathSaveOutcome,
   type ResourceContext,
 } from '@/characters/combat';
-import { d20Faces, planRoll, type RollMode } from '@/characters/advantage';
+import { planRoll, type RollMode } from '@/characters/advantage';
 import { AdvantageService } from '@/data/advantage.service';
 import {
   ADVANTAGE_PREFERENCES,
@@ -99,6 +99,16 @@ import type { AbilityCode, Ref } from '@/models/ContentPack';
 import type { PackResourceTerm } from '@/models/Sheet';
 import { abilityShortLabel, languageLabel, skillLabel, toolLabel } from '@/i18n/vocabulary';
 import type { Translate } from '@/packs/diagnostics';
+import {
+  d20Dice,
+  d20Formula,
+  diceSides,
+  diceSum,
+  randomFace,
+  tumbles,
+  type RollDie,
+  type RollLine,
+} from '@/characters/sheetDice';
 import {
   ABILITY_NAMES,
   ACTIVATION_LABELS,
@@ -161,15 +171,6 @@ interface ActionRowGroup {
   mentions: ActionDetail[];
 }
 
-interface RollDie {
-  sides: number;
-  value: number;
-  /** Of two d20s, the one that stands out. */
-  kept?: boolean;
-  /** False keeps a die on the card but out of the sum. */
-  counted?: boolean;
-}
-
 /** A pressed action that has not happened yet: nothing is spent or applied. */
 interface PendingCast {
   action: ActionDetail;
@@ -196,15 +197,6 @@ interface D20Request {
   ability: AbilityCode | null;
   proficient: boolean;
   run: (mode: RollMode) => void;
-}
-
-/** A second roll the same click produced: an attack's damage, one line per
- *  damage type. */
-interface RollLine {
-  label: string;
-  dice: RollDie[];
-  modifier: number;
-  total: number;
 }
 
 /** What the roll banner shows: the dice as rolled, everything the sheet adds
@@ -2439,7 +2431,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const dice: RollDie[] = [];
     let healed = 0;
     for (let index = 0; index < count; index += 1) {
-      const value = randomFace(sides);
+      const value = randomFace(sides, Math.random);
       dice.push({ sides, value });
       healed += Math.max(0, value + constitution);
     }
@@ -3889,9 +3881,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.stopRoll();
     this.rollDisplay.set(display);
     this.shownDice.set(
-      display.dice.map((die) => ({ ...die, value: randomFace(die.sides) })),
+      display.dice.map((die) => ({ ...die, value: randomFace(die.sides, Math.random) })),
     );
-    this.shownExtra.set(display.extra.map((line) => tumbles(line)));
+    this.shownExtra.set(display.extra.map((line) => tumbles(line, Math.random)));
     this.rolling.set(true);
     this.rollSettled = settled ?? null;
     let ticks = 0;
@@ -3902,9 +3894,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         return;
       }
       this.shownDice.set(
-        display.dice.map((die) => ({ ...die, value: randomFace(die.sides) })),
+        display.dice.map((die) => ({ ...die, value: randomFace(die.sides, Math.random) })),
       );
-      this.shownExtra.set(display.extra.map((line) => tumbles(line)));
+      this.shownExtra.set(display.extra.map((line) => tumbles(line, Math.random)));
     }, ROLL_TICK_MS);
   }
 
@@ -4081,40 +4073,6 @@ function rollScopes(
   if (kind === 'initiative') return ['initiative', 'ability_check', 'skill_check'];
   if (skill) return ['ability_check', 'skill_check'];
   return ['ability_check'];
-}
-
-function d20Dice(roll: { dice: number[]; natural: number }): RollDie[] {
-  if (roll.dice.length === 1) return [{ sides: 20, value: roll.natural }];
-  return d20Faces(roll).map((face) => ({ sides: 20, ...face }));
-}
-
-function diceSum(dice: readonly RollDie[]): number {
-  return dice
-    .filter((die) => die.counted !== false)
-    .reduce((sum, die) => sum + die.value, 0);
-}
-
-function d20Formula(diceCount: number): string {
-  if (diceCount > 1) return '2d20';
-  return 'd20';
-}
-
-function diceSides(formula: string): number {
-  const match = /d(\d+)/i.exec(formula);
-  if (match === null) return 20;
-  return Number(match[1]);
-}
-
-function randomFace(sides: number): number {
-  return 1 + Math.floor(Math.random() * sides);
-}
-
-/** A damage line mid-tumble: same dice, new faces. */
-function tumbles(line: RollLine): RollLine {
-  return {
-    ...line,
-    dice: line.dice.map((die) => ({ ...die, value: randomFace(die.sides) })),
-  };
 }
 
 function withDc(
