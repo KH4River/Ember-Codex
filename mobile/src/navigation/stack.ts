@@ -1,18 +1,25 @@
-export type ScreenName = 'hub' | 'characters' | 'measure';
+export type Place = { name: 'hub' | 'characters' | 'measure' } | { name: 'sheet'; uuid: string };
 
-export function open(visited: ScreenName[], screen: ScreenName): ScreenName[] {
-  if (screen === 'hub') {
-    return ['hub'];
+export function open(visited: Place[], place: Place): Place[] {
+  if (place.name === 'hub') {
+    return [place];
   }
-  if (visited[visited.length - 1] === screen) {
+  if (samePlace(visited[visited.length - 1], place)) {
     return visited;
   }
-  return [...visited, screen];
+  return [...visited, place];
 }
 
-export function back(visited: ScreenName[]): ScreenName[] {
+export function back(visited: Place[]): Place[] {
   if (visited.length === 1) {
     return visited;
   }
   return visited.slice(0, -1);
+}
+
+function samePlace(left: Place | undefined, right: Place): boolean {
+  if (left?.name === 'sheet' && right.name === 'sheet') {
+    return left.uuid === right.uuid;
+  }
+  return left?.name === right.name;
 }

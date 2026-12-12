@@ -1,18 +1,31 @@
 import { createContext, useContext } from 'react';
 
+import type { RenderText } from '../../../shared/characters/sheetText';
 import { EN } from '../../../shared/i18n/en';
+import { ES } from '../../../shared/i18n/es';
+import { renderDisplay, type Locale, type MessageRef } from '../../../shared/i18n/messages';
 import { serverTranslator } from '../../../shared/i18n/server';
-import type { Locale, MessageRef } from '../../../shared/i18n/messages';
+import type { Translate } from '../../../shared/packs/diagnostics';
 import { THEMES, type Palette } from '../theme/themes.generated';
+
+const CATALOGS = { en: EN, es: ES };
 
 export interface Appearance {
   palette: Palette;
   t: (key: keyof typeof EN, values?: MessageRef['values']) => string;
+  /** What the shared sheet functions take to write their words. */
+  translate: Translate;
+  render: RenderText;
 }
 
 export function appearance(palette: Palette, locale: Locale): Appearance {
   const translate = serverTranslator(locale);
-  return { palette, t: (key, values) => translate({ key, values }) };
+  return {
+    palette,
+    t: (key, values) => translate({ key, values }),
+    translate,
+    render: (value) => renderDisplay(CATALOGS[locale], value),
+  };
 }
 
 export const AppearanceContext = createContext<Appearance>(appearance(THEMES.ember.dark, 'en'));

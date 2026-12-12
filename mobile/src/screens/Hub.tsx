@@ -1,10 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { ScreenName } from '../navigation/stack';
+import type { Place } from '../navigation/stack';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 
-export function Hub({ go }: { go: (screen: ScreenName) => void }) {
+export function Hub({ go }: { go: (place: Place) => void }) {
   const { palette, t } = useAppearance();
   return (
     <View style={styles.screen}>
@@ -14,13 +14,17 @@ export function Hub({ go }: { go: (screen: ScreenName) => void }) {
       <Pressable
         accessibilityRole="button"
         style={[styles.door, { backgroundColor: palette.card, borderColor: palette.line }]}
-        onPress={() => go('characters')}
+        onPress={() => go({ name: 'characters' })}
       >
         <Icon name="play_arrow" color={palette.primary} size={48} />
         <Text style={[styles.doorTitle, { color: palette.text }]}>{t('mobile.play')}</Text>
         <Text style={[styles.hint, { color: palette.muted }]}>{t('mobile.playHint')}</Text>
       </Pressable>
-      <Pressable accessibilityRole="button" style={styles.measure} onPress={() => go('measure')}>
+      <Pressable
+        accessibilityRole="button"
+        style={styles.measure}
+        onPress={() => go({ name: 'measure' })}
+      >
         <Text style={{ color: palette.muted }}>Measure</Text>
       </Pressable>
     </View>

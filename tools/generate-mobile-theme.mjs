@@ -19,6 +19,8 @@ const TOKENS = {
   selected: '--mat-sys-secondary-container',
   onSelected: '--mat-sys-on-secondary-container',
   error: '--mat-sys-error',
+  errorContainer: '--mat-sys-error-container',
+  onErrorContainer: '--mat-sys-on-error-container',
 };
 
 /** The custom properties of every rule with exactly this selector. */

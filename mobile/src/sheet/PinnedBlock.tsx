@@ -1,0 +1,196 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { signed } from '../../../shared/characters/derive';
+import { applyDamage, withHealing } from '../../../shared/characters/sheetHp';
+import { classLine, totalLevel } from '../../../shared/characters/sheetViews';
+import type { SheetData } from '../../../shared/models/Sheet';
+import { useAppearance } from '../ui/appearance';
+import { Icon } from '../ui/Icon';
+import type { SheetStore } from './sheetStore';
+import { vitals } from './vitals';
+
+type Numbers = ReturnType<typeof vitals>;
+
+/** The pinned block: who this is, their hit points and the three numbers
+ *  asked for on most turns. */
+export function PinnedBlock({ sheet, store }: { sheet: SheetData; store: SheetStore }) {
+  const numbers = vitals(sheet);
+  return (
+    <View style={styles.block}>
+      <NameLine sheet={sheet} />
+      <HpStat numbers={numbers} store={store} />
+      <StatRow numbers={numbers} />
+    </View>
+  );
+}
+
+function NameLine({ sheet }: { sheet: SheetData }) {
+  const { palette, t } = useAppearance();
+  return (
+    <View style={styles.nameLine}>
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        style={[styles.name, { color: palette.text }]}
+      >
+        {sheet.character.name}
+      </Text>
+      <Text numberOfLines={1} style={[styles.classes, { color: palette.muted }]}>
+        {levelText(sheet, t('sheet.level', { level: totalLevel(sheet) }))}
+      </Text>
+    </View>
+  );
+}
+
+function levelText(sheet: SheetData, level: string): string {
+  if (sheet.classes.length === 1) {
+    return `${level} ${sheet.classes[0].name}`;
+  }
+  return classLine(sheet) ?? level;
+}
+
+function HpStat({ numbers, store }: { numbers: Numbers; store: SheetStore }) {
+  const { palette, t, translate } = useAppearance();
+  let colour = palette.text;
+  let muted = palette.muted;
+  if (numbers.bloodied) {
+    colour = palette.onErrorContainer;
+    muted = palette.onErrorContainer;
+  }
+  return (
+    <View
+      style={[
+        styles.hp,
+        { backgroundColor: palette.raised, borderColor: palette.line },
+        numbers.bloodied && {
+          backgroundColor: palette.errorContainer,
+          borderColor: palette.error,
+        },
+      ]}
+    >
+      <Step
+        icon="remove"
+        label={t('mobile.loseHp')}
+        colour={colour}
+        onPress={() => store.update((sheet) => applyDamage(sheet, 1, translate, Date.now))}
+      />
+      <View style={styles.hpCentre}>
+        <Text style={[styles.hpValue, { color: colour }]}>
+          {numbers.hp}
+          <Text style={[styles.hpMax, { color: muted }]}> / {numbers.max}</Text>
+        </Text>
+        {numbers.temp > 0 && (
+          <Text style={[styles.note, { color: muted }]}>
+            +{numbers.temp} {t('sheet.hpTemp')}
+          </Text>
+        )}
+        {numbers.bloodied && (
+          <Text style={[styles.badge, { backgroundColor: palette.error, color: palette.surface }]}>
+            {t('sheet.bloodied')}
+          </Text>
+        )}
+      </View>
+      <Step
+        icon="add"
+        label={t('mobile.regainHp')}
+        colour={colour}
+        onPress={() => store.update((sheet) => withHealing(sheet, 1))}
+      />
+    </View>
+  );
+}
+
+function Step({
+  icon,
+  label,
+  colour,
+  onPress,
+}: {
+  icon: string;
+  label: string;
+  colour: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={styles.step}
+      onPress={onPress}
+    >
+      <Icon name={icon} color={colour} />
+    </Pressable>
+  );
+}
+
+function StatRow({ numbers }: { numbers: Numbers }) {
+  const { palette, t } = useAppearance();
+  return (
+    <View style={styles.row}>
+      <Stat label={t('sheet.ac')} value={String(numbers.armourClass)} outline={palette.primary} />
+      <Stat label={t('sheet.initiative')} value={signed(numbers.initiative)} />
+      {numbers.speed !== null && (
+        <Stat label={t('sheet.speed')} value={t('sheet.speedFeet', { value: numbers.speed })} />
+      )}
+    </View>
+  );
+}
+
+function Stat({ label, value, outline }: { label: string; value: string; outline?: string }) {
+  const { palette } = useAppearance();
+  return (
+    <View
+      style={[
+        styles.stat,
+        { backgroundColor: palette.raised, borderColor: palette.line },
+        outline !== undefined && [styles.outlined, { borderColor: outline }],
+      ]}
+    >
+      <Text style={[styles.note, styles.centred, { color: palette.muted }]}>{label}</Text>
+      <Text style={[styles.statValue, { color: palette.text }]}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  block: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
+  nameLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+    minHeight: 40,
+    paddingTop: 8,
+  },
+  name: { flexShrink: 1, fontSize: 16, fontWeight: '500' },
+  classes: { flexShrink: 1, fontSize: 14 },
+  hp: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  step: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
+  hpCentre: { flex: 1, alignItems: 'center', paddingVertical: 4 },
+  hpValue: { fontSize: 28, fontVariant: ['tabular-nums'] },
+  hpMax: { fontSize: 18 },
+  note: { fontSize: 12, fontVariant: ['tabular-nums'] },
+  centred: { textAlign: 'center' },
+  badge: {
+    fontSize: 12,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  row: { flexDirection: 'row', gap: 8 },
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 56,
+    padding: 4,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  outlined: { borderWidth: 2 },
+  statValue: { fontSize: 22, fontVariant: ['tabular-nums'] },
+});

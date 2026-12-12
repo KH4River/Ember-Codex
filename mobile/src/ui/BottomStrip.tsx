@@ -1,32 +1,36 @@
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ScreenName } from '../navigation/stack';
+import type { Place } from '../navigation/stack';
 import { useAppearance } from './appearance';
 import { Icon } from './Icon';
+import { useReducedMotion } from './useReducedMotion';
 
 const PLACES = [
   { screen: 'hub', label: 'mobile.hub', icon: 'home' },
   { screen: 'characters', label: 'nav.characters', icon: 'groups' },
 ] as const;
 
-/** The bar at the foot of every screen, and the menu its dots open. */
+/** The bar at the foot of every screen, and the menu its dots open. The
+ *  sheet puts its view icons before the dots. */
 export function BottomStrip({
   current,
   go,
+  children,
 }: {
-  current: ScreenName;
-  go: (screen: ScreenName) => void;
+  current: Place;
+  go: (place: Place) => void;
+  children?: ReactNode;
 }) {
   const { palette, t } = useAppearance();
   const { bottom } = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
   const animation = useSheetAnimation();
 
-  function choose(screen: ScreenName) {
+  function choose(screen: (typeof PLACES)[number]['screen']) {
     setMenuOpen(false);
-    go(screen);
+    go({ name: screen });
   }
 
   return (
@@ -36,6 +40,7 @@ export function BottomStrip({
         { backgroundColor: palette.raised, borderColor: palette.line, paddingBottom: bottom },
       ]}
     >
+      <View style={styles.views}>{children}</View>
       <Pressable
         style={styles.dots}
         accessibilityRole="button"
@@ -62,11 +67,11 @@ export function BottomStrip({
             <Pressable
               key={screen}
               accessibilityRole="button"
-              accessibilityState={{ selected: screen === current }}
+              accessibilityState={{ selected: screen === current.name }}
               style={[
                 styles.tile,
                 { borderColor: palette.line },
-                screen === current && [styles.currentTile, { borderColor: palette.primary }],
+                screen === current.name && [styles.currentTile, { borderColor: palette.primary }],
               ]}
               onPress={() => choose(screen)}
             >
@@ -82,18 +87,20 @@ export function BottomStrip({
 
 /** Sheets appear without sliding when the system asks for less motion. */
 function useSheetAnimation(): 'slide' | 'none' {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
-  }, []);
-  if (reduced) {
+  if (useReducedMotion()) {
     return 'none';
   }
   return 'slide';
 }
 
 const styles = StyleSheet.create({
-  strip: { flexDirection: 'row', justifyContent: 'flex-end', borderTopWidth: 1 },
+  strip: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1 },
+  views: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+  },
   dots: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
   scrim: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   sheet: {

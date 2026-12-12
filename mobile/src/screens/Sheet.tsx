@@ -1,0 +1,158 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  AppState,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
+
+import type { SheetData } from '../../../shared/models/Sheet';
+import { database } from '../data/opSqlite';
+import type { Place } from '../navigation/stack';
+import { createSheetStore, type SheetStore } from '../sheet/sheetStore';
+import { PinnedBlock } from '../sheet/PinnedBlock';
+import { ViewTabs, type ViewName } from '../sheet/ViewTabs';
+import { useAppearance } from '../ui/appearance';
+import { BottomStrip } from '../ui/BottomStrip';
+import { LoadingBar } from '../ui/LoadingBar';
+import { useReducedMotion } from '../ui/useReducedMotion';
+
+export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }) {
+  const { store, sheet, failure } = useSheet(uuid);
+  if (sheet === null) {
+    return (
+      <>
+        <View style={styles.screen}>
+          {failure === null && <LoadingBar />}
+          {failure !== null && <Notice message="mobile.sheetLoadFailed" retry={store.load} />}
+        </View>
+        <BottomStrip current={{ name: 'sheet', uuid }} go={go} />
+      </>
+    );
+  }
+  return <Loaded uuid={uuid} go={go} store={store} sheet={sheet} failed={failure !== null} />;
+}
+
+/** The store of the open sheet, written out when the sheet is left or the app
+ *  goes to the background. */
+function useSheet(uuid: string) {
+  const [store] = useState(() => createSheetStore(database.api, uuid));
+  const state = useSyncExternalStore(store.subscribe, store.state);
+
+  useEffect(() => {
+    store.load();
+    const listener = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') {
+        store.flush();
+      }
+    });
+    return () => {
+      listener.remove();
+      store.flush();
+    };
+  }, [store]);
+
+  return { store, ...state };
+}
+
+function Loaded({
+  uuid,
+  go,
+  store,
+  sheet,
+  failed,
+}: {
+  uuid: string;
+  go: (place: Place) => void;
+  store: SheetStore;
+  sheet: SheetData;
+  failed: boolean;
+}) {
+  const [open, setOpen] = useState<ViewName>('actions');
+  const [width, setWidth] = useState(0);
+  const pager = useRef<ScrollViewInstance>(null);
+  const reduced = useReducedMotion();
+  const views: ViewName[] = ['actions'];
+  if (sheet.spells.length > 0) {
+    views.push('spells');
+  }
+
+  function choose(view: ViewName) {
+    setOpen(view);
+    pager.current?.scrollTo({
+      x: views.indexOf(view) * width,
+      animated: !reduced,
+    });
+  }
+
+  function swiped(x: number) {
+    setOpen(views[Math.round(x / width)] ?? 'actions');
+  }
+
+  return (
+    <>
+      <View style={styles.screen}>
+        <PinnedBlock sheet={sheet} store={store} />
+        {failed && <Notice message="error.saveSheet" retry={store.flush} />}
+        <ScrollView
+          ref={pager}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          style={styles.screen}
+          onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+          onMomentumScrollEnd={(event) => swiped(event.nativeEvent.contentOffset.x)}
+        >
+          {views.map((view) => (
+            <ScrollView key={view} style={{ width }} />
+          ))}
+        </ScrollView>
+      </View>
+      <BottomStrip current={{ name: 'sheet', uuid }} go={go}>
+        <ViewTabs views={views} open={open} choose={choose} />
+      </BottomStrip>
+    </>
+  );
+}
+
+function Notice({
+  message,
+  retry,
+}: {
+  message: 'mobile.sheetLoadFailed' | 'error.saveSheet';
+  retry: () => void;
+}) {
+  const { palette, t } = useAppearance();
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[styles.notice, { backgroundColor: palette.errorContainer }]}
+    >
+      <Text style={[styles.failure, { color: palette.onErrorContainer }]}>{t(message)}</Text>
+      <Pressable accessibilityRole="button" style={styles.retry} onPress={retry}>
+        <Text style={[styles.again, { color: palette.onErrorContainer }]}>
+          {t('mobile.tryAgain')}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginVertical: 8,
+    paddingLeft: 16,
+    borderRadius: 8,
+  },
+  failure: { flex: 1 },
+  retry: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
+  again: { fontWeight: '500' },
+});

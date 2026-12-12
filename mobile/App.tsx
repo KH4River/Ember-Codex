@@ -16,9 +16,10 @@ import { DEFAULT_ACCENT, DEFAULT_SCHEME } from '../shared/models/Theme';
 import type { ImportProgress } from '../shared/packs/importPack';
 import { database } from './src/data/opSqlite';
 import { MeasureScreen } from './src/dev/MeasureScreen';
-import { back, open, type ScreenName } from './src/navigation/stack';
+import { back, open, type Place } from './src/navigation/stack';
 import { Characters } from './src/screens/Characters';
 import { Hub } from './src/screens/Hub';
+import { Sheet } from './src/screens/Sheet';
 import { THEMES, type Palette } from './src/theme/themes.generated';
 import { appearance, AppearanceContext, useAppearance } from './src/ui/appearance';
 import { BottomStrip } from './src/ui/BottomStrip';
@@ -133,9 +134,9 @@ function Preparing({
 }
 
 function Screens({ bootSeconds }: { bootSeconds: number }) {
-  const [visited, setVisited] = useState<ScreenName[]>(['hub']);
+  const [visited, setVisited] = useState<Place[]>([{ name: 'hub' }]);
   const current = visited[visited.length - 1];
-  const go = useCallback((screen: ScreenName) => setVisited((past) => open(past, screen)), []);
+  const go = useCallback((place: Place) => setVisited((past) => open(past, place)), []);
 
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -148,10 +149,15 @@ function Screens({ bootSeconds }: { bootSeconds: number }) {
     return () => listener.remove();
   }, [visited]);
 
+  // The sheet draws its own strip, with its views in it.
+  if (current.name === 'sheet') {
+    return <Sheet key={current.uuid} uuid={current.uuid} go={go} />;
+  }
+
   return (
     <>
       <View style={styles.content}>
-        <Content screen={current} go={go} bootSeconds={bootSeconds} />
+        <Content screen={current.name} go={go} bootSeconds={bootSeconds} />
       </View>
       <BottomStrip current={current} go={go} />
     </>
@@ -163,18 +169,18 @@ function Content({
   go,
   bootSeconds,
 }: {
-  screen: ScreenName;
-  go: (screen: ScreenName) => void;
+  screen: 'hub' | 'characters' | 'measure';
+  go: (place: Place) => void;
   bootSeconds: number;
 }) {
   if (screen === 'characters') {
-    return <Characters />;
+    return <Characters open={(uuid) => go({ name: 'sheet', uuid })} />;
   }
   if (screen === 'measure') {
     // The measurement screen is a throwaway drawn in the platform's own colours.
     return (
       <View style={styles.measure}>
-        <MeasureScreen bootSeconds={bootSeconds} onClose={() => go('hub')} />
+        <MeasureScreen bootSeconds={bootSeconds} onClose={() => go({ name: 'hub' })} />
       </View>
     );
   }

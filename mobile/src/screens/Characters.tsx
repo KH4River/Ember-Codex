@@ -7,7 +7,7 @@ import { database } from '../data/opSqlite';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 
-export function Characters() {
+export function Characters({ open }: { open: (uuid: string) => void }) {
   const { palette, t } = useAppearance();
   const [characters, setCharacters] = useState<CharacterSummary[]>();
   const [failed, setFailed] = useState(false);
@@ -69,7 +69,7 @@ export function Characters() {
         data={shown}
         keyExtractor={(character) => character.uuid}
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => <Row character={item} />}
+        renderItem={({ item }) => <Row character={item} open={open} />}
         ListEmptyComponent={characters && <Empty stored={characters.length} query={query.trim()} />}
       />
     </View>
@@ -90,7 +90,7 @@ function Empty({ stored, query }: { stored: number; query: string }) {
   );
 }
 
-function Row({ character }: { character: CharacterSummary }) {
+function Row({ character, open }: { character: CharacterSummary; open: (uuid: string) => void }) {
   const { palette, t } = useAppearance();
   const line = [
     t('list.level', { level: character.level }),
@@ -98,7 +98,11 @@ function Row({ character }: { character: CharacterSummary }) {
     character.species,
   ].join(' · ');
   return (
-    <View style={[styles.row, { borderColor: palette.line }]}>
+    <Pressable
+      accessibilityRole="button"
+      style={[styles.row, { borderColor: palette.line }]}
+      onPress={() => open(character.uuid)}
+    >
       <Portrait character={character} />
       <View style={styles.names}>
         <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
@@ -106,7 +110,7 @@ function Row({ character }: { character: CharacterSummary }) {
         </Text>
         <Text style={{ color: palette.muted }}>{line}</Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
