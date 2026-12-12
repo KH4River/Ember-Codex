@@ -327,6 +327,8 @@ export const ES = {
   'mobile.removeNamed': 'Quitar {name}',
   'mobile.end': 'Terminar',
   'mobile.endNamed': 'Terminar {name}',
+  'mobile.noActions': 'Aún no hay acciones',
+  'mobile.downNotice': 'Con 0 puntos de golpe no hay acciones disponibles.',
   'nav.characters': 'Personajes',
   'nav.main': 'Principal',
   'nav.packs': 'Paquetes',

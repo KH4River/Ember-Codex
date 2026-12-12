@@ -11,6 +11,8 @@ import {
 
 import type { SheetData } from '../../../shared/models/Sheet';
 import { database } from '../data/opSqlite';
+import { ActionsView } from '../sheet/ActionsView';
+import { TextSheet } from '../sheet/TextSheet';
 import type { Place } from '../navigation/stack';
 import { HpSheet } from '../sheet/HpSheet';
 import { PromptSheet } from '../sheet/PromptSheet';
@@ -70,6 +72,8 @@ function useSheet(uuid: string) {
   return { store, flow, ...state };
 }
 
+type Prompt = 'hp' | 'status' | { name: string; body: string | null } | null;
+
 function Loaded({
   uuid,
   go,
@@ -89,7 +93,7 @@ function Loaded({
   const [width, setWidth] = useState(0);
   const pager = useRef<ScrollViewInstance>(null);
   const reduced = useReducedMotion();
-  const [prompt, setPrompt] = useState<'hp' | 'status' | null>(null);
+  const [prompt, setPrompt] = useState<Prompt>(null);
   const close = () => setPrompt(null);
   const rolling = useSyncExternalStore(flow.subscribe, flow.pending);
   let dismiss = close;
@@ -129,7 +133,16 @@ function Loaded({
           onMomentumScrollEnd={(event) => swiped(event.nativeEvent.contentOffset.x)}
         >
           {views.map((view) => (
-            <ScrollView key={view} style={{ width }} />
+            <ScrollView key={view} style={{ width }}>
+              {view === 'actions' && (
+                <ActionsView
+                  sheet={sheet}
+                  store={store}
+                  flow={flow}
+                  showText={(name, body) => setPrompt({ name, body })}
+                />
+              )}
+            </ScrollView>
           ))}
         </ScrollView>
       </View>
@@ -140,6 +153,9 @@ function Loaded({
         {rolling !== null && <PromptSheet prompt={rolling} cancel={flow.cancel} />}
         {rolling === null && prompt === 'hp' && <HpSheet store={store} flow={flow} close={close} />}
         {rolling === null && prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
+        {rolling === null && typeof prompt === 'object' && prompt !== null && (
+          <TextSheet name={prompt.name} body={prompt.body} close={close} />
+        )}
       </BottomSheet>
     </>
   );

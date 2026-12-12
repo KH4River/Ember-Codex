@@ -5,6 +5,7 @@ import { EN } from '../../../shared/i18n/en';
 import { renderDisplay, translate, type MessageRef } from '../../../shared/i18n/messages';
 import type { SheetCombatSave, SheetData } from '../../../shared/models/Sheet';
 import {
+  action,
   concentrating,
   damagingConcentration,
   sheetWith,
@@ -155,5 +156,26 @@ describe('rollFlow', () => {
 
     expectPrompt(down.flow.pending(), 'result');
     expect(down.store.state().sheet?.combat.deathSaveSuccesses).toBe(1);
+  });
+
+  it('rolls damage on its own and writes it', async () => {
+    const hit = step({ damage: [{ dice: '1d8', type: 'slashing' }] });
+    const axe = action({ steps: [hit] });
+    const { flow, store } = await opened({ actions: [axe] });
+
+    flow.damageRoll(axe, hit);
+
+    expect(expectPrompt(flow.pending(), 'result').card.total).toBe(5);
+    expect(store.state().sheet?.rollLog).toHaveLength(1);
+  });
+
+  it('uses a reaction and ignores one that is used up', async () => {
+    const parry = action({ mitigation: { operation: 'half' } as never, oncePer: 'long_rest' });
+    const { flow, store } = await opened({ actions: [parry] });
+
+    flow.reaction(parry);
+    flow.reaction(parry);
+
+    expect(store.state().sheet?.rollLog).toHaveLength(1);
   });
 });

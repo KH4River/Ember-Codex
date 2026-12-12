@@ -327,6 +327,8 @@ export const EN = {
   'mobile.removeNamed': 'Remove {name}',
   'mobile.end': 'End',
   'mobile.endNamed': 'End {name}',
+  'mobile.noActions': 'No actions yet',
+  'mobile.downNotice': 'At 0 hit points there are no actions to take.',
   'nav.characters': 'Characters',
   'nav.main': 'Main',
   'nav.packs': 'Packs',

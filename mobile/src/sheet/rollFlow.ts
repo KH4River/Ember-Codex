@@ -9,6 +9,7 @@ import type { RollDisplay } from '../../../shared/characters/sheetDice';
 import { applyDamage } from '../../../shared/characters/sheetHp';
 import {
   concentrationSaveRoll,
+  damageOutcome,
   deathSaveRoll,
   replacesConcentration,
   type RollEnv,
@@ -18,9 +19,12 @@ import {
   castElsewhere,
   checkRoll,
   resolveStep,
+  useOverride as resolveOverride,
+  useReaction as resolveReaction,
   type PlayStep,
 } from '../../../shared/characters/sheetPlay';
-import type { Spent } from '../../../shared/characters/sheetRest';
+import { restActionUsed, type Spent } from '../../../shared/characters/sheetRest';
+import { appendLogs } from '../../../shared/characters/sheetLog';
 import {
   abilityScore,
   checkKind,
@@ -34,7 +38,7 @@ import {
 } from '../../../shared/characters/sheetRolls';
 import type { MessageRef } from '../../../shared/i18n/messages';
 import type { AdvantagePreference, RollKind } from '../../../shared/models/Advantage';
-import type { SheetData } from '../../../shared/models/Sheet';
+import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import type { SheetStore } from './sheetStore';
 
 /** The one thing a roll is waiting for. Nothing is spent or saved until the
@@ -264,6 +268,48 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
       if (store.state().sheet?.concentration == null) return;
       saves.push(concentrationSaveDc(amount));
       settle();
+    },
+    /** Damage on its own: the hit was decided by an earlier roll. */
+    damageRoll(action: ActionDetail, step: ActionStep): void {
+      if (idle() === null) return;
+      const run: Throw = (sheet, _mode, spent, rollEnv) => {
+        const outcome = damageOutcome(sheet, action, step, spent, rollEnv);
+        const commit = (past: SheetData): SheetData => ({
+          ...past,
+          rollLog: appendLogs(past.rollLog, outcome.entries, rollEnv.now),
+        });
+        return { card: outcome.display, commit, spent: outcome.spent };
+      };
+      throwDice(run, 'normal', null);
+      settle();
+    },
+    /** Only a reroll throws a d20, so only a reroll can ask how many. */
+    reaction(action: ActionDetail): void {
+      const sheet = idle();
+      if (sheet === null || restActionUsed(sheet, action)) return;
+      const run: Throw = (past, mode, spent, rollEnv) => {
+        const result = resolveReaction(past, action, mode, spent, rollEnv);
+        if (result === null) return null;
+        return { card: result.display, commit: result.commit, spent: result.spent };
+      };
+      if (action.reroll === undefined || action.reroll === null) {
+        throwDice(run, 'normal', null);
+      } else {
+        const request: D20Request = {
+          kind: 'save',
+          label: { key: 'sheet.reaction.reroll' },
+          scopes: [],
+          ability: null,
+          proficient: false,
+        };
+        withMode(sheet, request, run);
+      }
+      settle();
+    },
+    /** An overridden standard action has nothing to roll; it is only logged. */
+    override(action: ActionDetail): void {
+      if (idle() === null) return;
+      store.update((sheet) => resolveOverride(sheet, action, { ...env, why: null }));
     },
     cancel(): void {
       current = null;
