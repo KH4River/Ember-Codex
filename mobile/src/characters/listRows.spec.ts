@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+
+import type { CharacterSummary } from '../../../shared/models/Character';
+import { classText, matching } from './listRows';
+
+const character = (
+  name: string,
+  classes: [string, number][],
+  species = 'Elf'
+): CharacterSummary => ({
+  uuid: name,
+  name,
+  imageSrc: null,
+  imageAltText: null,
+  species,
+  background: 'Wayfarer',
+  level: classes.reduce((sum, [, level]) => sum + level, 0),
+  classes: classes.map(([className, level]) => ({ name: className, level })),
+});
+
+describe('the characters list', () => {
+  const thia = character('Thía', [['Rogue', 5]]);
+  const bram = character(
+    'Bram',
+    [
+      ['Fighter', 3],
+      ['Cleric', 2],
+    ],
+    'Humano'
+  );
+
+  it('names one class alone, since the row already says the level', () => {
+    expect(classText(thia)).toBe('Rogue');
+  });
+
+  it('gives each class its level when there is more than one', () => {
+    expect(classText(bram)).toBe('Fighter 3 / Cleric 2');
+  });
+
+  it('searches name, class and species, ignoring case and accents', () => {
+    expect(matching([thia, bram], 'thia')).toEqual([thia]);
+    expect(matching([thia, bram], 'CLERIC')).toEqual([bram]);
+    expect(matching([thia, bram], 'húmano')).toEqual([bram]);
+  });
+
+  it('keeps everyone for a blank search', () => {
+    expect(matching([thia, bram], '  ')).toEqual([thia, bram]);
+  });
+});

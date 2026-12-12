@@ -3,7 +3,10 @@
 `mobile/` is an Android shell over `shared/`. It seeds and reads the same
 database as the other shells through three op-sqlite connections (one writes,
 one serves reads, one serves backups and
-exports), and measures whether that is fast enough. It has no screens of its own yet.
+exports), and measures whether that is fast enough.
+
+Its screens so far are a hub and the characters list, in the colours and
+language the database stores. There is no character sheet yet, and no icons.
 
 It installs as `com.embercodex.app.r0`, beside the Capacitor build, with its
 own database.
@@ -24,12 +27,16 @@ The release build is signed with the debug key. From the repository root,
 `npm run mobile:check` type-checks the app; its logic is tested by
 `npm run test:node`.
 
-On Windows, a native dependency with long source paths can exceed the
-260-character limit and fail the native build.
+The palettes are generated from the desktop stylesheet. After a theme change
+there, run `node tools/generate-mobile-theme.mjs`.
+
+Windows stops a path at 260 characters. The app builds its native code in
+`mobile/.cxx` to stay under that; a clone in a much deeper folder can still
+fail the native build.
 
 ## Measuring
 
-Open the app, then **Measure**. Each job reads a character sheet every half
+Open the app, then **Measure**, which also shows how long startup took. Each job reads a character sheet every half
 second while it runs. All but **Export with no save waiting** also ask for one
 save after a second. A save waits for another write, not for a backup.
 

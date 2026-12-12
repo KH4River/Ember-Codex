@@ -67,7 +67,13 @@ async function measure(
   }
 }
 
-export function MeasureScreen({ onClose }: { onClose: () => void }) {
+export function MeasureScreen({
+  bootSeconds,
+  onClose,
+}: {
+  bootSeconds: number;
+  onClose: () => void;
+}) {
   const [running, setRunning] = useState<string>();
   const [reports, setReports] = useState<Report[]>([]);
   const [failure, setFailure] = useState<string>();
@@ -108,6 +114,7 @@ export function MeasureScreen({ onClose }: { onClose: () => void }) {
         onPress={() => start('Remove', removeBench)}
       />
       <Button title="Back" disabled={busy} onPress={onClose} />
+      <Text style={styles.line}>Ready in {bootSeconds.toFixed(1)} s</Text>
       {failure && <Text style={styles.line}>{failure}</Text>}
       {busy && <Running job={running} />}
       {!busy && (

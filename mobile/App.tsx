@@ -1,39 +1,46 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Button, StatusBar, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  BackHandler,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View,
+} from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { AppSettings } from '../shared/models/AppSettings';
+import { DEFAULT_ACCENT, DEFAULT_SCHEME } from '../shared/models/Theme';
 import type { ImportProgress } from '../shared/packs/importPack';
 import { database } from './src/data/opSqlite';
 import { MeasureScreen } from './src/dev/MeasureScreen';
+import { back, open, type ScreenName } from './src/navigation/stack';
+import { Characters } from './src/screens/Characters';
+import { Hub } from './src/screens/Hub';
+import { THEMES, type Palette } from './src/theme/themes.generated';
+import { appearance, AppearanceContext, useAppearance } from './src/ui/appearance';
+import { BottomStrip } from './src/ui/BottomStrip';
 
-interface Summary {
-  packs: string[];
-  characters: number;
-  sqlite: string;
-  bootSeconds: number;
-}
-
-async function readSummary(bootSeconds: number): Promise<Summary> {
-  const packs = await database.api.listPacks();
-  const characters = await database.api.listCharacters();
-  return {
-    packs: packs.map((pack) => pack.name),
-    characters: characters.length,
-    sqlite: await database.api.sqliteVersion(),
-    bootSeconds,
-  };
-}
+/** What the screens use until the stored settings are read. */
+const FIRST: AppSettings = { uiLocale: 'en', uiScheme: DEFAULT_SCHEME, uiAccent: DEFAULT_ACCENT };
 
 export default function App() {
+  const [settings, setSettings] = useState(FIRST);
+  const [bootSeconds, setBootSeconds] = useState<number>();
   const [progress, setProgress] = useState<ImportProgress>();
-  const [summary, setSummary] = useState<Summary>();
   const [failure, setFailure] = useState<string>();
+  const system = useColorScheme();
 
   const start = useCallback(async () => {
     setFailure(undefined);
     try {
       const from = performance.now();
       await database.boot(setProgress);
-      setSummary(await readSummary((performance.now() - from) / 1000));
+      const seconds = (performance.now() - from) / 1000;
+      setSettings(await database.api.getSettings());
+      setBootSeconds(seconds);
     } catch (error) {
       setFailure(String(error));
     }
@@ -43,71 +50,142 @@ export default function App() {
     start();
   }, [start]);
 
+  const mode = resolveMode(settings.uiScheme, system);
+  const look = appearance(THEMES[settings.uiAccent][mode], settings.uiLocale);
+
   return (
-    <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" />
-      <Screen progress={progress} summary={summary} failure={failure} retry={start} />
+    <SafeAreaProvider>
+      <AppearanceContext.Provider value={look}>
+        <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} />
+        <Frame palette={look.palette}>
+          {bootSeconds === undefined ? (
+            <Preparing progress={progress} failure={failure} retry={start} />
+          ) : (
+            <Screens bootSeconds={bootSeconds} />
+          )}
+        </Frame>
+      </AppearanceContext.Provider>
+    </SafeAreaProvider>
+  );
+}
+
+function resolveMode(
+  scheme: AppSettings['uiScheme'],
+  system: ReturnType<typeof useColorScheme>
+): 'dark' | 'light' {
+  if (scheme !== 'system') {
+    return scheme;
+  }
+  if (system === 'light') {
+    return 'light';
+  }
+  return 'dark';
+}
+
+/** The themed page, clear of the status bar and any side cutout. */
+function Frame({ palette, children }: { palette: Palette; children: React.ReactNode }) {
+  const { top, left, right } = useSafeAreaInsets();
+  return (
+    <View
+      style={[
+        styles.page,
+        {
+          backgroundColor: palette.surface,
+          paddingTop: top,
+          paddingLeft: left,
+          paddingRight: right,
+        },
+      ]}
+    >
+      {children}
     </View>
   );
 }
 
-function Screen({
+function Preparing({
   progress,
-  summary,
   failure,
   retry,
 }: {
   progress?: ImportProgress;
-  summary?: Summary;
   failure?: string;
   retry: () => void;
 }) {
-  const [measuring, setMeasuring] = useState(false);
-
+  const { palette, t } = useAppearance();
   if (failure) {
     return (
-      <>
-        <Text style={styles.line}>{failure}</Text>
-        <Button title="Try again" onPress={retry} />
-      </>
+      <View style={styles.middle}>
+        <Text style={[styles.line, { color: palette.error }]}>{failure}</Text>
+        <Pressable accessibilityRole="button" style={styles.retry} onPress={retry}>
+          <Text style={[styles.line, { color: palette.primary }]}>{t('mobile.tryAgain')}</Text>
+        </Pressable>
+      </View>
     );
-  }
-  if (!summary) {
-    return (
-      <>
-        <ActivityIndicator size="large" />
-        <Text style={styles.line}>
-          {progress?.phase} {progress?.percent ?? 0}%
-        </Text>
-      </>
-    );
-  }
-  if (measuring) {
-    return <MeasureScreen onClose={() => setMeasuring(false)} />;
   }
   return (
+    <View style={styles.middle}>
+      <ActivityIndicator size="large" color={palette.primary} />
+      <Text style={[styles.line, { color: palette.text }]}>
+        {progress?.phase} {progress?.percent ?? 0}%
+      </Text>
+    </View>
+  );
+}
+
+function Screens({ bootSeconds }: { bootSeconds: number }) {
+  const [visited, setVisited] = useState<ScreenName[]>(['hub']);
+  const current = visited[visited.length - 1];
+  const go = useCallback((screen: ScreenName) => setVisited((past) => open(past, screen)), []);
+
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (visited.length === 1) {
+        return false;
+      }
+      setVisited(back);
+      return true;
+    });
+    return () => listener.remove();
+  }, [visited]);
+
+  return (
     <>
-      {summary.packs.map((name) => (
-        <Text key={name} style={styles.line}>
-          {name}
-        </Text>
-      ))}
-      <Text style={styles.line}>Characters: {summary.characters}</Text>
-      <Text style={styles.line}>SQLite {summary.sqlite}</Text>
-      <Text style={styles.line}>Ready in {summary.bootSeconds.toFixed(1)} s</Text>
-      <Button title="Measure" onPress={() => setMeasuring(true)} />
+      <View style={styles.content}>
+        <Content screen={current} go={go} bootSeconds={bootSeconds} />
+      </View>
+      <BottomStrip current={current} go={go} />
     </>
   );
 }
 
+function Content({
+  screen,
+  go,
+  bootSeconds,
+}: {
+  screen: ScreenName;
+  go: (screen: ScreenName) => void;
+  bootSeconds: number;
+}) {
+  if (screen === 'characters') {
+    return <Characters />;
+  }
+  if (screen === 'measure') {
+    // The measurement screen is a throwaway drawn in the platform's own colours.
+    return (
+      <View style={styles.measure}>
+        <MeasureScreen bootSeconds={bootSeconds} onClose={() => go('hub')} />
+      </View>
+    );
+  }
+  return <Hub go={go} />;
+}
+
 const styles = StyleSheet.create({
-  // The padding clears the system bars, which the app draws behind.
-  screen: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 48,
-    backgroundColor: '#ffffff',
-  },
-  line: { fontSize: 18, color: '#000000', marginVertical: 4, textAlign: 'center' },
+  page: { flex: 1 },
+  content: { flex: 1 },
+  middle: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
+  line: { fontSize: 18, marginVertical: 8, textAlign: 'center' },
+  retry: { minHeight: 48, justifyContent: 'center' },
+  measure: { flex: 1, backgroundColor: '#ffffff' },
 });

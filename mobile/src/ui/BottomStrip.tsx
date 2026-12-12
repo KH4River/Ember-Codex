@@ -1,0 +1,125 @@
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import type { ScreenName } from '../navigation/stack';
+import { useAppearance } from './appearance';
+
+const PLACES = [
+  { screen: 'hub', label: 'mobile.hub' },
+  { screen: 'characters', label: 'nav.characters' },
+] as const;
+
+/** The bar at the foot of every screen, and the menu its dots open. */
+export function BottomStrip({
+  current,
+  go,
+}: {
+  current: ScreenName;
+  go: (screen: ScreenName) => void;
+}) {
+  const { palette, t } = useAppearance();
+  const { bottom } = useSafeAreaInsets();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const animation = useSheetAnimation();
+
+  function choose(screen: ScreenName) {
+    setMenuOpen(false);
+    go(screen);
+  }
+
+  return (
+    <View
+      style={[
+        styles.strip,
+        { backgroundColor: palette.raised, borderColor: palette.line, paddingBottom: bottom },
+      ]}
+    >
+      <Pressable
+        style={styles.dots}
+        accessibilityRole="button"
+        accessibilityLabel={t('mobile.menu')}
+        onPress={() => setMenuOpen(true)}
+      >
+        {[0, 1, 2].map((dot) => (
+          <View key={dot} style={[styles.dot, { backgroundColor: palette.text }]} />
+        ))}
+      </Pressable>
+      <Modal
+        visible={menuOpen}
+        transparent
+        animationType={animation}
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={() => setMenuOpen(false)}
+      >
+        <Pressable
+          style={styles.scrim}
+          accessibilityLabel={t('mobile.closeMenu')}
+          onPress={() => setMenuOpen(false)}
+        />
+        <View style={[styles.sheet, { backgroundColor: palette.card, paddingBottom: bottom + 16 }]}>
+          {PLACES.map(({ screen, label }) => (
+            <Pressable
+              key={screen}
+              accessibilityRole="button"
+              accessibilityState={{ selected: screen === current }}
+              style={[
+                styles.tile,
+                { borderColor: palette.line },
+                screen === current && [styles.currentTile, { borderColor: palette.primary }],
+              ]}
+              onPress={() => choose(screen)}
+            >
+              <Text style={[styles.tileText, { color: palette.text }]}>{t(label)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+/** Sheets appear without sliding when the system asks for less motion. */
+function useSheetAnimation(): 'slide' | 'none' {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
+  }, []);
+  if (reduced) {
+    return 'none';
+  }
+  return 'slide';
+}
+
+const styles = StyleSheet.create({
+  strip: { flexDirection: 'row', justifyContent: 'flex-end', borderTopWidth: 1 },
+  dots: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  dot: { width: 4, height: 4, borderRadius: 2 },
+  scrim: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
+  sheet: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    padding: 16,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+  },
+  tile: {
+    flexBasis: '45%',
+    flexGrow: 1,
+    minHeight: 72,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  currentTile: { borderWidth: 2 },
+  tileText: { fontSize: 16, textAlign: 'center' },
+});

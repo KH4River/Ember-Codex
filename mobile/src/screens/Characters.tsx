@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useState } from 'react';
+import { FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import type { CharacterSummary } from '../../../shared/models/Character';
+import { classText, matching } from '../characters/listRows';
+import { database } from '../data/opSqlite';
+import { useAppearance } from '../ui/appearance';
+
+export function Characters() {
+  const { palette, t } = useAppearance();
+  const [characters, setCharacters] = useState<CharacterSummary[]>();
+  const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      setCharacters(await database.api.listCharacters());
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const shown = matching(characters ?? [], query);
+
+  return (
+    <View style={styles.screen}>
+      <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
+        {t('list.title')}
+      </Text>
+      <View style={[styles.search, { borderColor: palette.line }]}>
+        <TextInput
+          style={[styles.field, { color: palette.text }]}
+          placeholder={t('mobile.search')}
+          placeholderTextColor={palette.muted}
+          cursorColor={palette.primary}
+          selectionHandleColor={palette.primary}
+          value={query}
+          onChangeText={setQuery}
+        />
+        {query !== '' && (
+          <Pressable accessibilityRole="button" style={styles.action} onPress={() => setQuery('')}>
+            <Text style={{ color: palette.primary }}>{t('mobile.clear')}</Text>
+          </Pressable>
+        )}
+      </View>
+      {failed && (
+        <View style={styles.notice}>
+          <Text style={{ color: palette.error }}>{t('mobile.loadFailed')}</Text>
+          <Pressable accessibilityRole="button" style={styles.action} onPress={load}>
+            <Text style={{ color: palette.primary }}>{t('mobile.tryAgain')}</Text>
+          </Pressable>
+        </View>
+      )}
+      <FlatList
+        data={shown}
+        keyExtractor={(character) => character.uuid}
+        keyboardShouldPersistTaps="handled"
+        renderItem={({ item }) => <Row character={item} />}
+        ListEmptyComponent={characters && <Empty stored={characters.length} query={query.trim()} />}
+      />
+    </View>
+  );
+}
+
+function Empty({ stored, query }: { stored: number; query: string }) {
+  const { palette, t } = useAppearance();
+  if (stored === 0) {
+    return (
+      <View style={[styles.empty, { borderColor: palette.line }]}>
+        <Text style={{ color: palette.muted }}>{t('list.empty')}</Text>
+      </View>
+    );
+  }
+  return (
+    <Text style={[styles.noMatch, { color: palette.muted }]}>{t('mobile.noMatch', { query })}</Text>
+  );
+}
+
+function Row({ character }: { character: CharacterSummary }) {
+  const { palette, t } = useAppearance();
+  const line = [
+    t('list.level', { level: character.level }),
+    classText(character),
+    character.species,
+  ].join(' · ');
+  return (
+    <View style={[styles.row, { borderColor: palette.line }]}>
+      <Portrait character={character} />
+      <View style={styles.names}>
+        <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
+          {character.name}
+        </Text>
+        <Text style={{ color: palette.muted }}>{line}</Text>
+      </View>
+    </View>
+  );
+}
+
+function Portrait({ character }: { character: CharacterSummary }) {
+  const { palette } = useAppearance();
+  const frame = [styles.portrait, { borderColor: palette.line, backgroundColor: palette.raised }];
+  if (character.imageSrc) {
+    return (
+      <Image
+        source={{ uri: character.imageSrc }}
+        accessibilityLabel={character.imageAltText ?? character.name}
+        style={frame}
+      />
+    );
+  }
+  return <View style={frame} />;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, paddingHorizontal: 16 },
+  title: { fontSize: 24, paddingVertical: 12 },
+  search: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 8 },
+  field: { flex: 1, minHeight: 48, paddingHorizontal: 12, fontSize: 16 },
+  action: { minHeight: 48, minWidth: 48, justifyContent: 'center', paddingHorizontal: 12 },
+  notice: { paddingVertical: 8, gap: 4 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 72,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  portrait: { width: 40, height: 40, borderRadius: 20, borderWidth: 2 },
+  names: { flex: 1 },
+  name: { fontSize: 16, fontWeight: '500' },
+  empty: { marginTop: 16, padding: 24, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12 },
+  noMatch: { paddingVertical: 16 },
+});
