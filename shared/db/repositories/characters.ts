@@ -101,8 +101,26 @@ async function refOfMany(port: DatabasePort, table: string, id: number): Promise
 
 // ---- Listing and deleting ----
 
+type SummaryRow = Omit<CharacterSummary, 'classes'>;
+
+async function withClasses(port: DatabasePort, rows: SummaryRow[]): Promise<CharacterSummary[]> {
+  const taken = await port.all<{ uuid: string; name: string; level: number }>(
+    `SELECT c.uuid, cl.name, cc.level
+       FROM character_class cc
+       JOIN player_character c ON c.id = cc.character_id
+       JOIN class cl ON cl.id = cc.class_id
+      ORDER BY cc.level DESC, cl.name`,
+  );
+  return rows.map((row) => ({
+    ...row,
+    classes: taken
+      .filter((entry) => entry.uuid === row.uuid)
+      .map(({ name, level }) => ({ name, level })),
+  }));
+}
+
 export async function listCharacters(port: DatabasePort): Promise<CharacterSummary[]> {
-  return port.all<CharacterSummary>(
+  const rows = await port.all<SummaryRow>(
     `SELECT c.uuid, c.name, c.image_src AS imageSrc, c.image_alt_text AS imageAltText,
             sp.name AS species, b.name AS background,
             COALESCE(SUM(cc.level), 0) AS level
@@ -113,6 +131,7 @@ export async function listCharacters(port: DatabasePort): Promise<CharacterSumma
       GROUP BY c.id
       ORDER BY c.name, c.uuid`,
   );
+  return withClasses(port, rows);
 }
 
 export async function findCharacterId(
@@ -131,7 +150,7 @@ export async function getCharacterSummary(
   port: DatabasePort,
   uuid: string,
 ): Promise<CharacterSummary | undefined> {
-  return port.get<CharacterSummary>(
+  const row = await port.get<SummaryRow>(
     `SELECT c.uuid, c.name, c.image_src AS imageSrc, c.image_alt_text AS imageAltText,
             sp.name AS species, b.name AS background,
             COALESCE(SUM(cc.level), 0) AS level
@@ -143,6 +162,9 @@ export async function getCharacterSummary(
       GROUP BY c.id`,
     [uuid],
   );
+  if (!row) return undefined;
+  const [summary] = await withClasses(port, [row]);
+  return summary;
 }
 
 export async function deleteCharacter(port: DatabasePort, uuid: string): Promise<boolean> {

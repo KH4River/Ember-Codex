@@ -143,6 +143,10 @@ describe('saving and loading a character', () => {
         species: 'Elf',
         background: 'Wayfarer',
         level: 5,
+        classes: [
+          { name: 'Fighter', level: 4 },
+          { name: 'Star Priest', level: 1 },
+        ],
       },
     ]);
   });

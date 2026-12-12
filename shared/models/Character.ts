@@ -368,6 +368,8 @@ export interface CharacterSummary {
   species: string;
   background: string;
   level: number;
+  /** Highest level first. */
+  classes: { name: string; level: number }[];
 }
 
 /** class_grant_kind.code. A pack may add a mechanic by seeding the vocabulary;
