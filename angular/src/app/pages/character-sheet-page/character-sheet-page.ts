@@ -2565,11 +2565,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 }
 
-function titleCase(value: string): string {
-  if (value === '') return value;
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
 /** The spell still runs its time and holds concentration, but changes
  *  nothing on this sheet. */
 function castElsewhere(step: ActionStep): ActionStep {
