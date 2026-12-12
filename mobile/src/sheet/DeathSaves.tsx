@@ -1,0 +1,130 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { deathSaveState } from '../../../shared/characters/combat';
+import { deathState } from '../../../shared/characters/sheetViews';
+import type { SheetData } from '../../../shared/models/Sheet';
+import { useAppearance } from '../ui/appearance';
+import { setDeathSaves } from './deathPips';
+import type { SheetStore } from './sheetStore';
+
+const LINES = [
+  { result: 'success', label: 'sheet.successes' },
+  { result: 'failure', label: 'sheet.failures' },
+] as const;
+
+/** Takes the HP row's place at 0 hit points. */
+export function DeathSaves({
+  sheet,
+  store,
+  heal,
+}: {
+  sheet: SheetData;
+  store: SheetStore;
+  heal: () => void;
+}) {
+  const { palette, t, translate } = useAppearance();
+  const { deathSaveSuccesses, deathSaveFailures } = sheet.combat;
+  const counts = {
+    success: deathSaveSuccesses,
+    failure: deathSaveFailures,
+  };
+  const settled =
+    deathSaveState({
+      successes: deathSaveSuccesses,
+      failures: deathSaveFailures,
+    }) !== 'rolling';
+
+  return (
+    <View style={[styles.block, { backgroundColor: palette.raised, borderColor: palette.line }]}>
+      <View style={styles.side}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('sheet.heal')}
+          style={styles.value}
+          onPress={heal}
+        >
+          <Text style={[styles.hp, { color: palette.text }]}>
+            0<Text style={[styles.max, { color: palette.muted }]}> / {sheet.character.hp.max}</Text>
+          </Text>
+        </Pressable>
+        {settled && (
+          <Text
+            style={[styles.state, { backgroundColor: palette.selected, color: palette.onSelected }]}
+          >
+            {deathState(sheet, translate)}
+          </Text>
+        )}
+      </View>
+      <View>
+        {LINES.map(({ result, label }) => (
+          <View key={result} style={styles.line}>
+            <Text style={[styles.label, { color: palette.muted }]}>{t(label)}</Text>
+            {[1, 2, 3].map((pip) => (
+              <Pip
+                key={pip}
+                filled={pip <= counts[result]}
+                label={`${t(label)} ${pip}`}
+                onPress={() => store.update((current) => setDeathSaves(current, result, pip))}
+              />
+            ))}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Pip({ filled, label, onPress }: { filled: boolean; label: string; onPress: () => void }) {
+  const { palette } = useAppearance();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: filled }}
+      accessibilityLabel={label}
+      style={styles.target}
+      onPress={onPress}
+    >
+      <View
+        style={[
+          styles.pip,
+          { borderColor: palette.line },
+          filled && {
+            backgroundColor: palette.primary,
+            borderColor: palette.primary,
+          },
+        ]}
+      />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  block: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingRight: 4,
+  },
+  side: { flex: 1, alignItems: 'center', gap: 4, paddingHorizontal: 4 },
+  value: { minHeight: 48, justifyContent: 'center' },
+  hp: { fontSize: 24, fontVariant: ['tabular-nums'] },
+  max: { fontSize: 16 },
+  state: {
+    fontSize: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
+    textAlign: 'center',
+  },
+  line: { flexDirection: 'row', alignItems: 'center' },
+  label: { width: 72, fontSize: 12, textAlign: 'right' },
+  target: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pip: { width: 20, height: 20, borderRadius: 10, borderWidth: 2 },
+});

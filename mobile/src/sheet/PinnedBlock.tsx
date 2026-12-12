@@ -6,6 +6,8 @@ import { classLine, totalLevel } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
+import { DeathSaves } from './DeathSaves';
+import type { HpTab } from './HpSheet';
 import type { SheetStore } from './sheetStore';
 import { vitals } from './vitals';
 
@@ -13,12 +15,21 @@ type Numbers = ReturnType<typeof vitals>;
 
 /** The pinned block: who this is, their hit points and the three numbers
  *  asked for on most turns. */
-export function PinnedBlock({ sheet, store }: { sheet: SheetData; store: SheetStore }) {
+export function PinnedBlock({
+  sheet,
+  store,
+  openHp,
+}: {
+  sheet: SheetData;
+  store: SheetStore;
+  openHp: (tab: HpTab) => void;
+}) {
   const numbers = vitals(sheet);
   return (
     <View style={styles.block}>
       <NameLine sheet={sheet} />
-      <HpStat numbers={numbers} store={store} />
+      {numbers.hp > 0 && <HpStat numbers={numbers} store={store} open={() => openHp('damage')} />}
+      {numbers.hp === 0 && <DeathSaves sheet={sheet} store={store} heal={() => openHp('heal')} />}
       <StatRow numbers={numbers} />
     </View>
   );
@@ -49,7 +60,15 @@ function levelText(sheet: SheetData, level: string): string {
   return classLine(sheet) ?? level;
 }
 
-function HpStat({ numbers, store }: { numbers: Numbers; store: SheetStore }) {
+function HpStat({
+  numbers,
+  store,
+  open,
+}: {
+  numbers: Numbers;
+  store: SheetStore;
+  open: () => void;
+}) {
   const { palette, t, translate } = useAppearance();
   let colour = palette.text;
   let muted = palette.muted;
@@ -74,7 +93,7 @@ function HpStat({ numbers, store }: { numbers: Numbers; store: SheetStore }) {
         colour={colour}
         onPress={() => store.update((sheet) => applyDamage(sheet, 1, translate, Date.now))}
       />
-      <View style={styles.hpCentre}>
+      <Pressable accessibilityRole="button" style={styles.hpCentre} onPress={open}>
         <Text style={[styles.hpValue, { color: colour }]}>
           {numbers.hp}
           <Text style={[styles.hpMax, { color: muted }]}> / {numbers.max}</Text>
@@ -89,7 +108,7 @@ function HpStat({ numbers, store }: { numbers: Numbers; store: SheetStore }) {
             {t('sheet.bloodied')}
           </Text>
         )}
-      </View>
+      </Pressable>
       <Step
         icon="add"
         label={t('mobile.regainHp')}

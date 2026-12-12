@@ -21,6 +21,7 @@ const TOKENS = {
   error: '--mat-sys-error',
   errorContainer: '--mat-sys-error-container',
   onErrorContainer: '--mat-sys-on-error-container',
+  heal: '--heal',
 };
 
 /** The custom properties of every rule with exactly this selector. */
@@ -57,7 +58,8 @@ export function renderThemes() {
   // A comment or the charset line would otherwise read as part of a selector.
   const css = compiled.css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@charset[^;]*;/, '');
   const accents = [...new Set([...css.matchAll(/html\[data-accent=["']?([\w-]+)["']?\]/g)].map((m) => m[1]))];
-  const base = declarations(css, 'html');
+  // The state colours sit on :root; the theme tokens on html.
+  const base = { ...declarations(css, ':root'), ...declarations(css, 'html') };
   const themes = {};
   for (const accent of ['ember', ...accents]) {
     const quoted = [`html[data-accent=${accent}]`, `html[data-accent="${accent}"]`];

@@ -12,12 +12,14 @@ import {
 import type { SheetData } from '../../../shared/models/Sheet';
 import { database } from '../data/opSqlite';
 import type { Place } from '../navigation/stack';
+import { HpSheet, type HpTab } from '../sheet/HpSheet';
 import { createSheetStore, type SheetStore } from '../sheet/sheetStore';
 import { PinnedBlock } from '../sheet/PinnedBlock';
 import { ViewTabs, type ViewName } from '../sheet/ViewTabs';
 import { useAppearance } from '../ui/appearance';
 import { BottomStrip } from '../ui/BottomStrip';
 import { LoadingBar } from '../ui/LoadingBar';
+import { BottomSheet } from '../ui/Sheet';
 import { useReducedMotion } from '../ui/useReducedMotion';
 
 export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }) {
@@ -75,6 +77,7 @@ function Loaded({
   const [width, setWidth] = useState(0);
   const pager = useRef<ScrollViewInstance>(null);
   const reduced = useReducedMotion();
+  const [hpTab, setHpTab] = useState<HpTab>();
   const views: ViewName[] = ['actions'];
   if (sheet.spells.length > 0) {
     views.push('spells');
@@ -95,7 +98,7 @@ function Loaded({
   return (
     <>
       <View style={styles.screen}>
-        <PinnedBlock sheet={sheet} store={store} />
+        <PinnedBlock sheet={sheet} store={store} openHp={setHpTab} />
         {failed && <Notice message="error.saveSheet" retry={store.flush} />}
         <ScrollView
           ref={pager}
@@ -114,6 +117,11 @@ function Loaded({
       <BottomStrip current={{ name: 'sheet', uuid }} go={go}>
         <ViewTabs views={views} open={open} choose={choose} />
       </BottomStrip>
+      <BottomSheet visible={hpTab !== undefined} onClose={() => setHpTab(undefined)}>
+        {hpTab !== undefined && (
+          <HpSheet initial={hpTab} store={store} close={() => setHpTab(undefined)} />
+        )}
+      </BottomSheet>
     </>
   );
 }

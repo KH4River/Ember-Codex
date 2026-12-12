@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Place } from '../navigation/stack';
 import { useAppearance } from './appearance';
 import { Icon } from './Icon';
-import { useReducedMotion } from './useReducedMotion';
+import { BottomSheet } from './Sheet';
 
 const PLACES = [
   { screen: 'hub', label: 'mobile.hub', icon: 'home' },
@@ -26,7 +26,6 @@ export function BottomStrip({
   const { palette, t } = useAppearance();
   const { bottom } = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
-  const animation = useSheetAnimation();
 
   function choose(screen: (typeof PLACES)[number]['screen']) {
     setMenuOpen(false);
@@ -49,20 +48,8 @@ export function BottomStrip({
       >
         <Icon name="more_vert" color={palette.text} />
       </Pressable>
-      <Modal
-        visible={menuOpen}
-        transparent
-        animationType={animation}
-        statusBarTranslucent
-        navigationBarTranslucent
-        onRequestClose={() => setMenuOpen(false)}
-      >
-        <Pressable
-          style={styles.scrim}
-          accessibilityLabel={t('mobile.closeMenu')}
-          onPress={() => setMenuOpen(false)}
-        />
-        <View style={[styles.sheet, { backgroundColor: palette.card, paddingBottom: bottom + 16 }]}>
+      <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
+        <View style={styles.tiles}>
           {PLACES.map(({ screen, label, icon }) => (
             <Pressable
               key={screen}
@@ -80,17 +67,9 @@ export function BottomStrip({
             </Pressable>
           ))}
         </View>
-      </Modal>
+      </BottomSheet>
     </View>
   );
-}
-
-/** Sheets appear without sliding when the system asks for less motion. */
-function useSheetAnimation(): 'slide' | 'none' {
-  if (useReducedMotion()) {
-    return 'none';
-  }
-  return 'slide';
 }
 
 const styles = StyleSheet.create({
@@ -102,15 +81,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
   },
   dots: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
-  scrim: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
-  sheet: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    padding: 16,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-  },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: {
     flexBasis: '45%',
     flexGrow: 1,
