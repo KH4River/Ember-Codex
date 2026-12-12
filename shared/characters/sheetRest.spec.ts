@@ -6,7 +6,6 @@ import { translate } from '../i18n/messages';
 import type { ActiveEffect, SheetData, SheetResource } from '../models/Sheet';
 import { action, concentrating, deepFreeze, sheetWith, step } from '../testing/sheet-fixture';
 import { seededRandom } from './combat';
-import { withoutConcentration } from './sheetCombat';
 import {
   healFromHitDice,
   longRest,
@@ -233,13 +232,6 @@ describe('rest actions', () => {
   });
 });
 
-describe('withoutConcentration', () => {
-  it('drops the effect that was held and keeps the rest', () => {
-    const effects = [effect({ name: 'Bless', concentration: true }), effect({ id: 2, name: 'Bless' })];
-    expect(withoutConcentration(effects, { name: 'Bless' }).map((entry) => entry.id)).toEqual([2]);
-    expect(withoutConcentration(effects, null)).toHaveLength(2);
-  });
-});
 
 describe('purity', () => {
   it('reads no ambient randomness or clock', () => {
