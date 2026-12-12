@@ -1,0 +1,144 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { setTempHp, withHealing } from '../../../shared/characters/sheetHp';
+import type { SheetCombatSave, SheetData } from '../../../shared/models/Sheet';
+import { concentrating, sheetWith, spell } from '../../../shared/testing/sheet-fixture';
+import { createSheetStore } from './sheetStore';
+
+const fakeApi = (sheet: SheetData | null = sheetWith()) => {
+  const saves: SheetCombatSave[] = [];
+  return {
+    saves,
+    failNext: false,
+    async loadSheet() {
+      return sheet;
+    },
+    async getSettings() {
+      return {
+        uiLocale: 'en' as const,
+        uiScheme: 'dark' as const,
+        uiAccent: 'ember' as const,
+        rollPreferences: { initiative: 'ask' as const },
+      };
+    },
+    async saveCombatState(_uuid: string, state: SheetCombatSave) {
+      if (this.failNext) {
+        this.failNext = false;
+        throw new Error('disk full');
+      }
+      saves.push(state);
+    },
+  };
+};
+
+const opened = async (api = fakeApi()) => {
+  const store = createSheetStore(api, 'test-uuid');
+  await store.load();
+  return { api, store };
+};
+
+const hurt = (sheet: SheetData): SheetData => ({
+  ...sheet,
+  character: {
+    ...sheet.character,
+    hp: { ...sheet.character.hp, current: sheet.character.hp.current - 1 },
+  },
+});
+
+describe('sheet store', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('loads the sheet and the app roll preferences', async () => {
+    const { store } = await opened();
+    expect(store.state().sheet?.character.hp.current).toBe(10);
+    expect(store.state().defaults).toEqual({ initiative: 'ask' });
+    expect(store.state().failure).toBeNull();
+  });
+
+  it('makes one save of the last state after many updates', async () => {
+    const { api, store } = await opened();
+    store.update(hurt);
+    store.update(hurt);
+    store.update(hurt);
+    expect(store.state().sheet?.character.hp.current).toBe(7);
+    await vi.advanceTimersByTimeAsync(399);
+    expect(api.saves).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(api.saves.map((save) => save.hp.current)).toEqual([7]);
+  });
+
+  it('saves nothing for a change that changes nothing', async () => {
+    const { api, store } = await opened();
+    store.update((sheet) => sheet);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(api.saves).toHaveLength(0);
+  });
+
+  it('flushes before the timer and does not save again after', async () => {
+    const { api, store } = await opened();
+    store.update((sheet) => setTempHp(sheet, 5));
+    await store.flush();
+    expect(api.saves.map((save) => save.hp.temp)).toEqual([5]);
+    await vi.advanceTimersByTimeAsync(500);
+    await store.flush();
+    expect(api.saves).toHaveLength(1);
+  });
+
+  it('keeps a failed save, says so, and saves it with the next change', async () => {
+    const { api, store } = await opened();
+    api.failNext = true;
+    store.update(hurt);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(store.state().failure).toBe('disk full');
+    store.update((sheet) => setTempHp(sheet, 2));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(store.state().failure).toBeNull();
+    expect(api.saves.map((save) => [save.hp.current, save.hp.temp])).toEqual([[9, 2]]);
+  });
+
+  it('tries a failed save again on flush', async () => {
+    const { api, store } = await opened();
+    api.failNext = true;
+    store.update(hurt);
+    await store.flush();
+    await store.flush();
+    expect(api.saves.map((save) => save.hp.current)).toEqual([9]);
+  });
+
+  it('leaves no sheet and a failure for a missing character', async () => {
+    const { store } = await opened(fakeApi(null));
+    expect(store.state().sheet).toBeNull();
+    expect(store.state().failure).not.toBeNull();
+  });
+
+  it('gives a concentration with no round count one, and saves it', async () => {
+    const api = fakeApi(
+      sheetWith({
+        spells: [spell({ ref: 'test/spell', durationRounds: 10 })],
+        concentration: { ...concentrating('Bless'), spell: 'test/spell', remaining: null },
+      })
+    );
+    await opened(api);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(api.saves[0]?.concentration?.remaining).toBe(10);
+  });
+
+  it('keeps the spent riders and tells subscribers', async () => {
+    const { store } = await opened();
+    const heard = vi.fn();
+    const stop = store.subscribe(heard);
+    const before = store.state();
+    store.spend({ turn: new Set([1]), rest: new Set() });
+    expect(store.state()).not.toBe(before);
+    expect(store.state().spent.turn.has(1)).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    stop();
+    store.update((sheet) => withHealing(sheet, 1));
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
