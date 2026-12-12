@@ -12,7 +12,7 @@ import {
 import type { SheetData } from '../../../shared/models/Sheet';
 import { database } from '../data/opSqlite';
 import type { Place } from '../navigation/stack';
-import { HpSheet, type HpTab } from '../sheet/HpSheet';
+import { HpSheet } from '../sheet/HpSheet';
 import { createSheetStore, type SheetStore } from '../sheet/sheetStore';
 import { PinnedBlock } from '../sheet/PinnedBlock';
 import { ViewTabs, type ViewName } from '../sheet/ViewTabs';
@@ -77,7 +77,7 @@ function Loaded({
   const [width, setWidth] = useState(0);
   const pager = useRef<ScrollViewInstance>(null);
   const reduced = useReducedMotion();
-  const [hpTab, setHpTab] = useState<HpTab>();
+  const [hpOpen, setHpOpen] = useState(false);
   const views: ViewName[] = ['actions'];
   if (sheet.spells.length > 0) {
     views.push('spells');
@@ -98,7 +98,7 @@ function Loaded({
   return (
     <>
       <View style={styles.screen}>
-        <PinnedBlock sheet={sheet} store={store} openHp={setHpTab} />
+        <PinnedBlock sheet={sheet} store={store} openHp={() => setHpOpen(true)} />
         {failed && <Notice message="error.saveSheet" retry={store.flush} />}
         <ScrollView
           ref={pager}
@@ -117,10 +117,8 @@ function Loaded({
       <BottomStrip current={{ name: 'sheet', uuid }} go={go}>
         <ViewTabs views={views} open={open} choose={choose} />
       </BottomStrip>
-      <BottomSheet visible={hpTab !== undefined} onClose={() => setHpTab(undefined)}>
-        {hpTab !== undefined && (
-          <HpSheet initial={hpTab} store={store} close={() => setHpTab(undefined)} />
-        )}
+      <BottomSheet visible={hpOpen} onClose={() => setHpOpen(false)}>
+        {hpOpen && <HpSheet store={store} close={() => setHpOpen(false)} />}
       </BottomSheet>
     </>
   );

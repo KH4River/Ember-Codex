@@ -7,7 +7,6 @@ import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 import { DeathSaves } from './DeathSaves';
-import type { HpTab } from './HpSheet';
 import type { SheetStore } from './sheetStore';
 import { vitals } from './vitals';
 
@@ -22,14 +21,14 @@ export function PinnedBlock({
 }: {
   sheet: SheetData;
   store: SheetStore;
-  openHp: (tab: HpTab) => void;
+  openHp: () => void;
 }) {
   const numbers = vitals(sheet);
   return (
     <View style={styles.block}>
       <NameLine sheet={sheet} />
-      {numbers.hp > 0 && <HpStat numbers={numbers} store={store} open={() => openHp('damage')} />}
-      {numbers.hp === 0 && <DeathSaves sheet={sheet} store={store} heal={() => openHp('heal')} />}
+      {numbers.hp > 0 && <HpStat numbers={numbers} store={store} open={openHp} />}
+      {numbers.hp === 0 && <DeathSaves sheet={sheet} store={store} heal={openHp} />}
       <StatRow numbers={numbers} />
     </View>
   );

@@ -9,30 +9,30 @@ import { Icon } from '../ui/Icon';
 import { keypad } from './keypad';
 import type { SheetStore } from './sheetStore';
 
-/** What each tab is called, what its button says and what it does. */
-const TABS = {
+/** What each button says, its meaning's colour, whether it is filled and what it does. */
+const ACTS = {
   damage: {
     label: 'sheet.damage',
-    act: 'mobile.takeDamage',
     colour: 'error',
+    filled: true,
     change: (amount: number, translate: Translate) => (sheet: SheetData) =>
       applyDamage(sheet, amount, translate, Date.now),
   },
   heal: {
     label: 'sheet.heal',
-    act: 'mobile.healAmount',
     colour: 'heal',
+    filled: true,
     change: (amount: number) => (sheet: SheetData) => withHealing(sheet, amount),
   },
   temp: {
     label: 'sheet.tempHp',
-    act: 'mobile.setTemp',
     colour: 'primary',
+    filled: false,
     change: (amount: number) => (sheet: SheetData) => setTempHp(sheet, amount),
   },
 } as const;
 
-export type HpTab = keyof typeof TABS;
+type Act = keyof typeof ACTS;
 
 const KEYS = [
   [1, 2, 3],
@@ -41,57 +41,60 @@ const KEYS = [
   ['back', 0, 'clear'],
 ] as const;
 
-export function HpSheet({
-  initial,
-  store,
-  close,
-}: {
-  initial: HpTab;
-  store: SheetStore;
-  close: () => void;
-}) {
-  const { translate } = useAppearance();
-  const [tab, setTab] = useState(initial);
+/** Type the amount, then tap what it is: the three buttons apply it. */
+export function HpSheet({ store, close }: { store: SheetStore; close: () => void }) {
+  const { palette, t, translate } = useAppearance();
   const [amount, setAmount] = useState(0);
 
-  function act() {
-    store.update(TABS[tab].change(amount, translate));
+  function apply(act: Act) {
+    store.update(ACTS[act].change(amount, translate));
     close();
   }
 
   return (
     <>
-      <Tabs open={tab} choose={setTab} />
+      <Buttons amount={amount} apply={apply} />
       <Readout amount={amount} />
       <Pad press={(key) => setAmount((past) => keypad(past, key))} />
-      <Buttons tab={tab} amount={amount} act={act} close={close} />
+      <Pressable
+        accessibilityRole="button"
+        style={[styles.button, styles.cancel, { borderColor: palette.line }]}
+        onPress={close}
+      >
+        <Text style={[styles.buttonText, { color: palette.text }]}>{t('sheet.cancel')}</Text>
+      </Pressable>
     </>
   );
 }
 
-function Tabs({ open, choose }: { open: HpTab; choose: (tab: HpTab) => void }) {
+function Buttons({ amount, apply }: { amount: number; apply: (act: Act) => void }) {
   const { palette, t } = useAppearance();
+  const disabled = amount === 0;
   return (
     <View style={styles.row}>
-      {(Object.keys(TABS) as HpTab[]).map((tab) => {
-        const current = tab === open;
-        let colour = palette.muted;
-        if (current) {
-          colour = palette.onSelected;
+      {(Object.keys(ACTS) as Act[]).map((act) => {
+        const { label, colour, filled } = ACTS[act];
+        let ink = palette[colour];
+        let fill = 'transparent';
+        if (filled) {
+          ink = palette.surface;
+          fill = palette[colour];
         }
         return (
           <Pressable
-            key={tab}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: current }}
+            key={act}
+            accessibilityRole="button"
+            accessibilityState={{ disabled }}
+            disabled={disabled}
             style={[
-              styles.tab,
-              { borderColor: palette.line },
-              current && { backgroundColor: palette.selected },
+              styles.button,
+              styles.act,
+              { backgroundColor: fill, borderColor: palette[colour] },
+              disabled && styles.disabled,
             ]}
-            onPress={() => choose(tab)}
+            onPress={() => apply(act)}
           >
-            <Text style={[styles.tabText, { color: colour }]}>{t(TABS[tab].label)}</Text>
+            <Text style={[styles.buttonText, { color: ink }]}>{t(label)}</Text>
           </Pressable>
         );
       })}
@@ -151,65 +154,8 @@ function Key({
   );
 }
 
-/** Cancel on the left, the acting button on the right, in its meaning's
- *  colour. */
-function Buttons({
-  tab,
-  amount,
-  act,
-  close,
-}: {
-  tab: HpTab;
-  amount: number;
-  act: () => void;
-  close: () => void;
-}) {
-  const { palette, t } = useAppearance();
-  const { act: label, colour } = TABS[tab];
-  let ink = palette.surface;
-  if (colour === 'primary') {
-    ink = palette.onPrimary;
-  }
-  const disabled = amount === 0;
-  return (
-    <View style={styles.row}>
-      <Pressable
-        accessibilityRole="button"
-        style={[styles.button, styles.cancel, { borderColor: palette.line }]}
-        onPress={close}
-      >
-        <Text style={[styles.buttonText, { color: palette.text }]}>{t('sheet.cancel')}</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        style={[
-          styles.button,
-          styles.act,
-          { backgroundColor: palette[colour] },
-          disabled && styles.disabled,
-        ]}
-        onPress={act}
-      >
-        <Text style={[styles.buttonText, { color: ink }]}>{t(label, { amount })}</Text>
-      </Pressable>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
-  tab: {
-    flex: 1,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-    borderWidth: 1,
-    borderRadius: 8,
-  },
-  tabText: { fontSize: 14, fontWeight: '500', textAlign: 'center' },
   readout: {
     fontSize: 40,
     textAlign: 'center',
@@ -233,8 +179,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
   },
-  cancel: { flex: 1, borderWidth: 1 },
-  act: { flex: 2 },
+  cancel: { borderWidth: 1 },
+  act: { flex: 1, borderWidth: 1 },
   disabled: { opacity: 0.4 },
   buttonText: { fontSize: 16, fontWeight: '500', textAlign: 'center' },
 });
