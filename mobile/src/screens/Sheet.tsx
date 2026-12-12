@@ -15,6 +15,8 @@ import type { Place } from '../navigation/stack';
 import { HpSheet } from '../sheet/HpSheet';
 import { createSheetStore, type SheetStore } from '../sheet/sheetStore';
 import { PinnedBlock } from '../sheet/PinnedBlock';
+import { StatusRow } from '../sheet/StatusRow';
+import { StatusSheet } from '../sheet/StatusSheet';
 import { ViewTabs, type ViewName } from '../sheet/ViewTabs';
 import { useAppearance } from '../ui/appearance';
 import { BottomStrip } from '../ui/BottomStrip';
@@ -77,7 +79,8 @@ function Loaded({
   const [width, setWidth] = useState(0);
   const pager = useRef<ScrollViewInstance>(null);
   const reduced = useReducedMotion();
-  const [hpOpen, setHpOpen] = useState(false);
+  const [prompt, setPrompt] = useState<'hp' | 'status' | null>(null);
+  const close = () => setPrompt(null);
   const views: ViewName[] = ['actions'];
   if (sheet.spells.length > 0) {
     views.push('spells');
@@ -98,7 +101,8 @@ function Loaded({
   return (
     <>
       <View style={styles.screen}>
-        <PinnedBlock sheet={sheet} store={store} openHp={() => setHpOpen(true)} />
+        <PinnedBlock sheet={sheet} store={store} openHp={() => setPrompt('hp')} />
+        <StatusRow sheet={sheet} open={() => setPrompt('status')} />
         {failed && <Notice message="error.saveSheet" retry={store.flush} />}
         <ScrollView
           ref={pager}
@@ -117,8 +121,9 @@ function Loaded({
       <BottomStrip current={{ name: 'sheet', uuid }} go={go}>
         <ViewTabs views={views} open={open} choose={choose} />
       </BottomStrip>
-      <BottomSheet visible={hpOpen} onClose={() => setHpOpen(false)}>
-        {hpOpen && <HpSheet store={store} close={() => setHpOpen(false)} />}
+      <BottomSheet visible={prompt !== null} onClose={close}>
+        {prompt === 'hp' && <HpSheet store={store} close={close} />}
+        {prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
       </BottomSheet>
     </>
   );
