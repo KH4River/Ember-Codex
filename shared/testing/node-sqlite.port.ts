@@ -3,15 +3,19 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { DatabasePort, DatabaseStatement } from '../db/DatabasePort';
 
 /**
- * A DatabasePort backed by an in-memory node:sqlite database. Test-only, and
- * outside angular/src because the app build compiles every non-spec .ts under
+ * A DatabasePort backed by a node:sqlite database, in memory unless given a
+ * file. Test-only, and outside angular/src because the app build compiles every non-spec .ts under
  * src with "types": [], so a helper importing node:sqlite cannot sit there.
  * Specs get the same DatabasePort the app runs, with a different engine
  * underneath.
  */
 export class NodeSqlitePort implements DatabasePort {
-  private readonly db = new DatabaseSync(':memory:');
+  private readonly db: DatabaseSync;
   private readonly bind = (params: readonly unknown[]) => params as unknown as SQLInputValue[];
+
+  constructor(path = ':memory:') {
+    this.db = new DatabaseSync(path);
+  }
 
   async open(): Promise<void> {
     // Per connection. The runner repeats it before the first transaction,

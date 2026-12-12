@@ -2450,14 +2450,9 @@ async function readRollLog(
   port: DatabasePort,
   characterId: number,
 ): Promise<CharacterRollLogEntry[]> {
-  // Expired rows are session history with no owner left; drop them when the
-  // sheet opens so a long-lived database does not accumulate them.
+  // Expired rows are only hidden here, so opening a sheet writes nothing. The
+  // next save removes them.
   const cutoff = new Date(Date.now() - ROLL_LOG_TTL_MS).toISOString();
-  await port.run(
-    `DELETE FROM character_roll_log
-      WHERE character_id = ? AND julianday(created_at) < julianday(?)`,
-    [characterId, cutoff],
-  );
   const rows = await port.all<{
     id: number;
     createdAt: string;

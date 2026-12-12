@@ -41,139 +41,158 @@ import { exportBundle, restoreBundle } from './backupBundle';
 
 import type { DatabaseApi } from './DatabaseApi';
 
-/** The one implementation of the renderer contract. Electron main and the
- *  mobile worker both call it with their own DatabasePort, so the behaviour is
- *  the same on both shells. */
-export function createDatabaseApi(port: () => Promise<DatabasePort>): DatabaseApi {
+type Port = () => Promise<DatabasePort>;
+
+/** The one implementation of the renderer contract. Every shell calls it with
+ *  its own ports, so the behaviour is the same on all of them. A shell with one
+ *  connection passes only the writer. */
+export function createDatabaseApi(
+  writer: Port,
+  reader: Port = writer,
+  bulk: Port = writer,
+): DatabaseApi {
+  /** On a connection of its own an export reads inside one transaction, so a
+   *  save made while it runs is not mixed into it. */
+  async function exporting<T>(read: (port: DatabasePort) => Promise<T>): Promise<T> {
+    const port = await bulk();
+    if (port === (await writer())) return read(port);
+    await port.exec('BEGIN');
+    try {
+      return await read(port);
+    } finally {
+      await port.exec('COMMIT');
+    }
+  }
+
   return {
     async listAbilities() {
-      return listAbilities(await port());
+      return listAbilities(await reader());
     },
 
     async getSettings() {
-      return readSettings(await port());
+      return readSettings(await reader());
     },
 
     async setUiLocale(locale) {
       if (!isLocale(locale)) throw new TypeError('unknown UI locale');
-      await writeUiLocale(await port(), locale);
+      await writeUiLocale(await writer(), locale);
     },
 
     async setUiScheme(scheme) {
       if (!isScheme(scheme)) throw new TypeError('unknown UI scheme');
-      await writeUiScheme(await port(), scheme);
+      await writeUiScheme(await writer(), scheme);
     },
 
     async setUiAccent(accent) {
       if (!isAccent(accent)) throw new TypeError('unknown UI accent');
-      await writeUiAccent(await port(), accent);
+      await writeUiAccent(await writer(), accent);
     },
 
     async setRollPreference(kind, preference) {
       if (!isRollKind(kind) || !isAdvantagePreference(preference)) {
         throw new TypeError('unknown advantage preference');
       }
-      await writeRollPreference(await port(), kind, preference);
+      await writeRollPreference(await writer(), kind, preference);
     },
 
     async listPacks() {
-      return listPacks(await port());
+      return listPacks(await reader());
     },
 
     async importPack(contents, options, onProgress) {
-      return importPackResult(await port(), contents, options, onProgress);
+      return importPackResult(await writer(), contents, options, onProgress);
     },
 
     async exportPack(slug, locale) {
-      return exportPack(await port(), slug, serverTranslator(locale));
+      return exporting((port) => exportPack(port, slug, serverTranslator(locale)));
     },
 
     async importTranslation(contents, locale) {
-      return importTranslation(await port(), contents, locale);
+      return importTranslation(await writer(), contents, locale);
     },
 
     async applyContentLanguage(locale) {
-      return applyContentLanguage(await port(), locale);
+      return applyContentLanguage(await writer(), locale);
     },
 
     async removePack(slug, locale) {
-      return removePack(await port(), slug, serverTranslator(locale));
+      return removePack(await writer(), slug, serverTranslator(locale));
     },
 
     async listCharacters() {
-      return listCharacters(await port());
+      return listCharacters(await reader());
     },
 
     async loadCharacter(uuid) {
-      return (await loadCharacter(await port(), uuid)) ?? null;
+      return (await loadCharacter(await reader(), uuid)) ?? null;
     },
 
     async loadSheet(uuid) {
-      return (await loadSheet(await port(), uuid)) ?? null;
+      return (await loadSheet(await reader(), uuid)) ?? null;
     },
 
     async saveCombatState(uuid, state) {
-      await saveCombatState(await port(), uuid, state);
+      await saveCombatState(await writer(), uuid, state);
     },
 
     async saveCharacter(character, locale) {
-      return saveCharacter(await port(), character, {}, serverTranslator(locale));
+      return saveCharacter(await writer(), character, {}, serverTranslator(locale));
     },
 
     async createCustomItem(input, locale) {
-      return createCustomItem(await port(), input, serverTranslator(locale));
+      return createCustomItem(await writer(), input, serverTranslator(locale));
     },
 
     async listItemFormOptions() {
-      return readItemFormOptions(await port());
+      return readItemFormOptions(await reader());
     },
 
     async deleteCharacter(uuid) {
-      return deleteCharacter(await port(), uuid);
+      return deleteCharacter(await writer(), uuid);
     },
 
     async exportCharacter(uuid, locale) {
-      return exportCharacter(await port(), uuid, locale);
+      return exporting((port) => exportCharacter(port, uuid, locale));
     },
 
     async importCharacter(contents, options) {
-      return importCharacterResult(await port(), contents, options);
+      return importCharacterResult(await writer(), contents, options);
     },
 
     async exportBundle() {
-      return exportBundle(await port());
+      return exporting(exportBundle);
     },
 
     async restoreBundle(contents, locale) {
-      return restoreBundle(await port(), contents, locale);
+      return restoreBundle(await writer(), contents, locale);
     },
 
     async listOrigins() {
-      return listOrigins(await port());
+      return listOrigins(await reader());
     },
 
     async listClasses() {
-      return listClasses(await port());
+      return listClasses(await reader());
     },
 
     async listCreationContent() {
-      return listCreationContent(await port());
+      return listCreationContent(await reader());
     },
 
     async listPremades() {
-      return listPremades(await port());
+      return listPremades(await reader());
     },
 
     async listClassOptions(classRef) {
-      return listClassOptions(await port(), classRef);
+      return listClassOptions(await reader(), classRef);
     },
 
     async getSpeciesDetail(speciesRef) {
-      return getSpeciesDetail(await port(), speciesRef);
+      return getSpeciesDetail(await reader(), speciesRef);
     },
 
     async sqliteVersion() {
-      return sqliteVersion(await port());
+      return sqliteVersion(await reader());
     },
   };
 }
