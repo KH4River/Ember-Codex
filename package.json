@@ -22,6 +22,7 @@
     "e2e": "playwright test",
     "generate:migrations": "node tools/generate-migrations.mjs",
     "generate:srd": "node tools/generate-srd-pack.mjs",
+    "mobile:check": "npm --prefix mobile run check",
     "watch": "cd angular && ng build --watch --configuration development",
     "test": "npm run test:angular && npm run test:node",
     "test:angular": "cd angular && ng test",
