@@ -8,7 +8,32 @@ import { nodeConnection } from '../testing/node-connection';
 import { createDatabase } from './createDatabase';
 import { OpSqlitePort, type SqlConnection } from './OpSqlitePort';
 
-const memoryPort = () => new OpSqlitePort(() => nodeConnection());
+let directory: string;
+let files = 0;
+let opened: OpSqlitePort[] = [];
+
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'ember-boot-'));
+});
+
+// Windows keeps a database file until its connections close.
+afterEach(async () => {
+  await Promise.all(opened.map((port) => port.close()));
+  opened = [];
+  rmSync(directory, { recursive: true, force: true });
+});
+
+const freshPath = () => join(directory, `${++files}.db`);
+function portOn(path: string): OpSqlitePort {
+  const port = new OpSqlitePort(() => nodeConnection(path));
+  opened.push(port);
+  return port;
+}
+
+/** Three connections to one file, as the app opens them. */
+function portsOn(path: string, writer: DatabasePort = portOn(path)) {
+  return { writer, reader: portOn(path), bulk: portOn(path) };
+}
 
 /** Fails the 20th write once, which lands inside the SRD import. */
 function failingOnce(port: DatabasePort): DatabasePort {
@@ -68,7 +93,7 @@ async function contentCounts(port: DatabasePort) {
 
 describe('createDatabase', () => {
   it('boots to the bundled packs and finishes the progress bar', async () => {
-    const database = createDatabase(memoryPort(), 'en');
+    const database = createDatabase(portsOn(freshPath()), 'en');
     const frames: ImportProgress[] = [];
 
     await database.boot((progress) => frames.push(progress));
@@ -81,28 +106,37 @@ describe('createDatabase', () => {
   });
 
   it('boots again after a failed boot', async () => {
-    const cleanPort = memoryPort();
-    await createDatabase(cleanPort, 'en').boot();
-    const port = memoryPort();
-    const database = createDatabase(failingOnce(port), 'en');
+    const clean = portsOn(freshPath());
+    await createDatabase(clean, 'en').boot();
+    const path = freshPath();
+    const port = portOn(path);
+    const database = createDatabase(portsOn(path, failingOnce(port)), 'en');
 
     await expect(database.boot()).rejects.toThrow('disk full');
     await database.boot();
 
-    expect(await contentCounts(port)).toEqual(await contentCounts(cleanPort));
+    expect(await contentCounts(port)).toEqual(await contentCounts(clean.writer));
+  });
+
+  it('boots again after a reader failed to open', async () => {
+    let failures = 1;
+    const path = freshPath();
+    const reader = new OpSqlitePort(() => {
+      if (failures-- > 0) {
+        throw new Error('cannot open');
+      }
+      return nodeConnection(path);
+    });
+    opened.push(reader);
+    const database = createDatabase({ ...portsOn(path), reader }, 'en');
+
+    await expect(database.boot()).rejects.toThrow('cannot open');
+    await database.boot();
+
+    expect(await database.api.listPacks()).toHaveLength(3);
   });
 
   describe('killed during the first seed', () => {
-    let directory: string;
-
-    beforeEach(() => {
-      directory = mkdtempSync(join(tmpdir(), 'ember-boot-'));
-    });
-
-    afterEach(() => {
-      rmSync(directory, { recursive: true, force: true });
-    });
-
     const atStatement = (target: number) => {
       let seen = 0;
       return () => ++seen === target;
@@ -127,18 +161,18 @@ describe('createDatabase', () => {
     ])(
       'seeds to a complete database when killed %s',
       async (_label, dies) => {
-        const path = join(directory, 'killed.db');
+        const path = freshPath();
         const { wrapped, death } = killable(nodeConnection(path), dies());
-        void createDatabase(new OpSqlitePort(() => wrapped), 'en').boot();
+        void createDatabase(portsOn(path, new OpSqlitePort(() => wrapped)), 'en').boot();
         await death;
         wrapped.close();
 
-        const port = new OpSqlitePort(() => nodeConnection(path));
-        await createDatabase(port, 'en').boot();
-        const cleanPort = memoryPort();
-        await createDatabase(cleanPort, 'en').boot();
+        const port = portOn(path);
+        await createDatabase(portsOn(path, port), 'en').boot();
+        const clean = portsOn(freshPath());
+        await createDatabase(clean, 'en').boot();
 
-        expect(await contentCounts(port)).toEqual(await contentCounts(cleanPort));
+        expect(await contentCounts(port)).toEqual(await contentCounts(clean.writer));
         await port.close();
       },
       30_000

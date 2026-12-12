@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { nodeConnection } from '../testing/node-connection';
 import { createDatabase } from '../data/createDatabase';
 import { OpSqlitePort } from '../data/OpSqlitePort';
@@ -6,9 +10,17 @@ import { createGapMeter } from './gapMeter';
 import { ensureBenchCharacter, measureDuring } from './measurements';
 
 describe('device measurements', () => {
-  const database = createDatabase(new OpSqlitePort(() => nodeConnection()), 'en');
+  const directory = mkdtempSync(join(tmpdir(), 'ember-dev-'));
+  const port = () => new OpSqlitePort(() => nodeConnection(join(directory, 'dev.db')));
+  const ports = { writer: port(), reader: port(), bulk: port() };
+  const database = createDatabase(ports, 'en');
 
   beforeAll(() => database.boot(), 60_000);
+
+  afterAll(async () => {
+    await Promise.all(Object.values(ports).map((open) => open.close()));
+    rmSync(directory, { recursive: true, force: true });
+  });
 
   it('builds a bench pack the importer accepts', async () => {
     const result = await database.api.importPack(benchPack(50));
