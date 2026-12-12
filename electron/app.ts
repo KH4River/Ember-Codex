@@ -98,28 +98,30 @@ const waitForDevServer = async (url: string, timeoutMs: number): Promise<boolean
   return false;
 };
 
-const showSplash = (win: BrowserWindow, hint?: string): void => {
+const showSplash = (win: BrowserWindow, hint?: string): Promise<void> => {
   const t = mainTranslate();
   const url = `data:text/html;charset=utf-8,${encodeURIComponent(
     splashHtml(hint ?? t({ key: 'splash.starting' }), t({ key: 'splash.loading' })),
   )}`;
-  void win.loadURL(url);
+  return win.loadURL(url);
 };
 
 /**
  * Waits for `ng serve` to answer before navigating, so the splash stays on
- * screen instead of a failed navigation. The window is already visible by the
- * time this runs, and Chromium keeps the splash painted until the dev server
- * document commits.
+ * screen instead of a failed navigation. Chromium keeps the splash painted
+ * until the dev server document commits. The splash finishes loading first: a
+ * second navigation that starts while it is still in flight can be rejected as
+ * aborted, which a server that is already up makes likely.
  */
 const loadDevServer = async (win: BrowserWindow): Promise<void> => {
+  await showSplash(win);
   const up = await waitForDevServer(DEV_SERVER_URL, DEV_SERVER_TIMEOUT_MS);
   if (win.isDestroyed()) {
     return;
   }
   if (!up) {
     console.error(`gave up waiting for ${DEV_SERVER_URL} -- is "npm run serve" running?`);
-    showSplash(win, mainTranslate()({ key: 'splash.devServerFailed' }));
+    void showSplash(win, mainTranslate()({ key: 'splash.devServerFailed' }));
     return;
   }
   try {
@@ -127,7 +129,7 @@ const loadDevServer = async (win: BrowserWindow): Promise<void> => {
   } catch (error) {
     console.error(`could not load ${DEV_SERVER_URL}`, error);
     if (!win.isDestroyed()) {
-      showSplash(win, mainTranslate()({ key: 'splash.loadFailed' }));
+      void showSplash(win, mainTranslate()({ key: 'splash.loadFailed' }));
     }
   }
 };
@@ -169,13 +171,12 @@ const createWindow = () => {
     void win.loadFile(index).catch((error) => {
       console.error('could not load the packaged app', error);
       if (!win.isDestroyed()) {
-        showSplash(win, mainTranslate()({ key: 'splash.loadFailed' }));
+        void showSplash(win, mainTranslate()({ key: 'splash.loadFailed' }));
       }
     });
     return;
   }
   console.log(`waiting for the dev server at ${DEV_SERVER_URL}`);
-  showSplash(win);
   void loadDevServer(win);
 };
 
