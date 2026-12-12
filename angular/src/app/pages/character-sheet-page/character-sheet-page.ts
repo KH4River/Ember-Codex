@@ -29,7 +29,6 @@ import {
   durationRoundsFromProse,
   durationToRounds,
   nextTurn,
-  resetDeathSaves,
   resolveDeathSave,
   resourceMax,
   rollD20,
@@ -71,7 +70,6 @@ import type {
   ActionDetail,
   ActionStep,
   ActiveEffect,
-  CharacterActionUse,
   EffectRollScope,
   RestTrigger,
   SheetData,
@@ -81,7 +79,6 @@ import type {
   SheetActionReroll,
   SheetFeatureContent,
   SheetMetamagicContent,
-  SheetSlotRestore,
   SheetSpellContent,
   SkillSummary,
 } from '@/models/Sheet';
@@ -163,17 +160,14 @@ import {
 } from '@/characters/sheetText';
 import {
   adjustResource,
-  recovered,
   regain,
   resourceContext,
   resourceMax as sheetResourceMax,
   setResourceMax,
-  slotBudget,
   spend,
   spendAmmunition,
   spendSlot,
   spendUse,
-  stepAmount,
 } from '@/characters/sheetResources';
 import {
   adjustDeathSave,
@@ -184,6 +178,18 @@ import {
   withHealing,
   withRegained,
 } from '@/characters/sheetHp';
+import { withoutConcentration } from '@/characters/sheetCombat';
+import {
+  healFromHitDice,
+  longRest,
+  markActionUsed,
+  restActions,
+  restActionUsed,
+  rollHitDice,
+  runRestAction,
+  shortRest,
+  spentAfter,
+} from '@/characters/sheetRest';
 import { appendLogs, logMessage } from '@/characters/sheetLog';
 
 /** The local sheet. It rolls what the content declares and tracks the state a
@@ -1110,7 +1116,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
         rollLog: this.appendLogs(current.rollLog, outcome.entries),
       };
       for (const cost of action.costs) next = this.applyCost(next, cost);
-      return { ...next, actionUses: this.markActionUsed(next.actionUses, action) };
+      return { ...next, actionUses: markActionUsed(next, action) };
     });
   }
 
@@ -2012,7 +2018,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
    *  expiry kinds tick in the same press. There is no party list to advance,
    *  so the counter is the player's own turn number. */
   endTurn(): void {
-    this.usedTurn.set(new Set());
+    this.clearSpent('endTurn');
     this.update((sheet) => {
       const ended = tickEffects(sheet.activeEffects, 'turn_end');
       const started = tickEffects(ended.remaining, 'turn_start');
@@ -2109,111 +2115,25 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** A hit die heals its roll plus CON, never below zero. */
   private spendHitDice(count: number): void {
-    const sides = this.hitDieSize();
-    const constitution = this.conModifier();
-    const dice: RollDie[] = [];
-    let healed = 0;
-    for (let index = 0; index < count; index += 1) {
-      const value = randomFace(sides, Math.random);
-      dice.push({ sides, value });
-      healed += Math.max(0, value + constitution);
-    }
+    const { dice, healed } = rollHitDice(count, this.hitDieSize(), this.conModifier(), Math.random);
     this.showRoll(this.rollCard({ key: 'sheet.log.hitDice', values: { count } }, dice, healed));
-    this.update((sheet) => ({
-      ...sheet,
-      character: {
-        ...sheet.character,
-        hp: {
-          ...sheet.character.hp,
-          current: Math.min(sheet.character.hp.max, sheet.character.hp.current + healed),
-        },
-      },
-      rollLog: this.appendLogs(sheet.rollLog, [
-        this.logMessage({ key: 'sheet.log.hitDice', values: { count } }, 'other'),
-      ]),
-    }));
+    this.update((sheet) => healFromHitDice(sheet, count, healed, this.t, Date.now));
   }
 
   shortRest(): void {
-    this.usedTurn.set(new Set());
-    this.usedRest.set(new Set());
-    this.update((sheet) => {
-      const context = this.resourceContext();
-      return {
-        ...sheet,
-        character: {
-          ...sheet.character,
-          rests: {
-            ...sheet.character.rests,
-            short: sheet.character.rests.short + 1,
-          },
-        },
-        resources: sheet.resources.map((resource) => ({
-          ...resource,
-          spent: recovered(resource, 'short_rest', context),
-          shortRestGeneration: resource.shortRestGeneration + 1,
-        })),
-        uses: sheet.uses.map((use) => ({
-          ...use,
-          shortRestGeneration: use.shortRestGeneration + 1,
-        })),
-        spellSlots: sheet.spellSlots.map((slot) =>
-          slot.pool === 'pact'
-            ? { ...slot, spent: 0, shortRestGeneration: slot.shortRestGeneration + 1 }
-            : slot,
-        ),
-      };
-    });
+    this.clearSpent('shortRest');
+    this.update((sheet) => shortRest(sheet));
   }
 
   longRest(): void {
-    this.usedTurn.set(new Set());
-    this.usedRest.set(new Set());
-    this.update((sheet) => {
-      const context = this.resourceContext();
-      return {
-        ...sheet,
-        character: {
-          ...sheet.character,
-          rests: {
-            ...sheet.character.rests,
-            long: sheet.character.rests.long + 1,
-          },
-          hp: {
-            ...sheet.character.hp,
-            current: sheet.character.hp.max,
-            temp: 0,
-          },
-        },
-        resources: sheet.resources.map((resource) => ({
-          ...resource,
-          spent: recovered(resource, 'long_rest', context),
-          longRestGeneration: resource.longRestGeneration + 1,
-        })),
-        uses: sheet.uses.map((use) => ({
-          ...use,
-          usesSpent: 0,
-          longRestGeneration: use.longRestGeneration + 1,
-        })),
-        spellSlots: sheet.spellSlots.map((slot) => ({
-          ...slot,
-          spent: 0,
-          longRestGeneration: slot.longRestGeneration + 1,
-        })),
-        concentration: null,
-        combat: withDeathSaves(sheet.combat, resetDeathSaves()),
-        activeEffects: withoutConcentration(
-          sheet.activeEffects.filter(
-            (effect) =>
-              effect.durationKind !== 'until_rest' && effect.durationKind !== 'rounds',
-          ),
-          sheet.concentration,
-        ),
-        rollLog: this.appendLogs(sheet.rollLog, [
-          this.logMessage({ key: 'sheet.log.longRest' }, 'other'),
-        ]),
-      };
-    });
+    this.clearSpent('longRest');
+    this.update((sheet) => longRest(sheet, this.t, Date.now));
+  }
+
+  private clearSpent(event: 'endTurn' | 'shortRest' | 'longRest'): void {
+    const next = spentAfter(event, { turn: this.usedTurn(), rest: this.usedRest() });
+    this.usedTurn.set(next.turn);
+    this.usedRest.set(next.rest);
   }
 
   /** The numbers a recovery term needs, from the same sheet the pools use. */
@@ -2232,86 +2152,20 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** The features a rest can run. */
   restActions(trigger: RestTrigger): ActionDetail[] {
-    return this.sheet()?.actions.filter((action) => action.trigger === trigger) ?? [];
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return restActions(sheet, trigger);
   }
 
   restActionUsed(action: ActionDetail): boolean {
     const sheet = this.sheet();
-    if (sheet === null || action.oncePer === null || action.oncePer === undefined) return false;
-    const use = sheet.actionUses.find((entry) => entry.action === action.ref);
-    if (use === undefined) return false;
-    if (action.oncePer === 'short_rest') {
-      return use.shortRestGeneration >= sheet.character.rests.short;
-    }
-    return use.longRestGeneration >= sheet.character.rests.long;
+    if (sheet === null) return false;
+    return restActionUsed(sheet, action);
   }
 
-  /** A rest feature that restores points or slots. It never rolls; the player
-   *  presses it from the rest card and the counters move. */
   runRestAction(action: ActionDetail): void {
     if (this.restActionUsed(action)) return;
-    this.update((sheet) => {
-      const context = this.resourceContext();
-      let next = sheet;
-      for (const step of action.steps) {
-        if (step.kind === 'regain' && step.resource !== null) {
-          next = adjustResource(next, step.resource, -stepAmount(step, context));
-        }
-        if (step.kind === 'spend' && step.resource !== null) {
-          next = adjustResource(next, step.resource, step.amount ?? 1);
-        }
-      }
-      if (action.slotRestore !== null && action.slotRestore !== undefined) {
-        next = this.restoreSlots(next, action.slotRestore);
-      }
-      return { ...next, actionUses: this.markActionUsed(next.actionUses, action) };
-    });
-  }
-
-  private markActionUsed(
-    uses: readonly CharacterActionUse[],
-    action: ActionDetail,
-  ): CharacterActionUse[] {
-    const sheet = this.sheet();
-    if (sheet === null || action.oncePer === null || action.oncePer === undefined) {
-      return [...uses];
-    }
-    const existing = uses.find((entry) => entry.action === action.ref);
-    const next: CharacterActionUse = {
-      action: action.ref,
-      shortRestGeneration: existing?.shortRestGeneration ?? 0,
-      longRestGeneration: existing?.longRestGeneration ?? 0,
-    };
-    if (action.oncePer === 'short_rest') {
-      next.shortRestGeneration = sheet.character.rests.short;
-    } else {
-      next.longRestGeneration = sheet.character.rests.long;
-    }
-    return [...uses.filter((entry) => entry.action !== action.ref), next];
-  }
-
-  /** Restores the highest slots the budget allows. The pips stay editable, so
-   *  a player who wanted a lower slot can move it back. */
-  private restoreSlots(sheet: SheetData, restore: SheetSlotRestore): SheetData {
-    const context = this.resourceContext();
-    const maxima = sheet.spellSlotMax.filter((entry) => entry.pool === restore.pool);
-    let budget = slotBudget(restore, maxima, context);
-    const spends = sheet.spellSlots.map((entry) => ({ ...entry }));
-    const levels = maxima
-      .map((entry) => entry.level)
-      .filter((level) => restore.maxSlotLevel === null || level <= restore.maxSlotLevel)
-      .sort((left, right) => right - left);
-    for (const level of levels) {
-      const row = spends.find(
-        (entry) => entry.pool === restore.pool && entry.slotLevel === level,
-      );
-      if (row === undefined) continue;
-      const count = Math.min(row.spent, Math.floor(budget / level));
-      if (count <= 0) continue;
-      budget -= count * level;
-      row.spent = Math.max(0, row.spent - count);
-    }
-    return { ...sheet, spellSlots: spends };
+    this.update((sheet) => runRestAction(sheet, action));
   }
 
   // ---- concentration ----
@@ -3578,17 +3432,6 @@ function withDc(
 ): string | null {
   if (dc === null) return detail;
   return join(t({ key: 'sheet.dcOnly', values: { dc } }), detail);
-}
-
-/** An effect that needed concentration ends with it. */
-function withoutConcentration(
-  effects: readonly ActiveEffect[],
-  concentration: { name: string } | null,
-): ActiveEffect[] {
-  if (concentration === null) return [...effects];
-  return effects.filter(
-    (effect) => !(effect.concentration && effect.name === concentration.name),
-  );
 }
 
 /** An effect step that names a condition adds it to the tracked list with the
