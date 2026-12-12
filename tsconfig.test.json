@@ -15,5 +15,5 @@
     "noEmit": true,
     "types": ["vitest/globals", "node"]
   },
-  "include": ["shared/**/*.spec.ts", "electron/**/*.spec.ts"]
+  "include": ["shared/**/*.spec.ts", "electron/**/*.spec.ts", "mobile/src/**/*.spec.ts"]
 }
