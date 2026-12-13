@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { spellStep } from '../../../shared/characters/sheetPlay';
+import { damageLabel } from '../../../shared/characters/sheetText';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import type { RollFlow } from './rollFlow';
@@ -20,7 +21,7 @@ export function CastSheet({
   flow: RollFlow;
   close: () => void;
 }) {
-  const { palette, t } = useAppearance();
+  const { palette, t, translate } = useAppearance();
   const types = cast.spell.damageTypeChoices ?? [];
   const [slot, setSlot] = useState(() => castLevelFor(cast.castLevels, level));
   const [type, setType] = useState(types[0] ?? null);
@@ -33,6 +34,7 @@ export function CastSheet({
   function confirm() {
     const play = spellStep(cast.action, cast.spell.level, slot, type);
     close();
+    if (type !== null) flow.chooseDamageType(cast.action.ref, type);
     if (play !== null) flow.start(play);
   }
 
@@ -56,7 +58,7 @@ export function CastSheet({
           title={t('sheet.metamagic.damageType')}
           options={types}
           chosen={type}
-          text={(each) => each}
+          text={(each) => damageLabel(each, translate)}
           choose={setType}
         />
       )}

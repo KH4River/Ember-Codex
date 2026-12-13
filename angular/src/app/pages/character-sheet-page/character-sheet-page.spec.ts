@@ -1024,6 +1024,55 @@ describe('CharacterSheetPage', () => {
     ).toBe(1);
   });
 
+  it('keeps the chosen damage type on the Actions damage button, and names it', () => {
+    open();
+    const hit = step({ damage: [{ dice: '3d8', type: 'acid' }] });
+    const orb = action({
+      ref: 'spell:test/orb:test/mage',
+      name: text('Orb'),
+      source: 'spell',
+      ownerKind: 'spell',
+      owner: 'test/orb',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+      steps: [hit],
+    });
+    const chosen = spell({
+      ref: 'test/orb',
+      name: 'Orb',
+      classRef: 'test/mage',
+      damageTypeChoices: ['acid', 'fire'],
+    });
+    component.sheet.set(
+      sheetWith({
+        classes: [
+          {
+            ref: 'test/mage',
+            name: 'Mage',
+            level: 1,
+            hitDie: 6,
+            spellcastingAbility: 'INT',
+          } as never,
+        ],
+        spells: [chosen],
+        actions: [orb],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
+      }),
+    );
+    show('spells');
+
+    const options = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.damage-type-select option'),
+    ).map((option) => (option.textContent ?? '').trim());
+    expect(options).toEqual(['Acid', 'Fire']);
+
+    component.setDamageType(chosen, 'fire');
+    component.rollDamage(orb, hit);
+
+    const log = JSON.stringify(component.sheet()?.rollLog);
+    expect([log.includes('Fire'), log.includes('Acid')]).toEqual([true, false]);
+  });
+
   it('casts with a Metamagic option without changing the spell', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();

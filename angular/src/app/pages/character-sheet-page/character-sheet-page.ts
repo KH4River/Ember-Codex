@@ -993,7 +993,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   rollDamage(action: ActionDetail, step: ActionStep): void {
     const sheet = this.sheet();
     if (sheet === null) return;
-    const outcome = damageOutcome(sheet, action, step, this.spentNow(), this.rollEnv());
+    const cast = castAt(action, step, null, this.selectedDamageTypeFor(action));
+    const outcome = damageOutcome(sheet, cast.action, cast.step, this.spentNow(), this.rollEnv());
     this.commitSpent(outcome.spent);
     if (outcome.display === null) return;
     this.showRoll(outcome.display);
@@ -1200,7 +1201,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const cast = level > spell.level ? spellCastAt(action, level) : action;
     const text = this.damageLines(cast).join(' + ');
     const type = this.selectedDamageTypeFor(action);
-    return type === null ? text : `${text} (${type})`;
+    return type === null ? text : `${text} (${this.damageTypeName(type)})`;
   }
 
   spellHasDamage(spell: SheetSpellContent, level: number): boolean {
@@ -1409,6 +1410,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** The types the spell itself lets the caster pick at cast time. */
   damageTypesFor(spell: SheetSpellContent): string[] {
     return spell.damageTypeChoices ?? [];
+  }
+
+  damageTypeName(type: string): string {
+    return damageLabel(type, this.t);
   }
 
   selectedDamageType(spell: SheetSpellContent): string {

@@ -8,6 +8,7 @@ import { deriveSheet, liveEffects } from '../../../shared/characters/derive';
 import type { RollDisplay } from '../../../shared/characters/sheetDice';
 import { applyDamage } from '../../../shared/characters/sheetHp';
 import {
+  castAt,
   concentrationSaveRoll,
   damageOutcome,
   deathSaveRoll,
@@ -73,6 +74,8 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
   let current: Prompt | null = null;
   /** The DCs of saves owed for damage, waiting for the open prompt. */
   const saves: number[] = [];
+  /** The damage type each spell was last cast with, by action ref. */
+  const damageTypes = new Map<string, string>();
   const listeners = new Set<() => void>();
 
   /** Shows the next owed save when nothing else is open, and tells the views. */
@@ -269,11 +272,15 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
       saves.push(concentrationSaveDc(amount));
       settle();
     },
+    chooseDamageType(ref: string, type: string): void {
+      damageTypes.set(ref, type);
+    },
     /** Damage on its own: the hit was decided by an earlier roll. */
     damageRoll(action: ActionDetail, step: ActionStep): void {
       if (idle() === null) return;
+      const cast = castAt(action, step, null, damageTypes.get(action.ref) ?? null);
       const run: Throw = (sheet, _mode, spent, rollEnv) => {
-        const outcome = damageOutcome(sheet, action, step, spent, rollEnv);
+        const outcome = damageOutcome(sheet, cast.action, cast.step, spent, rollEnv);
         const commit = (past: SheetData): SheetData => ({
           ...past,
           rollLog: appendLogs(past.rollLog, outcome.entries, rollEnv.now),

@@ -169,6 +169,18 @@ describe('rollFlow', () => {
     expect(store.state().sheet?.rollLog).toHaveLength(1);
   });
 
+  it('rolls the damage of a spell as the type it was cast with', async () => {
+    const hit = step({ damage: [{ dice: '3d8', type: 'acid' }] });
+    const orb = action({ ref: 'spell:test/orb:test/mage', steps: [hit] });
+    const { flow, store } = await opened();
+
+    flow.chooseDamageType(orb.ref, 'fire');
+    flow.damageRoll(orb, hit);
+
+    const log = JSON.stringify(store.state().sheet?.rollLog);
+    expect([log.includes('Fire'), log.includes('Acid')]).toEqual([true, false]);
+  });
+
   it('uses a reaction and ignores one that is used up', async () => {
     const parry = action({ mitigation: { operation: 'half' } as never, oncePer: 'long_rest' });
     const { flow, store } = await opened({ actions: [parry] });

@@ -1072,7 +1072,7 @@
                               (change)="setDamageType(row.spell, $any($event.target).value)"
                             >
                               @for (type of damageTypesFor(row.spell); track type) {
-                                <option [value]="type">{{ type }}</option>
+                                <option [value]="type">{{ damageTypeName(type) }}</option>
                               }
                             </select>
                           }
