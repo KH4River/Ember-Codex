@@ -1,12 +1,9 @@
 import { canAct } from '../../../shared/characters/sheetHp';
 import { attackModifier } from '../../../shared/characters/sheetRolls';
-import type { RenderText } from '../../../shared/characters/sheetText';
 import {
   actionGroups,
   actionOverrideFor,
   actionSections,
-  resourceForAction,
-  resourceText,
   type ActionSection,
 } from '../../../shared/characters/sheetViews';
 import type { AbilityCode } from '../../../shared/models/ContentPack';
@@ -74,22 +71,4 @@ function buttonUse(
   if (cast !== null && !action.steps.some((step) => step.kind === 'attack')) return 'cast';
   if (!rolls && action.steps.length > 0) return 'primary';
   return null;
-}
-
-/** The words behind a row's name: its own note, its spell, or the feature
- *  behind the pool it spends. */
-export function actionText(
-  sheet: SheetData,
-  action: ActionDetail,
-  render: RenderText
-): string | null {
-  if (action.note !== null) return render(action.note);
-  const note = action.steps.find((step) => step.kind === 'note');
-  if (note !== undefined) return render(note.label);
-  if (action.source === 'spell') {
-    return sheet.spells.find((spell) => spell.ref === action.owner)?.description ?? null;
-  }
-  const resource = resourceForAction(sheet, action);
-  if (resource === null) return null;
-  return resourceText(sheet, resource);
 }

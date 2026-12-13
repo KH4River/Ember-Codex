@@ -6,17 +6,22 @@ import { primaryStep } from '../../../shared/characters/sheetPlay';
 import { restActionUsed } from '../../../shared/characters/sheetRest';
 import { adjustResource, resourceMax } from '../../../shared/characters/sheetResources';
 import { join, rangeText, SOURCE_LABELS } from '../../../shared/characters/sheetText';
-import { actionOverrideFor, resourceForAction } from '../../../shared/characters/sheetViews';
-import type { ActionDetail, SheetData } from '../../../shared/models/Sheet';
+import {
+  actionOverrideFor,
+  actionText,
+  resourceForAction,
+} from '../../../shared/characters/sheetViews';
+import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
-import { actionText, rowButtons, type RowButtons } from './actionList';
+import { rowButtons, type RowButtons } from './actionList';
 import type { RollFlow } from './rollFlow';
 import type { SpellCast } from './spellList';
 import type { SheetStore } from './sheetStore';
 
 export type ShowText = (name: string, body: string | null) => void;
 export type OpenCast = (cast: SpellCast, level: number) => void;
+export type OpenDamage = (action: ActionDetail, steps: ActionStep[]) => void;
 
 interface Props {
   sheet: SheetData;
@@ -24,9 +29,11 @@ interface Props {
   flow: RollFlow;
   action: ActionDetail;
   openCast: OpenCast;
+  openDamage: OpenDamage;
 }
 
-/** One action: its name and reach, what it can roll, and the pool it spends. */
+/** One action: its name and reach, what it can roll, and the pool it spends.
+ *  The rolls sit in two columns of one width, so they line up down the list. */
 export function ActionRow({ showText, ...props }: Props & { showText: ShowText }) {
   const { palette, render } = useAppearance();
   const { sheet, action } = props;
@@ -46,7 +53,7 @@ export function ActionRow({ showText, ...props }: Props & { showText: ShowText }
           </Text>
           <Subtitle sheet={sheet} action={action} />
         </Pressable>
-        <Buttons {...props} />
+        <Rolls {...props} />
       </View>
       <Pips {...props} />
     </View>
@@ -69,28 +76,46 @@ function Subtitle({ sheet, action }: { sheet: SheetData; action: ActionDetail })
   return <Text style={[styles.sub, { color: palette.muted }]}>{join(...parts)}</Text>;
 }
 
-function Buttons({ sheet, flow, action, openCast }: Props) {
-  const { palette, t, translate, render } = useAppearance();
-  const { hit, dc, damage, use, cast } = rowButtons(sheet, action);
-  const name = render(action.name);
-
-  function roll() {
-    if (cast !== null) {
-      openCast(cast, cast.spell.level);
-      return;
-    }
-    const play = primaryStep(action);
-    if (play !== null) flow.start(play);
-  }
-
+/** To hit or the DC to beat in the first column, damage and Use in the second. */
+function Rolls(props: Props) {
+  // The columns grow with the text, so they keep one width at any text size.
+  const scale = useWindowDimensions().fontScale;
   return (
-    <View style={styles.buttons}>
+    <View style={styles.rolls}>
+      <View style={[styles.column, { width: 56 * scale }]}>
+        <ToHit {...props} />
+      </View>
+      <View style={[styles.column, { width: 88 * scale }]}>
+        <Damage {...props} />
+        <Use {...props} />
+      </View>
+    </View>
+  );
+}
+
+/** Rolls the action's first step, asking about the spell first when it must. */
+function rollPrimary({ sheet, flow, action, openCast }: Props): void {
+  const { cast } = rowButtons(sheet, action);
+  if (cast !== null) {
+    openCast(cast, cast.spell.level);
+    return;
+  }
+  const play = primaryStep(action);
+  if (play !== null) flow.start(play);
+}
+
+function ToHit(props: Props) {
+  const { palette, t, render } = useAppearance();
+  const { hit, dc } = rowButtons(props.sheet, props.action);
+  const name = render(props.action.name);
+  return (
+    <>
       {hit !== null && (
         <Button
           tone="tonal"
           text={signed(hit)}
           label={`${t('sheet.column.attack')}: ${name} ${signed(hit)}`}
-          onPress={roll}
+          onPress={() => rollPrimary(props)}
         />
       )}
       {dc !== null && (
@@ -98,15 +123,44 @@ function Buttons({ sheet, flow, action, openCast }: Props) {
           {join(t('sheet.dcOnly', { dc: dc.dc }), dc.ability)}
         </Text>
       )}
-      {damage.map((step, index) => (
-        <Button
-          key={index}
-          tone="outlined"
-          text={damageForStep(step)}
-          label={`${t('sheet.column.damage')}: ${name} ${damageForStep(step)}`}
-          onPress={() => flow.damageRoll(action, step)}
-        />
-      ))}
+    </>
+  );
+}
+
+/** One button however many damage rolls there are: with more than one it names
+ *  them all and asks which. */
+function Damage({ sheet, flow, action, openDamage }: Props) {
+  const { t, render } = useAppearance();
+  const { damage } = rowButtons(sheet, action);
+  if (damage.length === 0) return null;
+  const dice = damage.map(damageForStep);
+
+  function press() {
+    if (damage.length > 1) {
+      openDamage(action, damage);
+      return;
+    }
+    flow.damageRoll(action, damage[0]);
+  }
+
+  return (
+    <Button
+      tone="outlined"
+      text={dice.join('\n')}
+      label={`${t('sheet.column.damage')}: ${render(action.name)} ${dice.join(', ')}`}
+      onPress={press}
+    />
+  );
+}
+
+function Use(props: Props) {
+  const { sheet, flow, action } = props;
+  const { t, translate, render } = useAppearance();
+  const { use } = rowButtons(sheet, action);
+  const name = render(action.name);
+  const roll = () => rollPrimary(props);
+  return (
+    <>
       {use === 'reaction' && (
         <Button
           tone="tonal"
@@ -126,7 +180,7 @@ function Buttons({ sheet, flow, action, openCast }: Props) {
       {(use === 'override' || use === 'primary') && (
         <UseButton use={use} name={name} run={{ override: () => flow.override(action), roll }} />
       )}
-    </View>
+    </>
   );
 }
 
@@ -200,19 +254,14 @@ function Pips({ sheet, store, action }: Props) {
 
 const styles = StyleSheet.create({
   row: { borderTopWidth: 1, paddingVertical: 4 },
-  main: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // At large text sizes the two columns take a line of their own.
+  main: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   named: { flex: 1, minHeight: 56, justifyContent: 'center' },
   name: { fontSize: 14, fontWeight: '500' },
   sub: { fontSize: 12 },
-  buttons: {
-    flexShrink: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: 8,
-  },
-  dc: { fontSize: 14, fontVariant: ['tabular-nums'] },
+  rolls: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
+  column: { gap: 8 },
+  dc: { fontSize: 14, textAlign: 'center', fontVariant: ['tabular-nums'] },
   pips: { flexDirection: 'row', flexWrap: 'wrap' },
   target: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   pip: { width: 20, height: 20, borderRadius: 10, borderWidth: 2 },

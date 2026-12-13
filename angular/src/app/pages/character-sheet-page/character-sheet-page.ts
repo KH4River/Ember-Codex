@@ -87,6 +87,7 @@ import {
   passiveRows,
   resourceForAction,
   resourceText,
+  actionText,
   slotLevels,
   slotRows,
   spellActionFor,
@@ -1128,14 +1129,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** A standard action's name opens its rule text; the sentence lives on the
    *  action's note, or on the note step that makes it a mention. */
   showActionInfo(action: ActionDetail): void {
-    const step = action.steps.find((entry) => entry.kind === 'note');
-    let description = '';
-    if (action.note !== null) {
-      description = this.display(action.note);
-    } else if (step !== undefined) {
-      description = this.display(step.label);
-    }
-    this.conditionInfo.set({ name: this.display(action.name), description });
+    const sheet = this.sheet();
+    if (sheet === null) return;
+    const description = actionText(sheet, action, (message) => this.display(message));
+    this.conditionInfo.set({ name: this.display(action.name), description: description ?? '' });
   }
 
   setSpellFilter(level: number | null): void {

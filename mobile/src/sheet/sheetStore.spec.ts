@@ -110,6 +110,28 @@ describe('sheet store', () => {
     expect(api.saves.map((save) => save.hp.current)).toEqual([9]);
   });
 
+  it('drops a failed save that a newer one has overtaken', async () => {
+    const api = fakeApi();
+    const calls: { state: SheetCombatSave; done: () => void; fail: () => void }[] = [];
+    api.saveCombatState = (_uuid: string, state: SheetCombatSave) =>
+      new Promise<void>((done, reject) => {
+        calls.push({ state, done, fail: () => reject(new Error('disk full')) });
+      });
+    const { store } = await opened(api);
+
+    store.update(hurt);
+    await vi.advanceTimersByTimeAsync(400);
+    store.update(hurt);
+    await vi.advanceTimersByTimeAsync(400);
+    calls[0]?.fail();
+    calls[1]?.done();
+    await vi.advanceTimersByTimeAsync(0);
+    void store.flush();
+
+    expect(calls.map((call) => call.state.hp.current)).toEqual([9, 8]);
+    expect(store.state().failure).toBeNull();
+  });
+
   it('leaves no sheet and a failure for a missing character', async () => {
     const { store } = await opened(fakeApi(null));
     expect(store.state().sheet).toBeNull();

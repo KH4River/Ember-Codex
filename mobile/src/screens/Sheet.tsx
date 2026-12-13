@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 
 import { spellStep } from '../../../shared/characters/sheetPlay';
-import type { SheetData } from '../../../shared/models/Sheet';
+import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import { database } from '../data/opSqlite';
 import { ActionsView } from '../sheet/ActionsView';
+import { DamageSheet } from '../sheet/DamageSheet';
 import { TextSheet } from '../sheet/TextSheet';
 import type { Place } from '../navigation/stack';
 import { HpSheet } from '../sheet/HpSheet';
@@ -81,6 +82,7 @@ type Prompt =
   | 'status'
   | { name: string; body: string | null }
   | { cast: SpellCast; level: number }
+  | { damage: ActionDetail; steps: ActionStep[] }
   | null;
 
 function Loaded({
@@ -136,6 +138,10 @@ function Loaded({
     if (play !== null) flow.start(play);
   }
 
+  function openDamage(action: ActionDetail, steps: ActionStep[]) {
+    setPrompt({ damage: action, steps });
+  }
+
   function swiped(x: number) {
     setOpen(views[Math.round(x / width)] ?? 'actions');
   }
@@ -164,6 +170,7 @@ function Loaded({
                   flow={flow}
                   showText={showText}
                   openCast={openCast}
+                  openDamage={openDamage}
                 />
               )}
               {view === 'spells' && (
@@ -193,6 +200,12 @@ function Loaded({
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'cast' in prompt && (
           <CastSheet cast={prompt.cast} level={prompt.level} flow={flow} close={close} />
         )}
+        {rolling === null &&
+          typeof prompt === 'object' &&
+          prompt !== null &&
+          'damage' in prompt && (
+            <DamageSheet action={prompt.damage} steps={prompt.steps} flow={flow} close={close} />
+          )}
       </BottomSheet>
     </>
   );

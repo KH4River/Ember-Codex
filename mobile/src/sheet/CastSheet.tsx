@@ -24,7 +24,7 @@ export function CastSheet({
   const { palette, t, translate } = useAppearance();
   const types = cast.spell.damageTypeChoices ?? [];
   const [slot, setSlot] = useState(() => castLevelFor(cast.castLevels, level));
-  const [type, setType] = useState(types[0] ?? null);
+  const [type, setType] = useState(() => flow.damageType(cast.action.ref) ?? types[0] ?? null);
   const empty = cast.needsSlot && cast.castLevels.length === 0;
   let pool = t('sheet.slotLevel');
   if (cast.action.slotPool === 'pact') {

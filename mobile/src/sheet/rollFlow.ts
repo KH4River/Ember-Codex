@@ -291,6 +291,7 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
       saves.push(concentrationSaveDc(amount));
       settle();
     },
+    damageType: (ref: string): string | null => damageTypes.get(ref) ?? null,
     chooseDamageType(ref: string, type: string): void {
       damageTypes.set(ref, type);
     },

@@ -188,10 +188,16 @@ function Stat({
       ]}
     >
       <View style={styles.caption}>
-        <Text style={[styles.note, styles.centred, { color: palette.muted }]}>{label}</Text>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={[styles.note, styles.centred, { color: palette.muted }]}
+        >
+          {label}
+        </Text>
         {roll !== undefined && <Icon name="casino" color={palette.muted} size={12} />}
       </View>
-      <Text style={[styles.statValue, { color: palette.text }]}>{value}</Text>
+      <Text style={[styles.statValue, styles.centred, { color: palette.text }]}>{value}</Text>
     </Pressable>
   );
 }

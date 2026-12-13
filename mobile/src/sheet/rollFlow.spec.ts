@@ -182,6 +182,15 @@ describe('rollFlow', () => {
     expect([log.includes('Fire'), log.includes('Acid')]).toEqual([true, false]);
   });
 
+  it('remembers the damage type a spell was cast with', async () => {
+    const { flow } = await opened();
+
+    expect(flow.damageType('spell:test/orb:test/mage')).toBeNull();
+    flow.chooseDamageType('spell:test/orb:test/mage', 'fire');
+
+    expect(flow.damageType('spell:test/orb:test/mage')).toBe('fire');
+  });
+
   it('uses a reaction and ignores one that is used up', async () => {
     const parry = action({ mitigation: { operation: 'half' } as never, oncePer: 'long_rest' });
     const { flow, store } = await opened({ actions: [parry] });

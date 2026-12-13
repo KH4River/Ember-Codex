@@ -15,7 +15,7 @@ import { actionNeedsRow } from './actions';
 import { abilityModifier, deathSaveState, durationToRounds } from './combat';
 import { effectiveAbilityScore, liveEffects } from './derive';
 import { healingItemRefs, itemAffects, orderInventory } from './inventory';
-import { ABILITY_NAMES, PASSIVE_SPOTLIGHT, shortRef } from './sheetText';
+import { ABILITY_NAMES, PASSIVE_SPOTLIGHT, shortRef, type RenderText } from './sheetText';
 
 export interface InventoryRow {
   ref: Ref;
@@ -321,6 +321,25 @@ export function resourceText(
   }
   const named = sheet.features.find((feature) => feature.name === resource.name);
   return named?.description ?? null;
+}
+
+/** The words behind a row's name: its own note, its spell, the feature behind
+ *  the pool it spends or the feature that grants it. */
+export function actionText(
+  sheet: SheetData,
+  action: ActionDetail,
+  render: RenderText
+): string | null {
+  if (action.note !== null) return render(action.note);
+  const note = action.steps.find((step) => step.kind === 'note');
+  if (note !== undefined) return render(note.label);
+  if (action.source === 'spell') {
+    return sheet.spells.find((spell) => spell.ref === action.owner)?.description ?? null;
+  }
+  const resource = resourceForAction(sheet, action);
+  if (resource !== null) return resourceText(sheet, resource);
+  if (action.ownerKind !== 'feature') return null;
+  return sheet.features.find((feature) => feature.ref === action.owner)?.description ?? null;
 }
 
 /** A pool row spends a tracker: it belongs with the other trackers. */

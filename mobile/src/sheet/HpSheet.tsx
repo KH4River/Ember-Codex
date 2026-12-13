@@ -78,7 +78,7 @@ function Buttons({ amount, apply }: { amount: number; apply: (act: Act) => void 
   const { palette, t } = useAppearance();
   const disabled = amount === 0;
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, styles.acts]}>
       {(Object.keys(ACTS) as Act[]).map((act) => {
         const { label, colour, filled } = ACTS[act];
         let ink = palette[colour];
@@ -187,8 +187,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   cancel: { borderWidth: 1 },
-  // A third of the width each: tight sides so no word breaks at large text sizes.
-  act: { flex: 1, borderWidth: 1, paddingHorizontal: 2 },
+  // At large text sizes a button takes a second row before a word breaks.
+  acts: { flexWrap: 'wrap' },
+  act: { flexGrow: 1, borderWidth: 1 },
   disabled: { opacity: 0.4 },
   buttonText: { fontSize: 14, fontWeight: '500', textAlign: 'center' },
 });

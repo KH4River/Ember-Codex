@@ -4,7 +4,8 @@ import { EN } from '../../../shared/i18n/en';
 import { text, translate, type MessageRef } from '../../../shared/i18n/messages';
 import type { ActionDetail, SheetData, SheetResource } from '../../../shared/models/Sheet';
 import { action, sheetEffect, sheetWith, spell, step } from '../../../shared/testing/sheet-fixture';
-import { actionList, actionText, rowButtons } from './actionList';
+import { actionText } from '../../../shared/characters/sheetViews';
+import { actionList, rowButtons } from './actionList';
 
 const english = (message: MessageRef): string => translate(EN, message);
 
@@ -141,5 +142,15 @@ describe('actionText', () => {
     });
 
     expect(actionText(sheet, row, () => '')).toBe('Angry.');
+  });
+
+  it('reads the feature that grants an action spending no pool', () => {
+    const row = swing('arcane', { ownerKind: 'feature', owner: 'test/arcane' });
+    const sheet = sheetWith({
+      actions: [row],
+      features: [{ ref: 'test/arcane', name: 'Arcane Recovery', description: 'Recover.' } as never],
+    });
+
+    expect(actionText(sheet, row, () => '')).toBe('Recover.');
   });
 });

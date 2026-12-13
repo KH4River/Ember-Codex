@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { ActionSection } from '../../../shared/characters/sheetViews';
+import { actionText, type ActionSection } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Dropdown } from '../ui/Dropdown';
-import { ActionRow, type OpenCast, type ShowText } from './ActionRow';
-import { actionList, actionText } from './actionList';
+import { ActionRow, type OpenCast, type OpenDamage, type ShowText } from './ActionRow';
+import { actionList } from './actionList';
 import type { RollFlow } from './rollFlow';
 import type { SheetStore } from './sheetStore';
 
@@ -16,6 +16,7 @@ interface Props {
   flow: RollFlow;
   showText: ShowText;
   openCast: OpenCast;
+  openDamage: OpenDamage;
 }
 
 /** The actions of a turn, one dropdown per activation and one open at a time. */

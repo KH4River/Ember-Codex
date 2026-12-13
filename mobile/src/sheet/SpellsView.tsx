@@ -140,6 +140,8 @@ function SpellRow({
   openCast,
 }: Props & { row: SpellListRow; level: number }) {
   const { palette, t } = useAppearance();
+  // Wide enough for a long word at any text size; the buttons wrap instead.
+  const nameWidth = 80 * useWindowDimensions().fontScale;
   const { spell, cast } = row;
   const empty = cast !== null && cast.needsSlot && cast.castLevels.length === 0;
   const parts = [spell.castingTime];
@@ -152,29 +154,31 @@ function SpellRow({
     <View style={[styles.row, { borderColor: palette.line }]}>
       <Pressable
         accessibilityRole="button"
-        style={styles.named}
+        style={[styles.named, { minWidth: nameWidth }]}
         onPress={() => showText(spell.name, spell.description)}
       >
         <Text style={[styles.name, { color: palette.text }]}>{spell.name}</Text>
         <Text style={[styles.sub, { color: palette.muted }]}>{join(...parts)}</Text>
       </Pressable>
-      {damage !== null && (
-        <Button
-          tone="outlined"
-          text={damageForStep(damage.step)}
-          label={`${t('sheet.column.damage')}: ${spell.name} ${damageForStep(damage.step)}`}
-          onPress={() => flow.damageRoll(damage.action, damage.step)}
-        />
-      )}
-      {cast !== null && (
-        <Button
-          tone="tonal"
-          text={t('sheet.cast')}
-          label={t('mobile.castNamed', { name: spell.name })}
-          disabled={empty}
-          onPress={() => openCast(cast, level)}
-        />
-      )}
+      <View style={styles.buttons}>
+        {damage !== null && (
+          <Button
+            tone="outlined"
+            text={damageForStep(damage.step)}
+            label={`${t('sheet.column.damage')}: ${spell.name} ${damageForStep(damage.step)}`}
+            onPress={() => flow.damageRoll(damage.action, damage.step)}
+          />
+        )}
+        {cast !== null && (
+          <Button
+            tone="tonal"
+            text={t('sheet.cast')}
+            label={t('mobile.castNamed', { name: spell.name })}
+            disabled={empty}
+            onPress={() => openCast(cast, level)}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -211,6 +215,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   named: { flex: 1, minHeight: 56, justifyContent: 'center' },
+  buttons: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
   name: { fontSize: 14, fontWeight: '500' },
   sub: { fontSize: 12 },
 });

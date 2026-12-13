@@ -29,6 +29,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     failure: null,
   };
   let unsaved: SheetData | null = null;
+  let newest: SheetData | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
@@ -45,14 +46,16 @@ export function createSheetStore(api: SheetApi, uuid: string) {
       await api.saveCombatState(uuid, toCombatSave(sheet));
       set({ failure: null });
     } catch (error) {
-      // Kept for the next flush, unless a newer change is already waiting.
-      unsaved ??= sheet;
+      // A newer change carries this one, and its save says how it went.
+      if (sheet !== newest) return;
+      unsaved = sheet;
       set({ failure: messageOf(error) });
     }
   }
 
   function schedule(sheet: SheetData): void {
     unsaved = sheet;
+    newest = sheet;
     clearTimeout(timer);
     timer = setTimeout(() => void write(), SAVE_DELAY_MS);
   }

@@ -703,6 +703,28 @@ describe('CharacterSheetPage', () => {
     expect(component.restActionUsed(restoration)).toBe(true);
   });
 
+  it('opens a logged action with the text of the feature that grants it', () => {
+    open();
+    const arcane = action({
+      ref: 'test/arcane-recovery',
+      name: text('Arcane Recovery'),
+      ownerKind: 'feature',
+      owner: 'test/arcane-feature',
+    });
+    component.sheet.set(
+      sheetWith({
+        actions: [arcane],
+        features: [
+          { ref: 'test/arcane-feature', name: 'Arcane Recovery', description: 'Recover.' } as never,
+        ],
+      }),
+    );
+
+    component.showActionInfo(arcane);
+
+    expect(component.conditionInfo()?.description).toBe('Recover.');
+  });
+
   it('restores the highest slots within a short-rest budget', () => {
     open();
     const arcane = action({
