@@ -28,7 +28,6 @@ import {
   type ResourceContext,
 } from '@/characters/combat';
 import type { RollMode } from '@/characters/advantage';
-import { AdvantageService } from '@/data/advantage.service';
 import {
   ADVANTAGE_PREFERENCES,
   ROLL_KINDS,
@@ -150,12 +149,7 @@ import {
   spendUse,
 } from '@/characters/sheetResources';
 import { adjustDeathSave, applyDamage, setTempHp, withHealing } from '@/characters/sheetHp';
-import {
-  endConcentration,
-  endTurn,
-  resetTurns,
-  withConcentrationDuration,
-} from '@/characters/sheetCombat';
+import { endConcentration, endTurn, resetTurns } from '@/characters/sheetCombat';
 import {
   abilityScore,
   attackModifier,
@@ -208,7 +202,7 @@ import {
   type StepResult,
 } from '@/characters/sheetPlay';
 import { appendLogs, logMessage } from '@/characters/sheetLog';
-import { toCombatSave } from '@/characters/sheetSave';
+import { createSheetStore, type SheetFailure, type SheetState } from '@/characters/sheetStore';
 
 /** The local sheet. It rolls what the content declares and tracks the state a
  *  player would otherwise keep on paper; it never decides whether an attack
@@ -278,18 +272,28 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly t: Translate = (message) => this.locale.t(message);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private rollTimer: ReturnType<typeof setInterval> | null = null;
   /** A result the card would answer is written when the tumble settles. */
   private rollSettled: (() => void) | null = null;
   private logClockTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly uuid = input.required<string>();
-  readonly sheet = signal<SheetData | null>(null);
+  /** The store's state, copied into a signal for the template. */
+  private readonly state = signal<SheetState | null>(null);
+  readonly store = computed(() => {
+    const store = createSheetStore(this.characters, this.uuid());
+    store.subscribe(() => this.state.set(store.state()));
+    return store;
+  });
+  readonly sheet = computed(() => this.state()?.sheet ?? null);
   /** A minute tick lets the roll log's five-hour window close without a new
    *  roll; the log itself is not a signal of the wall clock. */
   private readonly logClock = signal(Date.now());
-  readonly problems = signal<string[]>([]);
+  readonly problems = computed(() => {
+    const failure = this.state()?.failure;
+    if (failure === null || failure === undefined) return [];
+    return [this.problemText(failure)];
+  });
   readonly notice = signal<string | null>(null);
   readonly damageAmount = signal(0);
   /** A rest is confirmed before it runs: a short rest asks for hit dice, a
@@ -348,14 +352,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** The damage lines under the main roll, tumbling with it. */
   readonly shownExtra = signal<RollLine[]>([]);
   readonly rolling = signal(false);
-  /** Limited riders already spent this turn and since the last rest. */
-  private readonly usedTurn = signal<ReadonlySet<number>>(new Set());
-  private readonly usedRest = signal<ReadonlySet<number>>(new Set());
   /** The faces as they read, so the arithmetic on screen matches the dice
    *  during the tumble and not only after it settles. */
   readonly shownTotal = computed(() => diceSum(this.shownDice()));
   readonly pairRolled = computed(() => this.shownDice().some((die) => die.kept));
-  private readonly advantage = inject(AdvantageService);
   readonly pendingRolls = signal<readonly PendingRoll[]>([]);
   readonly pendingRoll = computed(() => this.pendingRolls()[0] ?? null);
   readonly chosenMode = linkedSignal<RollMode>(() => this.pendingRoll()?.suggested ?? 'normal');
@@ -1711,33 +1711,20 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    void this.advantage.load();
     // The field initialiser already read the first value; only later
     // navigations (back, forward, a link) need to move the signal.
     this.route.queryParamMap.pipe(skip(1)).subscribe((params) => {
       this.activeView.set(viewOf(params.get('view')));
     });
     this.logClockTimer = setInterval(() => this.logClock.set(Date.now()), 60_000);
-    void this.load();
+    void this.store().load();
   }
 
-  private async load(): Promise<void> {
-    try {
-      const sheet = await this.characters.loadSheet(this.uuid());
-      if (sheet === null) {
-        this.problems.set([
-          this.locale.t({ key: 'sheet.noCharacter', values: { uuid: this.uuid() } }),
-        ]);
-        return;
-      }
-      const repaired = withConcentrationDuration(sheet);
-      this.sheet.set(repaired);
-      if (repaired !== sheet) this.scheduleSave(repaired);
-    } catch (error) {
-      this.problems.set([
-        messageOf(error, this.locale.t({ key: 'error.saveSheet' })),
-      ]);
+  private problemText(failure: SheetFailure): string {
+    if (failure.kind === 'missing') {
+      return this.locale.t({ key: 'sheet.noCharacter', values: { uuid: this.uuid() } });
     }
+    return failure.message ?? this.locale.t({ key: 'error.saveSheet' });
   }
 
   // ---- uses and slots ----
@@ -1870,9 +1857,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   private clearSpent(event: 'endTurn' | 'shortRest' | 'longRest'): void {
-    const next = spentAfter(event, { turn: this.usedTurn(), rest: this.usedRest() });
-    this.usedTurn.set(next.turn);
-    this.usedRest.set(next.rest);
+    this.store().spend(spentAfter(event, this.spentNow()));
   }
 
   /** The numbers a recovery term needs, from the same sheet the pools use. */
@@ -2039,13 +2024,11 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   rollPreference(kind: RollKind): AdvantagePreference {
-    return this.character()?.rules.rollPreferences?.[kind]
-      ?? this.advantage.defaults()[kind]
-      ?? 'never';
+    return this.character()?.rules.rollPreferences?.[kind] ?? this.defaultPreference(kind);
   }
 
   defaultPreference(kind: RollKind): AdvantagePreference {
-    return this.advantage.defaults()[kind] ?? 'never';
+    return this.state()?.defaults[kind] ?? 'never';
   }
 
   /** An empty choice drops the character's row, so the app default applies. */
@@ -2079,7 +2062,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const { plan, preview } = planD20(
       sheet,
       request,
-      { turn: this.usedTurn(), rest: this.usedRest() },
+      this.spentNow(),
       this.rollPreference(request.kind),
     );
     const run = (mode: RollMode): void => {
@@ -2162,13 +2145,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   private spentNow(): Spent {
-    return { turn: this.usedTurn(), rest: this.usedRest() };
+    return this.store().state().spent;
   }
 
   /** The riders a roll fired are kept only once it runs. */
   private commitSpent(spent: Spent): void {
-    if (spent.turn !== this.usedTurn()) this.usedTurn.set(spent.turn);
-    if (spent.rest !== this.usedRest()) this.usedRest.set(spent.rest);
+    this.store().spend(spent);
   }
 
   /** `modifier` is already the character's own bonus; an effect adds to it. The
@@ -2364,33 +2346,16 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    // Stopping the tumble may write a death save, so it goes before the flush.
     this.stopRoll();
-    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    void this.store().flush();
     if (this.logClockTimer !== null) clearInterval(this.logClockTimer);
   }
 
   // ---- save ----
 
-  private update(update: (sheet: SheetData) => SheetData): void {
-    const current = this.sheet();
-    if (current === null) return;
-    const next = update(current);
-    this.sheet.set(next);
-    this.scheduleSave(next);
-  }
-
-  private scheduleSave(sheet: SheetData): void {
-    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = null;
-      void this.characters
-        .saveCombatState(this.uuid(), toCombatSave(sheet))
-        .catch((error) =>
-          this.problems.set([
-            messageOf(error, this.locale.t({ key: 'error.saveSheet' })),
-          ]),
-        );
-    }, 400);
+  private update(change: (sheet: SheetData) => SheetData): void {
+    this.store().update(change);
   }
 
   /** A new row keeps the words it was written with and the message behind
@@ -2423,9 +2388,4 @@ function optionalNumber(value: string): number | null {
   const number = Number(value);
   if (!Number.isFinite(number) || number < 0) return null;
   return Math.floor(number);
-}
-
-function messageOf(error: unknown, fallback: string): string {
-  if (error instanceof Error) return error.message;
-  return fallback;
 }

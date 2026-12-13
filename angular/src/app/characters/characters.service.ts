@@ -13,6 +13,7 @@ import type {
 import type { Ref } from '@/models/ContentPack';
 import type { CharacterImportResult } from '@/api/DatabaseApi';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
+import type { AppSettings } from '@/models/AppSettings';
 import type { SheetCombatSave, SheetData } from '@/models/Sheet';
 
 import { DatabaseService } from '@/shell/database.service';
@@ -41,6 +42,11 @@ export class CharactersService {
 
   saveCombatState(uuid: string, state: SheetCombatSave): Promise<void> {
     return this.database.saveCombatState(uuid, state);
+  }
+
+  /** The sheet reads the app's roll habits with the character. */
+  getSettings(): Promise<AppSettings> {
+    return this.database.getSettings();
   }
 
   /** Returns the uuid that was written. */
