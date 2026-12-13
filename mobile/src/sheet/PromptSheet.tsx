@@ -24,6 +24,8 @@ export function PromptSheet({ prompt, cancel }: { prompt: Prompt; cancel: () => 
       return <ConcentrationSave prompt={prompt} cancel={cancel} />;
     case 'result':
       return <RollSheet card={prompt.card} close={cancel} />;
+    case 'logged':
+      return <Logged prompt={prompt} close={cancel} />;
   }
 }
 
@@ -118,6 +120,18 @@ function ConcentrationSave({
       <Actions cancel={cancel}>
         <Button tone="filled" text={t('sheet.rollConcentrationSave')} onPress={prompt.roll} />
       </Actions>
+    </>
+  );
+}
+
+function Logged({ prompt, close }: { prompt: Of<'logged'>; close: () => void }) {
+  const { t } = useAppearance();
+  return (
+    <>
+      {prompt.entries.map((entry, index) => (
+        <Title key={index}>{entry.label}</Title>
+      ))}
+      <Button text={t('sheet.close')} onPress={close} />
     </>
   );
 }

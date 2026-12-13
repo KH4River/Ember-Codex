@@ -310,7 +310,6 @@ export const EN = {
   'mobile.play': 'Play',
   'mobile.playHint': 'Your characters',
   'mobile.menu': 'Menu',
-  'mobile.closeMenu': 'Close menu',
   'mobile.search': 'Search by name, class or species',
   'mobile.clear': 'Clear',
   'mobile.noMatch': 'No character matches “{query}”.',

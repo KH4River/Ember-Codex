@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { PlayStep } from '../../../shared/characters/sheetPlay';
 import { EN } from '../../../shared/i18n/en';
-import { renderDisplay, translate, type MessageRef } from '../../../shared/i18n/messages';
+import { renderDisplay, text, translate, type MessageRef } from '../../../shared/i18n/messages';
 import type { SheetCombatSave, SheetData } from '../../../shared/models/Sheet';
 import {
   action,
   concentrating,
   damagingConcentration,
+  sheetEffect,
   sheetWith,
   step,
 } from '../../../shared/testing/sheet-fixture';
@@ -186,8 +187,46 @@ describe('rollFlow', () => {
     const { flow, store } = await opened({ actions: [parry] });
 
     flow.reaction(parry);
+    flow.cancel();
     flow.reaction(parry);
 
     expect(store.state().sheet?.rollLog).toHaveLength(1);
+  });
+
+  const shown = (prompt: Prompt | null) =>
+    expectPrompt(prompt, 'logged').entries.map((entry) => entry.label);
+
+  it('shows what a halving reaction wrote, as it has no card', async () => {
+    const parry = action({ mitigation: { operation: 'half' } as never });
+    const { flow } = await opened({ actions: [parry] });
+
+    flow.reaction(parry);
+
+    expect(shown(flow.pending())).toEqual(['Fate Bolt: damage halved (round down)']);
+  });
+
+  it('shows what a use that rolls nothing wrote', async () => {
+    const note = step({ kind: 'note', label: text('Look around') });
+    const look = action({ steps: [note] });
+    const { flow } = await opened({ actions: [look] });
+
+    flow.start({ action: look, step: note, effects: [] });
+
+    expect(shown(flow.pending())).toEqual(['Fate Bolt: Look around']);
+  });
+
+  it('shows what an overridden action wrote, and tells the views', async () => {
+    const dash = action({ key: 'dash', name: text('Dash') });
+    const nimble = sheetEffect({
+      actionOverrides: [{ action: 'dash', activation: 'bonus_action' }],
+    });
+    const { flow } = await opened({ actions: [dash], effects: [nimble] });
+    let told = 0;
+    flow.subscribe(() => told++);
+
+    flow.override(dash);
+
+    expect(shown(flow.pending())).toEqual(['Dash: Bonus action']);
+    expect(told).toBe(1);
   });
 });

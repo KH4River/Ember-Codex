@@ -187,7 +187,8 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   cancel: { borderWidth: 1 },
-  act: { flex: 1, borderWidth: 1 },
+  // A third of the width each: tight sides so no word breaks at large text sizes.
+  act: { flex: 1, borderWidth: 1, paddingHorizontal: 2 },
   disabled: { opacity: 0.4 },
-  buttonText: { fontSize: 16, fontWeight: '500', textAlign: 'center' },
+  buttonText: { fontSize: 14, fontWeight: '500', textAlign: 'center' },
 });

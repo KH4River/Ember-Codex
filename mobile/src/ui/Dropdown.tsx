@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAppearance } from './appearance';
 import { Icon } from './Icon';
@@ -22,6 +22,8 @@ export function Dropdown({
   children: ReactNode;
 }) {
   const { palette } = useAppearance();
+  // Room for a short title on one line at any text size; the aside wraps instead.
+  const titleWidth = 58 * useWindowDimensions().fontScale;
   let chevron = 'expand_more';
   if (open) chevron = 'expand_less';
   return (
@@ -30,7 +32,7 @@ export function Dropdown({
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
-          style={styles.named}
+          style={[styles.named, { minWidth: titleWidth }]}
           onPress={toggle}
         >
           <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
@@ -56,7 +58,7 @@ const styles = StyleSheet.create({
   head: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
     paddingLeft: 12,
   },
   named: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },

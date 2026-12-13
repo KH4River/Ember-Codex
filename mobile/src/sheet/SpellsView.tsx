@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { damageForStep } from '../../../shared/characters/sheetOutcomes';
 import { spendSlot } from '../../../shared/characters/sheetResources';
@@ -83,9 +83,12 @@ function cantripCount(section: SpellSection): number {
 
 function PactSlots({ section, store }: { section: SpellSection; store: SheetStore }) {
   const { palette } = useAppearance();
+  const nameWidth = 72 * useWindowDimensions().fontScale;
   return (
     <View style={[styles.pact, { borderColor: palette.line }]}>
-      <Text style={[styles.pactName, { color: palette.text }]}>{section.label}</Text>
+      <Text style={[styles.pactName, { color: palette.text, minWidth: nameWidth }]}>
+        {section.label}
+      </Text>
       <Slots slots={section.slots} store={store} />
     </View>
   );
@@ -183,12 +186,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingLeft: 12,
+    // Room for the chevron the levels have, so every column of dots lines up.
+    paddingRight: 40,
     borderWidth: 1,
     borderRadius: 12,
   },
   pactName: { flex: 1, fontSize: 16, fontWeight: '500' },
-  slots: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  slots: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
   target: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2 },
   count: { fontSize: 12, paddingHorizontal: 4, fontVariant: ['tabular-nums'] },

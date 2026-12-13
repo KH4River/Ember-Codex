@@ -32,11 +32,11 @@ export function BottomSheet({
       onRequestClose={onClose}
     >
       <Pressable
-        style={styles.scrim}
-        accessibilityLabel={t('mobile.closeMenu')}
+        style={[StyleSheet.absoluteFill, styles.scrim]}
+        accessibilityLabel={t('sheet.close')}
         onPress={onClose}
       />
-      <View style={[styles.sheet, { backgroundColor: palette.card }]}>
+      <View style={[styles.sheet, { backgroundColor: palette.card, borderColor: palette.line }]}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.content, { paddingBottom: bottom + 16 }]}
@@ -49,9 +49,14 @@ export function BottomSheet({
 }
 
 const styles = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
+  // Behind the sheet too, so its rounded corners show the dimmed page.
+  scrim: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   sheet: {
+    marginTop: 'auto',
     maxHeight: '90%',
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
   },

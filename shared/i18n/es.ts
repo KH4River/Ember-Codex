@@ -310,7 +310,6 @@ export const ES = {
   'mobile.play': 'Jugar',
   'mobile.playHint': 'Tus personajes',
   'mobile.menu': 'Menú',
-  'mobile.closeMenu': 'Cerrar menú',
   'mobile.search': 'Buscar por nombre, clase o especie',
   'mobile.clear': 'Borrar',
   'mobile.noMatch': 'Ningún personaje coincide con «{query}».',

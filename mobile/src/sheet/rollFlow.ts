@@ -39,6 +39,7 @@ import {
 } from '../../../shared/characters/sheetRolls';
 import type { MessageRef } from '../../../shared/i18n/messages';
 import type { AdvantagePreference, RollKind } from '../../../shared/models/Advantage';
+import type { CharacterRollLogEntry } from '../../../shared/models/Character';
 import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import type { SheetStore } from './sheetStore';
 
@@ -57,7 +58,9 @@ export type Prompt =
       choose: (mode: RollMode) => void;
     }
   | { kind: 'concentrationSave'; dc: number; roll: () => void }
-  | { kind: 'result'; card: RollDisplay };
+  | { kind: 'result'; card: RollDisplay }
+  /** What a press with no roll to show wrote down. */
+  | { kind: 'logged'; entries: CharacterRollLogEntry[] };
 
 interface Rolled {
   card: RollDisplay | null;
@@ -102,14 +105,30 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
     return store.state().sheet;
   }
 
+  /** Writes a change, then shows its card, or without one the rows it logged:
+   *  the phone has no roll log to show them in. */
+  function write(
+    before: SheetData,
+    commit: (sheet: SheetData) => SheetData,
+    card: RollDisplay | null
+  ): void {
+    store.update(commit);
+    if (card !== null) {
+      current = { kind: 'result', card };
+      return;
+    }
+    const after = store.state().sheet?.rollLog ?? [];
+    const entries = after.filter((entry) => !before.rollLog.includes(entry));
+    if (entries.length > 0) current = { kind: 'logged', entries };
+  }
+
   function throwDice(run: Throw, mode: RollMode, why: string | null): void {
     const sheet = store.state().sheet;
     if (sheet === null) return;
     const rolled = run(sheet, mode, store.state().spent, { ...env, why });
     if (rolled === null) return;
     store.spend(rolled.spent);
-    store.update(rolled.commit);
-    if (rolled.card !== null) current = { kind: 'result', card: rolled.card };
+    write(sheet, rolled.commit, rolled.card);
   }
 
   /** Asks how many d20 first, when the habit and the effects disagree. */
@@ -315,8 +334,10 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
     },
     /** An overridden standard action has nothing to roll; it is only logged. */
     override(action: ActionDetail): void {
-      if (idle() === null) return;
-      store.update((sheet) => resolveOverride(sheet, action, { ...env, why: null }));
+      const sheet = idle();
+      if (sheet === null) return;
+      write(sheet, (past) => resolveOverride(past, action, { ...env, why: null }), null);
+      settle();
     },
     cancel(): void {
       current = null;

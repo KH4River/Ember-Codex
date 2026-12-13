@@ -64,16 +64,18 @@ export function DeathSaves({
       </View>
       <View>
         {LINES.map(({ result, label }) => (
-          <View key={result} style={styles.line}>
+          <View key={result}>
             <Text style={[styles.label, { color: palette.muted }]}>{t(label)}</Text>
-            {[1, 2, 3].map((pip) => (
-              <Pip
-                key={pip}
-                filled={pip <= counts[result]}
-                label={`${t(label)} ${pip}`}
-                onPress={() => store.update((current) => setDeathSaves(current, result, pip))}
-              />
-            ))}
+            <View style={styles.line}>
+              {[1, 2, 3].map((pip) => (
+                <Pip
+                  key={pip}
+                  filled={pip <= counts[result]}
+                  label={`${t(label)} ${pip}`}
+                  onPress={() => store.update((current) => setDeathSaves(current, result, pip))}
+                />
+              ))}
+            </View>
           </View>
         ))}
       </View>
@@ -126,8 +128,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     textAlign: 'center',
   },
-  line: { flexDirection: 'row', alignItems: 'center' },
-  label: { width: 72, fontSize: 12, textAlign: 'right' },
+  line: { flexDirection: 'row' },
+  // Over its pips, level with the first one, so the button beside keeps its width.
+  label: { fontSize: 12, paddingLeft: 14 },
   target: {
     width: 48,
     height: 48,

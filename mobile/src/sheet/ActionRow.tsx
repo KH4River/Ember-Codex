@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { signed } from '../../../shared/characters/derive';
 import { damageForStep } from '../../../shared/characters/sheetOutcomes';
@@ -31,12 +31,14 @@ export function ActionRow({ showText, ...props }: Props & { showText: ShowText }
   const { palette, render } = useAppearance();
   const { sheet, action } = props;
   const name = render(action.name);
+  // Wide enough for a long word at any text size; the buttons wrap instead.
+  const nameWidth = 80 * useWindowDimensions().fontScale;
   return (
     <View style={[styles.row, { borderColor: palette.line }]}>
       <View style={styles.main}>
         <Pressable
           accessibilityRole="button"
-          style={styles.named}
+          style={[styles.named, { minWidth: nameWidth }]}
           onPress={() => showText(name, actionText(sheet, action, render))}
         >
           <Text numberOfLines={2} style={[styles.name, { color: palette.text }]}>

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import {
   addCondition,
@@ -175,13 +175,15 @@ function Empty({ text }: { text: string }) {
 
 function Row({ name, note, children }: { name: string; note?: string; children: ReactNode }) {
   const { palette } = useAppearance();
+  // Wide enough for a short name at any text size; the buttons wrap instead.
+  const nameWidth = 72 * useWindowDimensions().fontScale;
   return (
     <View style={styles.row}>
-      <View style={styles.named}>
+      <View style={[styles.named, { minWidth: nameWidth }]}>
         <Text style={[styles.name, { color: palette.text }]}>{name}</Text>
         {note !== undefined && <Text style={[styles.note, { color: palette.muted }]}>{note}</Text>}
       </View>
-      {children}
+      <View style={styles.buttons}>{children}</View>
     </View>
   );
 }
@@ -193,6 +195,15 @@ const styles = StyleSheet.create({
   named: { flex: 1, paddingVertical: 4 },
   name: { fontSize: 16 },
   note: { fontSize: 12, fontVariant: ['tabular-nums'] },
+  buttons: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
   close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  add: { alignSelf: 'flex-start' },
+  /** Pulled out by the text button's padding and border, so its words line up
+   *  with the section's. */
+  add: { alignSelf: 'flex-start', marginLeft: -17 },
 });
