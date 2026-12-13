@@ -5,8 +5,14 @@ database as the other shells through three op-sqlite connections (one writes,
 one serves reads, one serves backups and
 exports), and measures whether that is fast enough.
 
-Its screens so far are a hub and the characters list, in the colours and
-language the database stores. There is no character sheet yet.
+Its screens so far are a hub, the characters list and a character sheet, in the
+colours and language the database stores.
+
+The sheet keeps hit points, armour class, initiative, speed and status on top,
+with Actions and Spells under them. It takes damage and healing, rolls death
+saves, edits conditions and effects, rolls actions and casts spells, and saves
+what changes. It has no Features, Overview or Inventory view, no rests, no coins,
+no Metamagic and no editing of the character.
 
 It installs as `com.embercodex.app.r0`, beside the Capacitor build, with its
 own database.
@@ -45,18 +51,20 @@ save after a second. A save waits for another write, not for a backup.
 
 ## Gates
 
-Emulator numbers (Android 16, x86_64, 2 GB), release build. **No phone has
-been measured.**
+Release builds. The phone is a OnePlus Nord CE4 Lite (CPH2621); the emulator is
+Android 16, x86_64, 2 GB.
 
-| Gate | Emulator | Result |
-|---|---|---|
-| Cold seed under 60 s, progress moving | 6.3 to 19.9 s | passed |
-| Full export under 60 s | 6.9 to 7.7 s; 23.7 s with the bench pack | passed |
-| No read blocked over 200 ms during an export, no save waiting | 141 ms | passed |
-| The same with a save waiting | 145 to 290 ms; 211 ms with the bench pack | missed twice |
-| No frame gap over 100 ms during an export | 42 to 64 ms usually; 124 ms once | missed once |
-| A pack import does not block reads | worst read 155 to 600 ms in a 2 s import; frame gap 144 to 176 ms | missed |
-| Saves during a job queue and complete | 1 to 16 ms during an export; 1 to 1.6 s during an import, 5 s while removing the bench pack | passed |
+| Gate | Phone | Emulator | Result on the phone |
+|---|---|---|---|
+| Cold seed under 60 s, progress moving | 8.2 s | 6.3 to 19.9 s | passed |
+| Full export under 60 s | 10.7 to 12.3 s; 36.1 s with the bench pack | 6.9 to 7.7 s; 23.7 s with the bench pack | passed |
+| No read blocked over 200 ms during an export, no save waiting | 197 ms | 141 ms | passed |
+| The same with a save waiting | 196 ms; 242 ms with the bench pack | 145 to 290 ms; 211 ms with the bench pack | missed with the bench pack |
+| No frame gap over 100 ms during an export | 37 to 46 ms | 42 to 64 ms usually; 124 ms once | passed |
+| A pack import does not block reads | 2.7 s; worst read 206 ms, frame gap 118 ms | 2 s; worst read 155 to 600 ms, frame gap 144 to 176 ms | missed |
+| Saves during a job queue and complete | 3 ms during an export; 1.7 s during an import, 8.8 s while removing the bench pack | 1 to 16 ms; 1 to 1.6 s; 5 s | passed |
+
+Removing the bench pack took 9.8 s on the phone, with a worst read of 240 ms.
 
 The bench pack is 2000 invented spells. An export is 1,053,377 bytes without it
 and 2,885,443 with it. The Capacitor build takes about 9 minutes to export on
@@ -67,5 +75,5 @@ it. Screens keep reading meanwhile and show what was there before. The one
 exception: a character edited during such a job and then reopened waits for the
 job to finish, because reading it early would let the next save undo the edit.
 
-A relaunch is ready in under a second without reseeding, and a first seed killed
+A relaunch is ready in under a second (0.5 s on the phone) without reseeding, and a first seed killed
 partway completes on the next launch.
