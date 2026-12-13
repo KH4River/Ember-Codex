@@ -12,6 +12,7 @@ import {
 import type { AbilityCode } from '../../../shared/models/ContentPack';
 import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import type { Translate } from '../../../shared/packs/diagnostics';
+import { asksFirst, spellCastFor, type SpellCast } from './spellList';
 
 /** What the Actions view lists: every section a turn spends, Action even when
  *  empty. Null at 0 hit points, when there is nothing to do but death saves. */
@@ -26,7 +27,9 @@ export interface RowButtons {
   hit: number | null;
   dc: { dc: number; ability: AbilityCode | null } | null;
   damage: ActionStep[];
-  use: 'reaction' | 'override' | 'primary' | null;
+  use: 'reaction' | 'override' | 'cast' | 'primary' | null;
+  /** The spell that has to be asked about before it is rolled. */
+  cast: SpellCast | null;
 }
 
 export function rowButtons(sheet: SheetData, action: ActionDetail): RowButtons {
@@ -34,7 +37,14 @@ export function rowButtons(sheet: SheetData, action: ActionDetail): RowButtons {
   const dc = saveDc(action);
   const damage = action.steps.filter((step) => step.damage.length > 0);
   const rolls = hit !== null || dc !== null || damage.length > 0;
-  return { hit, dc, damage, use: buttonUse(sheet, action, rolls) };
+  const cast = askingCast(sheet, action);
+  return { hit, dc, damage, use: buttonUse(sheet, action, rolls, cast), cast };
+}
+
+function askingCast(sheet: SheetData, action: ActionDetail): SpellCast | null {
+  const cast = spellCastFor(sheet, action);
+  if (cast === null || !asksFirst(cast)) return null;
+  return cast;
 }
 
 function hitBonus(sheet: SheetData, action: ActionDetail): number | null {
@@ -52,9 +62,16 @@ function saveDc(action: ActionDetail): RowButtons['dc'] {
 }
 
 /** A row that rolls nothing from its other buttons still needs a way in. */
-function buttonUse(sheet: SheetData, action: ActionDetail, rolls: boolean): RowButtons['use'] {
+function buttonUse(
+  sheet: SheetData,
+  action: ActionDetail,
+  rolls: boolean,
+  cast: SpellCast | null
+): RowButtons['use'] {
   if (action.mitigation || action.reroll) return 'reaction';
   if (actionOverrideFor(sheet, action) !== null) return 'override';
+  // The to-hit button casts an attack spell; the others need their own.
+  if (cast !== null && !action.steps.some((step) => step.kind === 'attack')) return 'cast';
   if (!rolls && action.steps.length > 0) return 'primary';
   return null;
 }

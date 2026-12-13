@@ -5,7 +5,7 @@ import type { ActionSection } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Dropdown } from '../ui/Dropdown';
-import { ActionRow, type ShowText } from './ActionRow';
+import { ActionRow, type OpenCast, type ShowText } from './ActionRow';
 import { actionList, actionText } from './actionList';
 import type { RollFlow } from './rollFlow';
 import type { SheetStore } from './sheetStore';
@@ -15,6 +15,7 @@ interface Props {
   store: SheetStore;
   flow: RollFlow;
   showText: ShowText;
+  openCast: OpenCast;
 }
 
 /** The actions of a turn, one dropdown per activation and one open at a time. */

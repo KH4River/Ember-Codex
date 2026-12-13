@@ -9,6 +9,7 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 
+import { spellStep } from '../../../shared/characters/sheetPlay';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { database } from '../data/opSqlite';
 import { ActionsView } from '../sheet/ActionsView';
@@ -17,6 +18,9 @@ import type { Place } from '../navigation/stack';
 import { HpSheet } from '../sheet/HpSheet';
 import { PromptSheet } from '../sheet/PromptSheet';
 import { rollFlow, type RollFlow } from '../sheet/rollFlow';
+import { CastSheet } from '../sheet/CastSheet';
+import { asksFirst, type SpellCast } from '../sheet/spellList';
+import { SpellsView } from '../sheet/SpellsView';
 import { createSheetStore, type SheetStore } from '../sheet/sheetStore';
 import { PinnedBlock } from '../sheet/PinnedBlock';
 import { StatusRow } from '../sheet/StatusRow';
@@ -72,7 +76,12 @@ function useSheet(uuid: string) {
   return { store, flow, ...state };
 }
 
-type Prompt = 'hp' | 'status' | { name: string; body: string | null } | null;
+type Prompt =
+  | 'hp'
+  | 'status'
+  | { name: string; body: string | null }
+  | { cast: SpellCast; level: number }
+  | null;
 
 function Loaded({
   uuid,
@@ -113,6 +122,20 @@ function Loaded({
     });
   }
 
+  function showText(name: string, body: string | null) {
+    setPrompt({ name, body });
+  }
+
+  /** A spell with nothing to choose is cast at once. */
+  function openCast(cast: SpellCast, level: number) {
+    if (asksFirst(cast)) {
+      setPrompt({ cast, level });
+      return;
+    }
+    const play = spellStep(cast.action, cast.spell.level, level, null);
+    if (play !== null) flow.start(play);
+  }
+
   function swiped(x: number) {
     setOpen(views[Math.round(x / width)] ?? 'actions');
   }
@@ -139,7 +162,18 @@ function Loaded({
                   sheet={sheet}
                   store={store}
                   flow={flow}
-                  showText={(name, body) => setPrompt({ name, body })}
+                  showText={showText}
+                  openCast={openCast}
+                />
+              )}
+              {view === 'spells' && (
+                <SpellsView
+                  uuid={uuid}
+                  sheet={sheet}
+                  store={store}
+                  flow={flow}
+                  showText={showText}
+                  openCast={openCast}
                 />
               )}
             </ScrollView>
@@ -153,8 +187,11 @@ function Loaded({
         {rolling !== null && <PromptSheet prompt={rolling} cancel={flow.cancel} />}
         {rolling === null && prompt === 'hp' && <HpSheet store={store} flow={flow} close={close} />}
         {rolling === null && prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
-        {rolling === null && typeof prompt === 'object' && prompt !== null && (
+        {rolling === null && typeof prompt === 'object' && prompt !== null && 'name' in prompt && (
           <TextSheet name={prompt.name} body={prompt.body} close={close} />
+        )}
+        {rolling === null && typeof prompt === 'object' && prompt !== null && 'cast' in prompt && (
+          <CastSheet cast={prompt.cast} level={prompt.level} flow={flow} close={close} />
         )}
       </BottomSheet>
     </>

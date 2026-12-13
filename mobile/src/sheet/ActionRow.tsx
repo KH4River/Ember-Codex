@@ -12,15 +12,18 @@ import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { actionText, rowButtons, type RowButtons } from './actionList';
 import type { RollFlow } from './rollFlow';
+import type { SpellCast } from './spellList';
 import type { SheetStore } from './sheetStore';
 
 export type ShowText = (name: string, body: string | null) => void;
+export type OpenCast = (cast: SpellCast, level: number) => void;
 
 interface Props {
   sheet: SheetData;
   store: SheetStore;
   flow: RollFlow;
   action: ActionDetail;
+  openCast: OpenCast;
 }
 
 /** One action: its name and reach, what it can roll, and the pool it spends. */
@@ -64,12 +67,16 @@ function Subtitle({ sheet, action }: { sheet: SheetData; action: ActionDetail })
   return <Text style={[styles.sub, { color: palette.muted }]}>{join(...parts)}</Text>;
 }
 
-function Buttons({ sheet, flow, action }: Props) {
+function Buttons({ sheet, flow, action, openCast }: Props) {
   const { palette, t, translate, render } = useAppearance();
-  const { hit, dc, damage, use } = rowButtons(sheet, action);
+  const { hit, dc, damage, use, cast } = rowButtons(sheet, action);
   const name = render(action.name);
 
   function roll() {
+    if (cast !== null) {
+      openCast(cast, cast.spell.level);
+      return;
+    }
     const play = primaryStep(action);
     if (play !== null) flow.start(play);
   }
@@ -106,7 +113,15 @@ function Buttons({ sheet, flow, action }: Props) {
           onPress={() => flow.reaction(action)}
         />
       )}
-      {use !== null && use !== 'reaction' && (
+      {use === 'cast' && (
+        <Button
+          tone="tonal"
+          text={t('sheet.cast')}
+          label={t('mobile.castNamed', { name })}
+          onPress={roll}
+        />
+      )}
+      {(use === 'override' || use === 'primary') && (
         <UseButton use={use} name={name} run={{ override: () => flow.override(action), roll }} />
       )}
     </View>
@@ -118,7 +133,7 @@ function UseButton({
   name,
   run,
 }: {
-  use: Exclude<RowButtons['use'], 'reaction' | null>;
+  use: Exclude<RowButtons['use'], 'reaction' | 'cast' | null>;
   name: string;
   run: { override: () => void; roll: () => void };
 }) {

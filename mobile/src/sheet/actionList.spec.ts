@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EN } from '../../../shared/i18n/en';
 import { text, translate, type MessageRef } from '../../../shared/i18n/messages';
 import type { ActionDetail, SheetData, SheetResource } from '../../../shared/models/Sheet';
-import { action, sheetEffect, sheetWith, step } from '../../../shared/testing/sheet-fixture';
+import { action, sheetEffect, sheetWith, spell, step } from '../../../shared/testing/sheet-fixture';
 import { actionList, actionText, rowButtons } from './actionList';
 
 const english = (message: MessageRef): string => translate(EN, message);
@@ -64,6 +64,7 @@ describe('rowButtons', () => {
       dc: null,
       damage: [hit],
       use: null,
+      cast: null,
     });
   });
 
@@ -89,6 +90,21 @@ describe('rowButtons', () => {
     const hide = step({ kind: 'check', ability: 'DEX', dc: null });
 
     expect(buttons(swing('hide', { steps: [hide] })).use).toBe('primary');
+  });
+
+  it('casts a spell that spends a slot, rather than using it', () => {
+    const ward = swing('spell:test/ward:test/mage', {
+      source: 'spell',
+      ownerKind: 'spell',
+      owner: 'test/ward',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+      steps: [step({ kind: 'apply_effect' })],
+    });
+
+    const row = buttons(ward, { spells: [spell({ ref: 'test/ward' })] });
+
+    expect([row.use, row.cast?.spell.ref]).toEqual(['cast', 'test/ward']);
   });
 
   it('offers a reaction its own button', () => {

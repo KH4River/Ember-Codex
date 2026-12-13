@@ -10,12 +10,15 @@ export function Dropdown({
   count,
   open,
   toggle,
+  aside,
   children,
 }: {
   title: string;
   count: number;
   open: boolean;
   toggle: () => void;
+  /** Controls of its own in the closed row, beside the title. */
+  aside?: ReactNode;
   children: ReactNode;
 }) {
   const { palette } = useAppearance();
@@ -23,16 +26,26 @@ export function Dropdown({
   if (open) chevron = 'expand_less';
   return (
     <View style={[styles.group, { borderColor: palette.line }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        style={styles.head}
-        onPress={toggle}
-      >
-        <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
-        {count > 0 && <Text style={[styles.count, { color: palette.muted }]}>{count}</Text>}
-        <Icon name={chevron} color={palette.muted} />
-      </Pressable>
+      <View style={styles.head}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          style={styles.named}
+          onPress={toggle}
+        >
+          <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
+          {count > 0 && <Text style={[styles.count, { color: palette.muted }]}>{count}</Text>}
+        </Pressable>
+        {aside}
+        <Pressable
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={styles.chevron}
+          onPress={toggle}
+        >
+          <Icon name={chevron} color={palette.muted} />
+        </Pressable>
+      </View>
       {open && <View style={styles.body}>{children}</View>}
     </View>
   );
@@ -44,9 +57,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minHeight: 48,
-    paddingHorizontal: 12,
+    paddingLeft: 12,
   },
+  named: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
+  chevron: { minHeight: 48, justifyContent: 'center', paddingRight: 12 },
   title: { flex: 1, fontSize: 16, fontWeight: '500' },
   count: { fontSize: 14, fontVariant: ['tabular-nums'] },
   body: { paddingHorizontal: 12, paddingBottom: 8 },
