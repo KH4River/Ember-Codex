@@ -41,7 +41,7 @@ import type { MessageRef } from '../../../shared/i18n/messages';
 import type { AdvantagePreference, RollKind } from '../../../shared/models/Advantage';
 import type { CharacterRollLogEntry } from '../../../shared/models/Character';
 import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
-import type { SheetStore } from './sheetStore';
+import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 /** The one thing a roll is waiting for. Nothing is spent or saved until the
  *  dice are thrown. */

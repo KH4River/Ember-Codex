@@ -1,11 +1,17 @@
-import type { DatabaseApi } from '../../../shared/api/DatabaseApi';
-import { withConcentrationDuration } from '../../../shared/characters/sheetCombat';
-import type { Spent } from '../../../shared/characters/sheetRest';
-import { toCombatSave } from '../../../shared/characters/sheetSave';
-import type { RollPreferences } from '../../../shared/models/Advantage';
-import type { SheetData } from '../../../shared/models/Sheet';
+import type { DatabaseApi } from '../api/DatabaseApi';
+import { withConcentrationDuration } from './sheetCombat';
+import type { Spent } from './sheetRest';
+import { toCombatSave } from './sheetSave';
+import type { RollPreferences } from '../models/Advantage';
+import type { SheetData } from '../models/Sheet';
 
 const SAVE_DELAY_MS = 400;
+
+/** Why the sheet could not be read or written; each app words it. */
+export type SheetFailure =
+  | { kind: 'missing' }
+  /** `message` is null when what was thrown is not an Error. */
+  | { kind: 'error'; message: string | null };
 
 export interface SheetState {
   sheet: SheetData | null;
@@ -13,7 +19,7 @@ export interface SheetState {
   spent: Spent;
   /** The app's advantage habits, under the character's own. */
   defaults: RollPreferences;
-  failure: string | null;
+  failure: SheetFailure | null;
 }
 
 type SheetApi = Pick<DatabaseApi, 'loadSheet' | 'saveCombatState' | 'getSettings'>;
@@ -49,7 +55,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
       // A newer change carries this one, and its save says how it went.
       if (sheet !== newest) return;
       unsaved = sheet;
-      set({ failure: messageOf(error) });
+      set({ failure: failureOf(error) });
     }
   }
 
@@ -73,13 +79,13 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     try {
       const [sheet, settings] = await Promise.all([api.loadSheet(uuid), api.getSettings()]);
       if (sheet === null) {
-        set({ failure: `no character ${uuid}` });
+        set({ failure: { kind: 'missing' } });
         return;
       }
       set({ sheet, defaults: settings.rollPreferences ?? {} });
       update(withConcentrationDuration);
     } catch (error) {
-      set({ failure: messageOf(error) });
+      set({ failure: failureOf(error) });
     }
   }
 
@@ -101,7 +107,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
   };
 }
 
-function messageOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
+function failureOf(error: unknown): SheetFailure {
+  if (error instanceof Error) return { kind: 'error', message: error.message };
+  return { kind: 'error', message: null };
 }

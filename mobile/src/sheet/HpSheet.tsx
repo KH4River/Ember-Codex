@@ -6,7 +6,7 @@ import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 import { keypad } from './keypad';
 import type { RollFlow } from './rollFlow';
-import type { SheetStore } from './sheetStore';
+import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 /** What each button says, its meaning's colour, whether it is filled and what it does. */
 const ACTS = {

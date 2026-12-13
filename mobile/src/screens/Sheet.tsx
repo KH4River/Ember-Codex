@@ -22,7 +22,7 @@ import { rollFlow, type RollFlow } from '../sheet/rollFlow';
 import { CastSheet } from '../sheet/CastSheet';
 import { asksFirst, type SpellCast } from '../sheet/spellList';
 import { SpellsView } from '../sheet/SpellsView';
-import { createSheetStore, type SheetStore } from '../sheet/sheetStore';
+import { createSheetStore, type SheetStore } from '../../../shared/characters/sheetStore';
 import { PinnedBlock } from '../sheet/PinnedBlock';
 import { StatusRow } from '../sheet/StatusRow';
 import { StatusSheet } from '../sheet/StatusSheet';

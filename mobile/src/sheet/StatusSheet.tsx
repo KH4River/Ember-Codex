@@ -19,7 +19,7 @@ import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
-import type { SheetStore } from './sheetStore';
+import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 interface Props {
   sheet: SheetData;

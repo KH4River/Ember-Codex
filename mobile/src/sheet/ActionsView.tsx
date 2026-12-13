@@ -8,7 +8,7 @@ import { Dropdown } from '../ui/Dropdown';
 import { ActionRow, type OpenCast, type OpenDamage, type ShowText } from './ActionRow';
 import { actionList } from './actionList';
 import type { RollFlow } from './rollFlow';
-import type { SheetStore } from './sheetStore';
+import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 interface Props {
   sheet: SheetData;

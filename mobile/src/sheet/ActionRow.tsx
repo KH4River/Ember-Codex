@@ -17,7 +17,7 @@ import { Button } from '../ui/Button';
 import { rowButtons, type RowButtons } from './actionList';
 import type { RollFlow } from './rollFlow';
 import type { SpellCast } from './spellList';
-import type { SheetStore } from './sheetStore';
+import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 export type ShowText = (name: string, body: string | null) => void;
 export type OpenCast = (cast: SpellCast, level: number) => void;

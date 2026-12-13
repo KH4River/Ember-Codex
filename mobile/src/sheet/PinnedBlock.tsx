@@ -8,7 +8,7 @@ import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 import { DeathSaves } from './DeathSaves';
 import type { RollFlow } from './rollFlow';
-import type { SheetStore } from './sheetStore';
+import type { SheetStore } from '../../../shared/characters/sheetStore';
 import { vitals } from './vitals';
 
 type Numbers = ReturnType<typeof vitals>;

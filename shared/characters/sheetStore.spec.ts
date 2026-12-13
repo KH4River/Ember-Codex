@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { setTempHp, withHealing } from '../../../shared/characters/sheetHp';
-import type { SheetCombatSave, SheetData } from '../../../shared/models/Sheet';
-import { concentrating, sheetWith, spell } from '../../../shared/testing/sheet-fixture';
+import { setTempHp, withHealing } from './sheetHp';
+import type { SheetCombatSave, SheetData } from '../models/Sheet';
+import { concentrating, sheetWith, spell } from '../testing/sheet-fixture';
 import { createSheetStore } from './sheetStore';
 
 const fakeApi = (sheet: SheetData | null = sheetWith()) => {
@@ -94,7 +94,7 @@ describe('sheet store', () => {
     api.failNext = true;
     store.update(hurt);
     await vi.advanceTimersByTimeAsync(400);
-    expect(store.state().failure).toBe('disk full');
+    expect(store.state().failure).toEqual({ kind: 'error', message: 'disk full' });
     store.update((sheet) => setTempHp(sheet, 2));
     await vi.advanceTimersByTimeAsync(400);
     expect(store.state().failure).toBeNull();
@@ -135,7 +135,28 @@ describe('sheet store', () => {
   it('leaves no sheet and a failure for a missing character', async () => {
     const { store } = await opened(fakeApi(null));
     expect(store.state().sheet).toBeNull();
-    expect(store.state().failure).not.toBeNull();
+    expect(store.state().failure).toEqual({ kind: 'missing' });
+  });
+
+  it('gives no message for a failure that is not an Error', async () => {
+    const api = fakeApi();
+    api.saveCombatState = async () => Promise.reject('nope');
+    const { store } = await opened(api);
+    store.update(hurt);
+    await store.flush();
+    expect(store.state().failure).toEqual({ kind: 'error', message: null });
+  });
+
+  it('clears a failed load when it is tried again', async () => {
+    const api = fakeApi();
+    const loadSheet = api.loadSheet;
+    api.loadSheet = async () => Promise.reject(new Error('locked'));
+    const { store } = await opened(api);
+    expect(store.state().failure).toEqual({ kind: 'error', message: 'locked' });
+    api.loadSheet = loadSheet;
+    await store.load();
+    expect(store.state().failure).toBeNull();
+    expect(store.state().sheet).not.toBeNull();
   });
 
   it('gives a concentration with no round count one, and saves it', async () => {

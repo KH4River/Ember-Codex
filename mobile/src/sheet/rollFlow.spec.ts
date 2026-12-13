@@ -13,7 +13,7 @@ import {
   step,
 } from '../../../shared/testing/sheet-fixture';
 import { rollFlow, type Prompt } from './rollFlow';
-import { createSheetStore } from './sheetStore';
+import { createSheetStore } from '../../../shared/characters/sheetStore';
 
 const env = {
   t: (message: MessageRef) => translate(EN, message),

@@ -7,7 +7,7 @@ import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { setDeathSaves } from './deathPips';
 import type { RollFlow } from './rollFlow';
-import type { SheetStore } from './sheetStore';
+import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 const LINES = [
   { result: 'success', label: 'sheet.successes' },
