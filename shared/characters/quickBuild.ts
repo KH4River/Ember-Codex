@@ -61,6 +61,29 @@ import { buildSpellPlan, optionsWithSubclassSpells, spellbookPicks } from './spe
  *  chooses between the legal options. Class and species always come from the
  *  player, never from the source. */
 
+/** The player's own choices for a generated character. Class and species are
+ *  never randomized. */
+export interface QuickBuildChoice {
+  classRef: Ref;
+  speciesRef: Ref;
+  /** A premade pins these; Quick Build and Randomize leave them unset. */
+  backgroundRef?: Ref | null;
+  variantRef?: Ref | null;
+}
+
+/** What is still to be answered before a character can be generated. */
+export function quickBuildNeeds(name: string, choice: QuickBuildChoice, t: Translate): string[] {
+  const needs: string[] = [];
+  if (name.trim() === '') needs.push(t({ key: 'creation.quick.needName' }));
+  if (choice.classRef === '') needs.push(t({ key: 'creation.quick.needClass' }));
+  if (choice.speciesRef === '') needs.push(t({ key: 'creation.quick.needSpecies' }));
+  return needs;
+}
+
+export function canQuickBuild(name: string, choice: QuickBuildChoice): boolean {
+  return quickBuildNeeds(name, choice, defaultTranslate).length === 0;
+}
+
 export interface QuickBuildRequest {
   uuid: string;
   name: string;

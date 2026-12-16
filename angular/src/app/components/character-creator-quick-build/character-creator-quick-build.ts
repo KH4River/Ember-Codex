@@ -4,19 +4,10 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
+import { canQuickBuild, type QuickBuildChoice } from '@/characters/quickBuild';
 import { LocaleService } from '@/locale/locale.service';
 import type { ClassChoice, SpeciesChoice } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
-
-/** The player's own choices for a generated character. Class and species are
- *  never randomized: Quick Build and Randomize both keep them. */
-export interface QuickBuildChoice {
-  classRef: Ref;
-  speciesRef: Ref;
-  /** A premade pins these; Quick Build and Randomize leave them unset. */
-  backgroundRef?: Ref | null;
-  variantRef?: Ref | null;
-}
 
 /** A small entry point for the quick-build mode. The result is ordinary page
  *  state, so the player can review and change every step before saving. */
@@ -42,12 +33,7 @@ export class CharacterCreatorQuickBuild {
   readonly selectedClass = signal('');
   readonly selectedSpecies = signal('');
 
-  readonly canBuild = computed(
-    () =>
-      this.name().trim() !== '' &&
-      this.selectedClass() !== '' &&
-      this.selectedSpecies() !== '',
-  );
+  readonly canBuild = computed(() => canQuickBuild(this.name(), this.choice()));
 
   updateName(value: string): void {
     this.nameChanged.emit(value);

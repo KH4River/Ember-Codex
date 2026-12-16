@@ -12,10 +12,7 @@ import { CharacterCreatorEquipment } from '@/components/character-creator-equipm
 import { CharacterCreatorFeatureChoices } from '@/components/character-creator-feature-choices/character-creator-feature-choices';
 import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
 import { CharacterCreatorPremade } from '@/components/character-creator-premade/character-creator-premade';
-import {
-  CharacterCreatorQuickBuild,
-  type QuickBuildChoice,
-} from '@/components/character-creator-quick-build/character-creator-quick-build';
+import { CharacterCreatorQuickBuild } from '@/components/character-creator-quick-build/character-creator-quick-build';
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
 import { CharacterCreatorSpecies, type SpeciesSelection } from '@/components/character-creator-species/character-creator-species';
 import { CharacterCreatorSpells, type SpellSelection } from '@/components/character-creator-spells/character-creator-spells';
@@ -52,7 +49,11 @@ import { featureChoiceProjections, type FeatureScope } from '@/characters/featur
 import type { GrantSelection } from '@/characters/grants';
 import { classPrereqText } from '@/characters/multiclass';
 import { originFeatPool } from '@/characters/originFeats';
-import { quickBuildCharacter } from '@/characters/quickBuild';
+import {
+  quickBuildCharacter,
+  quickBuildNeeds,
+  type QuickBuildChoice,
+} from '@/characters/quickBuild';
 import { buildSpellPlan, spellbookPicks } from '@/characters/spells';
 import {
   type AbilityMethod,
@@ -525,14 +526,7 @@ export class CharacterCreationPage implements OnInit {
   ): Promise<void> {
     if (this.busy()) return;
     const name = this.character().name.trim();
-    const problems: string[] = [];
-    if (name === '') problems.push(this.locale.t({ key: 'creation.quick.needName' }));
-    if (choice.classRef === '') {
-      problems.push(this.locale.t({ key: 'creation.quick.needClass' }));
-    }
-    if (choice.speciesRef === '') {
-      problems.push(this.locale.t({ key: 'creation.quick.needSpecies' }));
-    }
+    const problems = quickBuildNeeds(name, choice, (message) => this.locale.t(message));
     if (problems.length > 0) {
       this.problems.set(problems);
       return;

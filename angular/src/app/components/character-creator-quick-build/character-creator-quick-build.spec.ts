@@ -4,8 +4,8 @@ import type { ClassChoice, SpeciesChoice } from '@/models/Character';
 
 import {
   CharacterCreatorQuickBuild,
-  type QuickBuildChoice,
 } from './character-creator-quick-build';
+import type { QuickBuildChoice } from '@/characters/quickBuild';
 
 describe('CharacterCreatorQuickBuild', () => {
   const classes: ClassChoice[] = [

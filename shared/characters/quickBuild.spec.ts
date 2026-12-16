@@ -6,11 +6,13 @@ import type {
   ItemDetail,
   WeaponChoice,
 } from '../models/Character';
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 
 import { abilityScoreProblems } from './abilityScores';
 import { buildGrantPlan, grantPlanProblems } from './grants';
 import { buildProficiencyPlanFor, proficiencyProblems } from './proficiencies';
-import { quickBuildCharacter } from './quickBuild';
+import { canQuickBuild, quickBuildCharacter, quickBuildNeeds } from './quickBuild';
 
 const longsword: WeaponChoice = {
   ref: 'pack/longsword',
@@ -373,5 +375,16 @@ describe('Quick Build', () => {
         { classes: [fighter], content, options },
       ),
     ).toBeNull();
+  });
+});
+
+describe('quickBuildNeeds', () => {
+  const t = (message: MessageRef): string => translate(EN, message);
+
+  it('asks for name, class and species', () => {
+    const nothing = { classRef: '', speciesRef: '' };
+    expect(quickBuildNeeds('  ', nothing, t)).toHaveLength(3);
+    expect(canQuickBuild('  ', nothing)).toBe(false);
+    expect(canQuickBuild('Ada', { classRef: 'c', speciesRef: 's' })).toBe(true);
   });
 });
