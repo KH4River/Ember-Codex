@@ -8,7 +8,8 @@ describe('keypad', () => {
     expect(keypad(7, 0)).toBe(70);
   });
 
-  it('keeps 0 at 0', () => {
+  it('tells a typed 0 from nothing typed', () => {
+    expect(keypad(null, 0)).toBe(0);
     expect(keypad(0, 0)).toBe(0);
   });
 
@@ -20,7 +21,7 @@ describe('keypad', () => {
 
   it('erases the last digit and clears', () => {
     expect(keypad(123, 'back')).toBe(12);
-    expect(keypad(1, 'back')).toBe(0);
-    expect(keypad(123, 'clear')).toBe(0);
+    expect(keypad(1, 'back')).toBeNull();
+    expect(keypad(123, 'clear')).toBeNull();
   });
 });

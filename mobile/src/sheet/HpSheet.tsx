@@ -9,7 +9,7 @@ import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 /** What each button says, its meaning's colour, whether it is filled, whether
- *  it can be given 0 (which clears temporary hit points) and what it does. */
+ *  it can be given a typed 0 (which clears temporary hit points) and what it does. */
 const ACTS = {
   damage: {
     label: 'sheet.damage',
@@ -55,17 +55,17 @@ export function HpSheet({
   close: () => void;
 }) {
   const { palette, t } = useAppearance();
-  const [amount, setAmount] = useState(0);
+  const [amount, setAmount] = useState<number | null>(null);
 
   function apply(act: Act) {
-    ACTS[act].apply(amount, store, flow);
+    ACTS[act].apply(amount ?? 0, store, flow);
     close();
   }
 
   return (
     <>
       <Buttons amount={amount} apply={apply} />
-      <Readout amount={amount} />
+      <Readout amount={amount ?? 0} />
       <Pad press={(key) => setAmount((past) => keypad(past, key))} />
       <Pressable
         accessibilityRole="button"
@@ -78,13 +78,13 @@ export function HpSheet({
   );
 }
 
-function Buttons({ amount, apply }: { amount: number; apply: (act: Act) => void }) {
+function Buttons({ amount, apply }: { amount: number | null; apply: (act: Act) => void }) {
   const { palette, t } = useAppearance();
   return (
     <View style={[styles.row, styles.acts]}>
       {(Object.keys(ACTS) as Act[]).map((act) => {
         const { label, colour, filled, takesZero } = ACTS[act];
-        const disabled = amount === 0 && !takesZero;
+        const disabled = amount === null || (amount === 0 && !takesZero);
         let ink = palette[colour];
         let fill = 'transparent';
         if (filled) {
