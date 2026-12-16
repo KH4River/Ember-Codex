@@ -7,6 +7,7 @@ import {
 } from '../models/Advantage';
 import type { SheetData } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
+import { defaultPreference } from './rollDefaults';
 
 /** '' follows the app default. */
 export type PreferenceChoice = AdvantagePreference | '';
@@ -27,7 +28,7 @@ export function rollPreferenceRows(
     kind,
     label: t({ key: `advantage.kind.${kind}` }),
     value: sheet.character.rules.rollPreferences?.[kind] ?? '',
-    options: preferenceOptions(defaults[kind] ?? 'never', t),
+    options: preferenceOptions(defaultPreference(defaults, kind), t),
   }));
 }
 

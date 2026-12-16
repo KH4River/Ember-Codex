@@ -1,32 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { CharacterSummary } from '../../../shared/models/Character';
-import { classText, matching } from '../characters/listRows';
+import { createCharacterList } from '../../../shared/characters/characterList';
+import { classText, matching } from '../../../shared/characters/listRows';
 import { database } from '../data/opSqlite';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 
 export function Characters({ open }: { open: (uuid: string) => void }) {
   const { palette, t } = useAppearance();
-  const [characters, setCharacters] = useState<CharacterSummary[]>();
-  const [failed, setFailed] = useState(false);
+  const [list] = useState(() => createCharacterList(database.api));
+  const { characters, problems } = useSyncExternalStore(list.subscribe, list.state);
   const [query, setQuery] = useState('');
 
-  const load = useCallback(async () => {
-    setFailed(false);
-    try {
-      setCharacters(await database.api.listCharacters());
-    } catch {
-      setFailed(true);
-    }
-  }, []);
-
   useEffect(() => {
-    load();
-  }, [load]);
+    list.load();
+  }, [list]);
 
-  const shown = matching(characters ?? [], query);
+  const failed = problems.length > 0;
+  const loaded = characters ?? undefined;
+  const shown = matching(loaded ?? [], query);
 
   return (
     <View style={styles.screen}>
@@ -60,7 +54,7 @@ export function Characters({ open }: { open: (uuid: string) => void }) {
       {failed && (
         <View style={styles.notice}>
           <Text style={{ color: palette.error }}>{t('mobile.loadFailed')}</Text>
-          <Pressable accessibilityRole="button" style={styles.action} onPress={load}>
+          <Pressable accessibilityRole="button" style={styles.action} onPress={list.load}>
             <Text style={{ color: palette.primary }}>{t('mobile.tryAgain')}</Text>
           </Pressable>
         </View>
@@ -70,7 +64,7 @@ export function Characters({ open }: { open: (uuid: string) => void }) {
         keyExtractor={(character) => character.uuid}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => <Row character={item} open={open} />}
-        ListEmptyComponent={characters && <Empty stored={characters.length} query={query.trim()} />}
+        ListEmptyComponent={loaded && <Empty stored={loaded.length} query={query.trim()} />}
       />
     </View>
   );

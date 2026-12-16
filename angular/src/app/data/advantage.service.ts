@@ -1,24 +1,26 @@
 import { Injectable, inject, signal } from '@angular/core';
 
-import type { AdvantagePreference, RollKind, RollPreferences } from '@/models/Advantage';
+import { createRollDefaults } from '@/characters/rollDefaults';
+import type { AdvantagePreference, RollKind } from '@/models/Advantage';
 import { DatabaseService } from '@/shell/database.service';
 
-/** The app's advantage habits, shared by the settings page that edits them and
- *  the sheet that rolls with them. */
+/** The app's advantage habits as the settings page shows them. */
 @Injectable({ providedIn: 'root' })
 export class AdvantageService {
-  private readonly database = inject(DatabaseService);
-  private readonly values = signal<RollPreferences>({});
+  private readonly store = createRollDefaults(inject(DatabaseService));
+  private readonly values = signal(this.store.state());
 
   readonly defaults = this.values.asReadonly();
 
-  async load(): Promise<void> {
-    const settings = await this.database.getSettings();
-    this.values.set(settings.rollPreferences ?? {});
+  constructor() {
+    this.store.subscribe(() => this.values.set(this.store.state()));
   }
 
-  async setDefault(kind: RollKind, preference: AdvantagePreference): Promise<void> {
-    this.values.update((current) => ({ ...current, [kind]: preference }));
-    await this.database.setRollPreference(kind, preference);
+  load(): Promise<void> {
+    return this.store.load();
+  }
+
+  setDefault(kind: RollKind, preference: AdvantagePreference): Promise<void> {
+    return this.store.choose(kind, preference);
   }
 }

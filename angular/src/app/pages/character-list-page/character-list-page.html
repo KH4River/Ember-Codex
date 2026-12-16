@@ -74,59 +74,61 @@
     </section>
   }
 
-  <div class="character-list">
-    @for (character of characters(); track character.uuid) {
-      <article class="card character">
-        @if (character.imageSrc) {
-          <img class="portrait" [src]="character.imageSrc" [alt]="character.imageAltText ?? ''" />
-        }
-        <div class="summary">
-          <div class="name-row">
-            <h2>
-              <a [routerLink]="['/character', character.uuid]">{{ character.name }}</a>
-            </h2>
-            <span class="pill">
-              {{ locale.t({ key: 'list.level', values: { level: character.level } }) }}
-            </span>
-          </div>
-          <p class="muted meta">{{ character.species }} · {{ character.background }}</p>
-        </div>
-
-        <div class="actions card-actions">
-          <a matButton="outlined" [routerLink]="['/characters', character.uuid, 'sheet']">
-            {{ locale.t({ key: 'list.sheet' }) }}
-          </a>
-          <button mat-button type="button" (click)="exportCharacter(character)" [disabled]="busy()">
-            {{ locale.t({ key: 'list.export' }) }}
-          </button>
-          <button mat-button type="button" (click)="askToRemove(character)" [disabled]="busy()">
-            {{ locale.t({ key: 'list.remove' }) }}
-          </button>
-        </div>
-
-        @if (confirmingRemoval()?.uuid === character.uuid) {
-          <div class="confirm">
-            <p>
-              {{ locale.t({ key: 'list.confirmRemove', values: { name: character.name } }) }}
-            </p>
-            <div class="actions">
-              <button matButton="filled" type="button" (click)="remove(character)" [disabled]="busy()">
-                {{ locale.t({ key: 'list.remove' }) }}
-              </button>
-              <button mat-button type="button" (click)="cancelRemoval()" [disabled]="busy()">
-                {{ locale.t({ key: 'list.cancel' }) }}
-              </button>
+  @if (characters(); as stored) {
+    <div class="character-list">
+      @for (character of stored; track character.uuid) {
+        <article class="card character">
+          @if (character.imageSrc) {
+            <img class="portrait" [src]="character.imageSrc" [alt]="character.imageAltText ?? ''" />
+          }
+          <div class="summary">
+            <div class="name-row">
+              <h2>
+                <a [routerLink]="['/character', character.uuid]">{{ character.name }}</a>
+              </h2>
+              <span class="pill">
+                {{ locale.t({ key: 'list.level', values: { level: character.level } }) }}
+              </span>
             </div>
+            <p class="muted meta">{{ character.species }} · {{ character.background }}</p>
           </div>
-        }
-      </article>
-    } @empty {
-      <div class="empty-state">
-        <p>{{ locale.t({ key: 'list.empty' }) }}</p>
-        <a matButton="filled" routerLink="/character/new">
-          {{ locale.t({ key: 'list.createFirst' }) }}
-        </a>
-      </div>
-    }
-  </div>
+
+          <div class="actions card-actions">
+            <a matButton="outlined" [routerLink]="['/characters', character.uuid, 'sheet']">
+              {{ locale.t({ key: 'list.sheet' }) }}
+            </a>
+            <button mat-button type="button" (click)="exportCharacter(character)" [disabled]="busy()">
+              {{ locale.t({ key: 'list.export' }) }}
+            </button>
+            <button mat-button type="button" (click)="askToRemove(character)" [disabled]="busy()">
+              {{ locale.t({ key: 'list.remove' }) }}
+            </button>
+          </div>
+
+          @if (confirmingRemoval()?.uuid === character.uuid) {
+            <div class="confirm">
+              <p>
+                {{ locale.t({ key: 'list.confirmRemove', values: { name: character.name } }) }}
+              </p>
+              <div class="actions">
+                <button matButton="filled" type="button" (click)="remove(character)" [disabled]="busy()">
+                  {{ locale.t({ key: 'list.remove' }) }}
+                </button>
+                <button mat-button type="button" (click)="cancelRemoval()" [disabled]="busy()">
+                  {{ locale.t({ key: 'list.cancel' }) }}
+                </button>
+              </div>
+            </div>
+          }
+        </article>
+      } @empty {
+        <div class="empty-state">
+          <p>{{ locale.t({ key: 'list.empty' }) }}</p>
+          <a matButton="filled" routerLink="/character/new">
+            {{ locale.t({ key: 'list.createFirst' }) }}
+          </a>
+        </div>
+      }
+    </div>
+  }
 </div>

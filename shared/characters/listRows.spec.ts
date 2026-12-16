@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CharacterSummary } from '../../../shared/models/Character';
-import { classText, matching } from './listRows';
+import type { CharacterSummary } from '../models/Character';
+import { characterFileName, classText, matching } from './listRows';
 
 const character = (
   name: string,
@@ -45,5 +45,12 @@ describe('the characters list', () => {
 
   it('keeps everyone for a blank search', () => {
     expect(matching([thia, bram], '  ')).toEqual([thia, bram]);
+  });
+
+  it('keeps a file name readable and never without letters', () => {
+    expect(characterFileName('Thía Vell')).toBe('Thia_Vell.json');
+    expect(characterFileName('Brom.2')).toBe('Brom.2.json');
+    expect(characterFileName('日本')).toBe('character.json');
+    expect(characterFileName('')).toBe('character.json');
   });
 });

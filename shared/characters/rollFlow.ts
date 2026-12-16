@@ -1,6 +1,7 @@
 import type { RollMode } from './advantage';
 import { abilityModifier, concentrationSaveDc, deathSaveState } from './combat';
 import { deriveSheet, effectiveAbilityScore, liveEffects } from './derive';
+import { defaultPreference } from './rollDefaults';
 import type { RollDisplay } from './sheetDice';
 import { applyDamage } from './sheetHp';
 import {
@@ -176,8 +177,7 @@ export function rollFlow(
   function withMode(sheet: SheetData, request: D20Request, run: Throw, after?: () => void): void {
     const preference: AdvantagePreference =
       sheet.character.rules.rollPreferences?.[request.kind] ??
-      store.state().defaults[request.kind] ??
-      'never';
+      defaultPreference(store.state().defaults, request.kind);
     const { plan, preview } = planD20(sheet, request, store.state().spent, preference);
     function thrown(mode: RollMode): void {
       const why = reasonFor(sheet, mode, request.kind, preview, preference, env.t);

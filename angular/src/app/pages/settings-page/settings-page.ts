@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
+import { defaultPreference } from '@/characters/rollDefaults';
 import { AdvantageService } from '@/data/advantage.service';
 import type { Locale } from '@/i18n/messages';
 import {
@@ -36,6 +37,10 @@ export class SettingsPage {
 
   constructor() {
     void this.advantage.load();
+  }
+
+  protected defaultFor(kind: RollKind): AdvantagePreference {
+    return defaultPreference(this.advantage.defaults(), kind);
   }
 
   selectPreference(kind: RollKind, preference: AdvantagePreference): void {
