@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { SheetData } from '../../../shared/models/Sheet';
-import { sheetWith } from '../../../shared/testing/sheet-fixture';
-import { vitals } from './vitals';
+import type { SheetData } from '../models/Sheet';
+import { sheetWith } from '../testing/sheet-fixture';
+import { vitals } from './sheetVitals';
 
 const at = (current: number, overrides: Partial<SheetData> = {}): SheetData => {
   const base = sheetWith(overrides);
@@ -19,12 +19,22 @@ describe('vitals', () => {
       armourClass: 10,
       initiative: 0,
       speed: 30,
+      armourClassManual: false,
+      speedManual: false,
     });
   });
 
   it('is bloodied at half and not at 0', () => {
     expect(vitals(at(5)).bloodied).toBe(true);
     expect(vitals(at(0)).bloodied).toBe(false);
+  });
+
+  it('says which numbers the player set by hand', () => {
+    const base = sheetWith();
+    const rules = { ...base.character.rules, armourClassOverride: 18, speedOverride: 40 };
+    const sheet = sheetWith({ character: { ...base.character, rules } });
+
+    expect(vitals(sheet)).toMatchObject({ armourClassManual: true, speedManual: true });
   });
 
   it('has no speed when nothing gives one', () => {

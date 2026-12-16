@@ -1,6 +1,7 @@
 import type { MessageKey } from '../i18n/en';
 import type { DisplayText } from '../i18n/messages';
 import type { DeathSaveCode } from './combat';
+import type { Pip } from './sheetResources';
 import type { Translate } from '../packs/diagnostics';
 import type { AbilityCode, ArmourType, WeaponCategory } from '../models/ContentPack';
 import type {
@@ -256,6 +257,16 @@ export const ROLL_KIND_LABELS: Record<SheetEffectRollModifier['kind'], MessageKe
   ability: 'sheet.rollKind.ability',
   level: 'sheet.rollKind.level',
 };
+
+export function resourcePipLabel(name: string, pip: Pip, t: Translate): string {
+  if (pip.used) return t({ key: 'sheet.resource.regainOne', values: { name } });
+  return t({ key: 'sheet.resource.spendOne', values: { name } });
+}
+
+export function slotPipLabel(level: number, pip: Pip, t: Translate): string {
+  if (pip.used) return t({ key: 'sheet.slot.regain', values: { level } });
+  return t({ key: 'sheet.slot.spend', values: { level } });
+}
 
 export type RenderText = (value: DisplayText) => string;
 

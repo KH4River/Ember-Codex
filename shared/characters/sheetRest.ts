@@ -9,7 +9,8 @@ import type { Translate } from '../packs/diagnostics';
 import { resetDeathSaves, type RandomSource } from './combat';
 import { randomFace, type RollDie } from './sheetDice';
 import { appendLogs, logMessage } from './sheetLog';
-import { withoutConcentration } from './sheetCombat';
+import { endTurn, withoutConcentration } from './sheetCombat';
+import type { SheetStore } from './sheetStore';
 import { withDeathSaves } from './sheetHp';
 import {
   adjustResource,
@@ -31,6 +32,17 @@ export interface Spent {
 export function spentAfter(event: 'endTurn' | 'shortRest' | 'longRest', spent: Spent): Spent {
   if (event === 'endTurn') return { turn: new Set(), rest: spent.rest };
   return { turn: new Set(), rest: new Set() };
+}
+
+/** Ending the turn: the riders used once a turn come back, and both expiry
+ *  kinds tick. */
+export function finishTurn(
+  store: Pick<SheetStore, 'state' | 'update' | 'spend'>,
+  t: Translate,
+  now: () => number
+): void {
+  store.spend(spentAfter('endTurn', store.state().spent));
+  store.update((sheet) => endTurn(sheet, t, now));
 }
 
 /** A short rest recovers what its resources, uses and pact slots say. */

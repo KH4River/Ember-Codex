@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
-import { statusChips, type StatusChip } from './status';
+import { statusChips, type StatusChip } from '../../../shared/characters/sheetStatus';
 
 const SHOWN = 2;
 

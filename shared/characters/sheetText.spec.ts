@@ -27,6 +27,8 @@ import {
   join,
   rangeText,
   shortRef,
+  resourcePipLabel,
+  slotPipLabel,
 } from './sheetText';
 
 const english = (message: MessageRef): string => translate(EN, message);
@@ -100,5 +102,14 @@ describe('sheet text builders', () => {
     expect(rangeText({ range: { normal: 20, long: 60 } }, english)).toBe('20/60 ft.');
     expect(rangeText({ rangeText: 'Self', range: null }, english)).toBe('Self');
     expect(rangeText({}, english)).toBeNull();
+  });
+});
+
+describe('pip labels', () => {
+  it('says what a press on a pip does', () => {
+    expect(resourcePipLabel('Rage', { used: true, change: -1 }, english)).toBe('Regain one Rage');
+    expect(resourcePipLabel('Rage', { used: false, change: 1 }, english)).toBe('Spend one Rage');
+    expect(slotPipLabel(2, { used: false, change: 1 }, english)).toBe('Spend a slot of 2');
+    expect(slotPipLabel(2, { used: true, change: -1 }, english)).toBe('Regain a slot of 2');
   });
 });

@@ -580,7 +580,6 @@ export const ES = {
   'sheet.close': 'Cerrar',
   'sheet.noText': 'No hay descripción instalada.',
   'sheet.slots': 'Espacios',
-  'sheet.slotPip': 'Espacio {index} de {max}',
   'sheet.concentrationSavePrompt':
     'Recibiste daño mientras te concentrabas. Haz una salvación de Constitución CD {dc} para mantenerla.',
   'sheet.rollConcentrationSave': 'Tirar la salvación',

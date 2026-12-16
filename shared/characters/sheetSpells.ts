@@ -3,7 +3,7 @@ import { signed } from './derive';
 import { appendLogs, logMessage } from './sheetLog';
 import { damageForStep, healStepAt, withDamageBonus, withDamageType } from './sheetOutcomes';
 import { spellStep, type PlayStep } from './sheetPlay';
-import { adjustResource, resourceMax } from './sheetResources';
+import { adjustResource, resourceMax, usesText } from './sheetResources';
 import { hitText } from './sheetRolls';
 import { damageLabel } from './sheetText';
 import {
@@ -279,7 +279,7 @@ export function spellUses(sheet: SheetData, spell: SheetSpellContent): string | 
   if (resource === null) return null;
   const max = resourceMax(sheet, resource);
   if (max === null) return null;
-  return `${max - resource.spent}/${max}`;
+  return usesText(max, resource.spent);
 }
 
 /** The points and the log row of a Metamagic option. The option never changes

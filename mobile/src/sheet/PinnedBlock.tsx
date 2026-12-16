@@ -9,7 +9,7 @@ import { Icon } from '../ui/Icon';
 import { DeathSaves } from './DeathSaves';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
-import { vitals } from './vitals';
+import { vitals } from '../../../shared/characters/sheetVitals';
 
 type Numbers = ReturnType<typeof vitals>;
 

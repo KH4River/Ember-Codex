@@ -17,6 +17,25 @@ import { effectiveAbilityScore, liveEffects, proficiencyBonusFor } from './deriv
 
 type SlotPool = 'spellcasting' | 'pact';
 
+/** One use of a pool or one slot, and what a press on it does. */
+export interface Pip {
+  used: boolean;
+  change: 1 | -1;
+}
+
+/** The spent pips come first, so a full one spends and a used one gives back. */
+export function pips(max: number, spent: number): Pip[] {
+  return Array.from({ length: Math.max(0, max) }, (_, index): Pip => {
+    if (index < spent) return { used: true, change: -1 };
+    return { used: false, change: 1 };
+  });
+}
+
+/** What is left of a maximum, as both apps print it: 2/3. */
+export function usesText(max: number, spent: number): string {
+  return `${max - spent}/${max}`;
+}
+
 /** The number a resource's pips are measured against, or null when the player
  *  must type it. It reads the sheet's raw effects, as the page always did. */
 export function resourceMax(sheet: SheetData, resource: SheetResource): number | null {

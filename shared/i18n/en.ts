@@ -580,7 +580,6 @@ export const EN = {
   'sheet.close': 'Close',
   'sheet.noText': 'No description is installed.',
   'sheet.slots': 'Slots',
-  'sheet.slotPip': 'Slot {index} of {max}',
   'sheet.concentrationSavePrompt':
     'You took damage while concentrating. Make a DC {dc} Constitution save to keep it.',
   'sheet.rollConcentrationSave': 'Roll the save',

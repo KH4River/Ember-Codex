@@ -20,10 +20,6 @@ import { CharactersService } from '@/characters/characters.service';
 import { customItemContent } from '@/characters/customItems';
 import { proseSections, type ProseSection } from '@/characters/prose';
 import { rollLogIsFresh } from '@/characters/rollLog';
-import {
-  deathSaveState,
-  type ResourceContext,
-} from '@/characters/combat';
 import type { RollMode } from '@/characters/advantage';
 import {
   ADVANTAGE_PREFERENCES,
@@ -50,8 +46,6 @@ import type {
   ActiveEffect,
   RestTrigger,
   SheetData,
-  SheetEffect,
-  SheetEffectRollModifier,
   SheetFeatureContent,
   SheetMetamagicContent,
   SheetSpellContent,
@@ -69,7 +63,6 @@ import {
   carriedWeight,
   chosenOptions,
   classLine,
-  concentrationRounds,
   deathState,
   featureGroups,
   hpStatus,
@@ -108,12 +101,7 @@ import {
 import {
   ABILITY_NAMES,
   ARMOUR_LABELS,
-  INTERVAL_LABELS,
   PASSIVE_SPOTLIGHT,
-  RECOVERY_LABELS,
-  RELATION_LABELS,
-  ROLL_KIND_LABELS,
-  SCOPE_LABELS,
   SENSE_LABELS,
   SPEED_LABELS,
   WEAPON_LABELS,
@@ -121,22 +109,24 @@ import {
   conditionTiming,
   rangeText,
   effectTiming,
-  roundsText,
+  resourcePipLabel,
+  slotPipLabel,
   damageLabel,
   join,
-  weaponPropertyLabel,
 } from '@/characters/sheetText';
 import {
-  regain,
-  resourceContext,
+  adjustResource,
+  pips,
   resourceMax as sheetResourceMax,
-  setResourceMax,
-  spend,
   spendSlot,
-  spendUse,
+  usesText,
+  type Pip,
 } from '@/characters/sheetResources';
-import { adjustDeathSave, setTempHp, withHealing } from '@/characters/sheetHp';
-import { endConcentration, endTurn, resetTurns } from '@/characters/sheetCombat';
+import { activeEffectSummary } from '@/characters/sheetEffectText';
+import { concentrationTrack } from '@/characters/sheetStatus';
+import { adjustDeathSave, canAct, deathSaves, setTempHp, withHealing } from '@/characters/sheetHp';
+import { vitals } from '@/characters/sheetVitals';
+import { endConcentration, resetTurns } from '@/characters/sheetCombat';
 import {
   proficiencyBonus,
   hitText,
@@ -146,10 +136,10 @@ import {
   damageForStep,
 } from '@/characters/sheetOutcomes';
 import {
+  finishTurn,
   restActions,
   restActionUsed,
   runRestAction,
-  spentAfter,
 } from '@/characters/sheetRest';
 import {
   spellStep,
@@ -409,33 +399,33 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** At 0 hit points the death saves live in the header, so they are visible
    *  from every tab rather than only the overview. */
-  readonly isDown = computed(() => (this.character()?.hp.current ?? 1) === 0);
-  readonly deathSaves = computed(() => {
-    const combat = this.sheet()?.combat;
-    return {
-      successes: combat?.deathSaveSuccesses ?? 0,
-      failures: combat?.deathSaveFailures ?? 0,
-    };
+  readonly isDown = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return false;
+    return !canAct(sheet);
+  });
+
+  readonly vitals = computed(() => {
+    const sheet = this.sheet();
+    const derived = this.derived();
+    if (sheet === null || derived === null) return null;
+    return vitals(sheet, derived);
+  });
+
+  readonly deathSaves = computed<ReturnType<typeof deathSaves>>(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return { successes: 0, failures: 0, outcome: 'rolling' };
+    return deathSaves(sheet);
   });
 
   /** Three failures kill and three successes stabilize; the card stops rolling
    *  at either, and only a correction (the step buttons) moves the count. */
-  readonly deathOutcome = computed(() => deathSaveState(this.deathSaves()));
+  readonly deathOutcome = computed(() => this.deathSaves().outcome);
   readonly deathState = computed(() => {
     const sheet = this.sheet();
     if (sheet === null) return this.locale.t({ key: 'sheet.death.rolling' });
     return deathState(sheet, this.t);
   });
-
-  readonly acOverridden = computed(
-    () => this.character()?.rules.armourClassOverride !== null
-      && this.character()?.rules.armourClassOverride !== undefined,
-  );
-
-  readonly speedOverridden = computed(
-    () => this.character()?.rules.speedOverride !== null
-      && this.character()?.rules.speedOverride !== undefined,
-  );
 
   readonly recentLog = computed(() => {
     const now = this.logClock();
@@ -746,33 +736,27 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.slotRows().filter((slot) => slot.level === level);
   }
 
-  slotPips(slot: { max: number }): number[] {
-    return Array.from({ length: slot.max }, (_, index) => index);
+  slotPips(slot: { max: number; spent: number }): Pip[] {
+    return pips(slot.max, slot.spent);
   }
 
-  /** A pip is one slot: an empty one spends it, a used one gives it back. */
-  spendSlotPip(slot: { pool: 'spellcasting' | 'pact'; level: number; max: number; spent: number }, index: number): void {
-    if (index < slot.spent) {
-      this.spendSlot(slot, -1);
-      return;
-    }
-    this.spendSlot(slot, 1);
+  slotPipLabel(level: number, pip: Pip): string {
+    return slotPipLabel(level, pip, this.t);
   }
 
-  /** The rounds a concentration has, and how many are left: the effect keeps
-   *  the original duration, the state keeps the countdown. */
-  readonly concentrationRounds = computed(() => {
+  usesText(max: number, spent: number): string {
+    return usesText(max, spent);
+  }
+
+  spendSlotPip(slot: { pool: 'spellcasting' | 'pact'; level: number }, pip: Pip): void {
+    this.update((sheet) => spendSlot(sheet, slot.pool, slot.level, pip.change));
+  }
+
+  readonly concentrationTrack = computed(() => {
     const sheet = this.sheet();
     if (sheet === null) return null;
-    return concentrationRounds(sheet);
+    return concentrationTrack(sheet, this.t);
   });
-
-  /** Marks for the concentration countdown. An hour of concentration would be
-   *  600 marks, so only a countable duration is drawn as marks. */
-  roundMarks(total: number): number[] {
-    if (total <= 0 || total > 20) return [];
-    return Array.from({ length: total }, (_, index) => index);
-  }
 
   abilityShort(ability: string): string {
     return abilityShortLabel(ability, ability, this.t);
@@ -799,28 +783,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     document.body.scrollTop = 0;
   }
 
-  roundsText(rounds: number): string {
-    return roundsText(rounds, this.t);
-  }
-
-  recoveryText(resource: SheetData['resources'][number]): string {
-    if (resource.recovery.length === 0) {
-      return this.locale.t({ key: 'sheet.manualReset' });
-    }
-    return resource.recovery
-      .map((recovery) => {
-        const label = this.locale.t({ key: RECOVERY_LABELS[recovery.event] });
-        if (recovery.amount === undefined) {
-          return this.locale.t({ key: 'sheet.recoveryAll', values: { label } });
-        }
-        return this.locale.t({
-          key: 'sheet.recoveryAmount',
-          values: { label, count: recovery.amount },
-        });
-      })
-      .join(' · ');
-  }
-
   /** The prose that explains a pool: the feature that grants it when the pack
    *  names one, otherwise the feature sharing its name, which is how the SRD
    *  writes Ki, Rage or Channel Divinity. */
@@ -828,19 +790,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sheet = this.sheet();
     if (sheet === null) return null;
     return resourceText(sheet, resource);
-  }
-
-  isManualMax(resource: SheetData['resources'][number]): boolean {
-    return (
-      resource.maxOverride === null &&
-      resource.terms.some((term) => term.kind === 'manual')
-    );
-  }
-
-  isOverMax(resource: SheetData['resources'][number]): boolean {
-    const max = this.resourceMax(resource);
-    if (max === null) return false;
-    return resource.spent > max;
   }
 
   effectTiming(effect: ActiveEffect): string {
@@ -959,7 +908,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (resource === null) return null;
     const max = this.resourceMax(resource);
     if (max === null) return null;
-    return `${max - resource.spent}/${max}`;
+    return usesText(max, resource.spent);
   }
 
   /** The pool an action spends, when it spends one. A resource row is the
@@ -970,38 +919,22 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return resourceForAction(sheet, action);
   }
 
-  /** One square per use, marked once the pool has spent it: the same reading
-   *  as a spell's slot pips, so a resource and a slot are spent the same way. */
-  actionUsePips(action: ActionDetail): { index: number; used: boolean }[] {
+  /** One square per use, read the way a spell's slot pips are. */
+  actionUsePips(action: ActionDetail): Pip[] {
     const resource = this.resourceForAction(action);
     if (resource === null) return [];
-    const max = this.resourceMax(resource) ?? 0;
-    if (max <= 0) return [];
-    const used = Math.min(max, Math.max(0, resource.spent));
-    return Array.from({ length: max }, (_, index) => ({
-      index,
-      used: index < used,
-    }));
+    return pips(this.resourceMax(resource) ?? 0, resource.spent);
   }
 
-  actionUsePipLabel(action: ActionDetail, used: boolean): string {
-    const resource = this.resourceForAction(action);
-    const name = resource?.name ?? '';
-    if (used) {
-      return this.locale.t({ key: 'sheet.resource.regainOne', values: { name } });
-    }
-    return this.locale.t({ key: 'sheet.resource.spendOne', values: { name } });
+  actionUsePipLabel(action: ActionDetail, pip: Pip): string {
+    const name = this.resourceForAction(action)?.name ?? '';
+    return resourcePipLabel(name, pip, this.t);
   }
 
-  /** Pressing an empty pip spends it; a used one gives it back. */
-  spendActionUse(action: ActionDetail, index: number): void {
+  spendActionUse(action: ActionDetail, pip: Pip): void {
     const resource = this.resourceForAction(action);
     if (resource === null) return;
-    if (index < resource.spent) {
-      this.spend(resource, -1);
-      return;
-    }
-    this.spend(resource, 1);
+    this.update((sheet) => adjustResource(sheet, resource.ref, pip.change));
   }
 
   /** A pool has no roll of its own, so its name opens the feature that grants
@@ -1235,152 +1168,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.flow().damageType(action.ref);
   }
 
-  /** A short sentence a player can read at the table. */
-  effectSummary(effect: SheetEffect): string {
-    const parts: string[] = [];
-    for (const speed of effect.speeds) {
-      if (speed.kind === 'walk' && speed.delta === 0) continue;
-      parts.push(this.speedEffectText(speed));
-    }
-    for (const sense of effect.senses) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.sense',
-          values: {
-            kind: this.locale.t({ key: SENSE_LABELS[sense.kind] }),
-            range: sense.rangeFeet,
-          },
-        }),
-      );
-    }
-    for (const modifier of effect.abilityModifiers) {
-      if (modifier.amount === 0) continue;
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.abilityModifier',
-          values: {
-            ability: this.locale.t({ key: ABILITY_NAMES[modifier.ability] }),
-            amount: this.signed(modifier.amount),
-          },
-        }),
-      );
-    }
-    for (const roll of effect.rollModifiers) {
-      parts.push(this.rollText(roll));
-    }
-    if (effect.critThreshold !== null) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.critical',
-          values: { threshold: effect.critThreshold },
-        }),
-      );
-    }
-    if (effect.weaponProperties.length > 0) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.weaponProperties',
-          values: {
-            list: effect.weaponProperties
-              .map((code) => weaponPropertyLabel(code, this.t))
-              .join(', '),
-          },
-        }),
-      );
-    }
-    for (const modifier of effect.conditionModifiers) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.condition',
-          values: {
-            relation: this.locale.t({ key: RELATION_LABELS[modifier.relation] }),
-            condition: this.conditionName(modifier.condition),
-          },
-        }),
-      );
-    }
-    for (const modifier of effect.damageModifiers) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.damageModifier',
-          values: {
-            relation: this.locale.t({ key: RELATION_LABELS[modifier.relation] }),
-            type: damageLabel(modifier.damageType, this.t),
-          },
-        }),
-      );
-    }
-    if (effect.saveProficiencies.length > 0) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.saveProficiency',
-          values: {
-            list: effect.saveProficiencies
-              .map((ability) => this.locale.t({ key: ABILITY_NAMES[ability] }))
-              .join(', '),
-          },
-        }),
-      );
-    }
-    if (effect.extraActions === 1) {
-      parts.push(this.locale.t({ key: 'sheet.effect.extraActionOne' }));
-    } else if (effect.extraActions > 1) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.extraActions',
-          values: { amount: effect.extraActions },
-        }),
-      );
-    }
-    if (effect.recharge !== null) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.effect.recharge',
-          values: {
-            max: effect.recharge.max,
-            interval: this.locale.t({ key: INTERVAL_LABELS[effect.recharge.interval] }),
-          },
-        }),
-      );
-    }
-    if (parts.length === 0) return this.locale.t({ key: 'sheet.noNumericEffect' });
-    return parts.join(' · ');
-  }
-
-  /** A set speed reads as the mode it names: a delta for walk, and "equal to
-   *  your Speed" for the modes Roving and Dragon Wings add. */
-  private speedEffectText(speed: SheetEffect['speeds'][number]): string {
-    const kind = this.locale.t({ key: SPEED_LABELS[speed.kind] });
-    if (speed.kind === 'walk') {
-      return this.locale.t({
-        key: 'sheet.effect.speed',
-        values: { amount: this.signed(speed.delta) },
-      });
-    }
-    if (speed.delta === 0) {
-      return this.locale.t({ key: 'sheet.effect.speedEqual', values: { kind } });
-    }
-    return this.locale.t({
-      key: 'sheet.effect.speedKind',
-      values: { kind, amount: this.signed(speed.delta) },
-    });
-  }
-
-  /** The numbers an open window contributes, read from the effect it names. */
   activeEffectSummary(effect: ActiveEffect): string {
-    if (effect.effect === null) return '';
-    const content = this.sheet()?.effects.find((entry) => entry.ref === effect.effect);
-    if (content === undefined) return '';
-    return this.effectSummary(content);
-  }
-
-  private rollText(roll: SheetEffectRollModifier): string {
-    const label = this.locale.t({ key: SCOPE_LABELS[roll.scope] });
-    if (roll.kind === 'flat') return `${label} ${this.signed(roll.amount)}`;
-    if (roll.kind === 'dice') {
-      return `${label} ${roll.dice ?? this.locale.t({ key: 'sheet.rollKind.dice' })}`;
-    }
-    return `${label} ${this.locale.t({ key: ROLL_KIND_LABELS[roll.kind] })}`;
+    const sheet = this.sheet();
+    if (sheet === null) return '';
+    return activeEffectSummary(sheet, effect, this.t);
   }
 
   goldText(cp: number): string {
@@ -1454,11 +1245,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     });
   }
 
-  slotLabel(slot: { pool: 'spellcasting' | 'pact'; level: number }): string {
-    if (slot.pool === 'pact') return this.locale.t({ key: 'sheet.pactMagic' });
-    return this.locale.t({ key: 'sheet.slotLevelText', values: { level: slot.level } });
-  }
-
   logTime(entry: CharacterRollLogEntry): string {
     const date = new Date(entry.createdAt);
     if (Number.isNaN(date.getTime())) return '';
@@ -1509,53 +1295,11 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return slotRows(sheet);
   });
 
-  useMax(use: SheetData['uses'][number]): number {
-    const detail = this.sheet()?.useDetails.find((entry) => entry.ref === use.effect);
-    return detail?.max ?? 0;
-  }
-
-  useName(use: SheetData['uses'][number]): string {
-    const detail = this.sheet()?.useDetails.find((entry) => entry.ref === use.effect);
-    return detail?.name ?? use.effect;
-  }
-
-  spendUse(use: SheetData['uses'][number], amount: number): void {
-    this.update((sheet) => spendUse(sheet, use.effect, amount));
-  }
-
-  spendSlot(row: { pool: 'spellcasting' | 'pact'; level: number }, amount: number): void {
-    this.update((sheet) => spendSlot(sheet, row.pool, row.level, amount));
-  }
-
   // ---- resources ----
   resourceMax(resource: SheetData['resources'][number]): number | null {
     const sheet = this.sheet();
     if (sheet === null) return null;
     return sheetResourceMax(sheet, resource);
-  }
-
-  resourceRemaining(resource: SheetData['resources'][number]): string {
-    const max = this.resourceMax(resource);
-    if (max === null) {
-      return this.locale.t({
-        key: 'sheet.resource.spent',
-        values: { spent: resource.spent },
-      });
-    }
-    return `${max - resource.spent}/${max}`;
-  }
-
-  spend(resource: SheetData['resources'][number], amount: number): void {
-    this.update((sheet) => spend(sheet, resource.ref, amount));
-  }
-
-  regain(resource: SheetData['resources'][number], amount: number): void {
-    this.update((sheet) => regain(sheet, resource.ref, amount));
-  }
-
-  setResourceMax(resource: SheetData['resources'][number], value: string): void {
-    const maxOverride = optionalNumber(value);
-    this.update((sheet) => setResourceMax(sheet, resource.ref, maxOverride));
   }
 
   // ---- turn and rest ----
@@ -1570,8 +1314,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
    *  expiry kinds tick in the same press. There is no party list to advance,
    *  so the counter is the player's own turn number. */
   endTurn(): void {
-    this.store().spend(spentAfter('endTurn', this.store().state().spent));
-    this.update((sheet) => endTurn(sheet, this.t, Date.now));
+    finishTurn(this.store(), this.t, Date.now);
   }
 
   // ---- rests ----
@@ -1609,20 +1352,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.restPrompt.set(null);
     this.flow().longRest();
     this.notice.set(this.locale.t({ key: 'sheet.rest.longDone' }));
-  }
-
-  /** The numbers a recovery term needs, from the same sheet the pools use. */
-  private resourceContext(): ResourceContext {
-    const sheet = this.sheet();
-    if (sheet === null) {
-      return {
-        classLevel: () => 0,
-        characterLevel: 0,
-        abilityModifier: () => 0,
-        proficiencyBonus: 0,
-      };
-    }
-    return resourceContext(sheet);
   }
 
   /** The features a rest can run. */

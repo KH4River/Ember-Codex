@@ -3,8 +3,8 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 
 import { canAct } from '../../../shared/characters/sheetHp';
 import { damageForStep } from '../../../shared/characters/sheetOutcomes';
-import { spendSlot } from '../../../shared/characters/sheetResources';
-import { join } from '../../../shared/characters/sheetText';
+import { pips, spendSlot, usesText } from '../../../shared/characters/sheetResources';
+import { join, slotPipLabel } from '../../../shared/characters/sheetText';
 import type { SlotRow } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
@@ -113,38 +113,31 @@ function PactSlots({
 
 /** One dot per slot: an open one spends it, a spent one gives it back. */
 function Slots({ slots, store, down }: { slots: SlotRow[]; store: SheetStore; down: boolean }) {
-  const { palette, t } = useAppearance();
+  const { palette, translate } = useAppearance();
   return slots.map((slot) => (
     <View key={slot.pool} style={styles.slots}>
-      {Array.from({ length: slot.max }, (_, index) => {
-        const used = index < slot.spent;
-        let label = t('sheet.slot.spend', { level: slot.level });
-        let change = 1;
-        if (used) {
-          label = t('sheet.slot.regain', { level: slot.level });
-          change = -1;
-        }
+      {pips(slot.max, slot.spent).map((pip, index) => {
         return (
           <Pressable
             key={index}
             accessibilityRole="button"
-            accessibilityLabel={label}
+            accessibilityLabel={slotPipLabel(slot.level, pip, translate)}
             disabled={down}
             style={styles.target}
-            onPress={() => store.update((past) => spendSlot(past, slot.pool, slot.level, change))}
+            onPress={() => store.update((past) => spendSlot(past, slot.pool, slot.level, pip.change))}
           >
             <View
               style={[
                 styles.dot,
                 { borderColor: palette.line },
-                used && { backgroundColor: palette.primary, borderColor: palette.primary },
+                pip.used && { backgroundColor: palette.primary, borderColor: palette.primary },
               ]}
             />
           </Pressable>
         );
       })}
       <Text style={[styles.count, { color: palette.muted }]}>
-        {slot.max - slot.spent}/{slot.max}
+        {usesText(slot.max, slot.spent)}
       </Text>
     </View>
   ));

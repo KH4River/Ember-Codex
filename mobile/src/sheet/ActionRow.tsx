@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { signed } from '../../../shared/characters/derive';
 import { damageForStep } from '../../../shared/characters/sheetOutcomes';
 import { restActionUsed } from '../../../shared/characters/sheetRest';
-import { adjustResource, resourceMax } from '../../../shared/characters/sheetResources';
+import { adjustResource, pips, resourceMax } from '../../../shared/characters/sheetResources';
 import { canAct } from '../../../shared/characters/sheetHp';
-import { join } from '../../../shared/characters/sheetText';
+import { join, resourcePipLabel } from '../../../shared/characters/sheetText';
 import { actionText, resourceForAction } from '../../../shared/characters/sheetViews';
 import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
@@ -217,34 +217,27 @@ function UseButton({
 
 /** One dot per use of the pool: tap a full one to spend, a spent one to regain. */
 function Pips({ sheet, store, action }: Props) {
-  const { palette, t } = useAppearance();
+  const { palette, translate } = useAppearance();
   const resource = resourceForAction(sheet, action);
   if (resource === null) return null;
   const max = resourceMax(sheet, resource) ?? 0;
   return (
     <View style={styles.pips}>
-      {Array.from({ length: Math.max(0, max) }, (_, index) => {
-        const used = index < resource.spent;
-        let label = t('sheet.resource.spendOne', { name: resource.name });
-        let change = 1;
-        if (used) {
-          label = t('sheet.resource.regainOne', { name: resource.name });
-          change = -1;
-        }
+      {pips(max, resource.spent).map((pip, index) => {
         return (
           <Pressable
             key={index}
             accessibilityRole="button"
-            accessibilityLabel={label}
+            accessibilityLabel={resourcePipLabel(resource.name, pip, translate)}
             disabled={!canAct(sheet)}
             style={styles.target}
-            onPress={() => store.update((past) => adjustResource(past, resource.ref, change))}
+            onPress={() => store.update((past) => adjustResource(past, resource.ref, pip.change))}
           >
             <View
               style={[
                 styles.pip,
                 { borderColor: palette.line },
-                used && { backgroundColor: palette.primary, borderColor: palette.primary },
+                pip.used && { backgroundColor: palette.primary, borderColor: palette.primary },
               ]}
             />
           </Pressable>

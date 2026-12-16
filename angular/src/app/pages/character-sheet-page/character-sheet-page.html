@@ -127,12 +127,12 @@
       <div class="vitals-strip" [attr.aria-label]="locale.t({ key: 'sheet.glance' })">
         <div
           class="stat stat-ac"
-          [attr.title]="acOverridden() ? locale.t({ key: 'sheet.manualAc', values: { value: computed.armourClassBase } }) : null"
+          [attr.title]="vitals()?.armourClassManual ? locale.t({ key: 'sheet.manualAc', values: { value: computed.armourClassBase } }) : null"
         >
           <span class="vital-label">{{ locale.t({ key: 'sheet.ac' }) }}</span>
           <strong class="stat-value">{{ computed.armourClass }}</strong>
           <span class="vital-label">{{ locale.t({ key: 'sheet.armourClass' }) }}</span>
-          @if (acOverridden()) {
+          @if (vitals()?.armourClassManual) {
             <span class="vital-note">{{ locale.t({ key: 'sheet.manual' }) }}</span>
           }
         </div>
@@ -210,7 +210,7 @@
           <div class="stat">
             <span class="vital-label">{{ locale.t({ key: 'sheet.speed' }) }}</span>
             <strong class="stat-value">{{ locale.t({ key: 'sheet.speedFeet', values: { value: computed.speed } }) }}</strong>
-            @if (speedOverridden()) {
+            @if (vitals()?.speedManual) {
               <span class="vital-note">{{ locale.t({ key: 'sheet.manual' }) }}</span>
             }
           </div>
@@ -991,14 +991,14 @@
                               role="group"
                               [attr.aria-label]="locale.t({ key: 'sheet.resource.pool', values: { name: resource.name } })"
                             >
-                              @for (pip of actionUsePips(action); track pip.index) {
+                              @for (pip of actionUsePips(action); track $index) {
                                 <button
                                   type="button"
                                   class="use-pip"
                                   [class.used]="pip.used"
-                                  [attr.aria-label]="actionUsePipLabel(action, pip.used)"
+                                  [attr.aria-label]="actionUsePipLabel(action, pip)"
                                   [disabled]="isDown()"
-                                  (click)="spendActionUse(action, pip.index)"
+                                  (click)="spendActionUse(action, pip)"
                                 ></button>
                               }
                             </span>
@@ -1093,17 +1093,17 @@
                     <span class="vital-label">
                       {{ locale.t({ key: slot.pool === 'pact' ? 'sheet.pactSlot' : 'sheet.slots' }) }}
                     </span>
-                    @for (index of slotPips(slot); track index) {
+                    @for (pip of slotPips(slot); track $index) {
                       <button
                         type="button"
                         class="slot-pip"
-                        [class.used]="index < slot.spent"
-                        [attr.aria-label]="locale.t({ key: 'sheet.slotPip', values: { index: index + 1, max: slot.max } })"
+                        [class.used]="pip.used"
+                        [attr.aria-label]="slotPipLabel(slot.level, pip)"
                         [disabled]="isDown()"
-                        (click)="spendSlotPip(slot, index)"
+                        (click)="spendSlotPip(slot, pip)"
                       ></button>
                     }
-                    <span class="slot-count">{{ slot.max - slot.spent }}/{{ slot.max }}</span>
+                    <span class="slot-count">{{ usesText(slot.max, slot.spent) }}</span>
                   </div>
                 }
               </div>
@@ -1467,21 +1467,17 @@
         <section class="rail-card rail-concentration">
           <h2 class="rail-title">{{ locale.t({ key: 'sheet.concentration' }) }}</h2>
           <strong class="rail-name">{{ concentration.name }}</strong>
-          @if (concentrationRounds(); as rounds) {
-            <span class="pill">
-              {{ locale.t({ key: 'sheet.turnsLeft', values: { value: rounds.remaining } }) }}
-            </span>
-            @if (roundMarks(rounds.total).length > 0) {
+          @if (concentrationTrack(); as track) {
+            @if (track.left !== null) {
+              <span class="pill">{{ track.left }}</span>
+            }
+            @if (track.marks.length > 0) {
               <span class="round-marks" aria-hidden="true">
-                @for (mark of roundMarks(rounds.total); track $index) {
-                  <span class="round-mark" [class.spent]="$index >= rounds.remaining"></span>
+                @for (mark of track.marks; track $index) {
+                  <span class="round-mark" [class.spent]="mark.spent"></span>
                 }
               </span>
             }
-          } @else if (concentration.remaining !== null) {
-            <span class="pill">
-              {{ locale.t({ key: 'sheet.turnsLeft', values: { value: roundsText(concentration.remaining) } }) }}
-            </span>
           }
           @if (concentration.note !== null) {
             <p class="hint">{{ concentration.note }}</p>

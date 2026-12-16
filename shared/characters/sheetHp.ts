@@ -2,11 +2,13 @@ import type { CharacterRollLogEntry } from '../models/Character';
 import type { CombatState, SheetData } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
 import {
+  deathSaveState,
   recordDeathSave,
   resetDeathSaves,
   type D20Roll,
   type DeathSaveCounts,
   type DeathSaveOutcome,
+  type DeathSaveState,
 } from './combat';
 import { endConcentration } from './sheetConcentration';
 import { d20Formula } from './sheetDice';
@@ -140,4 +142,42 @@ export function applyDeathSave(
     combat: withDeathSaves(sheet.combat, outcome),
     rollLog: appendLogs(sheet.rollLog, [entry], now),
   };
+}
+
+/** The counts, and how they stand. */
+export function deathSaves(sheet: SheetData): DeathSaveCounts & { outcome: DeathSaveState } {
+  const counts = {
+    successes: sheet.combat.deathSaveSuccesses,
+    failures: sheet.combat.deathSaveFailures,
+  };
+  return { ...counts, outcome: deathSaveState(counts) };
+}
+
+/** Tapping a pip sets the count to it; tapping the last filled one empties it,
+ *  so a mistake can be taken back. */
+export function setDeathSaves(
+  sheet: SheetData,
+  result: 'success' | 'failure',
+  pip: number
+): SheetData {
+  const count = countOf(sheet, result);
+  if (pip <= count) {
+    let target = pip;
+    if (pip === count) {
+      target = pip - 1;
+    }
+    return adjustDeathSave(sheet, result, target - count);
+  }
+  let next = sheet;
+  for (let at = count; at < pip; at += 1) {
+    next = adjustDeathSave(next, result, 1);
+  }
+  return next;
+}
+
+function countOf(sheet: SheetData, result: 'success' | 'failure'): number {
+  if (result === 'success') {
+    return sheet.combat.deathSaveSuccesses;
+  }
+  return sheet.combat.deathSaveFailures;
 }

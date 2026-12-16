@@ -2546,16 +2546,6 @@ describe('CharacterSheetPage', () => {
     });
   });
 
-  it('summarises the extra action an effect grants', () => {
-    open();
-    const surge = sheetEffect({ name: 'Action Surge', extraActions: 1 });
-
-    expect(component.effectSummary(surge)).toBe('One extra action');
-    expect(component.effectSummary({ ...surge, extraActions: 2 })).toBe(
-      '2 extra actions',
-    );
-  });
-
   it('prints the extra speeds and senses in the glance', async () => {
     open();
     const blank = emptyCharacter('test-uuid', 'Seer');

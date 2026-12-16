@@ -4,17 +4,17 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import {
   addCondition,
   endEffect,
-  endTurn,
   removeCondition,
   resetTurns,
 } from '../../../shared/characters/sheetCombat';
 import { endConcentration } from '../../../shared/characters/sheetConcentration';
-import { spentAfter } from '../../../shared/characters/sheetRest';
+import { finishTurn } from '../../../shared/characters/sheetRest';
 import {
   conditionLabel,
   conditionTiming,
   effectTiming,
 } from '../../../shared/characters/sheetText';
+import { offeredConditions } from '../../../shared/characters/sheetStatus';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
@@ -91,8 +91,7 @@ function Conditions({ sheet, store, add }: Props & { add: () => void }) {
 
 function ConditionPicker({ sheet, store, done }: Props & { done: () => void }) {
   const { palette, t, translate } = useAppearance();
-  const applied = new Set(sheet.conditions.map((entry) => entry.condition));
-  const offered = sheet.conditionContent.filter((entry) => !applied.has(entry.ref));
+  const offered = offeredConditions(sheet);
 
   function pick(ref: string) {
     store.update((past) => addCondition(past, ref));
@@ -101,15 +100,15 @@ function ConditionPicker({ sheet, store, done }: Props & { done: () => void }) {
 
   return (
     <Section title={t('mobile.addCondition')}>
-      {offered.map((entry) => (
+      {offered.map((ref) => (
         <Pressable
-          key={entry.ref}
+          key={ref}
           accessibilityRole="button"
           style={styles.row}
-          onPress={() => pick(entry.ref)}
+          onPress={() => pick(ref)}
         >
           <Text style={[styles.name, { color: palette.text }]}>
-            {conditionLabel(entry.ref, translate)}
+            {conditionLabel(ref, translate)}
           </Text>
         </Pressable>
       ))}
@@ -141,16 +140,11 @@ function Effects({ sheet, store }: Props) {
 function Turn({ sheet, store }: Props) {
   const { t, translate } = useAppearance();
 
-  function end() {
-    store.update((past) => endTurn(past, translate, Date.now));
-    store.spend(spentAfter('endTurn', store.state().spent));
-  }
-
   return (
     <Section title={t('sheet.turn')}>
       <Row name={t('sheet.turnNumber', { turn: sheet.combat.turn })}>
         <Button text={t('sheet.resetTurn')} onPress={() => store.update(resetTurns)} />
-        <Button tone="filled" text={t('sheet.endTurn')} onPress={end} />
+        <Button tone="filled" text={t('sheet.endTurn')} onPress={() => finishTurn(store, translate, Date.now)} />
       </Row>
     </Section>
   );

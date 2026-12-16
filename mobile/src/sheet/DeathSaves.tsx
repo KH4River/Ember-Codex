@@ -1,11 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { deathSaveState } from '../../../shared/characters/combat';
+import { deathSaves, setDeathSaves } from '../../../shared/characters/sheetHp';
 import { deathState } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
-import { setDeathSaves } from './deathPips';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 
@@ -27,16 +26,9 @@ export function DeathSaves({
   heal: () => void;
 }) {
   const { palette, t, translate } = useAppearance();
-  const { deathSaveSuccesses, deathSaveFailures } = sheet.combat;
-  const counts = {
-    success: deathSaveSuccesses,
-    failure: deathSaveFailures,
-  };
-  const settled =
-    deathSaveState({
-      successes: deathSaveSuccesses,
-      failures: deathSaveFailures,
-    }) !== 'rolling';
+  const { successes, failures, outcome } = deathSaves(sheet);
+  const counts = { success: successes, failure: failures };
+  const settled = outcome !== 'rolling';
 
   return (
     <View style={[styles.block, { backgroundColor: palette.raised, borderColor: palette.line }]}>
