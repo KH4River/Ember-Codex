@@ -48,8 +48,8 @@
         <input
           type="radio"
           name="background-distribution"
-          [checked]="distribution() === '2/1'"
-          [disabled]="!canUsePlusTwoDistribution()"
+          [checked]="bonuses().distribution === '2/1'"
+          [disabled]="!bonuses().canPlusTwo"
           (change)="setDistribution('2/1')"
         />
         +2/+1
@@ -58,8 +58,8 @@
         <input
           type="radio"
           name="background-distribution"
-          [checked]="distribution() === '1/1/1'"
-          [disabled]="!canUseEvenDistribution()"
+          [checked]="bonuses().distribution === '1/1/1'"
+          [disabled]="!bonuses().canEven"
           (change)="setDistribution('1/1/1')"
         />
         +1/+1/+1
@@ -67,32 +67,32 @@
     </div>
 
     <div class="checklist">
-      @for (ability of backgroundAbilities(); track ability) {
+      @for (row of bonuses().rows; track row.ability) {
         <label>
           <input
             type="checkbox"
-            [checked]="isBackgroundAbility(ability)"
-            [disabled]="!isBackgroundAbility(ability) && !canAddBackgroundAbility(ability)"
-            (change)="toggleBackgroundAbility(ability, $any($event.target).checked)"
+            [checked]="row.checked"
+            [disabled]="row.disabled"
+            (change)="toggleBackgroundAbility(row.ability, $any($event.target).checked)"
           />
-          {{ abilityShort(ability) }}
+          {{ row.name }}
         </label>
       }
     </div>
 
-    @if (distribution() === '2/1' && backgroundAsi().length === 2) {
+    @if (bonuses().plusTwo.length > 0) {
       <p class="hint">{{ locale.t({ key: 'creation.background.whichPlusTwo' }) }}</p>
       <div class="checklist">
-        @for (entry of backgroundAsi(); track entry.ability) {
+        @for (row of bonuses().plusTwo; track row.ability) {
           <label>
             <input
               type="radio"
               name="background-plus-two"
-              [checked]="plusTwoAbility() === entry.ability"
-              [disabled]="!canTakeBackgroundBonus(entry.ability, 2)"
-              (change)="setPlusTwo(entry.ability)"
+              [checked]="row.checked"
+              [disabled]="row.disabled"
+              (change)="setPlusTwo(row.ability)"
             />
-            {{ abilityShort(entry.ability) }}
+            {{ row.name }}
           </label>
         }
       </div>
