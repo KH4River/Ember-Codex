@@ -70,13 +70,16 @@ export function projectChoices(
   const after = projectionsOf(character, sources);
 
   const feats = gone(before.originFeats, after.originFeats);
-  const orphaned = character.featureChoices.filter((pick) => !feats.has(pick.feature));
+  const held = featsHeldElsewhere(character);
+  const orphaned = character.featureChoices.filter(
+    (pick) => !feats.has(pick.feature) || held.has(pick.feature)
+  );
   if (orphaned.length < character.featureChoices.length) {
     return projectChoices({ ...character, featureChoices: orphaned }, previous, sources);
   }
 
   const plan = proficiencyPlanFor(sources, character);
-  const skills = gone(before.skills, after.skills);
+  const skills = gone(withoutExpertise(before), after.skills);
   const tools = gone(before.tools, after.tools);
   for (const granted of plan.grantedSkills) skills.delete(granted.ref);
   for (const granted of plan.grantedTools) tools.delete(granted.ref);
@@ -137,6 +140,27 @@ function projectionsOf(character: Character, sources: CreationSources) {
 function gone(before: readonly string[], after: readonly string[]): Set<string> {
   const kept = new Set(after);
   return new Set(before.filter((ref) => !kept.has(ref)));
+}
+
+/** An Expertise pick raises a skill the character has; it never gave it, so
+ *  losing the pick must not take the skill. */
+function withoutExpertise(picks: { skills: string[]; expertise: string[] }): string[] {
+  const given = [...picks.skills];
+  for (const skill of picks.expertise) given.splice(given.indexOf(skill), 1);
+  return given;
+}
+
+/** The feats the character holds by a route other than a feature pick. */
+function featsHeldElsewhere(character: Character): Set<string> {
+  const held = new Set<string>();
+  for (const entry of character.originFeats) {
+    if (entry.origin === 'background') held.add(entry.feat);
+  }
+  for (const entry of character.epicBoons) held.add(entry.feat);
+  for (const entry of character.grantPicks) {
+    if (entry.feat !== null) held.add(entry.feat);
+  }
+  return held;
 }
 
 /** A spell pick belongs to the class that owns its feature. */

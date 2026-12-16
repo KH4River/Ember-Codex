@@ -348,6 +348,71 @@ describe('what a replaced pick gave', () => {
   });
 });
 
+describe('what a gone pick did not give', () => {
+  const expert: ClassChoice = {
+    ...fighter,
+    features: [feature('test/expertise', [choiceOf('expertise', 'skill_expertise')])],
+  };
+  const expertise = (skill: string): CharacterFeatureChoice => ({
+    feature: 'test/expertise',
+    choiceKey: 'expertise',
+    pickNo: 1,
+    payload: { skill },
+  });
+  const start = {
+    ...of(expert),
+    skills: [
+      { skill: 'test/stealth', proficient: true, expertise: false },
+      { skill: 'test/perception', proficient: true, expertise: false },
+    ],
+  };
+
+  it('keeps the skill when its Expertise pick moves elsewhere or goes', () => {
+    const moved = run(
+      start,
+      context([expert]),
+      setFeatureChoices([expertise('test/stealth')]),
+      setFeatureChoices([expertise('test/perception')])
+    );
+    expect(moved.skills).toEqual([
+      { skill: 'test/stealth', proficient: true, expertise: false },
+      { skill: 'test/perception', proficient: true, expertise: true },
+    ]);
+    const cleared = run(moved, context([expert]), setFeatureChoices([]));
+    expect(cleared.skills).toEqual(start.skills);
+  });
+
+  it('keeps a feat’s own picks while something else still holds the feat', () => {
+    const chooser: ClassChoice = {
+      ...fighter,
+      features: [feature('test/versatile', [choiceOf('feat', 'origin_feat')])],
+    };
+    const own: CharacterFeatureChoice = {
+      feature: 'test/skilled',
+      choiceKey: 'skill',
+      pickNo: 1,
+      payload: { skill: 'test/history' },
+    };
+    const featPick = (feat: string): CharacterFeatureChoice => ({
+      feature: 'test/versatile',
+      choiceKey: 'feat',
+      pickNo: 1,
+      payload: { feat },
+    });
+    const boon = {
+      ...of(chooser),
+      epicBoons: [{ feat: 'test/skilled' }],
+    } as unknown as Character;
+    const next = run(
+      boon,
+      context([chooser]),
+      setFeatureChoices([featPick('test/skilled'), own]),
+      setFeatureChoices([featPick('test/alert'), own])
+    );
+    expect(next.featureChoices).toContainEqual(own);
+  });
+});
+
 describe('removing a class', () => {
   it('takes the removed class’s spells with it', () => {
     const start = {
