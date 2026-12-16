@@ -2,33 +2,15 @@ import { Component, computed, inject, input, output } from '@angular/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
+import {
+  chooseSpecies,
+  sizeName,
+  speciesView,
+  type SpeciesSelection,
+} from '@/characters/creationSpecies';
 import { LocaleService } from '@/locale/locale.service';
-import { languageLabel } from '@/i18n/vocabulary';
-import type { MessageKey } from '@/i18n/en';
 import type { SpeciesSize } from '@/models/ContentPack';
-import type {
-  ContentChoice,
-  GrantedSpellChoice,
-  SpeciesChoice,
-  SpeciesDetail,
-  SpeciesVariantDetail,
-} from '@/models/Character';
-
-/** The size is a content code, not a word: the catalogue names it so the
- *  creator reads `Mediano` under a Spanish interface. */
-const SIZE_NAMES: Record<SpeciesSize, MessageKey> = {
-  tiny: 'size.tiny',
-  small: 'size.small',
-  medium: 'size.medium',
-  large: 'size.large',
-  huge: 'size.huge',
-  gargantuan: 'size.gargantuan',
-};
-
-export interface SpeciesSelection {
-  species: string;
-  variant: string | null;
-}
+import type { SpeciesChoice, SpeciesDetail } from '@/models/Character';
 
 /** The species and its variant. The list comes from imported content; the
  *  component only chooses and reports. The detail arrives after a choice, so
@@ -48,51 +30,25 @@ export class CharacterCreatorSpecies {
   detail = input<SpeciesDetail | null>(null);
   selectionChanged = output<SpeciesSelection>();
 
-  readonly variants = computed(() => {
-    const chosen = this.choices().find((entry) => entry.ref === this.species());
-    return chosen?.variants ?? [];
-  });
+  readonly view = computed(() =>
+    speciesView(this.choices(), this.species(), this.variant(), this.detail(), (message) =>
+      this.locale.t(message),
+    ),
+  );
+
+  readonly variants = computed(() => this.view().variants);
+
+  readonly grantedSpells = computed(() => this.view().grantedSpells);
 
   sizeLabel(size: SpeciesSize): string {
-    return this.locale.t({ key: SIZE_NAMES[size] });
+    return sizeName(size, (message) => this.locale.t(message));
   }
-
-  languageName(language: ContentChoice): string {
-    return languageLabel(language.ref, language.name, (message) => this.locale.t(message));
-  }
-
-  readonly selectedVariant = computed<SpeciesVariantDetail | null>(() => {
-    const detail = this.detail();
-    if (detail === null) return null;
-    return detail.variants.find((entry) => entry.ref === this.variant()) ?? null;
-  });
-
-  readonly grantedSpells = computed<GrantedSpellChoice[]>(() => {
-    const detail = this.detail();
-    if (detail === null) return [];
-    const features = [
-      ...detail.features,
-      ...(this.selectedVariant()?.features ?? []),
-    ];
-    return features.flatMap((feature) => feature.grantedSpells);
-  });
 
   choseSpecies(species: string): void {
-    this.selectionChanged.emit({ species, variant: null });
+    this.selectionChanged.emit(chooseSpecies(species));
   }
 
   choseVariant(variant: string | null): void {
     this.selectionChanged.emit({ species: this.species(), variant });
-  }
-
-  /** A granted spell is either innate or arrives at a class level. */
-  grantLabel(grant: GrantedSpellChoice): string {
-    if (grant.grantLevel === null) {
-      return this.locale.t({ key: 'creation.species.innate' });
-    }
-    return this.locale.t({
-      key: 'creation.species.fromLevel',
-      values: { level: grant.grantLevel },
-    });
   }
 }

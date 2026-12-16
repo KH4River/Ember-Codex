@@ -4,6 +4,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
+import { classRowView, readClassLevel } from '@/characters/creationClass';
 import { LocaleService } from '@/locale/locale.service';
 import type { ClassChoice } from '@/models/Character';
 
@@ -33,25 +34,18 @@ export class CharacterCreatorClassSelector {
   levelChanged = output<number>();
   removed = output<void>();
 
-  readonly subclasses = computed(() => {
-    const chosen = this.classes().find((entry) => entry.ref === this.selected());
-    if (chosen === undefined) return [];
-    return chosen.subclasses.filter((entry) => entry.unlockLevel <= this.level());
-  });
+  private readonly row = computed(() =>
+    classRowView(this.classes(), this.selected(), this.level()),
+  );
+
+  readonly subclasses = computed(() => this.row().subclasses);
 
   readonly headingLabel = computed(() => {
     if (this.heading() !== '') return this.heading();
     return this.locale.t({ key: 'creation.class.defaultHeading' });
   });
 
-  /** The level at which the chosen class opens its subclass, when it is not
-   *  open yet. Level-1 characters have no subclass in 2024. */
-  readonly subclassUnlockLevel = computed<number | null>(() => {
-    const chosen = this.classes().find((entry) => entry.ref === this.selected());
-    if (chosen === undefined || chosen.subclasses.length === 0) return null;
-    if (this.subclasses().length > 0) return null;
-    return Math.min(...chosen.subclasses.map((entry) => entry.unlockLevel));
-  });
+  readonly subclassUnlockLevel = computed(() => this.row().unlockLevel);
 
   choose(ref: string): void {
     this.classChanged.emit(this.classes().find((entry) => entry.ref === ref) ?? null);
@@ -62,8 +56,8 @@ export class CharacterCreatorClassSelector {
   }
 
   setLevel(value: string): void {
-    const level = Number(value);
-    if (!Number.isInteger(level) || level < 1 || level > 20) return;
+    const level = readClassLevel(value);
+    if (level === null) return;
     this.levelChanged.emit(level);
   }
 

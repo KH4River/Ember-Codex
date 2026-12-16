@@ -14,7 +14,7 @@ import { CharacterCreatorGrants } from '@/components/character-creator-grants/ch
 import { CharacterCreatorPremade } from '@/components/character-creator-premade/character-creator-premade';
 import { CharacterCreatorQuickBuild } from '@/components/character-creator-quick-build/character-creator-quick-build';
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
-import { CharacterCreatorSpecies, type SpeciesSelection } from '@/components/character-creator-species/character-creator-species';
+import { CharacterCreatorSpecies } from '@/components/character-creator-species/character-creator-species';
 import { CharacterCreatorSpells, type SpellSelection } from '@/components/character-creator-spells/character-creator-spells';
 import { CharacterCreatorStart } from '@/components/character-creator-start/character-creator-start';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
@@ -39,6 +39,7 @@ import { proficiencyBonusFor } from '@/characters/derive';
 import { backgroundPackages, classPackages } from '@/characters/equipment';
 import { featureChoiceProjections, type FeatureScope } from '@/characters/featureChoices';
 import type { GrantSelection } from '@/characters/grants';
+import type { SpeciesSelection } from '@/characters/creationSpecies';
 import { classPrereqText } from '@/characters/multiclass';
 import { originFeatPool } from '@/characters/originFeats';
 import type { QuickBuildChoice } from '@/characters/quickBuild';

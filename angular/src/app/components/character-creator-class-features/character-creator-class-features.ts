@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 
+import { plainFeatures } from '@/characters/creationClass';
 import { proseSections, type ProseSection } from '@/characters/prose';
 import { LocaleService } from '@/locale/locale.service';
 import type { FeatureDetail } from '@/models/Character';
@@ -17,9 +18,7 @@ export class CharacterCreatorClassFeatures {
 
   features = input.required<FeatureDetail[]>();
 
-  readonly plainFeatures = computed(() =>
-    this.features().filter((feature) => (feature.choices ?? []).length === 0),
-  );
+  readonly plainFeatures = computed(() => plainFeatures(this.features()));
 
   /** One feature's rules text is open at a time; a class page is otherwise a
    *  wall of prose the player did not ask for. */

@@ -1,50 +1,50 @@
 <section class="step">
   <h3>{{ locale.t({ key: 'creation.details.skills' }) }}</h3>
-  @if (plan().grantedSkills.length > 0) {
+  @if (skillView().granted.length > 0) {
     <p class="hint">{{ locale.t({ key: 'creation.details.grantedHint' }) }}</p>
     <div class="checklist">
-      @for (skill of plan().grantedSkills; track skill.ref) {
+      @for (row of skillView().granted; track row.ref) {
         <label class="granted">
           <input
             type="checkbox"
-            [checked]="isSkillSelected(skill.ref)"
-            [disabled]="isSkillSelected(skill.ref)"
-            (change)="toggleSkill(skill.ref, $any($event.target).checked)"
+            [checked]="row.checked"
+            [disabled]="row.disabled"
+            (change)="toggleSkill(row.ref, $any($event.target).checked)"
           />
-          {{ skillName(skill.ref) }}
+          {{ row.name }}
         </label>
       }
     </div>
   }
 
-  @if (plan().skillChoice; as choice) {
+  @if (skillView().choice; as choice) {
     <p class="hint">
       {{
         locale.t({
           key: 'creation.details.choose',
-          values: { count: choice.choose, actual: skillChoiceCount() },
+          values: { count: choice.choose, actual: choice.actual },
         })
       }}
     </p>
     <div class="checklist">
-      @for (option of choice.from; track option.ref) {
+      @for (row of choice.rows; track row.ref) {
         <label>
           <input
             type="checkbox"
-            [checked]="isSkillSelected(option.ref)"
-            [disabled]="!isSkillSelected(option.ref) && skillChoiceCount() >= choice.choose"
-            (change)="toggleSkill(option.ref, $any($event.target).checked)"
+            [checked]="row.checked"
+            [disabled]="row.disabled"
+            (change)="toggleSkill(row.ref, $any($event.target).checked)"
           />
-          {{ skillName(option.ref) }}
+          {{ row.name }}
         </label>
       }
     </div>
   }
 
-  @if (otherSkills().length > 0) {
+  @if (skillView().other.length > 0) {
     <p class="warning">{{ locale.t({ key: 'creation.details.notOffered' }) }}</p>
     <div class="checklist">
-      @for (entry of otherSkills(); track entry.ref) {
+      @for (entry of skillView().other; track entry.ref) {
         <label class="granted">
           <input type="checkbox" checked (change)="toggleSkill(entry.ref, false)" />
           {{ entry.name }}
@@ -52,56 +52,55 @@
       }
     </div>
   }
-
 </section>
 
 <section class="step">
   <h3>{{ locale.t({ key: 'creation.details.tools' }) }}</h3>
-  @if (plan().grantedTools.length > 0) {
+  @if (toolView().granted.length > 0) {
     <p class="hint">{{ locale.t({ key: 'creation.details.grantedHint' }) }}</p>
     <div class="checklist">
-      @for (tool of plan().grantedTools; track tool.ref) {
+      @for (row of toolView().granted; track row.ref) {
         <label class="granted">
           <input
             type="checkbox"
-            [checked]="isToolSelected(tool.ref)"
-            [disabled]="isToolSelected(tool.ref)"
-            (change)="toggleTool(tool.ref, $any($event.target).checked)"
+            [checked]="row.checked"
+            [disabled]="row.disabled"
+            (change)="toggleTool(row.ref, $any($event.target).checked)"
           />
-          {{ toolName(tool.ref) }}
+          {{ row.name }}
         </label>
       }
     </div>
   }
 
-  @if (plan().toolChoice; as choice) {
+  @if (toolView().choice; as choice) {
     <p class="hint">
       {{
         locale.t({
           key: 'creation.details.choose',
-          values: { count: choice.choose, actual: toolChoiceCount() },
+          values: { count: choice.choose, actual: choice.actual },
         })
       }}
     </p>
     <div class="checklist">
-      @for (option of choice.from; track option.ref) {
+      @for (row of choice.rows; track row.ref) {
         <label>
           <input
             type="checkbox"
-            [checked]="isToolSelected(option.ref)"
-            [disabled]="!isToolSelected(option.ref) && toolChoiceCount() >= choice.choose"
-            (change)="toggleTool(option.ref, $any($event.target).checked)"
+            [checked]="row.checked"
+            [disabled]="row.disabled"
+            (change)="toggleTool(row.ref, $any($event.target).checked)"
           />
-          {{ toolName(option.ref) }}
+          {{ row.name }}
         </label>
       }
     </div>
   }
 
-  @if (otherTools().length > 0) {
+  @if (toolView().other.length > 0) {
     <p class="warning">{{ locale.t({ key: 'creation.details.notOffered' }) }}</p>
     <div class="checklist">
-      @for (entry of otherTools(); track entry.ref) {
+      @for (entry of toolView().other; track entry.ref) {
         <label class="granted">
           <input type="checkbox" checked (change)="toggleTool(entry.ref, false)" />
           {{ entry.name }}
@@ -118,14 +117,14 @@
   } @else {
     <p class="hint">{{ locale.t({ key: 'creation.details.languagesHint' }) }}</p>
     <div class="checklist">
-      @for (language of content().languages; track language.ref) {
+      @for (row of languageView(); track row.ref) {
         <label>
           <input
             type="checkbox"
-            [checked]="isLanguage(language.ref)"
-            (change)="toggleLanguage(language.ref, $any($event.target).checked)"
+            [checked]="row.checked"
+            (change)="toggleLanguage(row.ref, $any($event.target).checked)"
           />
-          {{ languageName(language.ref) }}
+          {{ row.name }}
         </label>
       }
     </div>
@@ -201,14 +200,14 @@
     <p class="empty">{{ locale.t({ key: 'creation.details.noConditions' }) }}</p>
   } @else {
     <div class="checklist">
-      @for (condition of content().conditions; track condition.ref) {
+      @for (row of conditionView(); track row.ref) {
         <label>
           <input
             type="checkbox"
-            [checked]="isCondition(condition.ref)"
-            (change)="toggleCondition(condition.ref, $any($event.target).checked)"
+            [checked]="row.checked"
+            (change)="toggleCondition(row.ref, $any($event.target).checked)"
           />
-          {{ conditionName(condition.ref) }}
+          {{ row.name }}
         </label>
       }
     </div>
