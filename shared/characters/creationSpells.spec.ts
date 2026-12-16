@@ -111,4 +111,15 @@ describe('creationSpells', () => {
       'pack/now',
     ]);
   });
+
+  it('locks a spell that cannot be taken away', () => {
+    const prepared = { spell: 'pack/booked', class: 'pack/wizard', prepared: true };
+    const spells = [{ ...prepared, inSpellbook: true }];
+    const kept = ['pack/booked', 'pack/a'];
+
+    expect(rowOf({ ...inputs, spells }, 'pack/booked')?.disabled).toBe(false);
+    expect(rowOf({ ...inputs, spells, kept }, 'pack/booked')?.disabled).toBe(true);
+    const cantrips = spellStepView({ ...atCap, kept }).cantrips;
+    expect(cantrips.find((row) => row.spell.ref === 'pack/a')?.disabled).toBe(true);
+  });
 });

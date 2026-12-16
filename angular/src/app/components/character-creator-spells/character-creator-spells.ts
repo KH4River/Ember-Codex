@@ -38,6 +38,8 @@ export class CharacterCreatorSpells {
   /** The spells the class's spellbook picks name. Empty for a class without a
    *  book. */
   bookSpells = input<readonly string[]>([]);
+  /** Spells the character already has and cannot drop here. */
+  kept = input<readonly string[]>([]);
   spellsChanged = output<SpellSelection>();
 
   protected readonly locale = inject(LocaleService);
@@ -57,6 +59,7 @@ export class CharacterCreatorSpells {
     spells: this.spells(),
     cantrips: this.cantrips(),
     bookSpells: this.bookSpells(),
+    kept: this.kept(),
   }));
 
   readonly view = computed(() => spellStepView(this.inputs()));

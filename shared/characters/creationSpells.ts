@@ -21,6 +21,8 @@ export interface SpellStepInputs {
   cantrips: readonly CharacterCantrip[];
   /** The refs the class's spellbook picks name. */
   bookSpells: readonly string[];
+  /** Refs already held that this step cannot take away. */
+  kept?: readonly string[];
 }
 
 export interface SpellRow {
@@ -50,13 +52,15 @@ export function spellStepView(inputs: SpellStepInputs): SpellStepView {
     (spell) => spell.level > 0 && spell.level <= plan.maxSpellLevel
   );
   const levels = [...new Set(prepared.map((spell) => spell.level))].sort((a, b) => a - b);
+  const kept = new Set(inputs.kept);
   const preparedRow = (spell: SpellChoice): SpellRow => {
     const checked = isPrepared(inputs, spell.ref);
     const notInBook = plan.spellbook && !inputs.bookSpells.includes(spell.ref);
     return {
       spell,
       checked,
-      disabled: !checked && (preparedCount >= plan.preparedCap || notInBook),
+      disabled:
+        kept.has(spell.ref) || (!checked && (preparedCount >= plan.preparedCap || notInBook)),
       notInBook,
     };
   };
@@ -69,7 +73,7 @@ export function spellStepView(inputs: SpellStepInputs): SpellStepView {
       .filter((spell) => spell.level === 0)
       .map((spell) => {
         const checked = ownCantrips(inputs).some((entry) => entry.spell === spell.ref);
-        const disabled = !checked && cantripCount >= plan.cantripCap;
+        const disabled = kept.has(spell.ref) || (!checked && cantripCount >= plan.cantripCap);
         return { spell, checked, disabled, notInBook: false };
       }),
     cantripCount,
