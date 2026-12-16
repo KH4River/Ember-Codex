@@ -375,6 +375,7 @@ describe('CharacterSheetPage', () => {
     expect(afterAttack.map((entry) => entry.label)).toEqual(['Fate Bolt attack']);
     expect(component.rollDisplay()?.label).toBe('Fate Bolt attack');
 
+    component.clearRoll();
     component.rollDamage(bolt, bolt.steps[0]);
     const log = component.sheet()?.rollLog ?? [];
     expect(log.map((entry) => entry.label)).toEqual([
@@ -419,7 +420,7 @@ describe('CharacterSheetPage', () => {
     );
 
     component.rollStep(veil, veil.steps[0]);
-    expect(component.pendingReplace()?.action).toBe(veil);
+    expect(component.pendingReplace()?.name).toBe('Sun Veil');
     expect(component.sheet()?.concentration?.name).toBe('Ember Veil');
     expect(component.sheet()?.activeEffects).toHaveLength(1);
 
@@ -878,9 +879,11 @@ describe('CharacterSheetPage', () => {
 
     component.rollDamage(blade, blade.steps[0]);
     expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(3);
+    component.clearRoll();
     component.rollDamage(blade, blade.steps[0]);
     expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(1);
     component.endTurn();
+    component.clearRoll();
     component.rollDamage(blade, blade.steps[0]);
     expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(3);
   });
@@ -1290,6 +1293,7 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.resources[0].spent).toBe(1);
     expect(component.spellUses(ember)).toBe('0/1');
 
+    component.clearRoll();
     component.castSpell(ember, 1);
     expect(component.sheet()?.resources[0].spent).toBe(1);
     expect(component.spellUses(ember)).toBe('0/1');
@@ -1546,7 +1550,8 @@ describe('CharacterSheetPage', () => {
     component.rollStep(bow, bow.steps[0]);
     expect(component.sheet()?.character.items[1].quantity).toBe(1);
 
-    component.rollAll(bow, bow.steps[0]);
+    component.clearRoll();
+    component.rollStep(bow, bow.steps[0]);
     expect(component.sheet()?.character.items[1].quantity).toBe(0);
   });
 
@@ -1754,6 +1759,7 @@ describe('CharacterSheetPage', () => {
     expect(component.rollDisplay()?.modifier).toBe(0);
 
     expect(component.derived()?.initiative).toBe(1);
+    component.clearRoll();
     component.rollInitiative();
     expect(component.rollDisplay()?.modifier).toBe(1);
     expect(component.sheet()?.rollLog[1]?.total).toBe(2);
@@ -1854,23 +1860,9 @@ describe('CharacterSheetPage', () => {
     expect(component.rollDisplay()?.why).toContain('app default');
 
     component.setRollPreference('ability_check', 'never');
+    component.clearRoll();
     component.rollAbilityCheck('STR');
     expect(component.rollDisplay()?.dice).toHaveLength(1);
-  });
-
-  it('asks once for each attack of the action', async () => {
-    advantageDefaults = { weapon_attack: 'ask' };
-    open();
-    const bolt = action({ attacks: 2, steps: [step()] });
-    await seed(sheetWith({ actions: [bolt] }));
-
-    component.rollAll(bolt, bolt.steps[0]);
-    component.confirmRoll();
-    expect(component.pendingRoll()).not.toBeNull();
-    component.confirmRoll();
-
-    expect(component.pendingRoll()).toBeNull();
-    expect(component.sheet()?.rollLog).toHaveLength(2);
   });
 
   function mend(overrides: Partial<ActionStep> = {}) {
@@ -1930,6 +1922,7 @@ describe('CharacterSheetPage', () => {
     component.rollStep(cast, cast.steps[0]);
     expect(component.sheet()?.character.hp).toMatchObject({ current: 5, temp: 9 });
     await hurt(5, 1);
+    component.clearRoll();
     component.rollStep(cast, cast.steps[0]);
 
     expect(component.sheet()?.character.hp).toMatchObject({ current: 5, temp: 2 });
@@ -2532,6 +2525,7 @@ describe('CharacterSheetPage', () => {
       'sheet.log.reactionHalf',
     );
 
+    component.clearRoll();
     component.runReaction(deflect);
     expect(latestLog(component.sheet()?.rollLog ?? [])).toMatchObject({
       messageKey: 'sheet.log.reactionReduce',
@@ -2540,6 +2534,7 @@ describe('CharacterSheetPage', () => {
       values: { action: 'Deflect Attacks', amount: 10 },
     });
 
+    component.clearRoll();
     component.runReaction(indomitable);
     expect(latestLog(component.sheet()?.rollLog ?? [])).toMatchObject({
       messageKey: 'sheet.log.reactionReroll',
@@ -2679,6 +2674,7 @@ describe('CharacterSheetPage', () => {
     );
     expect(component.shownDice()).toEqual([{ sides: 20, value: 1 }]);
 
+    component.clearRoll();
     component.rollDamage(bolt, bolt.steps[0]);
     expect(component.rollDisplay()?.label).toBe('Fate Bolt damage');
     expect(component.rollDisplay()?.dice).toEqual([{ sides: 8, value: 1 }]);
@@ -2697,6 +2693,7 @@ describe('CharacterSheetPage', () => {
 
     component.rollAbilityCheck('DEX');
     const check = latestLog(component.sheet()?.rollLog ?? []);
+    component.clearRoll();
     component.rollSavingThrow('DEX');
     const save = latestLog(component.sheet()?.rollLog ?? []);
 
@@ -2901,5 +2898,52 @@ describe('CharacterSheetPage', () => {
     fixture.destroy();
 
     expect(characters.saveCombatState).not.toHaveBeenCalled();
+  });
+
+  it('ignores a roll while a result card is open', async () => {
+    open();
+    await seed(sheetWith());
+
+    component.rollAbilityCheck('STR');
+    component.rollAbilityCheck('DEX');
+
+    expect(component.sheet()?.rollLog).toHaveLength(1);
+  });
+
+  it('asks the next owed save when the card is closed', async () => {
+    open();
+    await seed(
+      sheetWith({
+        character: {
+          ...emptyCharacter('test-uuid', 'Seer'),
+          hp: { max: 40, current: 40, temp: 0 },
+        },
+        concentration: concentrating('Ember Veil'),
+      }),
+    );
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    component.damageAmount.set(4);
+    component.takeDamage();
+    component.takeDamage();
+
+    component.rollConcentrationSave();
+    expect(component.pendingConcentrationSave()).toBeNull();
+    component.clearRoll();
+
+    expect(component.pendingConcentrationSave()?.dc).toBe(10);
+  });
+
+  it('does not hold up the next roll over an entry with no card', async () => {
+    open();
+    const dash = action({ key: 'dash', name: text('Dash') });
+    const nimble = sheetEffect({
+      actionOverrides: [{ action: 'dash', activation: 'bonus_action' }],
+    });
+    await seed(sheetWith({ actions: [dash], effects: [nimble] }));
+
+    component.runOverride(dash);
+    component.rollAbilityCheck('STR');
+
+    expect(component.sheet()?.rollLog).toHaveLength(2);
   });
 });

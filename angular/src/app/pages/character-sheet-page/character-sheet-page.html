@@ -547,7 +547,7 @@
         (click)="$event.stopPropagation()"
       >
         <h2 class="card-title">{{ locale.t({ key: 'advantage.onSelf.title' }) }}</h2>
-        <p class="hint">{{ display(cast.action.name) }}</p>
+        <p class="hint">{{ cast.name }}</p>
         <div class="actions">
           <button #targetConfirm matButton="filled" type="button" (click)="confirmTarget(true)">
             {{ locale.t({ key: 'advantage.onSelf.yes' }) }}
@@ -594,7 +594,7 @@
           </ul>
         } @else {
           <p class="hint">
-            {{ locale.t({ key: 'advantage.prompt.ask', values: { kind: kindLabel(pending.kind) } }) }}
+            {{ locale.t({ key: 'advantage.prompt.ask', values: { kind: kindLabel(pending.rollKind) } }) }}
           </p>
         }
         <div class="actions">
@@ -610,37 +610,52 @@
   }
 
   @if (pendingConcentrationSave(); as save) {
-    <div class="replace" role="alert">
-      <p class="hint">
-        {{ locale.t({ key: 'sheet.concentrationSavePrompt', values: { dc: save.dc } }) }}
-      </p>
-      <div class="actions">
-        <button matButton="filled" type="button" (click)="rollConcentrationSave()">
-          {{ locale.t({ key: 'sheet.rollConcentrationSave' }) }}
-        </button>
-        <button mat-button type="button" (click)="dismissConcentrationSave()">
-          {{ locale.t({ key: 'sheet.cancel' }) }}
-        </button>
+    <div class="info-layer" (click)="dismissConcentrationSave()" (keydown.escape)="dismissConcentrationSave()">
+      <div
+        class="card info-card prompt"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="locale.t({ key: 'sheet.rollConcentrationSave' })"
+        (click)="$event.stopPropagation()"
+      >
+        <p class="hint">
+          {{ locale.t({ key: 'sheet.concentrationSavePrompt', values: { dc: save.dc } }) }}
+        </p>
+        <div class="actions">
+          <button #saveConfirm matButton="filled" type="button" (click)="rollConcentrationSave()">
+            {{ locale.t({ key: 'sheet.rollConcentrationSave' }) }}
+          </button>
+          <button mat-button type="button" (click)="dismissConcentrationSave()">
+            {{ locale.t({ key: 'sheet.cancel' }) }}
+          </button>
+        </div>
       </div>
     </div>
   }
 
   @if (pendingReplace(); as pending) {
-    <div class="replace" role="alert">
-      <p class="hint">
-        {{ locale.t({
-          key: 'sheet.replaceConcentration',
-          values: {
-            action: display(pending.action.name),
-            name: sheet()?.concentration?.name ?? '',
-          },
-        }) }}
-      </p>
-      <div class="actions">
-        <button matButton="filled" type="button" (click)="confirmReplace()">
-          {{ locale.t({ key: 'sheet.replace' }) }}
-        </button>
-        <button mat-button type="button" (click)="cancelReplace()">{{ locale.t({ key: 'sheet.cancel' }) }}</button>
+    <div class="info-layer" (click)="cancelReplace()" (keydown.escape)="cancelReplace()">
+      <div
+        class="card info-card prompt"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="locale.t({ key: 'sheet.replace' })"
+        (click)="$event.stopPropagation()"
+      >
+        <p class="hint">
+          {{ locale.t({
+            key: 'sheet.replaceConcentration',
+            values: { action: pending.name, name: pending.held },
+          }) }}
+        </p>
+        <div class="actions">
+          <button #replaceConfirm matButton="filled" type="button" (click)="confirmReplace()">
+            {{ locale.t({ key: 'sheet.replace' }) }}
+          </button>
+          <button mat-button type="button" (click)="cancelReplace()">
+            {{ locale.t({ key: 'sheet.cancel' }) }}
+          </button>
+        </div>
       </div>
     </div>
   }
