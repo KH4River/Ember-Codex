@@ -104,20 +104,24 @@ export function recordedPicks(inputs: EquipmentInputs): PackagePicks {
   }
   for (const purchase of inputs.purchases) take(purchase.item, purchase.quantity);
 
-  const picks: Record<string, readonly Ref[]> = { ...inputs.picks };
+  // Every pick made here is taken before any is inferred from what is left.
+  const open: { key: string; entry: StartingEquipmentEntry }[] = [];
   for (const pkg of selected) {
     for (const entry of choiceEntries(pkg)) {
       const key = choiceKey(pkg, entry);
-      let chosen = picks[key];
-      if (chosen === undefined) {
-        chosen = entry.from
-          .map((option) => option.ref)
-          .filter((ref) => (spare.get(ref) ?? 0) > 0)
-          .slice(0, entry.quantity ?? 0);
-        picks[key] = chosen;
-      }
-      for (const ref of chosen) take(ref, 1);
+      const made = inputs.picks[key];
+      if (made === undefined) open.push({ key, entry });
+      else for (const ref of made) take(ref, 1);
     }
+  }
+  const picks: Record<string, readonly Ref[]> = { ...inputs.picks };
+  for (const { key, entry } of open) {
+    const chosen = entry.from
+      .map((option) => option.ref)
+      .filter((ref) => (spare.get(ref) ?? 0) > 0)
+      .slice(0, entry.quantity ?? 0);
+    picks[key] = chosen;
+    for (const ref of chosen) take(ref, 1);
   }
   return picks;
 }

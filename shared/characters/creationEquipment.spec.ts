@@ -124,6 +124,17 @@ describe('creationEquipment', () => {
     });
   });
 
+  it('does not give one entry the item another has picked', () => {
+    const picked = {
+      ...reopened,
+      classPackages: [twoChoices],
+      items: [carried('pack/sword'), carried('pack/axe')],
+      picks: { 'pack/kit#2': ['pack/sword'] },
+    };
+
+    expect(recordedPicks(picked)['pack/kit#1']).toEqual(['pack/axe']);
+  });
+
   it('does not take a bought item for the package choice', () => {
     const bought = {
       ...reopened,
