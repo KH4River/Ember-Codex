@@ -50,7 +50,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     unsaved = null;
     try {
       await api.saveCombatState(uuid, toCombatSave(sheet));
-      set({ failure: null });
+      if (sheet === newest) set({ failure: null });
     } catch (error) {
       // A newer change carries this one, and its save says how it went.
       if (sheet !== newest) return;

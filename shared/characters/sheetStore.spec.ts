@@ -132,6 +132,25 @@ describe('sheet store', () => {
     expect(store.state().failure).toBeNull();
   });
 
+  it('keeps a newer failure when an older save succeeds late', async () => {
+    const api = fakeApi();
+    let finish = (): void => {};
+    let calls = 0;
+    api.saveCombatState = (): Promise<void> => {
+      calls++;
+      if (calls === 1) return new Promise((resolve) => (finish = resolve));
+      return Promise.reject(new Error('disk full'));
+    };
+    const { store } = await opened(api);
+    store.update(hurt);
+    const older = store.flush();
+    store.update(hurt);
+    await store.flush();
+    finish();
+    await older;
+    expect(store.state().failure).toEqual({ kind: 'error', message: 'disk full' });
+  });
+
   it('leaves no sheet and a failure for a missing character', async () => {
     const { store } = await opened(fakeApi(null));
     expect(store.state().sheet).toBeNull();
