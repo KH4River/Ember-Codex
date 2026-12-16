@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { signed } from '../../../shared/characters/derive';
 import { withHealing } from '../../../shared/characters/sheetHp';
-import { classLine, totalLevel } from '../../../shared/characters/sheetViews';
+import { levelAndClass } from '../../../shared/characters/sheetProfile';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
@@ -38,7 +38,7 @@ export function PinnedBlock({
 }
 
 function NameLine({ sheet }: { sheet: SheetData }) {
-  const { palette, t } = useAppearance();
+  const { palette, translate } = useAppearance();
   return (
     <View style={styles.nameLine}>
       <Text
@@ -49,17 +49,10 @@ function NameLine({ sheet }: { sheet: SheetData }) {
         {sheet.character.name}
       </Text>
       <Text numberOfLines={1} style={[styles.classes, { color: palette.muted }]}>
-        {levelText(sheet, t('sheet.level', { level: totalLevel(sheet) }))}
+        {levelAndClass(sheet, translate)}
       </Text>
     </View>
   );
-}
-
-function levelText(sheet: SheetData, level: string): string {
-  if (sheet.classes.length === 1) {
-    return `${level} ${sheet.classes[0].name}`;
-  }
-  return classLine(sheet) ?? level;
 }
 
 function HpStat({

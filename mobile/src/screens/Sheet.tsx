@@ -22,6 +22,7 @@ import { rollFlow, type RollFlow } from '../../../shared/characters/rollFlow';
 import { CastSheet } from '../sheet/CastSheet';
 import { asksFirst, type SpellCast } from '../../../shared/characters/sheetSpells';
 import { SpellsView } from '../sheet/SpellsView';
+import { textInfo, type SheetInfo } from '../../../shared/characters/sheetInfo';
 import { createSheetStore, type SheetStore } from '../../../shared/characters/sheetStore';
 import { PinnedBlock } from '../sheet/PinnedBlock';
 import { StatusRow } from '../sheet/StatusRow';
@@ -80,7 +81,7 @@ function useSheet(uuid: string) {
 type Prompt =
   | 'hp'
   | 'status'
-  | { name: string; body: string | null }
+  | SheetInfo
   | { cast: SpellCast; level: number }
   | { damage: ActionDetail; steps: ActionStep[] }
   | null;
@@ -125,7 +126,7 @@ function Loaded({
   }
 
   function showText(name: string, body: string | null) {
-    setPrompt({ name, body });
+    setPrompt(textInfo(name, body));
   }
 
   /** A spell with nothing to choose is cast at once. */
@@ -179,7 +180,7 @@ function Loaded({
                   sheet={sheet}
                   store={store}
                   flow={flow}
-                  showText={showText}
+                  showInfo={setPrompt}
                   openCast={openCast}
                 />
               )}
@@ -195,7 +196,7 @@ function Loaded({
         {rolling === null && prompt === 'hp' && <HpSheet store={store} flow={flow} close={close} />}
         {rolling === null && prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'name' in prompt && (
-          <TextSheet name={prompt.name} body={prompt.body} close={close} />
+          <TextSheet info={prompt} close={close} />
         )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'cast' in prompt && (
           <CastSheet cast={prompt.cast} level={prompt.level} flow={flow} close={close} />

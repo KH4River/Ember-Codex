@@ -3,7 +3,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { ReplaySubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { HomebrewItemForm, type CreatedItem } from '@/components/homebrew-item-form/homebrew-item-form';
+import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
+import type { CreatedItem } from '@/models/CustomItem';
 import { HomebrewService } from '@/homebrew/homebrew.service';
 
 import type {

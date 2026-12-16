@@ -14,7 +14,7 @@ import { appendLogs, logMessage } from './sheetLog';
 import { endConcentration, withoutConcentration } from './sheetConcentration';
 import { adjustResource, spendAmmunition, spendSlot } from './sheetResources';
 import { withRegained } from './sheetHp';
-import { conditionLabel, type RenderText } from './sheetText';
+import { conditionName, type RenderText } from './sheetText';
 
 export { endConcentration, withoutConcentration };
 
@@ -39,7 +39,7 @@ export function endTurn(sheet: SheetData, t: Translate, now: () => number): Shee
     ),
     ...expiredConditions.expired.map((condition) =>
       logMessage(
-        { key: 'sheet.log.ended', values: { name: conditionLabel(condition.condition, t) } },
+        { key: 'sheet.log.ended', values: { name: conditionName(sheet, condition.condition, t) } },
         'other',
         t,
         now,

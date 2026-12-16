@@ -14,13 +14,13 @@ import {
   SCOPE_LABELS,
   SENSE_LABELS,
   SPEED_LABELS,
-  conditionLabel,
+  conditionName,
   damageLabel,
   weaponPropertyLabel,
 } from './sheetText';
 
 /** A short sentence a player can read at the table. */
-export function effectSummary(effect: SheetEffect, t: Translate): string {
+export function effectSummary(sheet: SheetData, effect: SheetEffect, t: Translate): string {
   const parts: string[] = [];
   for (const speed of effect.speeds) {
     if (speed.kind === 'walk' && speed.delta === 0) continue;
@@ -76,7 +76,7 @@ export function effectSummary(effect: SheetEffect, t: Translate): string {
         key: 'sheet.effect.condition',
         values: {
           relation: t({ key: RELATION_LABELS[modifier.relation] }),
-          condition: conditionLabel(modifier.condition, t),
+          condition: conditionName(sheet, modifier.condition, t),
         },
       })
     );
@@ -153,7 +153,7 @@ export function activeEffectSummary(sheet: SheetData, effect: ActiveEffect, t: T
   if (effect.effect === null) return '';
   const content = sheet.effects.find((entry) => entry.ref === effect.effect);
   if (content === undefined) return '';
-  return effectSummary(content, t);
+  return effectSummary(sheet, content, t);
 }
 
 function rollText(roll: SheetEffectRollModifier, t: Translate): string {

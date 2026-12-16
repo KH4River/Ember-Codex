@@ -10,7 +10,7 @@ import {
 import { endConcentration } from '../../../shared/characters/sheetConcentration';
 import { finishTurn } from '../../../shared/characters/sheetRest';
 import {
-  conditionLabel,
+  conditionName,
   conditionTiming,
   effectTiming,
 } from '../../../shared/characters/sheetText';
@@ -68,7 +68,7 @@ function Conditions({ sheet, store, add }: Props & { add: () => void }) {
     <Section title={t('sheet.conditions')}>
       {sheet.conditions.length === 0 && <Empty text={t('sheet.noCondition')} />}
       {sheet.conditions.map((entry) => {
-        const name = conditionLabel(entry.condition, translate);
+        const name = conditionName(sheet, entry.condition, translate);
         return (
           <Row key={entry.condition} name={name} note={conditionTiming(entry, translate)}>
             <Pressable
@@ -108,7 +108,7 @@ function ConditionPicker({ sheet, store, done }: Props & { done: () => void }) {
           onPress={() => pick(ref)}
         >
           <Text style={[styles.name, { color: palette.text }]}>
-            {conditionLabel(ref, translate)}
+            {conditionName(sheet, ref, translate)}
           </Text>
         </Pressable>
       ))}

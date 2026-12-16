@@ -103,7 +103,7 @@
             {{ locale.t({ key: 'sheet.longRest' }) }}
           </button>
         </div>
-        @if (totalLevel() > 0 && totalLevel() < 20) {
+        @if (canLevelUp()) {
           <a
             matButton="outlined"
             [routerLink]="['/characters', uuid(), 'level-up']"
@@ -215,16 +215,16 @@
             }
           </div>
         }
-        @if (extraSpeedList() !== '') {
+        @if (extraSpeedText() !== '') {
           <div class="stat">
             <span class="vital-label">{{ locale.t({ key: 'sheet.speeds' }) }}</span>
-            <strong class="stat-value">{{ extraSpeedList() }}</strong>
+            <strong class="stat-value">{{ extraSpeedText() }}</strong>
           </div>
         }
-        @if (senseList() !== '') {
+        @if (senseText() !== '') {
           <div class="stat">
             <span class="vital-label">{{ locale.t({ key: 'sheet.senses' }) }}</span>
-            <strong class="stat-value">{{ senseList() }}</strong>
+            <strong class="stat-value">{{ senseText() }}</strong>
           </div>
         }
         @if (character()?.inspiration) {
@@ -465,7 +465,7 @@
     <div class="info-layer" (click)="closeCondition()">
       <div class="card info-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
         <h2 class="card-title">{{ info.name }}</h2>
-        @if (info.sections !== undefined && info.sections.length > 0) {
+        @if (info.sections.length > 0) {
           <div class="prose">
             @for (section of info.sections; track $index) {
               <div class="prose-section">
@@ -476,8 +476,8 @@
               </div>
             }
           </div>
-        } @else if (info.description !== '') {
-          <p>{{ info.description }}</p>
+        } @else if (info.body !== '') {
+          <p>{{ info.body }}</p>
         } @else {
           <p class="hint">{{ locale.t({ key: 'sheet.noText' }) }}</p>
         }
@@ -769,17 +769,17 @@
                         <button
                           type="button"
                           class="skill-roll"
-                          [attr.aria-label]="locale.t({ key: 'sheet.rollSkill', values: { skill: skillName(skill) } })"
+                          [attr.aria-label]="locale.t({ key: 'sheet.rollSkill', values: { skill: skill.label } })"
                           (click)="rollSkill(skill)"
                         >
-                          <span class="skill-name">{{ skillName(skill) }}</span>
+                          <span class="skill-name">{{ skill.label }}</span>
                           <strong class="skill-value">{{ signed(skill.modifier) }}</strong>
                           <span class="skill-tags">
                             <span
                               class="prof-dot"
                               [class.filled]="skill.proficient"
                               [class.expertise]="skill.expertise"
-                              [attr.title]="skillProficiencyTitle(skill)"
+                              [attr.title]="skill.proficiencyHint"
                               aria-hidden="true"
                             ></span>
                           </span>
@@ -801,9 +801,9 @@
           } @else {
             <ul class="passive-list">
               @for (passive of passiveRows(); track passive.ref) {
-                <li class="passive-row" [class.spotlight]="isSpotlightPassive(passive)">
+                <li class="passive-row" [class.spotlight]="passive.spotlight">
                   <strong class="passive-value">{{ passive.value }}</strong>
-                  <span class="passive-name">{{ passiveName(passive) }}</span>
+                  <span class="passive-name">{{ passive.name }}</span>
                 </li>
               }
             </ul>
@@ -910,21 +910,15 @@
         <section class="card">
           <h2 class="card-title">{{ locale.t({ key: 'advantage.title' }) }}</h2>
           <div class="state-grid">
-            @for (kind of rollKinds; track kind) {
+            @for (row of rollPreferenceRows(); track row.kind) {
               <mat-form-field subscriptSizing="dynamic">
-                <mat-label>{{ kindLabel(kind) }}</mat-label>
+                <mat-label>{{ row.label }}</mat-label>
                 <mat-select
-                  [value]="character()?.rules?.rollPreferences?.[kind] ?? ''"
-                  (selectionChange)="setRollPreference(kind, $event.value)"
+                  [value]="row.value"
+                  (selectionChange)="setRollPreference(row.kind, $event.value)"
                 >
-                  <mat-option value="">
-                    {{ locale.t({
-                      key: 'advantage.useDefault',
-                      values: { value: preferenceLabel(defaultPreference(kind)) },
-                    }) }}
-                  </mat-option>
-                  @for (preference of preferences; track preference) {
-                    <mat-option [value]="preference">{{ preferenceLabel(preference) }}</mat-option>
+                  @for (option of row.options; track option.value) {
+                    <mat-option [value]="option.value">{{ option.label }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -1259,7 +1253,7 @@
           <div class="card-head">
             <h2 class="card-title">{{ locale.t({ key: 'sheet.inventory' }) }}</h2>
             <span class="pill">{{ locale.t({ key: 'sheet.pounds', values: { value: carriedWeight() } }) }}</span>
-            <span class="pill">{{ goldText(data.character.goldCp) }}</span>
+            <span class="pill">{{ coins() }}</span>
           </div>
           <button mat-button type="button" (click)="newItem()">
             {{ locale.t({ key: 'homebrew.newItem' }) }}
@@ -1270,7 +1264,7 @@
             <ul class="inventory-list">
               <li class="inventory">
                 <strong class="inventory-name">{{ locale.t({ key: 'sheet.currency' }) }}</strong>
-                <span class="inventory-meta">{{ goldText(data.character.goldCp) }}</span>
+                <span class="inventory-meta">{{ coins() }}</span>
               </li>
               @for (row of inventoryRows(); track row.ref) {
                 <li class="inventory">
@@ -1278,34 +1272,20 @@
                   @if (row.description) {
                     <span class="muted">{{ row.description }}</span>
                   }
-                  @if (row.isMagicalItem) {
-                    <span class="badge magic">{{ locale.t({ key: 'sheet.magic' }) }}</span>
+                  @for (badge of row.badges; track badge.kind) {
+                    <span class="badge" [class.magic]="badge.kind === 'magic'">{{ badge.label }}</span>
                   }
-                  @if (row.healing) {
-                    <span class="badge">{{ locale.t({ key: 'sheet.healing' }) }}</span>
-                  }
-                  @if (row.equipped) {
-                    <span class="badge">{{ locale.t({ key: 'sheet.equipped' }) }}</span>
-                  }
-                  @if (row.attuned) {
-                    <span class="badge">{{ locale.t({ key: 'sheet.attuned' }) }}</span>
-                  }
-                  <span class="inventory-meta">
-                    {{ locale.t({
-                      key: 'sheet.quantityWeight',
-                      values: { quantity: row.quantity, weight: row.weight },
-                    }) }}
-                  </span>
-                  @if (row.costCp > 0) {
-                    <span class="inventory-meta">{{ goldText(row.costCp) }}</span>
+                  <span class="inventory-meta">{{ row.quantityText }}</span>
+                  @if (row.costText !== null) {
+                    <span class="inventory-meta">{{ row.costText }}</span>
                   }
                   <span class="actions">
                     <button mat-button type="button" (click)="toggleEquipped(row)">
-                      {{ locale.t({ key: row.equipped ? 'sheet.unequip' : 'sheet.equip' }) }}
+                      {{ row.equipLabel }}
                     </button>
-                    @if (row.requiresAttunement) {
+                    @if (row.attuneLabel !== null) {
                       <button mat-button type="button" (click)="toggleAttuned(row)">
-                        {{ locale.t({ key: row.attuned ? 'sheet.unattune' : 'sheet.attune' }) }}
+                        {{ row.attuneLabel }}
                       </button>
                     }
                     <input
@@ -1314,7 +1294,7 @@
                       class="inventory-qty"
                       [attr.aria-label]="locale.t({ key: 'sheet.quantity' })"
                       [value]="row.quantity"
-                      (change)="setQuantity(row, $any($event.target).value)"
+                      (change)="setQuantity(row, $any($event.target))"
                     />
                   </span>
                 </li>
@@ -1366,23 +1346,26 @@
                       </button>
                       @if (isFeatureExpanded(feature)) {
                         <div class="prose">
-                          @if (chosenOptions(feature); as chosen) {
-                            @for (option of chosen; track option.ref) {
+                          @for (text of featureText(feature); track $index) {
+                            @if (text.title !== null) {
                               <div class="prose-section">
-                                <span class="prose-label">{{ option.name }}</span>
-                                @for (section of featureSections(option); track $index) {
+                                <span class="prose-label">{{ text.title }}</span>
+                                @for (section of text.sections; track $index) {
+                                  @if (section.label !== null) {
+                                    <span class="prose-label">{{ section.label }}</span>
+                                  }
                                   <p>{{ section.body }}</p>
                                 }
                               </div>
-                            }
-                          } @else {
-                            @for (section of featureSections(feature); track $index) {
-                              <div class="prose-section">
-                                @if (section.label !== null) {
-                                  <span class="prose-label">{{ section.label }}</span>
-                                }
-                                <p>{{ section.body }}</p>
-                              </div>
+                            } @else {
+                              @for (section of text.sections; track $index) {
+                                <div class="prose-section">
+                                  @if (section.label !== null) {
+                                    <span class="prose-label">{{ section.label }}</span>
+                                  }
+                                  <p>{{ section.body }}</p>
+                                </div>
+                              }
                             }
                           }
                         </div>

@@ -28,8 +28,10 @@ describe('effectSummary', () => {
   it('summarises the extra action an effect grants', () => {
     const surge = sheetEffect({ name: 'Action Surge', extraActions: 1 });
 
-    expect(effectSummary(surge, english)).toBe('One extra action');
-    expect(effectSummary({ ...surge, extraActions: 2 }, english)).toBe('2 extra actions');
+    expect(effectSummary(sheetWith(), surge, english)).toBe('One extra action');
+    expect(effectSummary(sheetWith(), { ...surge, extraActions: 2 }, english)).toBe(
+      '2 extra actions'
+    );
   });
 
   it('names a walking speed, another speed and a roll', () => {
@@ -43,13 +45,15 @@ describe('effectSummary', () => {
       ],
     });
 
-    expect(effectSummary(effect, english)).toBe(
+    expect(effectSummary(sheetWith(), effect, english)).toBe(
       '+10 ft speed · Flying speed equal to your Speed · attack roll -2'
     );
   });
 
   it('says so when an effect changes no number', () => {
-    expect(effectSummary(sheetEffect(), english)).toBe(english({ key: 'sheet.noNumericEffect' }));
+    expect(effectSummary(sheetWith(), sheetEffect(), english)).toBe(
+      english({ key: 'sheet.noNumericEffect' })
+    );
   });
 });
 

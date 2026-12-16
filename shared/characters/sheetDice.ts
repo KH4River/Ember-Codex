@@ -1,3 +1,4 @@
+import type { Translate } from '../packs/diagnostics';
 import { d20Faces } from './advantage';
 import type { RandomSource } from './combat';
 
@@ -66,4 +67,11 @@ export function tumbles(line: RollLine, random: RandomSource): RollLine {
     ...line,
     dice: line.dice.map((die) => ({ ...die, value: randomFace(die.sides, random) })),
   };
+}
+
+/** The dice row is hidden from a screen reader, so this line says it. */
+export function spokenPair(dice: readonly RollDie[], t: Translate): string {
+  const kept = dice.find((die) => die.counted)?.value ?? 0;
+  const other = dice.find((die) => die.counted === false)?.value ?? kept;
+  return t({ key: 'advantage.keptOther', values: { kept, other } });
 }

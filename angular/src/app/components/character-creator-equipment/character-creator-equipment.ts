@@ -14,7 +14,8 @@ import type {
 import type { Ref } from '@/models/ContentPack';
 import type { ItemFormOptions } from '@/models/CustomItem';
 import type { MessageRef } from '@/i18n/messages';
-import { HomebrewItemForm, type CreatedItem } from '@/components/homebrew-item-form/homebrew-item-form';
+import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
+import type { CreatedItem } from '@/models/CustomItem';
 import { HomebrewService } from '@/homebrew/homebrew.service';
 import { LocaleService } from '@/locale/locale.service';
 import {

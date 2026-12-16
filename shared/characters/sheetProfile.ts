@@ -1,0 +1,77 @@
+import type { MessageKey } from '../i18n/en';
+import { languageLabel, toolLabel } from '../i18n/vocabulary';
+import type { CharacterIdentity } from '../models/Character';
+import type { SheetData } from '../models/Sheet';
+import type { Translate } from '../packs/diagnostics';
+import { ARMOUR_LABELS, WEAPON_LABELS } from './sheetText';
+import { classLine, totalLevel } from './sheetViews';
+
+export interface LabelledValue {
+  label: string;
+  value: string;
+}
+
+export interface LabelledList {
+  label: string;
+  values: string[];
+}
+
+const IDENTITY_LABELS: [keyof CharacterIdentity, MessageKey][] = [
+  ['alignment', 'details.identity.alignment'],
+  ['appearance', 'details.identity.appearance'],
+  ['personalityTraits', 'details.identity.personality'],
+  ['ideals', 'details.identity.ideals'],
+  ['bonds', 'details.identity.bonds'],
+  ['flaws', 'details.identity.flaws'],
+  ['backstory', 'details.identity.backstory'],
+];
+
+/** Only the fields the player filled in. */
+export function identityRows(sheet: SheetData, t: Translate): LabelledValue[] {
+  const identity = sheet.character.identity;
+  return IDENTITY_LABELS.map(([field, key]) => ({
+    label: t({ key }),
+    value: identity[field] ?? '',
+  })).filter((row) => row.value.trim() !== '');
+}
+
+export function experienceText(sheet: SheetData, t: Translate): string {
+  const xp = sheet.character.experiencePoints;
+  if (xp === null || xp === undefined) return t({ key: 'sheet.milestone' });
+  return t({ key: 'sheet.experienceValue', values: { xp } });
+}
+
+/** Armour, weapons, tools and languages; an empty group is left out. */
+export function trainingRows(sheet: SheetData, t: Translate): LabelledList[] {
+  const training = sheet.training;
+  return [
+    {
+      label: t({ key: 'sheet.training.armour' }),
+      values: training.armourTypes.map((type) => t({ key: ARMOUR_LABELS[type] })),
+    },
+    {
+      label: t({ key: 'sheet.training.weapons' }),
+      values: training.weaponCategories.map((code) => t({ key: WEAPON_LABELS[code] })),
+    },
+    {
+      label: t({ key: 'sheet.training.tools' }),
+      values: training.tools.map((entry) => toolLabel(entry.ref, entry.name, t)),
+    },
+    {
+      label: t({ key: 'sheet.training.languages' }),
+      values: training.languages.map((entry) => languageLabel(entry.ref, entry.name, t)),
+    },
+  ].filter((row) => row.values.length > 0);
+}
+
+export function canLevelUp(sheet: SheetData): boolean {
+  const level = totalLevel(sheet);
+  return level > 0 && level < 20;
+}
+
+/** The one-line header: "Level 3 Wizard", or the class line when multiclass. */
+export function levelAndClass(sheet: SheetData, t: Translate): string {
+  const level = t({ key: 'sheet.level', values: { level: totalLevel(sheet) } });
+  if (sheet.classes.length === 1) return `${level} ${sheet.classes[0].name}`;
+  return classLine(sheet) ?? level;
+}

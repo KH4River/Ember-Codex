@@ -10,7 +10,9 @@ import type {
   ActiveEffect,
   ResourceRecoveryEvent,
   SenseKind,
+  SheetData,
   SheetEffect,
+  SheetDerived,
   SheetEffectRollModifier,
   SpeedKind,
 } from '../models/Sheet';
@@ -81,10 +83,12 @@ export function damageLabel(type: string, t: Translate): string {
   return t({ key });
 }
 
-export function conditionLabel(ref: string, t: Translate): string {
+/** The app's words for a standard condition, else the name the pack gave it. */
+export function conditionName(sheet: SheetData, ref: string, t: Translate): string {
   const key = CONDITION_NAMES[codeOf(ref)];
-  if (key === undefined) return shortRef(ref);
-  return t({ key });
+  if (key !== undefined) return t({ key });
+  const installed = sheet.conditionContent.find((entry) => entry.ref === ref);
+  return installed?.name ?? shortRef(ref);
 }
 
 export function weaponPropertyLabel(code: string, t: Translate): string {
@@ -285,4 +289,45 @@ export function join(...parts: (string | null | undefined)[]): string {
   return parts
     .filter((part) => part !== null && part !== undefined && part !== '')
     .join(' · ');
+}
+
+/** The movement modes beyond walking; '' when walking is all there is. A
+ *  mode's row is a delta from Speed, so Roving reads as 30 ft. */
+export function extraSpeedText(derived: SheetDerived, t: Translate): string {
+  const speeds = derived.speeds
+    .filter((entry) => entry.kind !== 'walk')
+    .map((entry) => {
+      const kind = t({ key: SPEED_LABELS[entry.kind] });
+      const value = t({ key: 'sheet.speedFeet', values: { value: entry.value } });
+      return `${kind} ${value}`;
+    });
+  return join(...speeds);
+}
+
+export function senseText(derived: SheetDerived, t: Translate): string {
+  const senses = derived.senses.map((entry) => {
+    const kind = t({ key: SENSE_LABELS[entry.kind] });
+    return t({ key: 'sheet.effect.sense', values: { kind, range: entry.rangeFeet } });
+  });
+  return join(...senses);
+}
+
+export function coinText(cp: number, t: Translate): string {
+  const gp = Math.floor(cp / 100);
+  const sp = Math.floor((cp % 100) / 10);
+  const copper = cp % 10;
+  const parts: string[] = [];
+  if (gp > 0) parts.push(t({ key: 'sheet.coins.gp', values: { count: gp } }));
+  if (sp > 0) parts.push(t({ key: 'sheet.coins.sp', values: { count: sp } }));
+  if (copper > 0) parts.push(t({ key: 'sheet.coins.cp', values: { count: copper } }));
+  if (parts.length === 0) return t({ key: 'sheet.coins.none' });
+  return parts.join(' ');
+}
+
+/** A typed number, floored; null when blank, negative or not a number. */
+export function optionalNumber(value: string): number | null {
+  if (value.trim() === '') return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return null;
+  return Math.floor(number);
 }

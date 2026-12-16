@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
+import type { CreatedItem, CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
 import type { CustomItemResult } from '@/characters/customItems';
 import { HomebrewService } from '@/homebrew/homebrew.service';
 
-import { HomebrewItemForm, type CreatedItem } from './homebrew-item-form';
+import { HomebrewItemForm } from './homebrew-item-form';
 
 /** The form is the one place every entry point shares: the popup in the
  *  equipment step, the popup in the inventory and the Creation page. These

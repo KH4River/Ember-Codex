@@ -10,7 +10,8 @@ import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
-import type { OpenCast, ShowText } from './ActionRow';
+import type { OpenCast } from './ActionRow';
+import { spellInfo, type SheetInfo } from '../../../shared/characters/sheetInfo';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import {
@@ -30,7 +31,7 @@ interface Props {
   sheet: SheetData;
   store: SheetStore;
   flow: RollFlow;
-  showText: ShowText;
+  showInfo: (info: SheetInfo) => void;
   openCast: OpenCast;
 }
 
@@ -148,7 +149,7 @@ function SpellRow({
   row,
   level,
   flow,
-  showText,
+  showInfo,
   openCast,
 }: Props & { row: SpellListRow; level: number }) {
   const { palette, t, translate } = useAppearance();
@@ -166,7 +167,7 @@ function SpellRow({
       <Pressable
         accessibilityRole="button"
         style={[styles.named, { minWidth: nameWidth }]}
-        onPress={() => showText(spell.name, spell.description)}
+        onPress={() => showInfo(spellInfo(spell))}
       >
         <Text style={[styles.name, { color: palette.text }]}>{spell.name}</Text>
         <Text style={[styles.sub, { color: palette.muted }]}>{join(...parts)}</Text>

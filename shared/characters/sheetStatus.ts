@@ -1,4 +1,4 @@
-import { conditionLabel, roundsText } from './sheetText';
+import { conditionName, roundsText } from './sheetText';
 import { concentrationRounds } from './sheetViews';
 import type { Ref } from '../models/ContentPack';
 import type { SheetData } from '../models/Sheet';
@@ -60,7 +60,7 @@ function concentrationChips(sheet: SheetData, t: Translate): StatusChip[] {
 function conditionChips(sheet: SheetData, t: Translate): StatusChip[] {
   return sheet.conditions.map((entry) => ({
     kind: 'condition',
-    label: conditionLabel(entry.condition, t),
+    label: conditionName(sheet, entry.condition, t),
   }));
 }
 

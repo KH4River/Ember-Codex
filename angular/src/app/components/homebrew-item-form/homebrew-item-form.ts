@@ -30,6 +30,7 @@ import {
   SLOT_POOLS,
   SPEED_KINDS,
   STEP_KINDS,
+  type CreatedItem,
   type CustomItemInput,
   type ItemFormOptions,
 } from '@/models/CustomItem';
@@ -68,13 +69,6 @@ import { HomebrewService } from '@/homebrew/homebrew.service';
 import { EN } from '@/i18n/en';
 import { hasMessage } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
-
-/** What a host needs after a save: the ref to carry the item, and the input
- *  that made it, so the host can show the row before the next load. */
-export interface CreatedItem {
-  ref: Ref;
-  input: CustomItemInput;
-}
 
 /** The item a player writes. The simple half is always on screen and `full`
  *  reveals the rest of the pack's item surface, because a magic item may carry

@@ -17,16 +17,15 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, skip } from 'rxjs';
 
 import { CharactersService } from '@/characters/characters.service';
-import { customItemContent } from '@/characters/customItems';
 import { proseSections, type ProseSection } from '@/characters/prose';
-import { rollLogIsFresh } from '@/characters/rollLog';
+import { recentLog } from '@/characters/rollLog';
 import type { RollMode } from '@/characters/advantage';
+import type { RollKind } from '@/models/Advantage';
 import {
-  ADVANTAGE_PREFERENCES,
-  ROLL_KINDS,
-  type AdvantagePreference,
-  type RollKind,
-} from '@/models/Advantage';
+  rollPreferenceRows,
+  setRollPreference,
+  type PreferenceChoice,
+} from '@/characters/sheetPreferences';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -34,9 +33,9 @@ import {
   signed,
   deriveSheet,
 } from '@/characters/derive';
-import { HomebrewItemForm, type CreatedItem } from '@/components/homebrew-item-form/homebrew-item-form';
+import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
 import { HomebrewService } from '@/homebrew/homebrew.service';
-import type { ItemFormOptions } from '@/models/CustomItem';
+import type { CreatedItem, ItemFormOptions } from '@/models/CustomItem';
 import type { MessageKey } from '@/i18n/en';
 import type { DisplayText, MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
@@ -51,9 +50,9 @@ import type {
   SheetSpellContent,
   SkillSummary,
 } from '@/models/Sheet';
-import type { CharacterItem, CharacterRollLogEntry } from '@/models/Character';
-import type { AbilityCode, Ref } from '@/models/ContentPack';
-import { abilityShortLabel, languageLabel, skillLabel, toolLabel } from '@/i18n/vocabulary';
+import type { CharacterRollLogEntry } from '@/models/Character';
+import type { AbilityCode } from '@/models/ContentPack';
+import { abilityShortLabel } from '@/i18n/vocabulary';
 import type { Translate } from '@/packs/diagnostics';
 import {
   abilityGroups,
@@ -61,14 +60,11 @@ import {
   actionSections,
   activationOf,
   carriedWeight,
-  chosenOptions,
   classLine,
   deathState,
   featureGroups,
   hpStatus,
-  inventoryRows,
   isTracker,
-  passiveRank,
   passiveRows,
   resourceForAction,
   resourceText,
@@ -91,8 +87,32 @@ import {
   type SpellRow,
 } from '@/characters/sheetViews';
 import {
+  canLevelUp,
+  experienceText,
+  identityRows,
+  trainingRows,
+} from '@/characters/sheetProfile';
+import {
+  chosenOptionNames,
+  conditionInfo,
+  featureText,
+  spellInfo,
+  textInfo,
+  type FeatureText,
+  type SheetInfo,
+} from '@/characters/sheetInfo';
+import {
+  addCreatedItem,
+  inventoryEntries,
+  setQuantity,
+  toggleAttuned,
+  toggleEquipped,
+  type InventoryEntry,
+} from '@/characters/sheetItems';
+import {
   diceSum,
   randomFace,
+  spokenPair,
   tumbles,
   type RollDie,
   type RollDisplay,
@@ -100,12 +120,7 @@ import {
 } from '@/characters/sheetDice';
 import {
   ABILITY_NAMES,
-  ARMOUR_LABELS,
-  PASSIVE_SPOTLIGHT,
-  SENSE_LABELS,
-  SPEED_LABELS,
-  WEAPON_LABELS,
-  conditionLabel,
+  conditionName,
   conditionTiming,
   rangeText,
   effectTiming,
@@ -113,6 +128,10 @@ import {
   slotPipLabel,
   damageLabel,
   join,
+  coinText,
+  optionalNumber,
+  extraSpeedText,
+  senseText,
 } from '@/characters/sheetText';
 import {
   adjustResource,
@@ -144,7 +163,15 @@ import {
 import {
   spellStep,
 } from '@/characters/sheetPlay';
-import { appendLogs, logMessage } from '@/characters/sheetLog';
+import {
+  appendLogs,
+  clearLog,
+  logDetail,
+  logLabel,
+  logMessage,
+  logTime,
+  type StoredText,
+} from '@/characters/sheetLog';
 import { createSheetStore, type SheetFailure, type SheetState } from '@/characters/sheetStore';
 import { rollFlow, type Prompt } from '@/characters/rollFlow';
 import {
@@ -244,6 +271,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** The catalogue bound to this component; the label helpers take a
    *  `Translate` so the same rule serves the view and the log builders. */
   private readonly t: Translate = (message) => this.locale.t(message);
+  private readonly stored: StoredText = (key, values) => this.locale.tStored(key, values);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private rollTimer: ReturnType<typeof setInterval> | null = null;
@@ -292,13 +320,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
    *  long rest states what it restores. */
   readonly restPrompt = signal<'short' | 'long' | null>(null);
   readonly hitDice = signal(0);
-  /** A condition's or a spell's name opens the text behind it; a spell keeps
-   *  its sections ("At Higher Levels") instead of one flat paragraph. */
-  readonly conditionInfo = signal<{
-    name: string;
-    description: string;
-    sections?: ProseSection[];
-  } | null>(null);
+  /** A condition's, a spell's or a pool's name opens the text behind it. */
+  readonly conditionInfo = signal<SheetInfo | null>(null);
   readonly deathSavePips = [1, 2, 3];
   /** A character with no spellcasting class, cantrip or spell has no spell
    *  list to open, so the tab is not offered. */
@@ -347,8 +370,11 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   readonly pairRolled = computed(() => this.shownDice().some((die) => die.kept));
   readonly chosenMode = linkedSignal<RollMode>(() => this.pendingRoll()?.suggested ?? 'normal');
   readonly rollModes: readonly RollMode[] = ['disadvantage', 'normal', 'advantage'];
-  readonly rollKinds = ROLL_KINDS;
-  readonly preferences = ADVANTAGE_PREFERENCES;
+  readonly rollPreferenceRows = computed(() => {
+    const state = this.state();
+    if (state === null || state.sheet === null) return [];
+    return rollPreferenceRows(state.sheet, state.defaults, this.t);
+  });
   private readonly rollConfirm = viewChild('rollConfirm', {
     read: ElementRef<HTMLElement>,
   });
@@ -427,46 +453,25 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return deathState(sheet, this.t);
   });
 
-  readonly recentLog = computed(() => {
-    const now = this.logClock();
-    return [...(this.sheet()?.rollLog ?? [])]
-      .filter((entry) => rollLogIsFresh(entry, now))
-      .reverse();
-  });
+  readonly recentLog = computed(() => recentLog(this.sheet()?.rollLog ?? [], this.logClock()));
 
   /** One row per carried item: content for the name, weight and price, the
    *  character for how many and whether they are equipped. The order is the
    *  sheet's priority, not the pack's. */
-  readonly inventoryRows = computed<InventoryRow[]>(() => {
+  readonly inventoryRows = computed<InventoryEntry[]>(() => {
     const sheet = this.sheet();
     if (sheet === null) return [];
-    return inventoryRows(sheet);
+    return inventoryEntries(sheet, this.t);
   });
 
   readonly carriedWeight = computed(() => carriedWeight(this.inventoryRows()));
 
+  readonly coins = computed(() => coinText(this.character()?.goldCp ?? 0, this.t));
+
   readonly trainingRows = computed(() => {
-    const training = this.sheet()?.training;
-    if (training === undefined) return [];
-    return [
-      {
-        label: this.locale.t({ key: 'sheet.training.armour' }),
-        values: training.armourTypes.map((type) =>
-          this.locale.t({ key: ARMOUR_LABELS[type] }),
-        ),
-      },
-      {
-        label: this.locale.t({ key: 'sheet.training.weapons' }),
-        values: training.weaponCategories.map((code) =>
-          this.locale.t({ key: WEAPON_LABELS[code] }),
-        ),
-      },
-      { label: this.locale.t({ key: 'sheet.training.tools' }), values: training.tools.map((entry) => toolLabel(entry.ref, entry.name, this.t)) },
-      {
-        label: this.locale.t({ key: 'sheet.training.languages' }),
-        values: training.languages.map((entry) => languageLabel(entry.ref, entry.name, this.t)),
-      },
-    ].filter((row) => row.values.length > 0);
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return trainingRows(sheet, this.t);
   });
 
   /** Worn armour outside the character's training is a note, not a block. */
@@ -477,36 +482,22 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   });
 
   readonly identityRows = computed(() => {
-    const identity = this.sheet()?.character.identity;
-    if (identity === undefined) return [];
-    return [
-      { label: this.locale.t({ key: 'details.identity.alignment' }), value: identity.alignment },
-      { label: this.locale.t({ key: 'details.identity.appearance' }), value: identity.appearance },
-      {
-        label: this.locale.t({ key: 'details.identity.personality' }),
-        value: identity.personalityTraits,
-      },
-      { label: this.locale.t({ key: 'details.identity.ideals' }), value: identity.ideals },
-      { label: this.locale.t({ key: 'details.identity.bonds' }), value: identity.bonds },
-      { label: this.locale.t({ key: 'details.identity.flaws' }), value: identity.flaws },
-      { label: this.locale.t({ key: 'details.identity.backstory' }), value: identity.backstory },
-    ].filter((row) => (row.value ?? '').trim() !== '');
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return identityRows(sheet, this.t);
   });
 
   readonly experienceText = computed(() => {
-    const xp = this.character()?.experiencePoints;
-    if (xp === null || xp === undefined) {
-      return this.locale.t({ key: 'sheet.milestone' });
-    }
-    return this.locale.t({ key: 'sheet.experienceValue', values: { xp } });
+    const sheet = this.sheet();
+    if (sheet === null) return '';
+    return experienceText(sheet, this.t);
   });
 
-  /** The chosen option features of a feature, or null when it has none. */
-  chosenOptions(feature: SheetFeatureContent): SheetFeatureContent[] | null {
+  readonly canLevelUp = computed(() => {
     const sheet = this.sheet();
-    if (sheet === null) return null;
-    return chosenOptions(sheet, feature);
-  }
+    if (sheet === null) return false;
+    return canLevelUp(sheet);
+  });
 
   readonly featureGroups = computed<FeatureGroup[]>(() => {
     const sheet = this.sheet();
@@ -514,24 +505,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return featureGroups(sheet, this.t);
   });
 
-  /** The chosen option names, for the row a player scans before expanding. */
   chosenOptionNames(feature: SheetFeatureContent): string {
-    const names = this.chosenOptions(feature)?.map((option) => option.name) ?? [];
-    return [...names, ...this.chosenMetamagics(feature)].join(' · ');
-  }
-
-  /** The Metamagic options this feature's picks name. The pick stores the ref
-   *  in `valueText`, so the installed option supplies the name. */
-  private chosenMetamagics(feature: SheetFeatureContent): string[] {
-    const options = this.sheet()?.metamagics ?? [];
-    const refs = new Set(
-      (this.character()?.featureChoices ?? [])
-        .filter((pick) => pick.feature === feature.ref && 'valueText' in pick.payload)
-        .map((pick) => ('valueText' in pick.payload ? pick.payload.valueText : '')),
-    );
-    return options
-      .filter((option) => refs.has(option.ref))
-      .map((option) => option.name);
+    const sheet = this.sheet();
+    if (sheet === null) return '';
+    return chosenOptionNames(sheet, feature);
   }
 
   /** The rows the Features tab actually lists, after nesting chosen options. */
@@ -616,37 +593,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return deriveSheet(sheet);
   });
 
-  /** The movement modes the character has beyond walking, as the glance prints
-   *  them. A mode's row is a delta from Speed, so Roving reads as 30 ft. */
-  readonly extraSpeedList = computed(() => {
-    const speeds = (this.derived()?.speeds ?? []).filter(
-      (entry) => entry.kind !== 'walk',
-    );
-    return speeds
-      .map((entry) => {
-        const kind = this.locale.t({ key: SPEED_LABELS[entry.kind] });
-        const value = this.locale.t({
-          key: 'sheet.speedFeet',
-          values: { value: entry.value },
-        });
-        return `${kind} ${value}`;
-      })
-      .join(' · ');
+  readonly extraSpeedText = computed(() => {
+    const derived = this.derived();
+    if (derived === null) return '';
+    return extraSpeedText(derived, this.t);
   });
 
-  readonly senseList = computed(() =>
-    (this.derived()?.senses ?? [])
-      .map((entry) =>
-        this.locale.t({
-          key: 'sheet.effect.sense',
-          values: {
-            kind: this.locale.t({ key: SENSE_LABELS[entry.kind] }),
-            range: entry.rangeFeet,
-          },
-        }),
-      )
-      .join(' · '),
-  );
+  readonly senseText = computed(() => {
+    const derived = this.derived();
+    if (derived === null) return '';
+    return senseText(derived, this.t);
+  });
 
   /** Every skill has a passive score. The three a table asks for by name lead
    *  the list and carry the accent; the rest follow in one alphabetical run
@@ -654,7 +611,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   readonly passiveRows = computed(() => {
     const derived = this.derived();
     if (derived === null) return [];
-    return passiveRows(derived);
+    return passiveRows(derived, this.t);
   });
 
   readonly abilityGroups = computed(() => {
@@ -672,20 +629,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return diceSum(line.dice);
   }
 
-  /** A condition is a global row whose slug is language-neutral, so the
-   *  catalogue names it. A pack's own condition falls back to its slug. */
   conditionName(ref: string): string {
-    return conditionLabel(ref, this.t);
+    const sheet = this.sheet();
+    if (sheet === null) return '';
+    return conditionName(sheet, ref, this.t);
   }
 
   /** The installed text for a condition, shown when its name is pressed. */
   showCondition(ref: string): void {
-    const content = this.sheet()?.conditionContent.find((entry) => entry.ref === ref);
-    this.conditionInfo.set({
-      name: this.conditionName(ref),
-      description:
-        content?.description ?? this.locale.t({ key: 'sheet.noText' }),
-    });
+    const sheet = this.sheet();
+    if (sheet === null) return;
+    this.conditionInfo.set(conditionInfo(sheet, ref, this.t));
   }
 
   closeCondition(): void {
@@ -694,39 +648,13 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** A spell's name opens its rules text, the way a condition's does. */
   showSpell(spell: SheetSpellContent): void {
-    const sections = this.spellSections(spell);
-    this.conditionInfo.set({
-      name: spell.name,
-      description: spell.description ?? '',
-      sections,
-    });
-  }
-
-  spellSections(spell: SheetSpellContent): ProseSection[] {
-    return proseSections(spell.description);
-  }
-
-  /** A skill is rules vocabulary: the catalogue names the standard ones and a
-   *  pack's own skill keeps the name the pack gave it. */
-  skillName(skill: SkillSummary): string {
-    return skillLabel(skill.ref, skill.name, this.t);
-  }
-
-  /** The circle says at a glance whether the skill is trained; its title says
-   *  which of the two ranks the ring stands for. */
-  skillProficiencyTitle(skill: SkillSummary): string {
-    if (skill.expertise) return this.locale.t({ key: 'sheet.expertiseHint' });
-    return this.locale.t({ key: 'sheet.proficientHint' });
+    this.conditionInfo.set(spellInfo(spell));
   }
 
   abilityName(ability: AbilityCode): string {
     return this.locale.t({ key: ABILITY_NAMES[ability] });
   }
 
-
-  isSpotlightPassive(passive: { ref: string }): boolean {
-    return passiveRank(passive.ref) < PASSIVE_SPOTLIGHT.length;
-  }
 
   /** The spell slots of one level, so the Spells tab can show the row the
    *  level spends from. */
@@ -760,10 +688,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   abilityShort(ability: string): string {
     return abilityShortLabel(ability, ability, this.t);
-  }
-
-  passiveName(passive: { ref: string; name: string }): string {
-    return skillLabel(passive.ref, passive.name, this.t);
   }
 
   // ---- views ----
@@ -940,11 +864,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** A pool has no roll of its own, so its name opens the feature that grants
    *  it instead of a log-only step. */
   showResourceInfo(resource: SheetData['resources'][number]): void {
-    this.conditionInfo.set({
-      name: resource.name,
-      description:
-        this.resourceText(resource) ?? this.locale.t({ key: 'sheet.noText' }),
-    });
+    this.conditionInfo.set(textInfo(resource.name, this.resourceText(resource)));
   }
 
   /** Damage on its own. An attack roll decides whether a hit lands; the dice
@@ -996,7 +916,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sheet = this.sheet();
     if (sheet === null) return;
     const description = actionText(sheet, action, (message) => this.display(message));
-    this.conditionInfo.set({ name: this.display(action.name), description: description ?? '' });
+    this.conditionInfo.set(textInfo(this.display(action.name), description));
   }
 
   setSpellFilter(level: number | null): void {
@@ -1076,8 +996,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return join(spell.duration, spell.components);
   }
 
-  featureSections(feature: SheetFeatureContent): ProseSection[] {
-    return proseSections(feature.description);
+  featureText(feature: SheetFeatureContent): FeatureText[] {
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return featureText(sheet, feature);
   }
 
   toggleFeature(feature: SheetFeatureContent): void {
@@ -1174,53 +1096,24 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return activeEffectSummary(sheet, effect, this.t);
   }
 
-  goldText(cp: number): string {
-    const gp = Math.floor(cp / 100);
-    const sp = Math.floor((cp % 100) / 10);
-    const copper = cp % 10;
-    const parts: string[] = [];
-    if (gp > 0) parts.push(this.locale.t({ key: 'sheet.coins.gp', values: { count: gp } }));
-    if (sp > 0) parts.push(this.locale.t({ key: 'sheet.coins.sp', values: { count: sp } }));
-    if (copper > 0) {
-      parts.push(this.locale.t({ key: 'sheet.coins.cp', values: { count: copper } }));
-    }
-    if (parts.length === 0) return this.locale.t({ key: 'sheet.coins.none' });
-    return parts.join(' ');
-  }
-
   // ---- inventory ----
 
   toggleEquipped(row: InventoryRow): void {
-    this.updateCarried(row.ref, { equipped: !row.equipped });
+    this.update((sheet) => toggleEquipped(sheet, row.ref));
   }
 
   toggleAttuned(row: InventoryRow): void {
-    this.updateCarried(row.ref, { attuned: !row.attuned });
+    this.update((sheet) => toggleAttuned(sheet, row.ref));
   }
 
-  setQuantity(row: InventoryRow, value: string): void {
-    const quantity = optionalNumber(value);
-    if (quantity === null || quantity < 1) return;
-    this.updateCarried(row.ref, { quantity });
+  /** The box goes back to the count when what was typed changed nothing. */
+  setQuantity(row: InventoryRow, box: HTMLInputElement): void {
+    this.update((sheet) => setQuantity(sheet, row.ref, box.value));
+    const current = this.inventoryRows().find((entry) => entry.ref === row.ref);
+    box.value = String(current?.quantity ?? row.quantity);
   }
 
-  /** Equipping is sheet state: the same rows feed the AC derivation and the
-   *  ammunition count. */
-  private updateCarried(ref: Ref, change: Partial<CharacterItem>): void {
-    this.update((sheet) => ({
-      ...sheet,
-      character: {
-        ...sheet.character,
-        items: sheet.character.items.map((carried) =>
-          carried.item === ref ? { ...carried, ...change } : carried,
-        ),
-      },
-    }));
-  }
-
-  /** Writes an item the player typed and carries one of it. The content row is
-   *  added from the same mapping the read path uses, so the row renders now and
-   *  a reload produces the same thing. */
+  /** Writes an item the player typed and carries one of it. */
   protected async newItem(): Promise<void> {
     const options = await this.homebrew.itemFormOptions();
     const ref = this.dialog.open<HomebrewItemForm, ItemFormOptions, CreatedItem>(
@@ -1229,38 +1122,23 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     );
     const created = await firstValueFrom(ref.afterClosed());
     if (created === undefined || created === null) return;
-    this.update((sheet) => {
-      if (sheet.character.items.some((entry) => entry.item === created.ref)) return sheet;
-      return {
-        ...sheet,
-        items: [...sheet.items, customItemContent(created.ref, created.input)],
-        character: {
-          ...sheet.character,
-          items: [
-            ...sheet.character.items,
-            { item: created.ref, quantity: 1, equipped: false, attuned: false },
-          ],
-        },
-      };
-    });
+    this.update((sheet) => addCreatedItem(sheet, created));
   }
 
   logTime(entry: CharacterRollLogEntry): string {
-    const date = new Date(entry.createdAt);
-    if (Number.isNaN(date.getTime())) return '';
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return logTime(entry);
   }
 
-  /** Clearing is authoritative: the empty list is saved over the stored rows. */
   clearLog(): void {
-    this.update((sheet) => ({ ...sheet, rollLog: [] }));
+    this.update((sheet) => clearLog(sheet));
   }
 
-  /** A stored message wins; a row written before 027, or one whose key this
-   *  build no longer has, shows the words it was written with. */
   logLabel(entry: CharacterRollLogEntry): string {
-    if (entry.messageKey === null) return entry.label;
-    return this.locale.tStored(entry.messageKey, entry.values) ?? entry.label;
+    return logLabel(entry, this.stored);
+  }
+
+  logDetail(entry: CharacterRollLogEntry): string | null {
+    return logDetail(entry, this.stored);
   }
 
   constructor() {
@@ -1438,30 +1316,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.locale.t({ key: `advantage.kind.${kind}` });
   }
 
-  preferenceLabel(preference: AdvantagePreference): string {
-    return this.locale.t({ key: `advantage.${preference}` });
-  }
-
-  /** The dice row is hidden from a screen reader, so the line says it. */
   spokenPair(dice: readonly RollDie[]): string {
-    const kept = dice.find((die) => die.counted)?.value ?? 0;
-    const other = dice.find((die) => die.counted === false)?.value ?? kept;
-    return this.locale.t({ key: 'advantage.keptOther', values: { kept, other } });
+    return spokenPair(dice, this.t);
   }
 
-  defaultPreference(kind: RollKind): AdvantagePreference {
-    return this.state()?.defaults[kind] ?? 'never';
-  }
-
-  /** An empty choice drops the character's row, so the app default applies. */
-  setRollPreference(kind: RollKind, preference: AdvantagePreference | ''): void {
-    this.update((sheet) => {
-      const rollPreferences = { ...sheet.character.rules.rollPreferences };
-      if (preference === '') delete rollPreferences[kind];
-      else rollPreferences[kind] = preference;
-      const rules = { ...sheet.character.rules, rollPreferences };
-      return { ...sheet, character: { ...sheet.character, rules } };
-    });
+  setRollPreference(kind: RollKind, preference: PreferenceChoice): void {
+    this.update((sheet) => setRollPreference(sheet, kind, preference));
   }
 
   confirmRoll(): void {
@@ -1618,25 +1478,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return logMessage(message, kind, this.t, Date.now);
   }
 
-  logDetail(entry: CharacterRollLogEntry): string | null {
-    if (entry.detailKey !== null) {
-      const rendered = this.locale.tStored(entry.detailKey, null);
-      if (rendered !== null) return rendered;
-    }
-    return entry.detail;
-  }
-
   private appendLogs(
     log: readonly CharacterRollLogEntry[],
     entries: readonly CharacterRollLogEntry[],
   ): CharacterRollLogEntry[] {
     return appendLogs(log, entries, Date.now);
   }
-}
-
-function optionalNumber(value: string): number | null {
-  if (value.trim() === '') return null;
-  const number = Number(value);
-  if (!Number.isFinite(number) || number < 0) return null;
-  return Math.floor(number);
 }

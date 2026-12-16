@@ -725,7 +725,7 @@ describe('CharacterSheetPage', () => {
 
     component.showActionInfo(arcane);
 
-    expect(component.conditionInfo()?.description).toBe('Recover.');
+    expect(component.conditionInfo()?.body).toBe('Recover.');
   });
 
   it('restores the highest slots within a short-rest budget', async () => {
@@ -1371,6 +1371,31 @@ describe('CharacterSheetPage', () => {
     expect(component.carriedWeight()).toBe(20);
   });
 
+  it('puts the count back in the quantity box when what was typed is not one', async () => {
+    open();
+    const base = sheetWith();
+    await seed(
+      sheetWith({
+        character: {
+          ...base.character,
+          items: [{ item: 'test/rope', quantity: 4, equipped: false, attuned: false }],
+        },
+      }),
+    );
+    component.selectView('inventory');
+    fixture.detectChanges();
+
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '.inventory-qty',
+    )!;
+    box.value = '0';
+    box.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(box.value).toBe('4');
+    expect(component.sheet()?.character.items[0].quantity).toBe(4);
+  });
+
   it('groups features by owner, class before subclass before origin', async () => {
     open();
     await seed(
@@ -1453,12 +1478,12 @@ describe('CharacterSheetPage', () => {
     expect(component.featureCount()).toBe(1);
     const parent = component.featureGroups()[0].rows[0];
     expect(parent.ref).toBe('test/metamagic');
-    expect(component.chosenOptions(parent)?.map((option) => option.name)).toEqual([
+    expect(component.featureText(parent).map((text) => text.title)).toEqual([
       'Careful',
       'Distant',
     ]);
     expect(component.chosenOptionNames(parent)).toBe('Careful · Distant');
-    expect(component.chosenOptions(component.sheet()!.features[1])).toBeNull();
+    expect(component.featureText(component.sheet()!.features[1])[0].title).toBeNull();
   });
 
   it('shows the identity fields the player filled in and the XP mode', async () => {
@@ -2695,7 +2720,7 @@ describe('CharacterSheetPage', () => {
     component.showSpell(bolt);
 
     expect(component.conditionInfo()?.name).toBe('Ember Bolt');
-    expect(component.conditionInfo()?.sections?.map((section) => section.label)).toEqual([
+    expect(component.conditionInfo()?.sections.map((section) => section.label)).toEqual([
       null,
       'At Higher Levels',
     ]);
