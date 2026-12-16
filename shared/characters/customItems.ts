@@ -161,8 +161,8 @@ async function problemsOf(
   if (item.name.trim() === '') early.push(t({ key: 'customItem.problem.name' }));
   if (item.weight < 0) early.push(t({ key: 'customItem.problem.weight' }));
   if (item.costCp < 0) early.push(t({ key: 'customItem.problem.cost' }));
-  if (item.weapon !== undefined && item.weapon.damageType === undefined) {
-    early.push(t({ key: 'pack.import.weaponDamage', values: { key: item.key } }));
+  if (item.weapon !== undefined && !item.weapon.damageType) {
+    early.push(t({ key: 'pack.import.weaponDamage', values: { key: item.name.trim() } }));
   }
   if (item.weapon?.ammunition !== undefined) {
     const ammunition = await ammunitionIdOf(port, item.weapon.ammunition);

@@ -37,11 +37,20 @@ describe('the item draft', () => {
     });
   });
 
-  it('keeps a range only with a normal distance', () => {
-    const both = apply(edits.toggleWeapon(true), edits.patchRange('range', 20, 60));
-    expect(both.weapon?.range).toEqual({ normal: 20, long: 60 });
-    const one = apply(edits.toggleWeapon(true), edits.patchRange('range', 20, 0));
-    expect(one.weapon?.range).toEqual({ normal: 20 });
+  it.each(['range', 'thrownRange'] as const)('keeps both ends of %s as they are typed', (key) => {
+    const long = apply(edits.toggleWeapon(true), edits.patchRange(key, 'long', 60));
+    expect(edits.itemInput(long).weapon?.[key]).toBeUndefined();
+
+    const both = edits.patchRange(key, 'normal', 20)(long);
+    expect(both.weapon?.[key]).toEqual({ normal: 20, long: 60 });
+
+    const cleared = edits.patchRange(key, 'normal', 0)(both);
+    expect(edits.rangePart(cleared.weapon!, key, 'long')).toBe(60);
+    expect(edits.rangePart(cleared.weapon!, key, 'normal')).toBeUndefined();
+    expect(edits.patchRange(key, 'long', 0)(cleared).weapon?.[key]).toBeUndefined();
+
+    const one = edits.patchRange(key, 'long', 0)(both);
+    expect(one.weapon?.[key]).toEqual({ normal: 20 });
   });
 
   it('adds, patches and removes item damage modifiers', () => {
@@ -180,6 +189,33 @@ describe('the item draft', () => {
     expect(edits.removeAction(0)(draft).actions).toEqual([]);
   });
 
+  it('gives a cost its own field when its kind changes', () => {
+    const use = apply(edits.addAction(), edits.addCost(0), edits.patchCost(0, 0, { amount: 2 }));
+    const resource = edits.patchCost(0, 0, { kind: 'resource' })(use);
+    expect(action(resource).costs).toEqual([{ kind: 'resource', resource: '', amount: 2 }]);
+    const slot = edits.patchCost(0, 0, { kind: 'spell_slot' })(resource);
+    expect(action(slot).costs).toEqual([{ kind: 'spell_slot', level: 1, amount: 2 }]);
+    expect(action(edits.patchCost(0, 0, { kind: 'use' })(slot)).costs).toEqual([
+      { kind: 'use', amount: 2 },
+    ]);
+  });
+
+  it('clears a removed effect from the steps that named it', () => {
+    const draft = apply(edits.addEffect(), edits.addEffect(), edits.addAction());
+    const [first, second] = draft.effects!;
+    const named = [
+      edits.addStep(0, 'apply_effect'),
+      edits.addStep(0, 'apply_effect'),
+      edits.patchStep(0, 0, ['apply_effect'], { effect: first.key }),
+      edits.patchStep(0, 1, ['apply_effect'], { effect: second.key }),
+    ].reduce((current, change) => change(current), draft);
+
+    const removed = edits.removeEffect(0)(named);
+
+    expect(step(removed, 0)).toMatchObject({ effect: undefined });
+    expect(step(removed, 1)).toMatchObject({ effect: second.key });
+  });
+
   it.each([
     ['attack', { ability: 'STR', proficiency: 'weapon', damage: [] }],
     ['damage', { dice: '', type: '' }],
@@ -262,12 +298,12 @@ describe('the item draft', () => {
     expect(sent.description).toBeUndefined();
   });
 
-  it('reads a thrown range as a number or a pair', () => {
+  it('reads a range as a number or a pair', () => {
     const weapon = apply(edits.toggleWeapon(true)).weapon!;
-    expect(edits.thrownNormal(weapon)).toBe(0);
-    expect(edits.thrownNormal({ ...weapon, thrownRange: 20 })).toBe(20);
-    expect(edits.thrownLong({ ...weapon, thrownRange: 20 })).toBe(0);
-    expect(edits.thrownLong({ ...weapon, thrownRange: { normal: 20, long: 60 } })).toBe(60);
+    const bare = { ...weapon, thrownRange: 20 };
+    expect(edits.rangePart(weapon, 'thrownRange', 'normal')).toBeUndefined();
+    expect(edits.rangePart(bare, 'thrownRange', 'normal')).toBe(20);
+    expect(edits.rangePart(bare, 'thrownRange', 'long')).toBeUndefined();
   });
 
   it('offers the common steps until the form is full', () => {

@@ -199,4 +199,16 @@ describe('HomebrewItemForm', () => {
       input: expect.objectContaining({ name: 'Rusty Key' }),
     });
   });
+
+  it('can submit a weapon with no range', async () => {
+    const fixture = await open();
+    await typeName(fixture, 'Stick');
+    element(fixture, 'fieldset input[type="checkbox"]').click();
+    await fixture.whenStable();
+
+    (element(fixture, 'form') as HTMLFormElement).requestSubmit();
+    await fixture.whenStable();
+
+    expect(create).toHaveBeenCalled();
+  });
 });

@@ -172,8 +172,8 @@
           <input
             type="number"
             min="1"
-            [value]="weapon.range?.normal ?? ''"
-            (input)="edit(edits.patchRange('range', edits.numberFrom(valueOf($event)), weapon.range?.long ?? 0))"
+            [value]="edits.rangePart(weapon, 'range', 'normal') ?? ''"
+            (input)="edit(edits.patchRange('range', 'normal', edits.numberFrom(valueOf($event))))"
           />
         </label>
         <label class="field">
@@ -181,8 +181,8 @@
           <input
             type="number"
             min="1"
-            [value]="weapon.range?.long ?? ''"
-            (input)="edit(edits.patchRange('range', weapon.range?.normal ?? 0, edits.numberFrom(valueOf($event))))"
+            [value]="edits.rangePart(weapon, 'range', 'long') ?? ''"
+            (input)="edit(edits.patchRange('range', 'long', edits.numberFrom(valueOf($event))))"
           />
         </label>
         <label class="field">
@@ -190,8 +190,8 @@
           <input
             type="number"
             min="1"
-            [value]="edits.thrownNormal(weapon)"
-            (input)="edit(edits.patchRange('thrownRange', edits.numberFrom(valueOf($event)), edits.thrownLong(weapon)))"
+            [value]="edits.rangePart(weapon, 'thrownRange', 'normal') ?? ''"
+            (input)="edit(edits.patchRange('thrownRange', 'normal', edits.numberFrom(valueOf($event))))"
           />
         </label>
         <label class="field">
@@ -199,8 +199,8 @@
           <input
             type="number"
             min="1"
-            [value]="edits.thrownLong(weapon)"
-            (input)="edit(edits.patchRange('thrownRange', edits.thrownNormal(weapon), edits.numberFrom(valueOf($event))))"
+            [value]="edits.rangePart(weapon, 'thrownRange', 'long') ?? ''"
+            (input)="edit(edits.patchRange('thrownRange', 'long', edits.numberFrom(valueOf($event))))"
           />
         </label>
         @if (formOptions().ammunition.length > 0) {

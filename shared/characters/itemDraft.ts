@@ -49,6 +49,8 @@ export type EffectRows = {
 type StepKind = PackAbilityStep['kind'];
 type StepOfKind<K extends StepKind> = Extract<PackAbilityStep, { kind: K }>;
 type Step = PackAbilityStep | undefined;
+type RangeKey = 'range' | 'thrownRange';
+type RangePart = 'normal' | 'long';
 
 const newKey = (): string => crypto.randomUUID();
 
@@ -115,7 +117,22 @@ export function itemInput(draft: CustomItemInput): CustomItemInput {
     ...draft,
     name: draft.name.trim(),
     description: draft.description?.trim() || undefined,
+    weapon: draft.weapon && weaponInput(draft.weapon),
   };
+}
+
+/** A range with no normal distance yet is only half typed, and is not sent. */
+function weaponInput(weapon: PackWeapon): PackWeapon {
+  return {
+    ...weapon,
+    range: rangeSent(weapon, 'range'),
+    thrownRange: rangeSent(weapon, 'thrownRange'),
+  };
+}
+
+function rangeSent<Key extends RangeKey>(weapon: PackWeapon, key: Key): PackWeapon[Key] {
+  if (rangePart(weapon, key, 'normal') === undefined) return undefined;
+  return weapon[key];
 }
 
 // ---- row helpers ----
@@ -177,14 +194,22 @@ export function patchWeapon(patch: Partial<PackWeapon>): ItemEdit {
 }
 
 function rangeOf(normal: number, long: number): PackWeapon['range'] {
-  if (normal <= 0) return undefined;
-  if (long > 0) return { normal, long };
+  if (normal <= 0 && long <= 0) return undefined;
+  if (long > 0) return { normal: Math.max(normal, 0), long };
   return { normal };
 }
 
-/** A range is a pair; a blank second number is no long range. */
-export function patchRange(key: 'range' | 'thrownRange', normal: number, long: number): ItemEdit {
-  return patchWeapon({ [key]: rangeOf(normal, long) });
+/** A range is a pair. Each end is kept as typed, whichever is typed first. */
+export function patchRange(key: RangeKey, part: RangePart, value: number): ItemEdit {
+  return (draft) => {
+    if (draft.weapon === undefined) return draft;
+    const ends = {
+      normal: rangePart(draft.weapon, key, 'normal') ?? 0,
+      long: rangePart(draft.weapon, key, 'long') ?? 0,
+      [part]: value,
+    };
+    return patchWeapon({ [key]: rangeOf(ends.normal, ends.long) })(draft);
+  };
 }
 
 export function toggleArmour(on: boolean): ItemEdit {
@@ -229,8 +254,25 @@ export function patchEffect(ei: number, patch: Partial<PackEffect>): ItemEdit {
   return editEffect(ei, (effect) => ({ ...effect, ...patch }));
 }
 
+/** A step naming a removed effect would be refused, so it names none. */
+function forgetEffect(key: string, action: PackAbilityAction): PackAbilityAction {
+  const steps = action.steps?.map((step) => {
+    if (step.kind !== 'apply_effect' || step.effect !== key) return step;
+    return { ...step, effect: undefined };
+  });
+  return { ...action, steps };
+}
+
 export function removeEffect(ei: number): ItemEdit {
-  return (draft) => ({ ...draft, effects: dropAt(draft.effects ?? [], ei) });
+  return (draft) => {
+    const removed = draft.effects?.[ei];
+    if (removed === undefined) return draft;
+    return {
+      ...draft,
+      effects: dropAt(draft.effects ?? [], ei),
+      actions: draft.actions?.map((action) => forgetEffect(removed.key, action)),
+    };
+  };
 }
 
 function editEffectRows<List extends keyof EffectRows>(
@@ -482,10 +524,26 @@ export function addCost(ai: number): ItemEdit {
   }));
 }
 
+const EMPTY_COSTS: {
+  [Kind in PackAbilityCost['kind']]: (amount: number) => Extract<PackAbilityCost, { kind: Kind }>;
+} = {
+  resource: (amount) => ({ kind: 'resource', resource: '', amount }),
+  spell_slot: (amount) => ({ kind: 'spell_slot', level: 1, amount }),
+  use: (amount) => ({ kind: 'use', amount }),
+};
+
+/** A new kind starts with its own field and drops the old kind's. */
+function patchedCost(row: PackAbilityCost, patch: Partial<PackAbilityCost>): PackAbilityCost {
+  if (patch.kind !== undefined && patch.kind !== row.kind) {
+    return EMPTY_COSTS[patch.kind](row.amount ?? 1);
+  }
+  return { ...row, ...patch } as PackAbilityCost;
+}
+
 export function patchCost(ai: number, at: number, patch: Partial<PackAbilityCost>): ItemEdit {
   return editAction(ai, (action) => ({
     ...action,
-    costs: patchAt(action.costs ?? [], at, (row) => ({ ...row, ...patch } as PackAbilityCost)),
+    costs: patchAt(action.costs ?? [], at, (row) => patchedCost(row, patch)),
   }));
 }
 
@@ -584,17 +642,16 @@ export function removeAttackDamage(ai: number, at: number, li: number): ItemEdit
 
 // ---- reads ----
 
-/** A thrown range reads as a bare number or a pair, whichever was filled in. */
-export function thrownNormal(weapon: PackWeapon): number {
-  if (weapon.thrownRange === undefined) return 0;
-  if (typeof weapon.thrownRange === 'number') return weapon.thrownRange;
-  return weapon.thrownRange.normal;
-}
-
-export function thrownLong(weapon: PackWeapon): number {
-  if (weapon.thrownRange === undefined) return 0;
-  if (typeof weapon.thrownRange === 'number') return 0;
-  return weapon.thrownRange.long ?? 0;
+/** A range reads as a bare number or a pair, whichever was filled in.
+ *  Undefined is an empty box. */
+export function rangePart(weapon: PackWeapon, key: RangeKey, part: RangePart): number | undefined {
+  const range = weapon[key];
+  if (range === undefined) return undefined;
+  if (typeof range === 'number') {
+    if (part === 'normal') return range;
+    return undefined;
+  }
+  return range[part] || undefined;
 }
 
 export function effectChoices(draft: CustomItemInput): { key: string; name: string }[] {

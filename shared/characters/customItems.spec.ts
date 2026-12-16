@@ -229,6 +229,15 @@ describe('creating a custom item', () => {
     expect(await rowCount('item')).toBe(0);
   });
 
+  it('says a weapon has no damage type, by name', async () => {
+    const result = await createCustomItem(
+      port,
+      minimal({ name: 'Stick', weapon: weapon({ damageType: '' }) }),
+    );
+
+    expect(result).toEqual({ ok: false, problems: ['weapon "Stick" has no damage type'] });
+  });
+
   it('refuses an item with no name', async () => {
     const result = await createCustomItem(port, minimal({ name: '   ' }));
 
