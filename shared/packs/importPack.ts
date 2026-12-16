@@ -690,9 +690,9 @@ class ImportProgressReporter {
     this.send(this.phase, this.percent());
   }
 
-  finish(): void {
+  finish(phase: string): void {
     this.done = this.total;
-    this.send('Done', 100);
+    this.send(phase, 100);
   }
 
   /** 100 belongs to `finish`. A step total that drifts below the real count
@@ -3985,7 +3985,7 @@ export async function importPack(
     }
     await session.flush();
     await port.exec('COMMIT');
-    progress.finish();
+    progress.finish(t({ key: 'pack.progress.done' }));
     return {
       sourceId,
       sourceSlug: slug,

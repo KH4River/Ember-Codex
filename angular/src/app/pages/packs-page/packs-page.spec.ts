@@ -3,20 +3,24 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { PackFile } from '@/models/ContentPack';
 import type { PackSummary } from '@/models/PackSummary';
 import type { ImportCount } from '@/packs/importPack';
-import { PacksService } from '@/packs/packs.service';
+import { DatabaseService } from '@/shell/database.service';
+import { JsonFilesService } from '@/shell/json-files.service';
 
 import { PacksPage } from './packs-page';
 
-/** The page is a thin view over PacksService: every case here is one outcome
- *  the service can return, rendered. */
+/** The page is a view over the packs store: every case here is one outcome the
+ *  database or the file picker can return, rendered. */
 describe('PacksPage', () => {
-  const packsService = {
-    list: vi.fn(),
-    import: vi.fn(),
-    importPicked: vi.fn(),
+  const database = {
+    listPacks: vi.fn(),
+    importPack: vi.fn(),
     importTranslation: vi.fn(),
-    export: vi.fn(),
-    remove: vi.fn(),
+    exportPack: vi.fn(),
+    removePack: vi.fn(),
+  };
+  const files = {
+    openJson: vi.fn(),
+    saveJson: vi.fn(),
   };
 
   const homebrew: PackSummary = {
@@ -99,7 +103,7 @@ describe('PacksPage', () => {
   };
 
   const openModePanel = async (): Promise<ComponentFixture<PacksPage>> => {
-    packsService.importPicked.mockResolvedValue(needsMode());
+    database.importPack.mockResolvedValueOnce(needsMode());
     const fixture = await open();
     await click(fixture, 'Import pack');
     return fixture;
@@ -107,16 +111,21 @@ describe('PacksPage', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    packsService.list.mockResolvedValue([]);
+    database.listPacks.mockResolvedValue([]);
+    files.openJson.mockResolvedValue({ name: 'p.json', contents: '{"pack":true}' });
+    database.exportPack.mockResolvedValue('{"pack":true}');
 
     await TestBed.configureTestingModule({
       imports: [PacksPage],
-      providers: [{ provide: PacksService, useValue: packsService }],
+      providers: [
+        { provide: DatabaseService, useValue: database },
+        { provide: JsonFilesService, useValue: files },
+      ],
     }).compileComponents();
   });
 
   it('renders the packs the service lists', async () => {
-    packsService.list.mockResolvedValue([homebrew]);
+    database.listPacks.mockResolvedValue([homebrew]);
 
     const fixture = await open();
 
@@ -125,18 +134,18 @@ describe('PacksPage', () => {
   });
 
   it('imports the picked file and reloads the list', async () => {
-    packsService.importPicked.mockResolvedValue(importedOutcome());
-    packsService.list.mockResolvedValueOnce([]).mockResolvedValue([homebrew]);
+    database.importPack.mockResolvedValue(importedOutcome());
+    database.listPacks.mockResolvedValueOnce([]).mockResolvedValue([homebrew]);
 
     const fixture = await open();
     await click(fixture, 'Import pack');
 
     expect(text(fixture)).toContain('Imported "My Homebrew".');
-    expect(packsService.list).toHaveBeenCalledTimes(2);
+    expect(database.listPacks).toHaveBeenCalledTimes(2);
   });
 
   it('reports what the import wrote', async () => {
-    packsService.importPicked.mockResolvedValue(importedOutcome());
+    database.importPack.mockResolvedValue(importedOutcome());
 
     const fixture = await open();
     await click(fixture, 'Import pack');
@@ -151,7 +160,7 @@ describe('PacksPage', () => {
   });
 
   it('lists what the importer skipped', async () => {
-    packsService.importPicked.mockResolvedValue(
+    database.importPack.mockResolvedValue(
       importedOutcome({ warnings: ['the feat "x" has no category'] }),
     );
 
@@ -165,8 +174,8 @@ describe('PacksPage', () => {
 
   it('draws the progress the service reports', async () => {
     let finish: (value: unknown) => void = () => undefined;
-    packsService.importPicked.mockImplementation(
-      async (_options: unknown, onProgress: (progress: unknown) => void) => {
+    database.importPack.mockImplementation(
+      async (_contents: unknown, _options: unknown, onProgress: (progress: unknown) => void) => {
         onProgress({ phase: 'Writing spells', percent: 40, rowsWritten: 120 });
         return new Promise((resolve) => {
           finish = resolve;
@@ -199,24 +208,24 @@ describe('PacksPage', () => {
     const input = (fixture.nativeElement as HTMLElement).querySelector('input');
     expect(text(fixture)).toContain('"My Homebrew" (my-homebrew) is already installed.');
     expect(input?.placeholder).toBe('my-homebrew-v2');
-    expect(packsService.list).toHaveBeenCalledTimes(1);
+    expect(database.listPacks).toHaveBeenCalledTimes(1);
   });
 
   it('replaces the installed pack with the same text', async () => {
-    packsService.import.mockResolvedValue(importedOutcome());
+    database.importPack.mockResolvedValue(importedOutcome());
     const fixture = await openModePanel();
 
     await click(fixture, 'Replace my-homebrew');
 
-    expect(packsService.import).toHaveBeenCalledWith(
+    expect(database.importPack).toHaveBeenLastCalledWith(
       '{"pack":true}',
-      { mode: 'replace' },
+      { mode: 'replace', locale: 'en' },
       expect.any(Function),
     );
   });
 
   it('keeps both under the key the user types', async () => {
-    packsService.import.mockResolvedValue(importedOutcome());
+    database.importPack.mockResolvedValue(importedOutcome());
     const fixture = await openModePanel();
 
     const input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
@@ -226,11 +235,12 @@ describe('PacksPage', () => {
 
     await click(fixture, 'Keep both');
 
-    expect(packsService.import).toHaveBeenCalledWith(
+    expect(database.importPack).toHaveBeenLastCalledWith(
       '{"pack":true}',
       {
         mode: 'keep-both',
         newSlug: 'my-homebrew-v2',
+        locale: 'en',
       },
       expect.any(Function),
     );
@@ -241,12 +251,12 @@ describe('PacksPage', () => {
 
     await click(fixture, 'Keep both');
 
-    expect(packsService.import).not.toHaveBeenCalled();
+    expect(database.importPack).toHaveBeenCalledTimes(1);
     expect(text(fixture)).toContain('enter a new key');
   });
 
   it('renders every validation problem', async () => {
-    packsService.importPicked.mockResolvedValue({
+    database.importPack.mockResolvedValue({
       status: 'invalid',
       problems: ['problem one', 'problem two'],
     });
@@ -260,7 +270,7 @@ describe('PacksPage', () => {
   });
 
   it('renders every import blocker', async () => {
-    packsService.importPicked.mockResolvedValue({
+    database.importPack.mockResolvedValue({
       status: 'blocked',
       blockers: ['blocker one', 'blocker two'],
     });
@@ -273,19 +283,20 @@ describe('PacksPage', () => {
   });
 
   it('reports a written export', async () => {
-    packsService.list.mockResolvedValue([homebrew]);
-    packsService.export.mockResolvedValue(true);
+    database.listPacks.mockResolvedValue([homebrew]);
+    files.saveJson.mockResolvedValue(true);
 
     const fixture = await open();
     await click(fixture, 'Export');
 
-    expect(packsService.export).toHaveBeenCalledWith('my-homebrew');
+    expect(database.exportPack).toHaveBeenCalledWith('my-homebrew', 'en');
+    expect(files.saveJson).toHaveBeenCalledWith('{"pack":true}', 'my-homebrew.json', 'en');
     expect(text(fixture)).toContain('Exported "my-homebrew".');
   });
 
   it('renders removal blockers and keeps the row', async () => {
-    packsService.list.mockResolvedValue([homebrew]);
-    packsService.remove.mockResolvedValue({
+    database.listPacks.mockResolvedValue([homebrew]);
+    database.removePack.mockResolvedValue({
       removed: false,
       blockers: ['cannot remove pack "my-homebrew": item "x" is used by character "Thia"'],
     });
@@ -299,12 +310,12 @@ describe('PacksPage', () => {
     await fixture.whenStable();
 
     expect(text(fixture)).toContain('is used by character');
-    expect(packsService.list).toHaveBeenCalledTimes(1);
+    expect(database.listPacks).toHaveBeenCalledTimes(1);
   });
 
   it('reloads after a clean removal', async () => {
-    packsService.list.mockResolvedValue([homebrew]);
-    packsService.remove.mockResolvedValue({ removed: true });
+    database.listPacks.mockResolvedValue([homebrew]);
+    database.removePack.mockResolvedValue({ removed: true });
 
     const fixture = await open();
     await click(fixture, 'Remove');
@@ -313,11 +324,11 @@ describe('PacksPage', () => {
     await fixture.whenStable();
 
     expect(text(fixture)).toContain('Removed "my-homebrew".');
-    expect(packsService.list).toHaveBeenCalledTimes(2);
+    expect(database.listPacks).toHaveBeenCalledTimes(2);
   });
 
   it('reports a platform with no file channel', async () => {
-    packsService.importPicked.mockRejectedValue(
+    files.openJson.mockRejectedValue(
       new Error('opening and saving pack files needs the desktop or mobile app'),
     );
 
@@ -325,11 +336,11 @@ describe('PacksPage', () => {
     await click(fixture, 'Import pack');
 
     expect(text(fixture)).toContain('needs the desktop or mobile app');
-    expect(packsService.list).toHaveBeenCalledTimes(1);
+    expect(database.listPacks).toHaveBeenCalledTimes(1);
   });
 
   it('reports what a translation file changed, and what it could not find', async () => {
-    packsService.importTranslation.mockResolvedValue({
+    database.importTranslation.mockResolvedValue({
       status: 'ok',
       report: {
         source: 'my-homebrew',
@@ -344,11 +355,11 @@ describe('PacksPage', () => {
 
     expect(text(fixture)).toContain('Translated 3 entries of "my-homebrew".');
     expect(text(fixture)).toContain('1 entries matched no installed row.');
-    expect(packsService.list).toHaveBeenCalledTimes(2);
+    expect(database.listPacks).toHaveBeenCalledTimes(2);
   });
 
   it('renders a refused translation instead of a count', async () => {
-    packsService.importTranslation.mockResolvedValue({
+    database.importTranslation.mockResolvedValue({
       status: 'invalid',
       problems: ['this file is not an Ember Codex translation'],
     });

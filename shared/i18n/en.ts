@@ -1484,6 +1484,7 @@ export const EN = {
   'pack.progress.premades': 'Premades',
   'pack.progress.writingOwners': 'Writing owners',
   'pack.progress.removing': 'Removing old rows',
+  'pack.progress.done': 'Done',
   'import.notify.title': 'Importing content',
   'import.notify.done': 'Content ready',
   'import.notify.failed': 'Content import failed',

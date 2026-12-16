@@ -62,8 +62,8 @@
         {{ locale.t({ key: 'packs.newKey' }) }}
         <input
           [value]="newKey()"
-          [placeholder]="pending.installed.slug + '-v2'"
-          (input)="newKey.set($any($event.target).value)"
+          [placeholder]="suggestedKey(pending.installed)"
+          (input)="setNewKey($any($event.target).value)"
         />
       </label>
       <p class="hint">{{ locale.t({ key: 'packs.newKeyHint' }) }}</p>
@@ -135,18 +135,7 @@
         @if (report.counts.length > 0) {
           <ul class="report-counts">
             @for (count of report.counts; track count.table) {
-              <li>
-                {{
-                  locale.t({
-                    key: 'packs.counts',
-                    values: {
-                      table: tableLabel(count.table),
-                      added: count.inserted,
-                      updated: count.updated,
-                    },
-                  })
-                }}
-              </li>
+              <li>{{ countLine(count) }}</li>
             }
           </ul>
         }

@@ -1492,6 +1492,7 @@ export const ES = {
   'pack.progress.premades': 'Pregenerados',
   'pack.progress.writingOwners': 'Escritura de las filas propietarias',
   'pack.progress.removing': 'Eliminación de filas antiguas',
+  'pack.progress.done': 'Listo',
   'import.notify.title': 'Importando contenido',
   'import.notify.done': 'Contenido listo',
   'import.notify.failed': 'No se pudo importar el contenido',
