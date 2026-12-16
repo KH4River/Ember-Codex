@@ -1,0 +1,154 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
+import type { Character, ClassChoice, ClassOptions } from '../models/Character';
+import { emptyCharacter } from './emptyCharacter';
+import { createLevelUpStore, type LevelUpApi } from './levelUpStore';
+
+const t = (message: MessageRef): string => translate(EN, message);
+
+const classOf = (ref: string, name: string) =>
+  ({
+    ref,
+    name,
+    hitDie: 10,
+    subclasses: [],
+    grantSlots: [],
+    cantripCounts: [],
+    preparedCounts: [],
+    spellSlots: [],
+    multiclassPrereqs: [],
+    features: [],
+  } as unknown as ClassChoice);
+
+const fighter = classOf('test/fighter', 'Fighter');
+const rogue = classOf('test/rogue', 'Rogue');
+
+const stored: Character = {
+  ...emptyCharacter('test-uuid', 'Tester'),
+  classes: [
+    { class: fighter.ref, level: 1, subclass: null },
+    { class: rogue.ref, level: 1, subclass: null },
+  ],
+  spells: [{ spell: 'test/kept', class: fighter.ref, prepared: true, inSpellbook: false }],
+};
+
+function fakeApi() {
+  return {
+    load: vi.fn<LevelUpApi['load']>(async () => stored),
+    listClasses: vi.fn(async () => [fighter, rogue]),
+    listClassOptions: vi.fn(
+      async () => ({ feats: [], spells: [], weapons: [], invocations: [] } as ClassOptions)
+    ),
+    save: vi.fn(async (character: Character) => character.uuid),
+  };
+}
+
+async function opened(api = fakeApi()) {
+  const store = createLevelUpStore(api, stored.uuid, t);
+  await store.load();
+  return { api, store };
+}
+
+describe('levelUpStore', () => {
+  it('starts on the first class with the stored picks and spells', async () => {
+    const { store } = await opened();
+
+    expect(store.state().choices.classRef).toBe(fighter.ref);
+    expect(store.state().choices.spells.spells).toEqual(stored.spells);
+    expect(store.state().busy).toBe(false);
+  });
+
+  it('keeps the chosen class when it loads again', async () => {
+    const { store } = await opened();
+    store.chooseClass(rogue.ref);
+
+    await store.load();
+
+    expect(store.state().choices.classRef).toBe(rogue.ref);
+  });
+
+  it('says what went wrong while loading', async () => {
+    const api = fakeApi();
+    api.load.mockResolvedValueOnce(null);
+    const missing = (await opened(api)).store;
+    expect(missing.state().failure).toEqual({ kind: 'missing' });
+
+    api.load.mockRejectedValueOnce(new Error('locked'));
+    await missing.load();
+    expect(missing.state().failure).toEqual({ kind: 'error', message: 'locked' });
+
+    api.load.mockRejectedValueOnce('nope');
+    await missing.load();
+    expect(missing.state().failure).toEqual({ kind: 'error', message: null });
+
+    await missing.load();
+    expect(missing.state().failure).toBeNull();
+  });
+
+  it('forgets the choices when the class changes', async () => {
+    const { store } = await opened();
+    store.setHpRoll('7');
+    store.setSpells({ spells: [], cantrips: [] });
+    store.review();
+
+    store.chooseClass(rogue.ref);
+
+    expect(store.state().choices.hpRoll).toBeNull();
+    expect(store.state().choices.spells.spells).toEqual(stored.spells);
+    expect(store.state().reviewing).toBe(false);
+  });
+
+  it('keeps the roll but drops the picks when the subclass changes', async () => {
+    const { store } = await opened();
+    store.setHpRoll('7');
+    store.setGrants({ grantPicks: [], asiBonuses: [] });
+    store.setSpells({ spells: [], cantrips: [] });
+    store.review();
+
+    store.chooseSubclass('');
+
+    expect(store.state().choices.hpRoll).toBe(7);
+    expect(store.state().choices.spells.spells).toEqual(stored.spells);
+    expect(store.state().reviewing).toBe(false);
+  });
+
+  it('writes only from the review, and only once', async () => {
+    const { api, store } = await opened();
+    expect(await store.confirm()).toBeNull();
+    expect(api.save).not.toHaveBeenCalled();
+
+    store.review();
+    const first = store.confirm();
+    const second = store.confirm();
+
+    expect(await first).toBe(stored.uuid);
+    expect(await second).toBeNull();
+    expect(await store.confirm()).toBeNull();
+    expect(api.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be confirmed again after a failed save', async () => {
+    const { api, store } = await opened();
+    api.save.mockRejectedValueOnce(new Error('disk full'));
+    store.review();
+
+    expect(await store.confirm()).toBeNull();
+    expect(store.state().failure).toEqual({ kind: 'error', message: 'disk full' });
+    expect(store.state().reviewing).toBe(true);
+
+    expect(await store.confirm()).toBe(stored.uuid);
+    expect(store.state().failure).toBeNull();
+  });
+
+  it('does not open the review while a choice is missing', async () => {
+    const api = fakeApi();
+    api.load.mockResolvedValue({ ...stored, rules: { ...stored.rules, hpType: 'rolled' } });
+    const { store } = await opened(api);
+
+    store.review();
+
+    expect(store.state().reviewing).toBe(false);
+  });
+});
