@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
+import type { FeatureChoiceDetail, FeatureDetail } from '../models/Character';
+import {
+  featureChoiceGroups,
+  toggleFeatureChoice,
+  type ChoiceInputs,
+} from './creationFeatureChoices';
+
+const t = (message: MessageRef): string => translate(EN, message);
+
+function choice(patch: Partial<FeatureChoiceDetail>): FeatureChoiceDetail {
+  return { key: 'k', kind: 'skill', choose: 1, counts: [], options: [], ...patch };
+}
+
+function inputsFor(detail: FeatureChoiceDetail, patch: Partial<ChoiceInputs> = {}): ChoiceInputs {
+  return {
+    features: [{ ref: 'pack/f', name: 'F', choices: [detail] } as FeatureDetail],
+    level: 1,
+    proficiencyBonus: 2,
+    choices: [],
+    proficientSkills: [],
+    spells: [],
+    bookSpells: [],
+    allSpells: [],
+    maxSpellLevel: 9,
+    skills: [],
+    tools: [],
+    languages: [],
+    originFeats: [],
+    excludedFeats: [],
+    invocations: [],
+    ...patch,
+  };
+}
+
+const groupOf = (inputs: ChoiceInputs) => featureChoiceGroups(inputs, t)[0].groups[0];
+
+describe('creationFeatureChoices', () => {
+  it('names expertise skills', () => {
+    const inputs = inputsFor(choice({ kind: 'skill_expertise' }), {
+      proficientSkills: [
+        { skill: 'pack/stealth', proficient: true, expertise: false },
+        { skill: 'pack/other', proficient: false, expertise: false },
+      ],
+      skills: [{ ref: 'pack/stealth', name: 'Stealth' }],
+    });
+
+    expect(groupOf(inputs).rows.map((row) => row.name)).toEqual(['Stealth']);
+  });
+
+  it.each(['skill_expertise', 'damage_type'])('ticks and unticks a listed %s option', (kind) => {
+    const listed = inputsFor(
+      choice({
+        kind,
+        options: [
+          { kind, ref: 'pack/x', name: 'X', description: null, text: null },
+          { kind, ref: 'pack/y', name: 'Y', description: null, text: null },
+        ],
+      })
+    );
+    const added = toggleFeatureChoice(listed, 'pack/f', 'k', kind, 'pack/x', true)!;
+    const after = { ...listed, choices: added };
+
+    expect(groupOf(after).rows.map((row) => [row.checked, row.disabled])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    expect(groupOf(after).picked).toHaveLength(1);
+    expect(toggleFeatureChoice(after, 'pack/f', 'k', kind, 'pack/x', false)).toEqual([]);
+  });
+
+  it('shows a pick whose content is gone by its ref', () => {
+    const inputs = inputsFor(choice({ kind: 'language' }), {
+      choices: [
+        { feature: 'pack/f', choiceKey: 'k', pickNo: 1, payload: { language: 'pack/removed' } },
+      ],
+    });
+
+    expect(groupOf(inputs).picked).toEqual([{ pickNo: 1, name: 'pack/removed' }]);
+  });
+
+  it('shows a feat granted elsewhere but will not add it', () => {
+    const inputs = inputsFor(choice({ kind: 'origin_feat' }), {
+      originFeats: [{ ref: 'pack/alert', name: 'Alert' }],
+      excludedFeats: ['pack/alert'],
+    });
+
+    expect(groupOf(inputs).rows[0]).toMatchObject({
+      disabled: true,
+      note: t({ key: 'creation.featureChoices.alreadyChosen' }),
+    });
+    expect(
+      toggleFeatureChoice(inputs, 'pack/f', 'k', 'origin_feat', 'pack/alert', true)
+    ).toBeNull();
+  });
+
+  it('counts by level and numbers the next pick', () => {
+    const inputs = inputsFor(
+      choice({ kind: 'ability', counts: [{ level: 4, count: 2 }], abilityBonus: 2 }),
+      {
+        level: 4,
+        choices: [{ feature: 'pack/f', choiceKey: 'k', pickNo: 3, payload: { ability: 'STR' } }],
+      }
+    );
+
+    expect(groupOf(inputs).expected).toBe(2);
+    expect(toggleFeatureChoice(inputs, 'pack/f', 'k', 'ability', 'DEX', true)?.[1]).toEqual({
+      feature: 'pack/f',
+      choiceKey: 'k',
+      pickNo: 4,
+      payload: { ability: 'DEX' },
+      bonus: 2,
+    });
+  });
+
+  it('keeps a book to leveled spells and says when a pool is empty', () => {
+    const spells = [
+      { ref: 'pack/cantrip', name: 'C', level: 0, description: null },
+      { ref: 'pack/first', name: 'F', level: 1, description: null },
+    ] as unknown as ChoiceInputs['spells'];
+
+    expect(
+      groupOf(inputsFor(choice({ kind: 'spellbook' }), { spells })).rows.map((row) => row.ref)
+    ).toEqual(['pack/first']);
+    expect(groupOf(inputsFor(choice({ kind: 'spell' }))).emptyMessage).toBe(
+      t({ key: 'creation.featureChoices.noSpells' })
+    );
+    expect(groupOf(inputsFor(choice({ kind: 'mystery' }))).emptyMessage).toBe(
+      t({ key: 'creation.featureChoices.openPool' })
+    );
+    expect(groupOf(inputsFor(choice({ kind: 'tool' }))).emptyMessage).toBeNull();
+  });
+});

@@ -3,53 +3,48 @@
   @if (features().length === 0) {
     <p class="empty">{{ locale.t({ key: 'creation.featureChoices.none' }) }}</p>
   } @else {
-    @for (feature of features(); track feature.ref) {
-      @if ((feature.choices ?? []).length > 0) {
+    @for (entry of groups(); track entry.feature.ref) {
         <article class="feature">
-          <h4>{{ feature.name }}</h4>
-          <p class="muted">{{ feature.description }}</p>
-          @for (choice of feature.choices ?? []; track choice.key) {
+          <h4>{{ entry.feature.name }}</h4>
+          <p class="muted">{{ entry.feature.description }}</p>
+          @for (group of entry.groups; track group.key) {
             <section class="choice">
               <header class="choice-head">
-                <h5>{{ choiceTitle(choice) }}</h5>
+                <h5>{{ group.title }}</h5>
                 <span class="count">
                   {{
                     locale.t({
                       key: 'creation.featureChoices.count',
                       values: {
-                        actual: picksFor(feature.ref, choice.key).length,
-                        expected: expected(choice),
+                        actual: group.picked.length,
+                        expected: group.expected,
                       },
                     })
                   }}
                 </span>
               </header>
 
-              @if (picksFor(feature.ref, choice.key).length > 0) {
+              @if (group.picked.length > 0) {
                 <p class="picks">
                   <span class="picks-label">
                     {{ locale.t({ key: 'creation.featureChoices.chosen' }) }}
                   </span>
-                  @for (pick of picksFor(feature.ref, choice.key); track pick.pickNo) {
-                    <span class="pick">{{ pickName(choice, pick) }}</span>
+                  @for (pick of group.picked; track pick.pickNo) {
+                    <span class="pick">{{ pick.name }}</span>
                   }
                 </p>
               }
 
-              @for (row of rows(choice); track $index) {
+              @for (row of group.rows; track $index) {
                 <div class="option">
                   @if (row.ref !== '') {
                     <input
                       type="checkbox"
-                      [checked]="isPicked(feature.ref, choice.key, row.ref, row.kind)"
+                      [checked]="row.checked"
                       [attr.aria-label]="row.name"
-                      [disabled]="
-                        !isPicked(feature.ref, choice.key, row.ref, row.kind) &&
-                        (isExcluded(choice, row) ||
-                          picksFor(feature.ref, choice.key).length >= expected(choice))
-                      "
+                      [disabled]="row.disabled"
                       (change)="
-                        toggle(feature, choice.key, row.kind, row.ref, $any($event.target).checked)
+                        toggle(entry.feature, group.key, row.kind, row.ref, $any($event.target).checked)
                       "
                     />
                   }
@@ -57,8 +52,8 @@
                     <button
                       type="button"
                       class="option-head"
-                      [attr.aria-expanded]="isOpen(feature.ref, choice.key, row.target)"
-                      (click)="toggleRow(feature.ref, choice.key, row.target)"
+                      [attr.aria-expanded]="isOpen(entry.feature.ref, group.key, row.target)"
+                      (click)="toggleRow(entry.feature.ref, group.key, row.target)"
                     >
                       <span class="option-name">{{ row.name }}</span>
                       @if (row.cost !== null) {
@@ -70,7 +65,7 @@
                         <span class="option-note">{{ row.note }}</span>
                       }
                       <span class="expand" aria-hidden="true">
-                        {{ isOpen(feature.ref, choice.key, row.target) ? '−' : '+' }}
+                        {{ isOpen(entry.feature.ref, group.key, row.target) ? '−' : '+' }}
                       </span>
                     </button>
                   } @else {
@@ -90,20 +85,19 @@
                 @if (row.text !== null) {
                   <p
                     class="option-text"
-                    [hidden]="!isOpen(feature.ref, choice.key, row.target)"
+                    [hidden]="!isOpen(entry.feature.ref, group.key, row.target)"
                   >
                     {{ row.text }}
                   </p>
                 }
               }
 
-              @if (poolMessage(choice); as message) {
+              @if (group.emptyMessage; as message) {
                 <p class="empty">{{ message }}</p>
               }
             </section>
           }
         </article>
-      }
     }
   }
 </section>
