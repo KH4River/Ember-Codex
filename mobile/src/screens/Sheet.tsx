@@ -20,7 +20,7 @@ import { HpSheet } from '../sheet/HpSheet';
 import { PromptSheet } from '../sheet/PromptSheet';
 import { rollFlow, type RollFlow } from '../../../shared/characters/rollFlow';
 import { CastSheet } from '../sheet/CastSheet';
-import { asksFirst, type SpellCast } from '../sheet/spellList';
+import { asksFirst, type SpellCast } from '../../../shared/characters/sheetSpells';
 import { SpellsView } from '../sheet/SpellsView';
 import { createSheetStore, type SheetStore } from '../../../shared/characters/sheetStore';
 import { PinnedBlock } from '../sheet/PinnedBlock';

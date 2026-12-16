@@ -331,12 +331,16 @@ export function actionText(
   render: RenderText
 ): string | null {
   if (action.note !== null) return render(action.note);
+  // A pool row's note step only says "Use"; its words are its feature's.
+  const resource = resourceForAction(sheet, action);
+  if (resource !== null && action.ref === `resource:${resource.ref}`) {
+    return resourceText(sheet, resource);
+  }
   const note = action.steps.find((step) => step.kind === 'note');
   if (note !== undefined) return render(note.label);
   if (action.source === 'spell') {
     return sheet.spells.find((spell) => spell.ref === action.owner)?.description ?? null;
   }
-  const resource = resourceForAction(sheet, action);
   if (resource !== null) return resourceText(sheet, resource);
   if (action.ownerKind !== 'feature') return null;
   return sheet.features.find((feature) => feature.ref === action.owner)?.description ?? null;

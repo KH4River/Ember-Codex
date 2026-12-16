@@ -52,6 +52,7 @@ import type { AbilityCode } from '../models/ContentPack';
 import type { AdvantagePreference, RollKind } from '../models/Advantage';
 import type { CharacterRollLogEntry } from '../models/Character';
 import type { ActionDetail, ActionStep, SheetData, SkillSummary } from '../models/Sheet';
+import { choicePlay, defaultDamageType, type CastChoice } from './sheetSpells';
 import type { SheetStore } from './sheetStore';
 
 /** The one thing a roll is waiting for. Nothing is spent or saved until the
@@ -323,13 +324,32 @@ export function rollFlow(
     current = { kind: 'result', card };
   }
 
+  /** The type picked for a spell, else the first of its choices. */
+  function damageType(ref: string): string | null {
+    const picked = damageTypes.get(ref);
+    if (picked !== undefined) return picked;
+    const sheet = store.state().sheet;
+    const action = sheet?.actions.find((entry) => entry.ref === ref);
+    if (sheet === null || action === undefined) return null;
+    return defaultDamageType(sheet, action);
+  }
+
+  /** `after` runs once the cast has happened, never on a cancel. */
+  function start(play: PlayStep, after?: () => void): void {
+    const sheet = idle();
+    if (sheet === null) return;
+    askReplace(sheet, play, after);
+    settle();
+  }
+
   return {
-    /** `after` runs once the cast has happened, never on a cancel. */
-    start(play: PlayStep, after?: () => void): void {
-      const sheet = idle();
-      if (sheet === null) return;
-      askReplace(sheet, play, after);
-      settle();
+    start,
+    /** The answer to a cast question: its type is kept and the spell thrown. */
+    cast(choice: CastChoice): void {
+      const { damageType: type } = choice;
+      if (type !== null) damageTypes.set(choice.cast.action.ref, type);
+      const play = choicePlay(choice);
+      if (play !== null) start(play);
     },
     initiative(): void {
       const sheet = idle();
@@ -425,14 +445,14 @@ export function rollFlow(
       saves.push(concentrationSaveDc(amount));
       settle();
     },
-    damageType: (ref: string): string | null => damageTypes.get(ref) ?? null,
+    damageType,
     chooseDamageType(ref: string, type: string): void {
       damageTypes.set(ref, type);
     },
     /** Damage on its own: the hit was decided by an earlier roll. */
     damageRoll(action: ActionDetail, step: ActionStep): void {
       if (idle() === null) return;
-      const cast = castAt(action, step, null, damageTypes.get(action.ref) ?? null);
+      const cast = castAt(action, step, null, damageType(action.ref));
       const run: Throw = (sheet, _mode, spent, rollEnv) => {
         const outcome = damageOutcome(sheet, cast.action, cast.step, spent, rollEnv);
         const commit = (past: SheetData): SheetData => ({

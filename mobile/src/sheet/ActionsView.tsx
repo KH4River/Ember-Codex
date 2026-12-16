@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { canAct } from '../../../shared/characters/sheetHp';
 import { actionText, type ActionSection } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Dropdown } from '../ui/Dropdown';
 import { ActionRow, type OpenCast, type OpenDamage, type ShowText } from './ActionRow';
-import { actionList } from './actionList';
+import { actionList } from '../../../shared/characters/sheetActions';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 
@@ -24,10 +25,7 @@ export function ActionsView(props: Props) {
   const { palette, t, translate } = useAppearance();
   const [open, setOpen] = useState<ActionSection['label'] | null>('sheet.actionsSection');
   const sections = actionList(props.sheet, translate);
-  if (sections === null) {
-    return <Text style={[styles.down, { color: palette.muted }]}>{t('mobile.downNotice')}</Text>;
-  }
-  if (sections.every(isEmpty)) {
+  if (canAct(props.sheet) && sections.every(isEmpty)) {
     return (
       <View style={[styles.empty, { borderColor: palette.line }]}>
         <Text style={{ color: palette.muted }}>{t('mobile.noActions')}</Text>
@@ -44,6 +42,9 @@ export function ActionsView(props: Props) {
 
   return (
     <View style={styles.list}>
+      {!canAct(props.sheet) && (
+        <Text style={[styles.down, { color: palette.muted }]}>{t('mobile.downNotice')}</Text>
+      )}
       {sections.map((section) => (
         <Dropdown
           key={section.label}

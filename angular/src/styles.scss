@@ -795,3 +795,11 @@ a {
     animation: none;
   }
 }
+
+/* A character at 0 hit points, or a spell with no slot: listed, not usable.
+   Here because the sheet page is at its style budget. */
+.action-table button:disabled,
+.slot-pip:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}

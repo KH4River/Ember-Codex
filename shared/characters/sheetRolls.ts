@@ -21,6 +21,7 @@ import {
   proficiencyBonusFor,
   type EffectRollBonus,
   type RollContext,
+  signed,
 } from './derive';
 import type { Spent } from './sheetRest';
 import type { RenderText } from './sheetText';
@@ -166,21 +167,14 @@ export function d20Request(
       proficient: step.proficiency !== 'none',
     };
   }
-  if (step.kind !== 'save' && step.kind !== 'check') return null;
-  let proficient = false;
-  let key: MessageKey = 'sheet.log.check';
-  if (step.kind === 'save') {
-    key = 'sheet.log.save';
-    if (step.ability !== null) {
-      proficient = saveProficient(sheet.character, step.ability, liveEffects(sheet));
-    }
-  }
+  // A save is the target's to roll, never the character's.
+  if (step.kind !== 'check') return null;
   return {
-    kind: checkKind(step.kind, false),
-    label: { key, values },
-    scopes: rollScopes(step.kind),
+    kind: checkKind('check', false),
+    label: { key: 'sheet.log.check', values },
+    scopes: rollScopes('check'),
     ability: step.ability,
-    proficient,
+    proficient: false,
   };
 }
 
@@ -243,4 +237,33 @@ export function reasonFor(
     key = 'advantage.reason.character';
   }
   return t({ key, values: { mode: label, kind: t({ key: `advantage.kind.${kind}` }) } });
+}
+
+export interface SaveDc {
+  dc: number;
+  ability: AbilityCode | null;
+}
+
+export function hitBonus(sheet: SheetData, action: ActionDetail): number | null {
+  const attack = action.steps.find((step) => step.kind === 'attack');
+  if (attack === undefined) return null;
+  return attackModifier(sheet.character, attack, sheet.effects);
+}
+
+export function saveDc(action: ActionDetail): SaveDc | null {
+  for (const step of action.steps) {
+    const saved = step.kind === 'save' || step.kind === 'check';
+    if (saved && step.dc !== null) return { dc: step.dc, ability: step.ability };
+  }
+  return null;
+}
+
+/** "+5", "15 DEX" or "15", as the desktop column prints it. */
+export function hitText(sheet: SheetData, action: ActionDetail, t: Translate): string | null {
+  const hit = hitBonus(sheet, action);
+  if (hit !== null) return signed(hit);
+  const save = saveDc(action);
+  if (save === null) return null;
+  if (save.ability === null) return String(save.dc);
+  return t({ key: 'sheet.dcWithAbility', values: { dc: save.dc, ability: save.ability } });
 }

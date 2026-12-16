@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { canAct } from '../../../shared/characters/sheetHp';
 import { damageForStep } from '../../../shared/characters/sheetOutcomes';
 import { spendSlot } from '../../../shared/characters/sheetResources';
 import { join } from '../../../shared/characters/sheetText';
@@ -12,7 +13,14 @@ import { Dropdown } from '../ui/Dropdown';
 import type { OpenCast, ShowText } from './ActionRow';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
-import { attackDamage, spellList, type SpellListRow, type SpellSection } from './spellList';
+import {
+  attackDamage,
+  noSlots,
+  spellList,
+  spellTags,
+  type SpellListRow,
+  type SpellSection,
+} from '../../../shared/characters/sheetSpells';
 
 /** The open level of each character's list, kept until the app closes. */
 const openLevels = new Map<string, number | null>();
@@ -31,10 +39,8 @@ interface Props {
 export function SpellsView(props: Props) {
   const { palette, t, translate } = useAppearance();
   const sections = spellList(props.sheet, translate);
+  const down = !canAct(props.sheet);
   const [open, setOpen] = useState(() => firstOpen(props.uuid, sections));
-  if (sections === null) {
-    return <Text style={[styles.down, { color: palette.muted }]}>{t('mobile.downNotice')}</Text>;
-  }
 
   function toggle(level: number) {
     let next: number | null = level;
@@ -45,10 +51,13 @@ export function SpellsView(props: Props) {
 
   return (
     <View style={styles.list}>
+      {down && (
+        <Text style={[styles.down, { color: palette.muted }]}>{t('mobile.downNotice')}</Text>
+      )}
       {sections.map((section) => {
         const { level } = section;
         if (level === null) {
-          return <PactSlots key="pact" section={section} store={props.store} />;
+          return <PactSlots key="pact" section={section} store={props.store} down={down} />;
         }
         return (
           <Dropdown
@@ -57,7 +66,7 @@ export function SpellsView(props: Props) {
             count={cantripCount(section)}
             open={open === level}
             toggle={() => toggle(level)}
-            aside={<Slots slots={section.slots} store={props.store} />}
+            aside={<Slots slots={section.slots} store={props.store} down={down} />}
           >
             {section.rows.map((row) => (
               <SpellRow key={row.key} {...props} row={row} level={level} />
@@ -69,10 +78,10 @@ export function SpellsView(props: Props) {
   );
 }
 
-function firstOpen(uuid: string, sections: SpellSection[] | null): number | null {
+function firstOpen(uuid: string, sections: SpellSection[]): number | null {
   const kept = openLevels.get(uuid);
   if (kept !== undefined) return kept;
-  return sections?.find((section) => section.level !== null)?.level ?? null;
+  return sections.find((section) => section.level !== null)?.level ?? null;
 }
 
 /** A level with slots counts them; cantrips count their spells. */
@@ -81,7 +90,15 @@ function cantripCount(section: SpellSection): number {
   return 0;
 }
 
-function PactSlots({ section, store }: { section: SpellSection; store: SheetStore }) {
+function PactSlots({
+  section,
+  store,
+  down,
+}: {
+  section: SpellSection;
+  store: SheetStore;
+  down: boolean;
+}) {
   const { palette } = useAppearance();
   const nameWidth = 72 * useWindowDimensions().fontScale;
   return (
@@ -89,13 +106,13 @@ function PactSlots({ section, store }: { section: SpellSection; store: SheetStor
       <Text style={[styles.pactName, { color: palette.text, minWidth: nameWidth }]}>
         {section.label}
       </Text>
-      <Slots slots={section.slots} store={store} />
+      <Slots slots={section.slots} store={store} down={down} />
     </View>
   );
 }
 
 /** One dot per slot: an open one spends it, a spent one gives it back. */
-function Slots({ slots, store }: { slots: SlotRow[]; store: SheetStore }) {
+function Slots({ slots, store, down }: { slots: SlotRow[]; store: SheetStore; down: boolean }) {
   const { palette, t } = useAppearance();
   return slots.map((slot) => (
     <View key={slot.pool} style={styles.slots}>
@@ -112,6 +129,7 @@ function Slots({ slots, store }: { slots: SlotRow[]; store: SheetStore }) {
             key={index}
             accessibilityRole="button"
             accessibilityLabel={label}
+            disabled={down}
             style={styles.target}
             onPress={() => store.update((past) => spendSlot(past, slot.pool, slot.level, change))}
           >
@@ -133,20 +151,20 @@ function Slots({ slots, store }: { slots: SlotRow[]; store: SheetStore }) {
 }
 
 function SpellRow({
+  sheet,
   row,
   level,
   flow,
   showText,
   openCast,
 }: Props & { row: SpellListRow; level: number }) {
-  const { palette, t } = useAppearance();
+  const { palette, t, translate } = useAppearance();
   // Wide enough for a long word at any text size; the buttons wrap instead.
   const nameWidth = 80 * useWindowDimensions().fontScale;
   const { spell, cast } = row;
-  const empty = cast !== null && cast.needsSlot && cast.castLevels.length === 0;
-  const parts = [spell.castingTime];
-  if (spell.concentration) parts.push(t('sheet.concentration'));
-  if (spell.ritual) parts.push(t('sheet.ritual'));
+  const down = !canAct(sheet);
+  const empty = cast !== null && noSlots(cast);
+  const parts = [spell.castingTime, ...spellTags(spell, translate)];
   if (empty) parts.push(t('mobile.noSlots'));
   let damage = null;
   if (cast !== null) damage = attackDamage(cast, level);
@@ -166,6 +184,7 @@ function SpellRow({
             tone="outlined"
             text={damageForStep(damage.step)}
             label={`${t('sheet.column.damage')}: ${spell.name} ${damageForStep(damage.step)}`}
+            disabled={down}
             onPress={() => flow.damageRoll(damage.action, damage.step)}
           />
         )}
@@ -174,7 +193,7 @@ function SpellRow({
             tone="tonal"
             text={t('sheet.cast')}
             label={t('mobile.castNamed', { name: spell.name })}
-            disabled={empty}
+            disabled={down || empty}
             onPress={() => openCast(cast, level)}
           />
         )}

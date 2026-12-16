@@ -259,61 +259,6 @@ export const ROLL_KIND_LABELS: Record<SheetEffectRollModifier['kind'], MessageKe
 
 export type RenderText = (value: DisplayText) => string;
 
-export const STEP_LABELS: Record<
-  ActionStep['kind'],
-  (step: ActionStep, t: Translate, render: RenderText) => string
-> = {
-  attack: (step, t, render) =>
-    join(
-      t({ key: 'sheet.step.attack' }),
-      render(step.label),
-      damageText(step.damage, t) + bonusText(step.damageBonus),
-    ),
-  damage: (step, t, render) =>
-    join(t({ key: 'sheet.step.damage' }), render(step.label), step.dice || damageText(step.damage, t)),
-  heal: (step, t, render) => join(t({ key: 'sheet.step.heal' }), render(step.label), step.dice),
-  save: (step, t, render) =>
-    withDcLine(
-      join(t({ key: 'sheet.step.save' }), abilityText(step.ability, t), render(step.label)),
-      step.dc,
-      t,
-    ),
-  check: (step, t, render) =>
-    withDcLine(
-      join(t({ key: 'sheet.step.check' }), abilityText(step.ability, t), render(step.label)),
-      step.dc,
-      t,
-    ),
-  apply_effect: (step, t, render) =>
-    join(
-      t({ key: 'sheet.step.apply' }),
-      step.label.length > 0 ? render(step.label) : t({ key: 'sheet.step.effect' }),
-    ),
-  spend: (_step, t) => t({ key: 'sheet.step.spend' }),
-  regain: (_step, t) => t({ key: 'sheet.step.regain' }),
-  note: (_step, t) => t({ key: 'sheet.step.note' }),
-};
-
-export function abilityText(ability: AbilityCode | null, t: Translate): string | null {
-  if (ability === null) return null;
-  return t({ key: ABILITY_NAMES[ability] });
-}
-
-export function damageText(damage: ActionStep['damage'], t: Translate): string {
-  return damage.map((entry) => `${entry.dice} ${damageLabel(entry.type, t)}`).join(' + ');
-}
-
-export function bonusText(bonus: number): string {
-  if (bonus === 0) return '';
-  if (bonus > 0) return ` +${bonus}`;
-  return ` ${bonus}`;
-}
-
-export function withDcLine(line: string, dc: number | null, t: Translate): string {
-  if (dc === null) return line;
-  return t({ key: 'sheet.step.withDc', values: { line, dc } });
-}
-
 /** The last path segment of a ref: `srd-5.2.1/poisoned` -> `poisoned`. */
 export function codeOf(ref: string): string {
   const slash = ref.lastIndexOf('/');

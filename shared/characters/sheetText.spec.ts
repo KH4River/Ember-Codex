@@ -20,17 +20,13 @@ import {
   SPEED_LABELS,
   WEAPON_LABELS,
   WEAPON_PROPERTY_NAMES,
-  abilityText,
-  bonusText,
   conditionLabel,
   conditionTiming,
   damageLabel,
-  damageText,
   effectTiming,
   join,
   rangeText,
   shortRef,
-  withDcLine,
 } from './sheetText';
 
 const english = (message: MessageRef): string => translate(EN, message);
@@ -69,38 +65,11 @@ describe('sheet label maps', () => {
 });
 
 describe('sheet text builders', () => {
-  it('names an ability, or nothing when there is none', () => {
-    expect(abilityText('STR', english)).toBe('Strength');
-    expect(abilityText('STR', spanish)).toBe('Fuerza');
-    expect(abilityText(null, english)).toBeNull();
-  });
-
-  it('prints each damage entry with its type, joined by plus', () => {
-    const damage = [
-      { dice: '2d6', type: 'fire' },
-      { dice: '1d4', type: 'homebrew-ice' },
-    ];
-    expect(damageText(damage, english)).toBe('2d6 Fire + 1d4 homebrew ice');
-    expect(damageText([], english)).toBe('');
-  });
-
   it('keeps an unknown damage type or condition as its own slug', () => {
     expect(damageLabel('fire', spanish)).toBe('Fuego');
     expect(damageLabel('void-fire', english)).toBe('void fire');
     expect(conditionLabel('srd-5.2.1/poisoned', spanish)).toBe('Envenenado');
     expect(conditionLabel('pack/cursed-sleep', english)).toBe('cursed sleep');
-  });
-
-  it('signs a bonus and leaves zero blank', () => {
-    expect(bonusText(0)).toBe('');
-    expect(bonusText(3)).toBe(' +3');
-    expect(bonusText(-2)).toBe(' -2');
-  });
-
-  it('adds the DC to a line only when there is one', () => {
-    expect(withDcLine('Save', null, english)).toBe('Save');
-    expect(withDcLine('Save', 14, english)).toBe('Save · DC 14');
-    expect(withDcLine('Save', 14, spanish)).toBe('Save · CD 14');
   });
 
   it('shortens a ref to its last segment and drops the dashes', () => {

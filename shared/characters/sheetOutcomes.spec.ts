@@ -105,6 +105,8 @@ describe('d20 steps', () => {
     const out = rollsFor(sheet(), strike, save, 'normal', none, envWith());
     expect(out.entries[0]).toMatchObject({ messageKey: 'sheet.log.save', kind: 'save' });
     expect(out.entries[0].detail).toContain('14');
+    expect(out.entries[0]).toMatchObject({ formula: null, total: null });
+    expect(out.display).toBeNull();
   });
 
   it('logs a check as a check', () => {
@@ -123,13 +125,13 @@ describe('riders', () => {
   const once = sheetEffect({
     name: 'Smite',
     rollModifiers: [
-      rider({ id: 4, scope: 'save', kind: 'flat', amount: 2, limit: 'turn' }),
-      rider({ id: 5, scope: 'save', kind: 'dice', amount: 0, dice: '1d4', damageType: 'srd-5.2.1/fire' }),
+      rider({ id: 4, scope: 'ability_check', kind: 'flat', amount: 2, limit: 'turn' }),
+      rider({ id: 5, scope: 'ability_check', kind: 'dice', amount: 0, dice: '1d4', damageType: 'srd-5.2.1/fire' }),
     ],
   });
 
   it('adds a flat rider and a dice rider to the total and names both', () => {
-    const save = step({ kind: 'save', ability: 'DEX' });
+    const save = step({ kind: 'check', ability: 'DEX' });
     const out = rollsFor(sheet({ effects: [once] }), strike, save, 'normal', none, envWith());
     const plain = rollsFor(sheet(), strike, save, 'normal', none, envWith());
     expect(out.entries[0].total).toBe((plain.entries[0].total ?? 0) + 2 + 3);
@@ -137,7 +139,7 @@ describe('riders', () => {
   });
 
   it('hands back the spent set only after the roll, and leaves the input alone', () => {
-    const save = step({ kind: 'save', ability: 'DEX' });
+    const save = step({ kind: 'check', ability: 'DEX' });
     const out = rollsFor(sheet({ effects: [once] }), strike, save, 'normal', none, envWith());
     expect([...out.spent.turn]).toEqual([4]);
     expect(none.turn.size).toBe(0);

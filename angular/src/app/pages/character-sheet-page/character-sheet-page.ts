@@ -19,7 +19,6 @@ import { firstValueFrom, skip } from 'rxjs';
 import { CharactersService } from '@/characters/characters.service';
 import { customItemContent } from '@/characters/customItems';
 import { proseSections, type ProseSection } from '@/characters/prose';
-import { spellCastAt } from '@/characters/actions';
 import { rollLogIsFresh } from '@/characters/rollLog';
 import {
   deathSaveState,
@@ -65,7 +64,6 @@ import type { Translate } from '@/packs/diagnostics';
 import {
   abilityGroups,
   actionGroups,
-  actionOverrideFor,
   actionSections,
   activationOf,
   carriedWeight,
@@ -82,7 +80,6 @@ import {
   resourceForAction,
   resourceText,
   actionText,
-  slotLevels,
   slotRows,
   spellActionFor,
   spellGroupLabel,
@@ -110,7 +107,6 @@ import {
 } from '@/characters/sheetDice';
 import {
   ABILITY_NAMES,
-  ACTIVATION_LABELS,
   ARMOUR_LABELS,
   INTERVAL_LABELS,
   PASSIVE_SPOTLIGHT,
@@ -119,9 +115,7 @@ import {
   ROLL_KIND_LABELS,
   SCOPE_LABELS,
   SENSE_LABELS,
-  SOURCE_LABELS,
   SPEED_LABELS,
-  STEP_LABELS,
   WEAPON_LABELS,
   conditionLabel,
   conditionTiming,
@@ -130,11 +124,9 @@ import {
   roundsText,
   damageLabel,
   join,
-  shortRef,
   weaponPropertyLabel,
 } from '@/characters/sheetText';
 import {
-  adjustResource,
   regain,
   resourceContext,
   resourceMax as sheetResourceMax,
@@ -146,15 +138,12 @@ import {
 import { adjustDeathSave, setTempHp, withHealing } from '@/characters/sheetHp';
 import { endConcentration, endTurn, resetTurns } from '@/characters/sheetCombat';
 import {
-  attackModifier,
   proficiencyBonus,
+  hitText,
 } from '@/characters/sheetRolls';
 import {
   castAt,
   damageForStep,
-  healStepAt,
-  withDamageBonus,
-  withDamageType,
 } from '@/characters/sheetOutcomes';
 import {
   restActions,
@@ -163,12 +152,36 @@ import {
   spentAfter,
 } from '@/characters/sheetRest';
 import {
-  primaryStep,
   spellStep,
 } from '@/characters/sheetPlay';
 import { appendLogs, logMessage } from '@/characters/sheetLog';
 import { createSheetStore, type SheetFailure, type SheetState } from '@/characters/sheetStore';
 import { rollFlow, type Prompt } from '@/characters/rollFlow';
+import {
+  actionSubtitle,
+  reactionLabel,
+  rowButtons,
+  rowPress,
+  type RowButtons,
+  type SubtitlePart,
+} from '@/characters/sheetActions';
+import {
+  healAgain,
+  noSlotAt,
+  noSlots,
+  spellCastFor,
+  spellDamage,
+  spellHeal,
+  spellHit,
+  spellSeparate,
+  spellSource,
+  spellTags,
+  spellUses,
+  spendMetamagic,
+  type CastChoice,
+  type SpellCast,
+  type SpellRoll,
+} from '@/characters/sheetSpells';
 
 /** The local sheet. It rolls what the content declares and tracks the state a
  *  player would otherwise keep on paper; it never decides whether an attack
@@ -193,6 +206,31 @@ const VIEW_TABS: ViewTab[] = [
 const DEFAULT_VIEW: SheetView = 'overview';
 
 /** The tumble a roll takes before it settles: 20 ticks of 50 ms, one second. */
+const DESKTOP_SUBTITLE: readonly SubtitlePart[] = ['source', 'activation', 'override', 'attacks'];
+
+interface SpellCells {
+  source: string;
+  tags: string[];
+  uses: string | null;
+  hit: string | null;
+  damage: SpellRoll | null;
+  separate: SpellRoll | null;
+  heal: SpellRoll | null;
+  /** The row cannot be cast now. */
+  blocked: boolean;
+}
+
+const NO_CELLS: SpellCells = {
+  source: '',
+  tags: [],
+  uses: null,
+  hit: null,
+  damage: null,
+  separate: null,
+  heal: null,
+  blocked: true,
+};
+
 const ROLL_TICK_MS = 50;
 const ROLL_TICKS = 20;
 
@@ -288,8 +326,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   );
   /** One feature's rules text is open at a time, like a spell row. */
   readonly expandedFeature = signal<string | null>(null);
-  /** One chosen slot level per spell action ref; absent means the base level. */
-  readonly castLevels = signal<Record<string, number>>({});
+
+  /** A spell pressed in Actions that has a level or a type to choose. */
+  readonly castQuestion = signal<CastChoice | null>(null);
   /** The spell and Metamagic option being picked for a "cast with Metamagic". */
   readonly metamagicCast = signal<{
     spell: SheetSpellContent;
@@ -812,10 +851,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return conditionTiming(condition, this.t);
   }
 
-  activationLabel(action: ActionDetail): string {
-    return this.activationText(this.activationOf(action));
-  }
-
   /** A passive effect can move a standard action to a better activation; the
    *  row then reads and files itself under the activation the effect names. */
   activationOf(action: ActionDetail): ActionDetail['activation'] {
@@ -824,59 +859,97 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return activationOf(sheet, action);
   }
 
-  /** The owned effect that overrides this action, with the name the row badges
-   *  it with. Null when no effect moves it. */
-  actionOverrideFor(
-    action: ActionDetail,
-  ): { effect: string; activation: SheetEffect['actionOverrides'][number]['activation'] } | null {
-    const sheet = this.sheet();
-    if (sheet === null) return null;
-    return actionOverrideFor(sheet, action);
-  }
-
-  private activationText(activation: ActionDetail['activation']): string {
-    return this.locale.t({ key: ACTIVATION_LABELS[activation] });
-  }
-
   /** An overridden standard action earns a row even though it only logs: the
    *  player needs the button the effect just granted. */
   setActionFilter(filter: ActionFilter): void {
     this.actionFilter.set(filter);
   }
 
-  sourceLabel(action: ActionDetail): string {
-    return this.locale.t({ key: SOURCE_LABELS[action.source] });
-  }
-
-  /** The line under the row's name: what the row is, how it is activated, and
-   *  how many attacks it grants. */
   actionSubtitle(action: ActionDetail): string {
-    const parts = [this.sourceLabel(action), this.activationLabel(action)];
-    const override = this.actionOverrideFor(action);
-    if (override !== null) parts.push(override.effect);
-    if ((action.attacks ?? 1) > 1) {
-      parts.push(
-        this.locale.t({
-          key: 'sheet.attacksPerAction',
-          values: { count: action.attacks ?? 1 },
-        }),
-      );
-    }
-    return parts.join(' · ');
+    const sheet = this.sheet();
+    if (sheet === null) return '';
+    return actionSubtitle(sheet, action, this.t, DESKTOP_SUBTITLE);
   }
 
-  /** The row's one roll: its attack when it has one, otherwise the first step
-   *  the sheet can roll, so a row never loses its way in. */
+  /** The row's one roll. A spell with a level or a damage type to choose asks
+   *  for it first. */
   rollPrimary(action: ActionDetail): void {
-    const play = primaryStep(action);
-    if (play === null) return;
-    this.rollStep(action, play.step, this.castLevel(action));
+    const sheet = this.sheet();
+    if (sheet === null) return;
+    const press = rowPress(sheet, action, this.flow().damageType(action.ref));
+    if (press === null) return;
+    if ('ask' in press) {
+      this.castQuestion.set(press.ask);
+      return;
+    }
+    this.flow().start(press.play);
   }
 
-  /** Any step that deals damage, the attack step included: damage is rolled
-   *  on its own, never bundled into the attack. */
-  damageSteps(action: ActionDetail): ActionStep[] {
-    return action.steps.filter((step) => step.damage.length > 0);
+  chooseCastLevel(value: string): void {
+    this.castQuestion.update((question) => {
+      if (question === null) return null;
+      return { ...question, level: Number(value) };
+    });
+  }
+
+  chooseCastType(type: string): void {
+    this.castQuestion.update((question) => {
+      if (question === null) return null;
+      return { ...question, damageType: type };
+    });
+  }
+
+  confirmCast(): void {
+    const question = this.castQuestion();
+    if (question === null) return;
+    this.cancelCast();
+    this.flow().cast(question);
+  }
+
+  cancelCast(): void {
+    this.castQuestion.set(null);
+  }
+
+  noSlots(cast: SpellCast): boolean {
+    return noSlots(cast);
+  }
+
+  slotPoolLabel(cast: SpellCast): string {
+    if (cast.action.slotPool === 'pact') return this.locale.t({ key: 'sheet.pactSlot' });
+    return this.locale.t({ key: 'sheet.slotLevel' });
+  }
+
+  buttons(sheet: SheetData, action: ActionDetail): RowButtons {
+    return rowButtons(sheet, action);
+  }
+
+  hitText(sheet: SheetData, action: ActionDetail): string | null {
+    return hitText(sheet, action, this.t);
+  }
+
+  useText(use: NonNullable<RowButtons['use']>, action: ActionDetail): string {
+    const keys: Record<NonNullable<RowButtons['use']>, MessageKey> = {
+      reaction: reactionLabel(action),
+      cast: 'sheet.cast',
+      override: 'sheet.use',
+      primary: 'sheet.use',
+    };
+    return this.locale.t({ key: keys[use] });
+  }
+
+  useRow(use: NonNullable<RowButtons['use']>, action: ActionDetail): void {
+    const presses: Record<NonNullable<RowButtons['use']>, () => void> = {
+      reaction: () => this.runReaction(action),
+      override: () => this.runOverride(action),
+      cast: () => this.rollPrimary(action),
+      primary: () => this.rollPrimary(action),
+    };
+    presses[use]();
+  }
+
+  useBlocked(use: NonNullable<RowButtons['use']>, action: ActionDetail): boolean {
+    if (this.isDown()) return true;
+    return use === 'reaction' && this.restActionUsed(action);
   }
 
   /** The uses left in the pool an action spends: a Rage row prints 2/3, the
@@ -951,46 +1024,11 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return damageForStep(step);
   }
 
-  /** The Use button's one entry point: a reaction rolls its rule, an
-   *  overridden standard action only logs the activation it gained. */
-  useAction(action: ActionDetail): void {
-    if (this.isReaction(action)) {
-      this.runReaction(action);
-      return;
-    }
-    this.runOverride(action);
-  }
-
-  hasUseButton(action: ActionDetail): boolean {
-    if (this.isReaction(action)) return true;
-    return this.actionOverrideFor(action) !== null;
-  }
-
-  useLabel(action: ActionDetail): string {
-    if (this.isReaction(action)) return this.reactionLabel(action);
-    return this.locale.t({ key: 'sheet.use' });
-  }
-
   /** A reaction row is one button, not a step: the reduction or the reroll is
    *  the whole effect. The sheet logs what the rule produced and never decides
    *  whether the attack hit or what the save's target was. */
   runReaction(action: ActionDetail): void {
     this.flow().reaction(action);
-  }
-
-  isReaction(action: ActionDetail): boolean {
-    if (action.mitigation !== undefined && action.mitigation !== null) return true;
-    return action.reroll !== undefined && action.reroll !== null;
-  }
-
-  reactionLabel(action: ActionDetail): string {
-    if (action.mitigation !== undefined && action.mitigation !== null) {
-      if (action.mitigation.operation === 'half') {
-        return this.locale.t({ key: 'sheet.reaction.half' });
-      }
-      return this.locale.t({ key: 'sheet.reaction.reduce' });
-    }
-    return this.locale.t({ key: 'sheet.reaction.reroll' });
   }
 
   /** An overridden standard action has no roll of its own: the log names the
@@ -999,36 +1037,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.flow().override(action);
   }
 
-  /** The number the row rolls: an attack's bonus, or a save's DC. Effect
-   *  bonuses are applied when the dice roll, not in this static figure. */
-  hitLabel(action: ActionDetail): string | null {
-    const character = this.character();
-    const effects = this.sheet()?.effects ?? [];
-    const attack = action.steps.find((step) => step.kind === 'attack');
-    if (attack !== undefined && character !== null) {
-      return this.signed(attackModifier(character, attack, effects));
-    }
-    const save = action.steps.find(
-      (step) => (step.kind === 'save' || step.kind === 'check') && step.dc !== null,
-    );
-    if (save === undefined || save.dc === null) return null;
-    if (save.ability === null) return String(save.dc);
-    return this.locale.t({
-      key: 'sheet.dcWithAbility',
-      values: { dc: save.dc, ability: save.ability },
-    });
-  }
-
   /** Feet as the weapon prints them, or the spell's own words. */
   rangeLabel(action: ActionDetail): string {
     return rangeText(action, this.t) ?? '—';
-  }
-
-  /** The damage each step deals, as the DMG column prints it. */
-  damageLines(action: ActionDetail): string[] {
-    return action.steps
-      .filter((step) => step.damage.length > 0)
-      .map((step) => this.damageForStep(step));
   }
 
   /** The derived cast for a spell row, found by the same key `deriveActions`
@@ -1081,137 +1092,55 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** The damage half of a spell, rolled from its EFFECT cell. */
   rollSpellDamage(spell: SheetSpellContent, level: number): void {
-    const action = this.spellCastAction(spell);
-    if (action === null) return;
-    const cast = level > spell.level ? spellCastAt(action, level) : action;
-    const step = cast.steps.find((entry) => entry.damage.length > 0);
-    if (step === undefined) return;
-    this.rollDamage(cast, step);
+    const roll = this.spellRow(spell, level).damage;
+    if (roll !== null) this.rollDamage(roll.cast, roll.step);
   }
 
-  /** The number the spell forces: its attack bonus when it attacks, otherwise
-   *  the caster's save DC, because a save spell's DC is the class's, not the
-   *  step's. */
-  spellHit(spell: SheetSpellContent): string | null {
-    const action = this.spellActionFor(spell);
+  /** Everything a spell row prints and rolls at the level it is listed at. */
+  spellRow(spell: SheetSpellContent, level: number): SpellCells {
+    const sheet = this.sheet();
+    if (sheet === null) return NO_CELLS;
+    const casting = this.derived()?.spellcasting ?? [];
+    const action = spellActionFor(sheet, spell);
+    let damageType: string | null = null;
+    let cast: SpellCast | null = null;
     if (action !== null) {
-      const hit = this.hitLabel(action);
-      if (hit !== null) return hit;
+      damageType = this.flow().damageType(action.ref);
+      cast = spellCastFor(sheet, action);
     }
-    if (spell.attack !== null) return this.signed(spell.attack.bonus);
-    if (spell.save === null) return null;
-    if ((this.derived()?.spellcasting.length ?? 0) === 0) return null;
-    return this.spellSaveText(spell, spell.save.ability);
+    const spent = cast !== null && noSlotAt(cast, level);
+    const tags = spellTags(spell, this.t);
+    if (spent) tags.push(this.locale.t({ key: 'mobile.noSlots' }));
+    return {
+      source: spellSource(sheet, spell, this.t),
+      tags,
+      uses: spellUses(sheet, spell),
+      hit: spellHit(sheet, casting, spell, this.t),
+      damage: spellDamage(sheet, spell, level, damageType, this.t),
+      separate: spellSeparate(sheet, casting, spell, level, damageType, this.t),
+      heal: spellHeal(sheet, spell, level, this.t),
+      blocked: this.isDown() || spent,
+    };
   }
 
-  /** The spell's attack or save, rolled from its HIT cell. */
-  rollSpellHit(spell: SheetSpellContent): void {
-    const action = this.spellActionFor(spell);
-    if (action === null) return;
-    this.rollPrimary(action);
-  }
-
-  /** The dice a spell rolls, at the level the row was printed for. */
-  spellDamageText(spell: SheetSpellContent, level: number): string {
-    const action = this.spellCastAction(spell);
-    if (action === null) return '';
-    const cast = level > spell.level ? spellCastAt(action, level) : action;
-    const text = this.damageLines(cast).join(' + ');
-    const type = this.selectedDamageTypeFor(action);
-    return type === null ? text : `${text} (${this.damageTypeName(type)})`;
-  }
-
-  spellHasDamage(spell: SheetSpellContent, level: number): boolean {
-    const action = this.spellCastAction(spell);
-    if (action === null) return false;
-    const cast = level > spell.level ? spellCastAt(action, level) : action;
-    return cast.steps.some((step) => step.damage.length > 0);
-  }
-
-  /** The dice a spell deals apart from its cast, such as on passing through a
-   *  wall; null when it has none. */
-  separateDamageText(spell: SheetSpellContent, level: number): string | null {
-    const step = this.separateStepAt(spell, level)?.step;
-    if (step === undefined) return null;
-    const dice = this.damageForStep(step);
-    if (step.ability === null) return dice;
-    // The DC and its ability wrap together on a narrow column.
-    const save = this.spellSaveText(spell, step.ability).replace(' ', '\u00a0');
-    return `${dice} · ${save}`;
-  }
-
-  /** "14 CON", or the ability alone when no class sets a DC. */
-  private spellSaveText(spell: SheetSpellContent, ability: AbilityCode): string {
-    const short = this.abilityShort(ability);
-    const casting = this.derived()?.spellcasting.find((row) => row.class === spell.classRef);
-    const dc = casting?.saveDc ?? this.derived()?.spellcasting[0]?.saveDc;
-    if (dc === undefined) return short;
-    return this.locale.t({ key: 'sheet.dcWithAbility', values: { dc, ability: short } });
+  /** The spell's attack or save, rolled from its HIT cell: the row's cast. */
+  rollSpellHit(spell: SheetSpellContent, level: number): void {
+    this.castSpell(spell, level);
   }
 
   rollSeparateDamage(spell: SheetSpellContent, level: number): void {
-    const found = this.separateStepAt(spell, level);
-    if (found === null) return;
-    this.rollDamage(found.cast, found.step);
-  }
-
-  private separateStepAt(
-    spell: SheetSpellContent,
-    level: number,
-  ): { cast: ActionDetail; step: ActionStep } | null {
-    const action = this.spellCastAction(spell);
-    if (action === null) return null;
-    const cast = level > spell.level ? spellCastAt(action, level) : action;
-    const step = cast.separateDamage;
-    if (step === undefined) return null;
-    return { cast, step };
-  }
-
-  /** The healing a spell rolls, labelled for its row; null when it has none. */
-  spellHealText(spell: SheetSpellContent, level: number): string | null {
-    const found = this.healStepAt(spell, level);
-    if (found === null) return null;
-    const dice = withDamageBonus(found.step.dice ?? '', found.step.damageBonus);
-    if (found.step.temporary) {
-      return this.locale.t({ key: 'sheet.spell.tempHp', values: { dice } });
-    }
-    return this.locale.t({ key: 'sheet.spell.healing', values: { dice } });
+    const roll = this.spellRow(spell, level).separate;
+    if (roll !== null) this.rollDamage(roll.cast, roll.step);
   }
 
   rollSpellHeal(spell: SheetSpellContent, level: number): void {
-    const found = this.healStepAt(spell, level);
-    if (found === null) return;
+    const roll = this.spellRow(spell, level).heal;
     // The row rolls again without casting, so nothing is spent.
-    this.flow().start({ action: { ...found.cast, costs: [] }, step: found.step, effects: [] });
-  }
-
-  private healStepAt(
-    spell: SheetSpellContent,
-    level: number,
-  ): { cast: ActionDetail; step: ActionStep } | null {
-    const action = this.spellCastAction(spell);
-    if (action === null) return null;
-    return healStepAt(action, spell.level, level);
-  }
-
-  spellTime(spell: SheetSpellContent): string {
-    return spell.castingTime;
-  }
-
-  spellRange(spell: SheetSpellContent): string {
-    return spell.range;
+    if (roll !== null) this.flow().start(healAgain(roll));
   }
 
   spellNotes(spell: SheetSpellContent): string {
     return join(spell.duration, spell.components);
-  }
-
-  /** A spell's free-cast uses, when its action spends a resource. The count is
-   *  a tracker: casting at zero is still allowed. */
-  spellUses(spell: SheetSpellContent): string | null {
-    const action = this.spellActionFor(spell);
-    if (action === null) return null;
-    return this.actionUses(action);
   }
 
   featureSections(feature: SheetFeatureContent): ProseSection[] {
@@ -1230,39 +1159,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.expandedFeature() === feature.ref;
   }
 
-  spellSource(spell: SheetSpellContent): string {
-    if (spell.granted) return this.locale.t({ key: 'sheet.group.granted' });
-    const className = this.sheet()?.classes.find(
-      (entry) => entry.ref === spell.classRef,
-    )?.name;
-    if (className === undefined) return this.locale.t({ key: 'sheet.noClass' });
-    return className;
-  }
-
   spellRowKey(spell: SheetSpellContent): string {
     return spellRowKey(spell);
-  }
-
-  /** The slot levels the character actually has at or above the spell's own
-   *  level. Pact Magic has one slot level, not every level down to the base. */
-  slotLevels(action: ActionDetail): number[] {
-    const sheet = this.sheet();
-    if (sheet === null) return [];
-    return slotLevels(sheet, action);
-  }
-
-  castLevel(action: ActionDetail): number | null {
-    if (action.source !== 'spell' || action.slotLevel === undefined) return null;
-    const chosen = this.castLevels()[action.ref];
-    if (chosen !== undefined) return chosen;
-    const levels = this.slotLevels(action);
-    return levels[0] ?? action.slotLevel;
-  }
-
-  setCastLevel(action: ActionDetail, value: string): void {
-    const level = Number(value);
-    if (!Number.isInteger(level) || level < 0) return;
-    this.castLevels.update((levels) => ({ ...levels, [action.ref]: level }));
   }
 
   /** The Metamagic options the character knows, for a spell's cast picker. */
@@ -1306,22 +1204,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (picker === null) return;
     const option = this.pickedMetamagic();
     if (option === null) return;
-    this.castSpell(picker.spell, picker.level, () => this.spendMetamagic(option));
-    this.closeMetamagicCast();
-  }
-
-  private spendMetamagic(option: SheetMetamagicContent): void {
-    const entry = this.logMessage(
-      { key: 'sheet.log.metamagic', values: { name: option.name, cost: option.cost } },
-      'other',
+    this.castSpell(picker.spell, picker.level, () =>
+      this.update((past) => spendMetamagic(past, option, this.t, Date.now)),
     );
-    this.update((sheet) => {
-      const next =
-        option.resource === null
-          ? sheet
-          : adjustResource(sheet, option.resource, option.cost);
-      return { ...next, rollLog: this.appendLogs(next.rollLog, [entry]) };
-    });
+    this.closeMetamagicCast();
   }
 
   /** The types the spell itself lets the caster pick at cast time. */
@@ -1347,14 +1233,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   private selectedDamageTypeFor(action: ActionDetail): string | null {
     return this.flow().damageType(action.ref);
-  }
-
-  /** The spell's action with its own chosen damage type applied, before any
-   *  slot cost: the row's damage reads the same choice. */
-  private spellCastAction(spell: SheetSpellContent): ActionDetail | null {
-    const action = this.spellActionFor(spell);
-    if (action === null) return null;
-    return withDamageType(action, this.selectedDamageTypeFor(action));
   }
 
   /** A short sentence a player can read at the table. */
@@ -1549,16 +1427,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     }));
   }
 
-  stepLabel(step: ActionStep): string {
-    if (step.kind === 'spend') return this.resourceStepLabel('sheet.step.spend', step);
-    if (step.kind === 'regain') return this.resourceStepLabel('sheet.step.regain', step);
-    return STEP_LABELS[step.kind](
-      step,
-      (message) => this.locale.t(message),
-      (value) => this.display(value),
-    );
-  }
-
   /** Writes an item the player typed and carries one of it. The content row is
    *  added from the same mapping the read path uses, so the row renders now and
    *  a reload produces the same thing. */
@@ -1607,22 +1475,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   logLabel(entry: CharacterRollLogEntry): string {
     if (entry.messageKey === null) return entry.label;
     return this.locale.tStored(entry.messageKey, entry.values) ?? entry.label;
-  }
-
-  private resourceStepLabel(verb: MessageKey, step: ActionStep): string {
-    const name = this.resourceName(step.resource);
-    let amount = '';
-    if (step.amount !== null) amount = `${step.amount} `;
-    const label = this.locale.t({ key: verb });
-    if (name === null) return `${label} ${amount}`.trim();
-    return `${label} ${amount}${name}`;
-  }
-
-  private resourceName(ref: string | null): string | null {
-    if (ref === null) return null;
-    const resource = this.sheet()?.resources.find((entry) => entry.ref === ref);
-    if (resource !== undefined) return resource.name;
-    return shortRef(ref);
   }
 
   constructor() {

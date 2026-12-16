@@ -537,6 +537,61 @@
     </div>
   }
 
+  @if (castQuestion(); as question) {
+    <div class="info-layer" (click)="cancelCast()" (keydown.escape)="cancelCast()">
+      <div
+        class="card info-card prompt cast-question"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="question.cast.spell.name"
+        (click)="$event.stopPropagation()"
+      >
+        <h2 class="card-title">{{ question.cast.spell.name }}</h2>
+        @if (noSlots(question.cast)) {
+          <p class="hint">{{ locale.t({ key: 'mobile.noSlots' }) }}</p>
+        } @else if (question.cast.needsSlot) {
+          <label class="inline-row">
+            <span class="vital-label">
+              {{ slotPoolLabel(question.cast) }}
+            </span>
+            <select class="damage-type-select" (change)="chooseCastLevel($any($event.target).value)">
+              @for (level of question.cast.castLevels; track level) {
+                <option [value]="level" [selected]="level === question.level">
+                  {{ locale.t({ key: 'sheet.level', values: { level: level } }) }}
+                </option>
+              }
+            </select>
+          </label>
+        }
+        @if (question.damageType !== null) {
+          <label class="inline-row">
+            <span class="vital-label">{{ locale.t({ key: 'sheet.metamagic.damageType' }) }}</span>
+            <select class="damage-type-select" (change)="chooseCastType($any($event.target).value)">
+              @for (type of damageTypesFor(question.cast.spell); track type) {
+                <option [value]="type" [selected]="type === question.damageType">
+                  {{ damageTypeName(type) }}
+                </option>
+              }
+            </select>
+          </label>
+        }
+        <div class="actions">
+          <button
+            matButton="filled"
+            type="button"
+            [disabled]="noSlots(question.cast)"
+            (click)="confirmCast()"
+          >
+            {{ locale.t({ key: 'sheet.cast' }) }}
+          </button>
+          <button mat-button type="button" (click)="cancelCast()">
+            {{ locale.t({ key: 'sheet.cancel' }) }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
   @if (pendingTarget(); as cast) {
     <div class="info-layer" (click)="cancelTarget()" (keydown.escape)="cancelTarget()">
       <div
@@ -918,6 +973,7 @@
               </thead>
               <tbody>
                 @for (action of section.rows; track action.ref) {
+                  @let row = buttons(data, action);
                   <tr class="action-row">
                     <th scope="row" class="attack-cell">
                       <span class="attack-title">
@@ -941,6 +997,7 @@
                                   class="use-pip"
                                   [class.used]="pip.used"
                                   [attr.aria-label]="actionUsePipLabel(action, pip.used)"
+                                  [disabled]="isDown()"
                                   (click)="spendActionUse(action, pip.index)"
                                 ></button>
                               }
@@ -958,19 +1015,29 @@
                       {{ rangeLabel(action) }}
                     </td>
                     <td class="hit-cell" [attr.data-label]="locale.t({ key: 'sheet.column.hit' })">
-                      @if (hitLabel(action); as hit) {
-                        <button type="button" class="roll-box" (click)="rollPrimary(action)">
+                      @if (hitText(data, action); as hit) {
+                        @if (row.hit !== null) {
+                          <button
+                            type="button"
+                            class="roll-box"
+                            [disabled]="isDown()"
+                            (click)="rollPrimary(action)"
+                          >
+                            {{ hit }}
+                          </button>
+                        } @else {
                           {{ hit }}
-                        </button>
+                        }
                       } @else {
                         <span class="empty-cell">—</span>
                       }
                     </td>
                     <td class="damage-cell" [attr.data-label]="locale.t({ key: 'sheet.column.damage' })">
-                      @for (step of damageSteps(action); track $index) {
+                      @for (step of row.damage; track $index) {
                         <button
                           type="button"
                           class="roll-box"
+                          [disabled]="isDown()"
                           (click)="rollDamage(action, step)"
                         >
                           {{ damageForStep(step) }}
@@ -978,14 +1045,14 @@
                       }
                     </td>
                     <td class="reaction-cell" [attr.data-label]="locale.t({ key: 'sheet.column.use' })">
-                      @if (hasUseButton(action)) {
+                      @if (row.use; as use) {
                         <button
                           type="button"
                           class="roll-box"
-                          [disabled]="restActionUsed(action)"
-                          (click)="useAction(action)"
+                          [disabled]="useBlocked(use, action)"
+                          (click)="useRow(use, action)"
                         >
-                          {{ useLabel(action) }}
+                          {{ useText(use, action) }}
                         </button>
                       } @else {
                         <span class="empty-cell">—</span>
@@ -1032,6 +1099,7 @@
                         class="slot-pip"
                         [class.used]="index < slot.spent"
                         [attr.aria-label]="locale.t({ key: 'sheet.slotPip', values: { index: index + 1, max: slot.max } })"
+                        [disabled]="isDown()"
                         (click)="spendSlotPip(slot, index)"
                       ></button>
                     }
@@ -1061,11 +1129,13 @@
                   </thead>
                   <tbody>
                     @for (row of group.rows; track row.key) {
+                      @let cells = spellRow(row.spell, row.level);
                       <tr class="action-row">
                         <th scope="row" class="attack-cell">
                           <button
                             type="button"
                             class="filter-chip cast-chip"
+                            [disabled]="cells.blocked"
                             (click)="castSpell(row.spell, row.level)"
                           >
                             {{ locale.t({ key: 'sheet.cast' }) }}
@@ -1074,6 +1144,7 @@
                             <button
                               type="button"
                               class="filter-chip"
+                              [disabled]="cells.blocked"
                               (click)="openMetamagicCast(row.spell, row.level)"
                             >
                               {{ locale.t({ key: 'sheet.metamagic.castWith' }) }}
@@ -1083,11 +1154,12 @@
                             <select
                               class="damage-type-select"
                               [attr.aria-label]="locale.t({ key: 'sheet.metamagic.damageType' })"
-                              [value]="selectedDamageType(row.spell)"
                               (change)="setDamageType(row.spell, $any($event.target).value)"
                             >
                               @for (type of damageTypesFor(row.spell); track type) {
-                                <option [value]="type">{{ damageTypeName(type) }}</option>
+                                <option [value]="type" [selected]="type === selectedDamageType(row.spell)">
+                                  {{ damageTypeName(type) }}
+                                </option>
                               }
                             </select>
                           }
@@ -1107,31 +1179,29 @@
                               }
                             </span>
                             <span class="attack-sub">
-                              {{ spellSource(row.spell) }}
-                              @if (row.spell.concentration) {
-                                · {{ locale.t({ key: 'sheet.concentration' }) }}
-                              }
-                              @if (row.spell.ritual) {
-                                · {{ locale.t({ key: 'sheet.ritual' }) }}
+                              {{ cells.source }}
+                              @for (tag of cells.tags; track tag) {
+                                · {{ tag }}
                               }
                             </span>
-                            @if (spellUses(row.spell); as uses) {
+                            @if (cells.uses; as uses) {
                               <span class="badge">{{ uses }}</span>
                             }
                           </span>
                         </th>
                         <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.time' })">
-                          {{ spellTime(row.spell) }}
+                          {{ row.spell.castingTime }}
                         </td>
                         <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.range' })">
-                          {{ spellRange(row.spell) }}
+                          {{ row.spell.range }}
                         </td>
                         <td class="hit-cell" [attr.data-label]="locale.t({ key: 'sheet.column.hit' })">
-                          @if (spellHit(row.spell); as hit) {
+                          @if (cells.hit; as hit) {
                             <button
                               type="button"
                               class="roll-box"
-                              (click)="rollSpellHit(row.spell)"
+                              [disabled]="cells.blocked"
+                              (click)="rollSpellHit(row.spell, row.level)"
                             >
                               {{ hit }}
                             </button>
@@ -1140,31 +1210,34 @@
                           }
                         </td>
                         <td class="damage-cell" [attr.data-label]="locale.t({ key: 'sheet.column.damage' })">
-                          @if (spellHasDamage(row.spell, row.level)) {
+                          @if (cells.damage; as damage) {
                             <button
                               type="button"
                               class="roll-box"
+                              [disabled]="isDown()"
                               (click)="rollSpellDamage(row.spell, row.level)"
                             >
-                              {{ spellDamageText(row.spell, row.level) }}
+                              {{ damage.text }}
                             </button>
                           }
-                          @if (separateDamageText(row.spell, row.level); as apart) {
+                          @if (cells.separate; as apart) {
                             <button
                               type="button"
                               class="roll-box"
+                              [disabled]="isDown()"
                               (click)="rollSeparateDamage(row.spell, row.level)"
                             >
-                              {{ locale.t({ key: 'sheet.spell.passThrough', values: { dice: apart } }) }}
+                              {{ locale.t({ key: 'sheet.spell.passThrough', values: { dice: apart.text } }) }}
                             </button>
                           }
-                          @if (spellHealText(row.spell, row.level); as healing) {
+                          @if (cells.heal; as healing) {
                             <button
                               type="button"
                               class="roll-box"
+                              [disabled]="isDown()"
                               (click)="rollSpellHeal(row.spell, row.level)"
                             >
-                              {{ healing }}
+                              {{ healing.text }}
                             </button>
                           }
                         </td>

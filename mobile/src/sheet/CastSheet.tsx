@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { spellStep } from '../../../shared/characters/sheetPlay';
 import { damageLabel } from '../../../shared/characters/sheetText';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
-import { castLevelFor, type SpellCast } from './spellList';
+import { castLevelFor, noSlots, type SpellCast } from '../../../shared/characters/sheetSpells';
 
 /** What a cast has to ask: the slot it spends and, for some spells, the damage
  *  type. */
@@ -24,18 +23,16 @@ export function CastSheet({
   const { palette, t, translate } = useAppearance();
   const types = cast.spell.damageTypeChoices ?? [];
   const [slot, setSlot] = useState(() => castLevelFor(cast.castLevels, level));
-  const [type, setType] = useState(() => flow.damageType(cast.action.ref) ?? types[0] ?? null);
-  const empty = cast.needsSlot && cast.castLevels.length === 0;
+  const [type, setType] = useState(() => flow.damageType(cast.action.ref));
+  const empty = noSlots(cast);
   let pool = t('sheet.slotLevel');
   if (cast.action.slotPool === 'pact') {
     pool = t('sheet.pactSlot');
   }
 
   function confirm() {
-    const play = spellStep(cast.action, cast.spell.level, slot, type);
     close();
-    if (type !== null) flow.chooseDamageType(cast.action.ref, type);
-    if (play !== null) flow.start(play);
+    flow.cast({ cast, level: slot, damageType: type });
   }
 
   return (

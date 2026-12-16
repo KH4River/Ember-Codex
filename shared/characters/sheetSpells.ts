@@ -1,0 +1,302 @@
+import { spellCastAt } from './actions';
+import { signed } from './derive';
+import { appendLogs, logMessage } from './sheetLog';
+import { damageForStep, healStepAt, withDamageBonus, withDamageType } from './sheetOutcomes';
+import { spellStep, type PlayStep } from './sheetPlay';
+import { adjustResource, resourceMax } from './sheetResources';
+import { hitText } from './sheetRolls';
+import { damageLabel } from './sheetText';
+import {
+  resourceForAction,
+  slotLevels,
+  slotRows,
+  spellActionFor,
+  spellGroupsByLevel,
+  type SlotRow,
+} from './sheetViews';
+import { abilityShortLabel } from '../i18n/vocabulary';
+import type { AbilityCode } from '../models/ContentPack';
+import type {
+  ActionDetail,
+  ActionStep,
+  SheetData,
+  SheetDerived,
+  SheetMetamagicContent,
+  SheetSpellContent,
+} from '../models/Sheet';
+import type { Translate } from '../packs/diagnostics';
+
+/** A spell and what casting it has to ask. */
+export interface SpellCast {
+  spell: SheetSpellContent;
+  action: ActionDetail;
+  needsSlot: boolean;
+  /** The levels that still have a slot to cast it with. */
+  castLevels: number[];
+}
+
+export interface SpellListRow {
+  key: string;
+  spell: SheetSpellContent;
+  /** Null when nothing casts the spell, so the row is only its text. */
+  cast: SpellCast | null;
+}
+
+export interface SpellSection {
+  /** Null for the pact slots, which are a pool and not a list. */
+  level: number | null;
+  label: string;
+  slots: SlotRow[];
+  rows: SpellListRow[];
+}
+
+/** What the Spells view lists: the pact slots, then one section per level. */
+export function spellList(sheet: SheetData, t: Translate): SpellSection[] {
+  const levels = spellGroupsByLevel(sheet, null, t).map((group) => ({
+    level: group.level,
+    label: group.label,
+    slots: slotsOf(sheet, 'spellcasting', group.level),
+    rows: group.rows.map((row) => ({
+      key: row.key,
+      spell: row.spell,
+      cast: castOf(sheet, row.spell),
+    })),
+  }));
+  return [...pactSection(sheet, t), ...levels];
+}
+
+function slotsOf(sheet: SheetData, pool: SlotRow['pool'], level: number): SlotRow[] {
+  return slotRows(sheet).filter((slot) => slot.pool === pool && slot.level === level);
+}
+
+function pactSection(sheet: SheetData, t: Translate): SpellSection[] {
+  const slots = slotRows(sheet).filter((slot) => slot.pool === 'pact' && slot.max > 0);
+  if (slots.length === 0) return [];
+  return [{ level: null, label: t({ key: 'mobile.pactSlots' }), slots, rows: [] }];
+}
+
+function castOf(sheet: SheetData, spell: SheetSpellContent): SpellCast | null {
+  const action = spellActionFor(sheet, spell);
+  if (action === null) return null;
+  const pool = action.slotPool ?? null;
+  const needsSlot = pool !== null && (action.slotLevel ?? 0) > 0;
+  const castLevels = slotLevels(sheet, action).filter((level) =>
+    slotsOf(sheet, pool ?? 'spellcasting', level).some((slot) => slot.spent < slot.max)
+  );
+  return { spell, action, needsSlot, castLevels };
+}
+
+/** The spell an action casts, so a row in Actions asks what Spells would. */
+export function spellCastFor(sheet: SheetData, action: ActionDetail): SpellCast | null {
+  if (action.source !== 'spell') return null;
+  const spell = sheet.spells.find((entry) => spellActionFor(sheet, entry)?.ref === action.ref);
+  if (spell === undefined) return null;
+  return castOf(sheet, spell);
+}
+
+/** The type a spell with a choice has before one is picked. */
+export function defaultDamageType(sheet: SheetData, action: ActionDetail): string | null {
+  return spellCastFor(sheet, action)?.spell.damageTypeChoices?.[0] ?? null;
+}
+
+export interface CastChoice {
+  cast: SpellCast;
+  level: number;
+  damageType: string | null;
+}
+
+/** What the cast question opens on: the wanted level while it has a slot. */
+export function castChoice(cast: SpellCast, level: number, damageType: string | null): CastChoice {
+  return { cast, level: castLevelFor(cast.castLevels, level), damageType };
+}
+
+export function choicePlay({ cast, level, damageType }: CastChoice): PlayStep | null {
+  return spellStep(cast.action, cast.spell.level, level, damageType);
+}
+
+/** A slot is needed and no level has one. */
+export function noSlots(cast: SpellCast): boolean {
+  return cast.needsSlot && cast.castLevels.length === 0;
+}
+
+/** A slot is needed and this level has none. */
+export function noSlotAt(cast: SpellCast, level: number): boolean {
+  return cast.needsSlot && !cast.castLevels.includes(level);
+}
+
+/** The level the cast sheet opens on. */
+export function castLevelFor(castLevels: number[], wanted: number): number {
+  if (castLevels.includes(wanted)) return wanted;
+  return castLevels[0] ?? wanted;
+}
+
+/** Whether casting has a question to ask before the dice. */
+export function asksFirst(cast: SpellCast): boolean {
+  return cast.needsSlot || (cast.spell.damageTypeChoices?.length ?? 0) > 0;
+}
+
+/** A spell that attacks rolls only the attack when cast, so its damage is its
+ *  own roll, at the level the row is listed at. Null for any other spell. */
+export function attackDamage(cast: SpellCast, level: number): PlayStep | null {
+  const play = spellStep(cast.action, cast.spell.level, level, null);
+  if (play === null || play.step.kind !== 'attack' || play.step.damage.length === 0) return null;
+  return play;
+}
+
+export interface SpellRoll {
+  cast: ActionDetail;
+  step: ActionStep;
+  text: string;
+}
+
+type Casting = SheetDerived['spellcasting'];
+
+export function spellSource(sheet: SheetData, spell: SheetSpellContent, t: Translate): string {
+  if (spell.granted) return t({ key: 'sheet.group.granted' });
+  const name = sheet.classes.find((entry) => entry.ref === spell.classRef)?.name;
+  if (name === undefined) return t({ key: 'sheet.noClass' });
+  return name;
+}
+
+/** Concentration and Ritual, those that apply. */
+export function spellTags(spell: SheetSpellContent, t: Translate): string[] {
+  const tags: string[] = [];
+  if (spell.concentration) tags.push(t({ key: 'sheet.concentration' }));
+  if (spell.ritual) tags.push(t({ key: 'sheet.ritual' }));
+  return tags;
+}
+
+/** The attack bonus or the DC the spell forces; null when neither. A save
+ *  spell's DC is its class's, not the step's. */
+export function spellHit(
+  sheet: SheetData,
+  casting: Casting,
+  spell: SheetSpellContent,
+  t: Translate
+): string | null {
+  const action = spellActionFor(sheet, spell);
+  if (action !== null) {
+    const hit = hitText(sheet, action, t);
+    if (hit !== null) return hit;
+  }
+  if (spell.attack !== null) return signed(spell.attack.bonus);
+  if (spell.save === null || casting.length === 0) return null;
+  return saveText(casting, spell, spell.save.ability, t);
+}
+
+/** "14 CON", or the ability alone when no class sets a DC. */
+function saveText(
+  casting: Casting,
+  spell: SheetSpellContent,
+  ability: AbilityCode,
+  t: Translate
+): string {
+  const short = abilityShortLabel(ability, ability, t);
+  const own = casting.find((row) => row.class === spell.classRef);
+  const dc = own?.saveDc ?? casting[0]?.saveDc;
+  if (dc === undefined) return short;
+  return t({ key: 'sheet.dcWithAbility', values: { dc, ability: short } });
+}
+
+/** The spell's action as cast at a row's level. */
+function castAtRow(
+  sheet: SheetData,
+  spell: SheetSpellContent,
+  level: number,
+  damageType: string | null
+): ActionDetail | null {
+  const action = spellActionFor(sheet, spell);
+  if (action === null) return null;
+  const typed = withDamageType(action, damageType);
+  if (level <= spell.level) return typed;
+  return spellCastAt(typed, level);
+}
+
+/** `step` is the first damage step; `text` joins every one, with the type. */
+export function spellDamage(
+  sheet: SheetData,
+  spell: SheetSpellContent,
+  level: number,
+  damageType: string | null,
+  t: Translate
+): SpellRoll | null {
+  const cast = castAtRow(sheet, spell, level, damageType);
+  if (cast === null) return null;
+  const steps = cast.steps.filter((step) => step.damage.length > 0);
+  if (steps.length === 0) return null;
+  let text = steps.map(damageForStep).join(' + ');
+  if (damageType !== null) text = `${text} (${damageLabel(damageType, t)})`;
+  return { cast, step: steps[0], text };
+}
+
+/** The dice a spell deals apart from its cast, such as on passing through a
+ *  wall; null when it has none. */
+export function spellSeparate(
+  sheet: SheetData,
+  casting: Casting,
+  spell: SheetSpellContent,
+  level: number,
+  damageType: string | null,
+  t: Translate
+): SpellRoll | null {
+  const cast = castAtRow(sheet, spell, level, damageType);
+  const step = cast?.separateDamage;
+  if (cast === null || step === undefined) return null;
+  const dice = damageForStep(step);
+  if (step.ability === null) return { cast, step, text: dice };
+  // The DC and its ability wrap together on a narrow column.
+  const save = saveText(casting, spell, step.ability, t).replace(' ', '\u00a0');
+  return { cast, step, text: `${dice} · ${save}` };
+}
+
+export function spellHeal(
+  sheet: SheetData,
+  spell: SheetSpellContent,
+  level: number,
+  t: Translate
+): SpellRoll | null {
+  const action = spellActionFor(sheet, spell);
+  if (action === null) return null;
+  const found = healStepAt(action, spell.level, level);
+  if (found === null) return null;
+  const dice = withDamageBonus(found.step.dice ?? '', found.step.damageBonus);
+  let key: 'sheet.spell.healing' | 'sheet.spell.tempHp' = 'sheet.spell.healing';
+  if (found.step.temporary) key = 'sheet.spell.tempHp';
+  return { ...found, text: t({ key, values: { dice } }) };
+}
+
+/** The row's healing rolled again, spending nothing. */
+export function healAgain(roll: SpellRoll): PlayStep {
+  return { action: { ...roll.cast, costs: [] }, step: roll.step, effects: [] };
+}
+
+/** A spell's free-cast uses, when its action spends a resource. The count is a
+ *  tracker: casting at zero is still allowed. */
+export function spellUses(sheet: SheetData, spell: SheetSpellContent): string | null {
+  const action = spellActionFor(sheet, spell);
+  if (action === null) return null;
+  const resource = resourceForAction(sheet, action);
+  if (resource === null) return null;
+  const max = resourceMax(sheet, resource);
+  if (max === null) return null;
+  return `${max - resource.spent}/${max}`;
+}
+
+/** The points and the log row of a Metamagic option. The option never changes
+ *  the spell: the points are the only system effect. */
+export function spendMetamagic(
+  sheet: SheetData,
+  option: SheetMetamagicContent,
+  t: Translate,
+  now: () => number
+): SheetData {
+  const entry = logMessage(
+    { key: 'sheet.log.metamagic', values: { name: option.name, cost: option.cost } },
+    'other',
+    t,
+    now
+  );
+  let next = sheet;
+  if (option.resource !== null) next = adjustResource(next, option.resource, option.cost);
+  return { ...next, rollLog: appendLogs(next.rollLog, [entry], now) };
+}

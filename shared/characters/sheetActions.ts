@@ -1,0 +1,144 @@
+import { damageForStep } from './sheetOutcomes';
+import { primaryStep, spellStep, type PlayStep } from './sheetPlay';
+import { hitBonus, saveDc, type SaveDc } from './sheetRolls';
+import { ACTIVATION_LABELS, join, rangeText, SOURCE_LABELS, type RenderText } from './sheetText';
+import {
+  actionGroups,
+  actionOverrideFor,
+  actionSections,
+  activationOf,
+  type ActionSection,
+} from './sheetViews';
+import type { MessageKey } from '../i18n/en';
+import type { ActionDetail, ActionStep, SheetData } from '../models/Sheet';
+import type { Translate } from '../packs/diagnostics';
+import {
+  asksFirst,
+  castChoice,
+  spellCastFor,
+  type CastChoice,
+  type SpellCast,
+} from './sheetSpells';
+
+/** What the Actions view lists: every section a turn spends, Action even when
+ *  empty. */
+export function actionList(sheet: SheetData, t: Translate): ActionSection[] {
+  const sections = actionSections(sheet, actionGroups(sheet, t), 'all');
+  if (sections.some((section) => section.label === 'sheet.actionsSection')) return sections;
+  return [{ label: 'sheet.actionsSection', rows: [], mentions: [] }, ...sections];
+}
+
+export interface RowButtons {
+  hit: number | null;
+  dc: SaveDc | null;
+  damage: ActionStep[];
+  use: 'reaction' | 'override' | 'cast' | 'primary' | null;
+  /** The spell that has to be asked about before it is rolled. */
+  cast: SpellCast | null;
+}
+
+export function rowButtons(sheet: SheetData, action: ActionDetail): RowButtons {
+  const hit = hitBonus(sheet, action);
+  const dc = saveDc(action);
+  const damage = action.steps.filter((step) => step.damage.length > 0);
+  // A DC is only printed for a row, so it is not a way in. A check is the
+  // character's own roll, so damage beside it is not enough.
+  const checks = action.steps.some((step) => step.kind === 'check');
+  const rolls = hit !== null || (damage.length > 0 && !checks);
+  const cast = askingCast(sheet, action);
+  return { hit, dc, damage, use: buttonUse(sheet, action, rolls, cast), cast };
+}
+
+function askingCast(sheet: SheetData, action: ActionDetail): SpellCast | null {
+  const cast = spellCastFor(sheet, action);
+  if (cast === null || !asksFirst(cast)) return null;
+  return cast;
+}
+
+/** A row that rolls nothing from its other buttons still needs a way in. */
+function buttonUse(
+  sheet: SheetData,
+  action: ActionDetail,
+  rolls: boolean,
+  cast: SpellCast | null
+): RowButtons['use'] {
+  if (action.mitigation || action.reroll) return 'reaction';
+  if (actionOverrideFor(sheet, action) !== null) return 'override';
+  // The to-hit button casts an attack spell; the others need their own.
+  if (cast !== null && !action.steps.some((step) => step.kind === 'attack')) return 'cast';
+  if (!rolls && action.steps.length > 0) return 'primary';
+  return null;
+}
+
+/** What a press on a row throws when the view asks nothing first: a spell is
+ *  cast from the lowest level with a slot left, anything else rolls its first
+ *  step. Null when the row has no step. */
+export function actionPlay(
+  sheet: SheetData,
+  action: ActionDetail,
+  damageType: string | null
+): PlayStep | null {
+  const cast = spellCastFor(sheet, action);
+  if (cast === null) return primaryStep(action);
+  const { level } = castChoice(cast, cast.spell.level, damageType);
+  return spellStep(action, cast.spell.level, level, damageType);
+}
+
+export type SubtitlePart = 'range' | 'source' | 'activation' | 'override' | 'attacks' | 'level';
+
+type PartText = (sheet: SheetData, action: ActionDetail, t: Translate) => string | null | undefined;
+
+const SUBTITLE_PARTS: Record<SubtitlePart, PartText> = {
+  range: (_sheet, action, t) => rangeText(action, t),
+  source: (_sheet, action, t) => t({ key: SOURCE_LABELS[action.source] }),
+  activation: (sheet, action, t) => t({ key: ACTIVATION_LABELS[activationOf(sheet, action)] }),
+  override: (sheet, action) => actionOverrideFor(sheet, action)?.effect,
+  attacks: (_sheet, action, t) => {
+    const count = action.attacks ?? 1;
+    if (count <= 1) return null;
+    return t({ key: 'sheet.attacksPerAction', values: { count } });
+  },
+  level: (_sheet, action, t) => {
+    const level = action.slotLevel ?? 0;
+    if (action.source !== 'spell' || level <= 0) return null;
+    return t({ key: 'sheet.level', values: { level } });
+  },
+};
+
+/** The line under a row's name, with the parts the view has room for. */
+export function actionSubtitle(
+  sheet: SheetData,
+  action: ActionDetail,
+  t: Translate,
+  parts: readonly SubtitlePart[]
+): string {
+  return join(...parts.map((part) => SUBTITLE_PARTS[part](sheet, action, t)));
+}
+
+export function reactionLabel(action: ActionDetail): MessageKey {
+  if (action.mitigation?.operation === 'half') return 'sheet.reaction.half';
+  if (action.mitigation) return 'sheet.reaction.reduce';
+  return 'sheet.reaction.reroll';
+}
+
+/** A damage roll carried by the attack itself has only "Attack" for a name. */
+export function damageChoiceLabel(step: ActionStep, index: number, render: RenderText): string {
+  if (index === 0 && step.kind === 'attack') return damageForStep(step);
+  return join(render(step.label), damageForStep(step));
+}
+
+export type RowPress = { ask: CastChoice } | { play: PlayStep };
+
+/** What a press on a row does: a spell with something to choose is asked about,
+ *  anything else is thrown. Null when the row has no step. */
+export function rowPress(
+  sheet: SheetData,
+  action: ActionDetail,
+  damageType: string | null
+): RowPress | null {
+  const cast = askingCast(sheet, action);
+  if (cast !== null) return { ask: castChoice(cast, cast.spell.level, damageType) };
+  const play = actionPlay(sheet, action, damageType);
+  if (play === null) return null;
+  return { play };
+}

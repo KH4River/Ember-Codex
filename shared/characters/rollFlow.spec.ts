@@ -10,6 +10,7 @@ import {
   damagingConcentration,
   sheetEffect,
   sheetWith,
+  spell,
   step,
 } from '../testing/sheet-fixture';
 import { rollFlow, type Prompt } from './rollFlow';
@@ -376,5 +377,67 @@ describe('rollFlow', () => {
 
     expect(flow.pending()).toBeNull();
     expect(store.state().sheet?.character.rests.long).toBe(1);
+  });
+});
+
+describe('rollFlow damage type', () => {
+  it('rolls the first damage type of a choice until another is picked', async () => {
+    const orb = spell({ ref: 'test/orb', level: 0, damageTypeChoices: ['acid', 'fire'] });
+    const row = action({
+      ref: 'spell:test/orb:granted',
+      ownerKind: 'spell',
+      owner: 'test/orb',
+      source: 'spell',
+      steps: [step({ kind: 'damage', damage: [{ dice: '1d8', type: 'cold' }] })],
+    });
+    const { flow, store } = await opened({ spells: [orb], actions: [row] });
+    const lastDetail = () => store.state().sheet?.rollLog.at(-1)?.detail;
+
+    expect(flow.damageType(row.ref)).toBe('acid');
+    flow.damageRoll(row, row.steps[0]);
+    expect(lastDetail()).toContain('Acid');
+    flow.cancel();
+    flow.chooseDamageType(row.ref, 'fire');
+    flow.damageRoll(row, row.steps[0]);
+    expect(lastDetail()).toContain('Fire');
+  });
+});
+
+describe('rollFlow saving throws forced on others', () => {
+  it('logs a saving throw without rolling it', async () => {
+    const row = action({
+      costs: [{ kind: 'resource', resource: 'test/breath', amount: 1 } as never],
+      steps: [step({ kind: 'save', ability: 'DEX', dc: 15 })],
+    });
+    const resource = { ref: 'test/breath', name: 'Breath', spent: 0, maxOverride: 2 } as never;
+    const { flow, store } = await opened({ actions: [row], resources: [resource] });
+
+    flow.start({ action: row, step: row.steps[0], effects: [] });
+
+    const entry = store.state().sheet?.rollLog.at(-1);
+    expect(entry?.messageKey).toBe('sheet.log.save');
+    expect(entry?.total).toBeNull();
+    expect(entry?.detail).toContain('15');
+    expect(store.state().sheet?.resources[0].spent).toBe(1);
+  });
+});
+
+describe('rollFlow cast', () => {
+  it('keeps the type chosen and throws the cast', async () => {
+    const orb = spell({ ref: 'test/orb', level: 0, damageTypeChoices: ['acid', 'fire'] });
+    const row = action({
+      ref: 'spell:test/orb:granted',
+      source: 'spell',
+      ownerKind: 'spell',
+      owner: 'test/orb',
+      steps: [step({ kind: 'attack', damage: [{ dice: '1d8', type: 'cold' }] })],
+    });
+    const { flow, store } = await opened({ spells: [orb], actions: [row] });
+    const cast = { spell: orb, action: row, needsSlot: false, castLevels: [] };
+
+    flow.cast({ cast, level: 0, damageType: 'fire' });
+
+    expect(flow.damageType(row.ref)).toBe('fire');
+    expect(store.state().sheet?.rollLog.at(-1)?.messageKey).toBe('sheet.log.attack');
   });
 });

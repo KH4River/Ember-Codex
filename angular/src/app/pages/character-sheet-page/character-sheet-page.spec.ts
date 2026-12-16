@@ -449,7 +449,7 @@ describe('CharacterSheetPage', () => {
       }),
     );
 
-    expect(component.separateDamageText(wall, 1)).toBe('5d6');
+    expect(component.spellRow(wall, 1).separate?.text).toBe('5d6');
     component.rollSeparateDamage(wall, 1);
 
     expect(component.rollDisplay()?.total).toBe(5);
@@ -467,7 +467,7 @@ describe('CharacterSheetPage', () => {
     });
     await seed(sheetWith({ spells: [wall], actions: [{ ...cast, separateDamage }] }));
 
-    expect(component.separateDamageText(wall, 1)).toMatch(/^5d6 · .*CON$/);
+    expect(component.spellRow(wall, 1).separate?.text).toMatch(/^5d6 · .*CON$/);
   });
 
   it('rolls a spell’s healing from its row without spending a slot', async () => {
@@ -483,7 +483,7 @@ describe('CharacterSheetPage', () => {
       }),
     );
 
-    expect(component.spellHealText(cure, 1)).toBe('Heal: 2d8+3');
+    expect(component.spellRow(cure, 1).heal?.text).toBe('Heal: 2d8+3');
     component.rollSpellHeal(cure, 1);
 
     expect(component.rollDisplay()?.total).toBe(5);
@@ -496,7 +496,7 @@ describe('CharacterSheetPage', () => {
     const steps = [step({ kind: 'heal', dice: '2d4 + 4', damage: [], temporary: true })];
     await seed(sheetWith({ spells: [ward], actions: [{ ...cast, steps }] }));
 
-    expect(component.spellHealText(ward, 1)).toBe('Temp HP: 2d4 + 4');
+    expect(component.spellRow(ward, 1).heal?.text).toBe('Temp HP: 2d4 + 4');
   });
 
   it('says how much a draining spell heals, rounded down', async () => {
@@ -1184,8 +1184,7 @@ describe('CharacterSheetPage', () => {
     picker?.querySelector<HTMLButtonElement>('.metamagic-choice')?.click();
     fixture.detectChanges();
     expect(picker?.textContent).toContain('Change the casting time');
-    expect(component.spellTime(ember)).toBe('1 action');
-    expect(component.spellRange(ember)).toBe('60 feet');
+    expect(ember.castingTime).toBe('1 action');
 
     picker?.querySelector<HTMLButtonElement>('.actions button')?.click();
     fixture.detectChanges();
@@ -1194,7 +1193,6 @@ describe('CharacterSheetPage', () => {
     expect(
       component.sheet()?.rollLog.some((entry) => entry.messageKey === 'sheet.log.metamagic'),
     ).toBe(true);
-    expect(component.spellTime(ember)).toBe('1 action');
     expect(component.metamagicCast()).toBeNull();
   });
 
@@ -1219,7 +1217,13 @@ describe('CharacterSheetPage', () => {
       level: 1,
       classRef: 'test/mage',
     });
-    await seed(sheetWith({ spells: [ember], actions: [cast] }));
+    await seed(
+      sheetWith({
+        spells: [ember],
+        actions: [cast],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 1 }],
+      }),
+    );
     show('spells');
 
     const hit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
@@ -1291,12 +1295,12 @@ describe('CharacterSheetPage', () => {
 
     component.castSpell(ember, 1);
     expect(component.sheet()?.resources[0].spent).toBe(1);
-    expect(component.spellUses(ember)).toBe('0/1');
+    expect(component.spellRow(ember, 1).uses).toBe('0/1');
 
     component.clearRoll();
     component.castSpell(ember, 1);
     expect(component.sheet()?.resources[0].spent).toBe(1);
-    expect(component.spellUses(ember)).toBe('0/1');
+    expect(component.spellRow(ember, 1).uses).toBe('0/1');
     expect((component.sheet()?.rollLog ?? []).length).toBeGreaterThan(1);
   });
 
@@ -1570,41 +1574,6 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.activeEffects).toEqual([]);
   });
 
-  it('offers the slot levels a leveled spell can use and none for a cantrip', async () => {
-    open();
-    const leveled = action({
-      ref: 'spell:test/fireball:test/mage',
-      name: text('Fireball'),
-      source: 'spell',
-      group: 'magic',
-      slotLevel: 1,
-      slotPool: 'spellcasting',
-    });
-    const cantrip = action({
-      ref: 'spell:test/spark:test/mage',
-      name: text('Spark'),
-      source: 'spell',
-      group: 'magic',
-      slotLevel: 0,
-      slotPool: null,
-    });
-    await seed(
-      sheetWith({
-        spellSlotMax: [
-          { pool: 'spellcasting', level: 1, max: 3 },
-          { pool: 'spellcasting', level: 2, max: 1 },
-          { pool: 'spellcasting', level: 3, max: 0 },
-        ],
-      }),
-    );
-
-    expect(component.slotLevels(leveled)).toEqual([1, 2]);
-    expect(component.slotLevels(cantrip)).toEqual([]);
-    expect(component.castLevel(leveled)).toBe(1);
-    component.setCastLevel(leveled, '2');
-    expect(component.castLevel(leveled)).toBe(2);
-  });
-
   it('prints an upcast row under the slot level it spends', async () => {
     open();
     const emberBolt = spell({
@@ -1665,8 +1634,6 @@ describe('CharacterSheetPage', () => {
       }),
     );
 
-    expect(component.slotLevels(cast)).toEqual([3]);
-    expect(component.castLevel(cast)).toBe(3);
     expect(component.spellGroupsByLevel().map((group) => group.level)).toEqual([3]);
   });
 
@@ -2800,9 +2767,6 @@ describe('CharacterSheetPage', () => {
       }),
     );
 
-    expect(component.stepLabel(step({ damage: [{ dice: '1d8', type: 'slashing' }] }))).toContain(
-      'Cortante',
-    );
     expect(component.conditionName('srd-5.2.1/poisoned')).toBe('Envenenado');
     expect(component.trainingRows().flatMap((row) => row.values)).toEqual(
       expect.arrayContaining(['Herramientas de ladrón', 'Élfico']),
@@ -2946,4 +2910,181 @@ describe('CharacterSheetPage', () => {
 
     expect(component.sheet()?.rollLog).toHaveLength(2);
   });
+
+  const emberBolt = () =>
+    spell({ ref: 'test/ember-bolt', name: 'Ember Bolt', level: 1, classRef: 'test/mage' });
+
+  const boltRow = () =>
+    action({
+      ref: 'spell:test/ember-bolt:test/mage',
+      name: text('Ember Bolt'),
+      source: 'spell',
+      group: 'magic',
+      ownerKind: 'spell',
+      owner: 'test/ember-bolt',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+      costs: [
+        { kind: 'spell_slot', pool: 'spellcasting', level: 1, amount: 1 } as never,
+      ],
+      steps: [step({ proficiency: 'spell' })],
+    });
+
+  const boltSheet = (overrides: Partial<SheetData> = {}): SheetData =>
+    sheetWith({
+      spells: [emberBolt()],
+      actions: [boltRow()],
+      spellSlotMax: [
+        { pool: 'spellcasting', level: 1, max: 1 },
+        { pool: 'spellcasting', level: 2, max: 1 },
+      ],
+      ...overrides,
+    });
+
+  const spentAt = (slotLevel: number) => ({
+    pool: 'spellcasting' as const,
+    slotLevel,
+    spent: 1,
+    shortRestGeneration: 0,
+    longRestGeneration: 0,
+  });
+
+  const buttons = (selector: string): HTMLButtonElement[] =>
+    Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(selector),
+    );
+
+  it('offers Use on a row that only heals', async () => {
+    open();
+    const wind = action({
+      ref: 'test/wind',
+      name: text('Second Wind'),
+      steps: [step({ kind: 'heal', dice: '1d10' })],
+    });
+    await seed(sheetWith({ actions: [wind] }));
+    show('actions');
+
+    const use = buttons('.reaction-cell button')[0];
+    expect(use.textContent?.trim()).toBe('Use');
+    use.click();
+
+    expect(latestLog(component.sheet()?.rollLog ?? [])?.messageKey).toBe('sheet.log.actionHeal');
+  });
+
+  it('casts at the row level from the to-hit box', async () => {
+    open();
+    await seed(boltSheet());
+
+    component.rollSpellHit(emberBolt(), 2);
+
+    expect(component.sheet()?.spellSlots).toMatchObject([{ slotLevel: 2, spent: 1 }]);
+  });
+
+  it('asks level and type before casting a spell attack from Actions', async () => {
+    open();
+    await seed(boltSheet());
+
+    component.rollPrimary(boltRow());
+
+    expect(component.castQuestion()?.level).toBe(1);
+    expect(component.sheet()?.rollLog).toHaveLength(0);
+
+    component.chooseCastLevel('2');
+    component.confirmCast();
+
+    expect(component.castQuestion()).toBeNull();
+    expect(component.sheet()?.spellSlots).toMatchObject([{ slotLevel: 2, spent: 1 }]);
+  });
+
+  it('disables Cast on a row whose level has no slot left', async () => {
+    open();
+    await seed(boltSheet({ spellSlots: [spentAt(1)] }));
+    show('spells');
+
+    expect(buttons('.cast-chip').map((button) => button.disabled)).toEqual([true, false]);
+    expect(buttons('.spell-table .hit-cell button').map((button) => button.disabled)).toEqual([
+      true,
+      false,
+    ]);
+    const lines = buttons('.spell-table .condition-name').map(
+      (name) => name.closest('.attack-title')?.textContent ?? '',
+    );
+    expect(lines.map((line) => line.includes(EN['mobile.noSlots']))).toEqual([true, false]);
+  });
+
+  it('lists actions and spells at 0 HP with their buttons disabled', async () => {
+    open();
+    const sheet = boltSheet();
+    const hp = { max: 10, current: 0, temp: 0 };
+    await seed({ ...sheet, character: { ...sheet.character, hp } });
+    // The tab needs a class that casts, or a spell, to be offered.
+    show('actions');
+    const actions = buttons('.action-table .roll-box');
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.every((button) => button.disabled)).toBe(true);
+
+    show('spells');
+    const spells = buttons('.cast-chip, .spell-table .roll-box, .slot-pip');
+    expect(spells.length).toBeGreaterThan(0);
+    expect(spells.every((button) => button.disabled)).toBe(true);
+  });
+
+  it('spends no Metamagic points when the cast is cancelled', async () => {
+    open();
+    const bolt = boltRow();
+    const quick = {
+      ref: 'test/quick',
+      name: 'Quickened Spell',
+      cost: 2,
+      resource: 'test/sorcery',
+      description: '',
+    };
+    const veil = step({ kind: 'apply_effect', concentration: true });
+    await seed(
+      boltSheet({
+        actions: [{ ...bolt, steps: [...bolt.steps, veil], metamagics: [quick] as never }],
+        concentration: concentrating('Bless'),
+        resources: [
+          { ref: 'test/sorcery', name: 'Sorcery Points', spent: 0, maxOverride: 5 } as never,
+        ],
+      }),
+    );
+
+    component.openMetamagicCast(emberBolt(), 1);
+    component.castChosenMetamagic();
+    expect(component.pendingReplace()).not.toBeNull();
+    component.cancelReplace();
+
+    expect(component.sheet()?.resources[0].spent).toBe(0);
+    expect(component.sheet()?.rollLog).toHaveLength(0);
+  });
+
+  it('shows the picked damage type again after leaving the Spells tab', async () => {
+    open();
+    const orb = spell({
+      ref: 'test/orb',
+      name: 'Orb',
+      level: 0,
+      classRef: 'test/mage',
+      damageTypeChoices: ['acid', 'fire'],
+    });
+    const row = action({
+      ref: 'spell:test/orb:test/mage',
+      name: text('Orb'),
+      source: 'spell',
+      ownerKind: 'spell',
+      owner: 'test/orb',
+    });
+    await seed(sheetWith({ spells: [orb], actions: [row] }));
+    show('spells');
+    component.setDamageType(orb, 'fire');
+    show('overview');
+    show('spells');
+
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      '.spell-table .damage-type-select',
+    );
+    expect(select?.value).toBe('fire');
+  });
+
 });

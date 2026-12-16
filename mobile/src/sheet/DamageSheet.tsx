@@ -1,7 +1,6 @@
 import { StyleSheet, Text } from 'react-native';
 
-import { damageForStep } from '../../../shared/characters/sheetOutcomes';
-import { join } from '../../../shared/characters/sheetText';
+import { damageChoiceLabel } from '../../../shared/characters/sheetActions';
 import type { ActionDetail, ActionStep } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
@@ -21,12 +20,6 @@ export function DamageSheet({
 }) {
   const { palette, t, render } = useAppearance();
 
-  /** A damage roll carried by the attack itself has only "Attack" for a name. */
-  function named(step: ActionStep, index: number): string {
-    if (index === 0 && step.kind === 'attack') return damageForStep(step);
-    return join(render(step.label), damageForStep(step));
-  }
-
   function roll(step: ActionStep) {
     close();
     flow.damageRoll(action, step);
@@ -38,7 +31,12 @@ export function DamageSheet({
         {render(action.name)}
       </Text>
       {steps.map((step, index) => (
-        <Button key={index} tone="outlined" text={named(step, index)} onPress={() => roll(step)} />
+        <Button
+          key={index}
+          tone="outlined"
+          text={damageChoiceLabel(step, index, render)}
+          onPress={() => roll(step)}
+        />
       ))}
       <Button text={t('sheet.cancel')} onPress={close} />
     </>

@@ -2,21 +2,23 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 
 import { signed } from '../../../shared/characters/derive';
 import { damageForStep } from '../../../shared/characters/sheetOutcomes';
-import { primaryStep } from '../../../shared/characters/sheetPlay';
 import { restActionUsed } from '../../../shared/characters/sheetRest';
 import { adjustResource, resourceMax } from '../../../shared/characters/sheetResources';
-import { join, rangeText, SOURCE_LABELS } from '../../../shared/characters/sheetText';
-import {
-  actionOverrideFor,
-  actionText,
-  resourceForAction,
-} from '../../../shared/characters/sheetViews';
+import { canAct } from '../../../shared/characters/sheetHp';
+import { join } from '../../../shared/characters/sheetText';
+import { actionText, resourceForAction } from '../../../shared/characters/sheetViews';
 import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
-import { rowButtons, type RowButtons } from './actionList';
+import {
+  actionSubtitle,
+  reactionLabel,
+  rowButtons,
+  rowPress,
+  type RowButtons,
+} from '../../../shared/characters/sheetActions';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
-import type { SpellCast } from './spellList';
+import type { SpellCast } from '../../../shared/characters/sheetSpells';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 export type ShowText = (name: string, body: string | null) => void;
@@ -61,19 +63,15 @@ export function ActionRow({ showText, ...props }: Props & { showText: ShowText }
 }
 
 function Subtitle({ sheet, action }: { sheet: SheetData; action: ActionDetail }) {
-  const { palette, t, translate } = useAppearance();
-  const parts = [
-    rangeText(action, translate),
-    t(SOURCE_LABELS[action.source]),
-    actionOverrideFor(sheet, action)?.effect,
-  ];
-  if ((action.attacks ?? 1) > 1) {
-    parts.push(t('sheet.attacksPerAction', { count: action.attacks ?? 1 }));
-  }
-  if (action.source === 'spell' && (action.slotLevel ?? 0) > 0) {
-    parts.push(t('sheet.level', { level: action.slotLevel ?? 0 }));
-  }
-  return <Text style={[styles.sub, { color: palette.muted }]}>{join(...parts)}</Text>;
+  const { palette, translate } = useAppearance();
+  const line = actionSubtitle(sheet, action, translate, [
+    'range',
+    'source',
+    'override',
+    'attacks',
+    'level',
+  ]);
+  return <Text style={[styles.sub, { color: palette.muted }]}>{line}</Text>;
 }
 
 /** To hit or the DC to beat in the first column, damage and Use in the second. */
@@ -95,13 +93,13 @@ function Rolls(props: Props) {
 
 /** Rolls the action's first step, asking about the spell first when it must. */
 function rollPrimary({ sheet, flow, action, openCast }: Props): void {
-  const { cast } = rowButtons(sheet, action);
-  if (cast !== null) {
-    openCast(cast, cast.spell.level);
+  const press = rowPress(sheet, action, flow.damageType(action.ref));
+  if (press === null) return;
+  if ('ask' in press) {
+    openCast(press.ask.cast, press.ask.cast.spell.level);
     return;
   }
-  const play = primaryStep(action);
-  if (play !== null) flow.start(play);
+  flow.start(press.play);
 }
 
 function ToHit(props: Props) {
@@ -115,6 +113,7 @@ function ToHit(props: Props) {
           tone="tonal"
           text={signed(hit)}
           label={`${t('sheet.column.attack')}: ${name} ${signed(hit)}`}
+          disabled={!canAct(props.sheet)}
           onPress={() => rollPrimary(props)}
         />
       )}
@@ -148,6 +147,7 @@ function Damage({ sheet, flow, action, openDamage }: Props) {
       tone="outlined"
       text={dice.join('\n')}
       label={`${t('sheet.column.damage')}: ${render(action.name)} ${dice.join(', ')}`}
+      disabled={!canAct(sheet)}
       onPress={press}
     />
   );
@@ -155,8 +155,9 @@ function Damage({ sheet, flow, action, openDamage }: Props) {
 
 function Use(props: Props) {
   const { sheet, flow, action } = props;
-  const { t, translate, render } = useAppearance();
+  const { t, render } = useAppearance();
   const { use } = rowButtons(sheet, action);
+  const down = !canAct(sheet);
   const name = render(action.name);
   const roll = () => rollPrimary(props);
   return (
@@ -164,8 +165,8 @@ function Use(props: Props) {
       {use === 'reaction' && (
         <Button
           tone="tonal"
-          text={reactionText(action, translate)}
-          disabled={restActionUsed(sheet, action)}
+          text={t(reactionLabel(action))}
+          disabled={down || restActionUsed(sheet, action)}
           onPress={() => flow.reaction(action)}
         />
       )}
@@ -174,11 +175,17 @@ function Use(props: Props) {
           tone="tonal"
           text={t('sheet.cast')}
           label={t('mobile.castNamed', { name })}
+          disabled={down}
           onPress={roll}
         />
       )}
       {(use === 'override' || use === 'primary') && (
-        <UseButton use={use} name={name} run={{ override: () => flow.override(action), roll }} />
+        <UseButton
+          use={use}
+          name={name}
+          disabled={down}
+          run={{ override: () => flow.override(action), roll }}
+        />
       )}
     </>
   );
@@ -187,10 +194,12 @@ function Use(props: Props) {
 function UseButton({
   use,
   name,
+  disabled,
   run,
 }: {
   use: Exclude<RowButtons['use'], 'reaction' | 'cast' | null>;
   name: string;
+  disabled: boolean;
   run: { override: () => void; roll: () => void };
 }) {
   const { t } = useAppearance();
@@ -200,18 +209,10 @@ function UseButton({
       tone="tonal"
       text={t('sheet.use')}
       label={`${t('sheet.use')}: ${name}`}
+      disabled={disabled}
       onPress={presses[use]}
     />
   );
-}
-
-function reactionText(
-  action: ActionDetail,
-  t: ReturnType<typeof useAppearance>['translate']
-): string {
-  if (action.mitigation?.operation === 'half') return t({ key: 'sheet.reaction.half' });
-  if (action.mitigation) return t({ key: 'sheet.reaction.reduce' });
-  return t({ key: 'sheet.reaction.reroll' });
 }
 
 /** One dot per use of the pool: tap a full one to spend, a spent one to regain. */
@@ -235,6 +236,7 @@ function Pips({ sheet, store, action }: Props) {
             key={index}
             accessibilityRole="button"
             accessibilityLabel={label}
+            disabled={!canAct(sheet)}
             style={styles.target}
             onPress={() => store.update((past) => adjustResource(past, resource.ref, change))}
           >
