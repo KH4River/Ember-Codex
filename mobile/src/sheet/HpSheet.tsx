@@ -8,18 +8,21 @@ import { keypad } from './keypad';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 
-/** What each button says, its meaning's colour, whether it is filled and what it does. */
+/** What each button says, its meaning's colour, whether it is filled, whether
+ *  it can be given 0 (which clears temporary hit points) and what it does. */
 const ACTS = {
   damage: {
     label: 'sheet.damage',
     colour: 'error',
     filled: true,
+    takesZero: false,
     apply: (amount: number, _store: SheetStore, flow: RollFlow) => flow.damage(amount),
   },
   heal: {
     label: 'sheet.heal',
     colour: 'heal',
     filled: true,
+    takesZero: false,
     apply: (amount: number, store: SheetStore) =>
       store.update((sheet) => withHealing(sheet, amount)),
   },
@@ -27,6 +30,7 @@ const ACTS = {
     label: 'sheet.tempHp',
     colour: 'primary',
     filled: false,
+    takesZero: true,
     apply: (amount: number, store: SheetStore) => store.update((sheet) => setTempHp(sheet, amount)),
   },
 } as const;
@@ -76,11 +80,11 @@ export function HpSheet({
 
 function Buttons({ amount, apply }: { amount: number; apply: (act: Act) => void }) {
   const { palette, t } = useAppearance();
-  const disabled = amount === 0;
   return (
     <View style={[styles.row, styles.acts]}>
       {(Object.keys(ACTS) as Act[]).map((act) => {
-        const { label, colour, filled } = ACTS[act];
+        const { label, colour, filled, takesZero } = ACTS[act];
+        const disabled = amount === 0 && !takesZero;
         let ink = palette[colour];
         let fill = 'transparent';
         if (filled) {
