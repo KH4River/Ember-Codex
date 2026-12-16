@@ -163,12 +163,13 @@ export function quickBuildCharacter(
     t,
   );
   const originFeats = chooseOriginFeat(background, sources.content, random);
+  // The character is level 1, so a later level's features ask nothing yet.
   const choiceFeatures = [
     ...(classChoice.features ?? []),
     ...(subclass?.features ?? []),
     ...(background?.features ?? []),
     ...featuresForSpecies(sources.species, request.variantRef),
-  ];
+  ].filter((feature) => feature.level === null || feature.level <= 1);
   const classFeatureRefs = new Set(
     [...(classChoice.features ?? []), ...(subclass?.features ?? [])].map(
       (feature) => feature.ref,

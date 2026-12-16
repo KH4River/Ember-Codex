@@ -363,6 +363,39 @@ describe('Quick Build', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('leaves choices a later level opens unanswered', () => {
+    const tactic = (ref: string, level: number) => ({
+      ref,
+      name: ref,
+      description: '',
+      level,
+      grantedSpells: [],
+      choices: [{ key: 'k', kind: 'language', choose: 1, counts: [], options: [] }],
+    });
+    const later: ClassChoice = {
+      ...fighter,
+      features: [tactic('pack/first', 1), tactic('pack/eighteenth', 18)],
+    };
+
+    const result = quickBuildCharacter(
+      {
+        uuid: '8b1f0000-0000-4000-8000-000000000006',
+        name: 'Thia',
+        classRef: 'pack/fighter',
+        speciesRef: 'pack/human',
+      },
+      {
+        classes: [later],
+        content: { ...content, languages: [{ ref: 'pack/elvish', name: 'Elvish' }] },
+        options,
+      },
+    );
+
+    expect(result!.character.featureChoices.map((choice) => choice.feature)).toEqual([
+      'pack/first',
+    ]);
+  });
+
   it('returns nothing for a class the sources do not contain', () => {
     expect(
       quickBuildCharacter(
