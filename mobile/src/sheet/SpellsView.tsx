@@ -10,7 +10,7 @@ import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
 import type { OpenCast, ShowText } from './ActionRow';
-import type { RollFlow } from './rollFlow';
+import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import { attackDamage, spellList, type SpellListRow, type SpellSection } from './spellList';
 

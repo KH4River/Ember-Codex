@@ -1,20 +1,17 @@
-import type { RollMode } from '../../../shared/characters/advantage';
-import {
-  abilityModifier,
-  concentrationSaveDc,
-  deathSaveState,
-} from '../../../shared/characters/combat';
-import { deriveSheet, liveEffects } from '../../../shared/characters/derive';
-import type { RollDisplay } from '../../../shared/characters/sheetDice';
-import { applyDamage } from '../../../shared/characters/sheetHp';
+import type { RollMode } from './advantage';
+import { abilityModifier, concentrationSaveDc, deathSaveState } from './combat';
+import { deriveSheet, effectiveAbilityScore, liveEffects } from './derive';
+import type { RollDisplay } from './sheetDice';
+import { applyDamage } from './sheetHp';
 import {
   castAt,
   concentrationSaveRoll,
   damageOutcome,
   deathSaveRoll,
   replacesConcentration,
+  rollCard,
   type RollEnv,
-} from '../../../shared/characters/sheetOutcomes';
+} from './sheetOutcomes';
 import {
   asksOnSelf,
   castElsewhere,
@@ -23,9 +20,17 @@ import {
   useOverride as resolveOverride,
   useReaction as resolveReaction,
   type PlayStep,
-} from '../../../shared/characters/sheetPlay';
-import { restActionUsed, type Spent } from '../../../shared/characters/sheetRest';
-import { appendLogs } from '../../../shared/characters/sheetLog';
+} from './sheetPlay';
+import {
+  healFromHitDice,
+  longRest,
+  restActionUsed,
+  rollHitDice,
+  shortRest,
+  spentAfter,
+  type Spent,
+} from './sheetRest';
+import { appendLogs } from './sheetLog';
 import {
   abilityScore,
   checkKind,
@@ -34,14 +39,20 @@ import {
   planD20,
   reasonFor,
   rollScopes,
+  saveModifier,
   saveProficient,
+  skillBase,
   type D20Request,
-} from '../../../shared/characters/sheetRolls';
-import type { MessageRef } from '../../../shared/i18n/messages';
-import type { AdvantagePreference, RollKind } from '../../../shared/models/Advantage';
-import type { CharacterRollLogEntry } from '../../../shared/models/Character';
-import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
-import type { SheetStore } from '../../../shared/characters/sheetStore';
+} from './sheetRolls';
+import { ABILITY_NAMES } from './sheetText';
+import { totalLevel } from './sheetViews';
+import type { MessageRef } from '../i18n/messages';
+import { skillLabel } from '../i18n/vocabulary';
+import type { AbilityCode } from '../models/ContentPack';
+import type { AdvantagePreference, RollKind } from '../models/Advantage';
+import type { CharacterRollLogEntry } from '../models/Character';
+import type { ActionDetail, ActionStep, SheetData, SkillSummary } from '../models/Sheet';
+import type { SheetStore } from './sheetStore';
 
 /** The one thing a roll is waiting for. Nothing is spent or saved until the
  *  dice are thrown. */
@@ -66,6 +77,8 @@ interface Rolled {
   card: RollDisplay | null;
   commit: (sheet: SheetData) => SheetData;
   spent: Spent;
+  /** A death save is written when its holder says so. */
+  held?: boolean;
 }
 
 type Throw = (sheet: SheetData, mode: RollMode, spent: Spent, env: RollEnv) => Rolled | null;
@@ -73,10 +86,17 @@ type Throw = (sheet: SheetData, mode: RollMode, spent: Spent, env: RollEnv) => R
 export type RollFlow = ReturnType<typeof rollFlow>;
 
 /** The prompts of one roll, one at a time and in the desktop's order. */
-export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
+export function rollFlow(
+  store: SheetStore,
+  env: Omit<RollEnv, 'why'>,
+  /** When a death save is written. The default writes at once. */
+  hold: (write: () => void) => void = (write) => write()
+) {
   let current: Prompt | null = null;
   /** The DCs of saves owed for damage, waiting for the open prompt. */
   const saves: number[] = [];
+  /** The DC of the save whose dice question is open. */
+  let askedDc = 0;
   /** The damage type each spell was last cast with, by action ref. */
   const damageTypes = new Map<string, string>();
   const listeners = new Set<() => void>();
@@ -91,6 +111,21 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
     const dc = saves.shift();
     if (dc !== undefined) current = savePrompt(dc);
   }
+
+  function asksConcentrationSave(): boolean {
+    if (current === null) return false;
+    if (current.kind === 'concentrationSave') return true;
+    return current.kind === 'mode' && current.rollKind === 'concentration_save';
+  }
+
+  /** A save owed after concentration has ended is not rolled. */
+  store.subscribe(() => {
+    if (store.state().sheet?.concentration != null) return;
+    saves.length = 0;
+    if (!asksConcentrationSave()) return;
+    current = null;
+    settle();
+  });
 
   /** A prompt is answered once: a second tap finds another one, or none. */
   function answer(prompt: Prompt, next: () => void): void {
@@ -128,11 +163,16 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
     const rolled = run(sheet, mode, store.state().spent, { ...env, why });
     if (rolled === null) return;
     store.spend(rolled.spent);
+    if (rolled.held === true && rolled.card !== null) {
+      hold(() => store.update(rolled.commit));
+      current = { kind: 'result', card: rolled.card };
+      return;
+    }
     write(sheet, rolled.commit, rolled.card);
   }
 
   /** Asks how many d20 first, when the habit and the effects disagree. */
-  function withMode(sheet: SheetData, request: D20Request, run: Throw): void {
+  function withMode(sheet: SheetData, request: D20Request, run: Throw, after?: () => void): void {
     const preference: AdvantagePreference =
       sheet.character.rules.rollPreferences?.[request.kind] ??
       store.state().defaults[request.kind] ??
@@ -141,6 +181,7 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
     function thrown(mode: RollMode): void {
       const why = reasonFor(sheet, mode, request.kind, preview, preference, env.t);
       throwDice(run, mode, why);
+      after?.();
     }
     if (!plan.ask) {
       thrown(plan.mode);
@@ -157,7 +198,7 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
     current = prompt;
   }
 
-  function apply(play: PlayStep): void {
+  function apply(play: PlayStep, after?: () => void): void {
     const sheet = store.state().sheet;
     if (sheet === null) return;
     const run: Throw = (past, mode, spent, rollEnv) => {
@@ -168,14 +209,15 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
     const request = d20Request(sheet, play.action, play.step, env.render);
     if (request === null) {
       throwDice(run, 'normal', null);
+      after?.();
       return;
     }
-    withMode(sheet, request, run);
+    withMode(sheet, request, run, after);
   }
 
-  function askTarget(play: PlayStep): void {
+  function askTarget(play: PlayStep, after?: () => void): void {
     if (!asksOnSelf(play)) {
-      apply(play);
+      apply(play, after);
       return;
     }
     const prompt: Prompt = {
@@ -184,28 +226,28 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
       choose: (onSelf) =>
         answer(prompt, () => {
           if (onSelf) {
-            apply(play);
+            apply(play, after);
             return;
           }
-          apply(castElsewhere(play));
+          apply(castElsewhere(play), after);
         }),
     };
     current = prompt;
   }
 
-  function askReplace(sheet: SheetData, play: PlayStep): void {
+  function askReplace(sheet: SheetData, play: PlayStep, after?: () => void): void {
     const replaces = [play.step, ...play.effects].some((step) =>
       replacesConcentration(step, play.action, sheet, env.render)
     );
     if (!replaces) {
-      askTarget(play);
+      askTarget(play, after);
       return;
     }
     const prompt: Prompt = {
       kind: 'replace',
       name: env.render(play.action.name),
       held: sheet.concentration?.name ?? '',
-      confirm: () => answer(prompt, () => askTarget(play)),
+      confirm: () => answer(prompt, () => askTarget(play, after)),
     };
     current = prompt;
   }
@@ -227,42 +269,131 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
             ability: 'CON',
             proficient: saveProficient(sheet.character, 'CON', liveEffects(sheet)),
           };
+          askedDc = dc;
           withMode(sheet, request, run);
         }),
     };
     return prompt;
   }
 
+  /** An ability check, a saving throw, a skill or initiative. `modifier` is
+   *  the character's own bonus. */
+  function check(
+    sheet: SheetData,
+    label: MessageRef,
+    modifier: number,
+    kind: 'check' | 'save' | 'initiative',
+    ability: AbilityCode,
+    proficient = false,
+    skill = false
+  ): void {
+    const roll = { label, modifier, kind, ability, proficient, skill };
+    const request: D20Request = {
+      kind: checkKind(kind, skill),
+      label,
+      scopes: rollScopes(kind, skill),
+      ability,
+      proficient,
+    };
+    withMode(sheet, request, (past, mode, spent, rollEnv) =>
+      checkRoll(past, roll, mode, spent, rollEnv)
+    );
+    settle();
+  }
+
+  /** A rest ends whatever roll was waiting; nothing was spent on it. */
+  function beginRest(event: 'shortRest' | 'longRest'): void {
+    saves.length = 0;
+    current = null;
+    store.spend(spentAfter(event, store.state().spent));
+  }
+
+  /** A multiclass spends the largest hit die it has and adds CON to each one. */
+  function spendHitDice(sheet: SheetData, count: number): void {
+    const dice = sheet.classes.map((entry) => entry.hitDie);
+    let sides = 6;
+    if (dice.length > 0) sides = Math.max(...dice);
+    const constitution = abilityModifier(
+      effectiveAbilityScore(sheet.character, 'CON', sheet.effects)
+    );
+    const rolled = rollHitDice(count, sides, constitution, env.random);
+    const label: MessageRef = { key: 'sheet.log.hitDice', values: { count } };
+    const card = rollCard(label, rolled.dice, rolled.healed, { ...env, why: null });
+    store.update((past) => healFromHitDice(past, count, rolled.healed, env.t, env.now));
+    current = { kind: 'result', card };
+  }
+
   return {
-    start(play: PlayStep): void {
+    /** `after` runs once the cast has happened, never on a cancel. */
+    start(play: PlayStep, after?: () => void): void {
       const sheet = idle();
       if (sheet === null) return;
-      askReplace(sheet, play);
+      askReplace(sheet, play, after);
       settle();
     },
     initiative(): void {
       const sheet = idle();
       if (sheet === null) return;
-      const label: MessageRef = { key: 'sheet.log.initiative' };
-      const proficient = deriveSheet(sheet).initiativeProficient;
-      const check = {
-        label,
-        modifier: abilityModifier(abilityScore(sheet, 'DEX')),
-        kind: 'initiative' as const,
-        ability: 'DEX' as const,
-        proficient,
-        skill: false,
-      };
-      const request: D20Request = {
-        kind: checkKind('initiative', false),
-        label,
-        scopes: rollScopes('initiative'),
-        ability: 'DEX',
-        proficient,
-      };
-      withMode(sheet, request, (past, mode, spent, rollEnv) =>
-        checkRoll(past, check, mode, spent, rollEnv)
+      check(
+        sheet,
+        { key: 'sheet.log.initiative' },
+        abilityModifier(abilityScore(sheet, 'DEX')),
+        'initiative',
+        'DEX',
+        deriveSheet(sheet).initiativeProficient
       );
+    },
+    abilityCheck(ability: AbilityCode): void {
+      const sheet = idle();
+      if (sheet === null) return;
+      const action = env.t({ key: ABILITY_NAMES[ability] });
+      const label: MessageRef = { key: 'sheet.log.check', values: { action } };
+      check(sheet, label, abilityModifier(abilityScore(sheet, ability)), 'check', ability);
+    },
+    savingThrow(ability: AbilityCode): void {
+      const sheet = idle();
+      if (sheet === null) return;
+      const effects = liveEffects(sheet);
+      const action = env.t({ key: ABILITY_NAMES[ability] });
+      check(
+        sheet,
+        { key: 'sheet.log.save', values: { action } },
+        saveModifier(sheet.character, ability, effects),
+        'save',
+        ability,
+        saveProficient(sheet.character, ability, effects)
+      );
+    },
+    skillCheck(skill: SkillSummary): void {
+      const sheet = idle();
+      if (sheet === null) return;
+      const action = skillLabel(skill.ref, skill.name, env.t);
+      check(
+        sheet,
+        { key: 'sheet.log.check', values: { action } },
+        skillBase(sheet, skill),
+        'check',
+        skill.ability,
+        skill.proficient || skill.expertise,
+        true
+      );
+    },
+    /** Returns the hit dice spent: no more than the level. */
+    shortRest(hitDice: number): number {
+      const sheet = store.state().sheet;
+      if (sheet === null) return 0;
+      const count = Math.max(0, Math.min(totalLevel(sheet), hitDice));
+      beginRest('shortRest');
+      store.update((past) => shortRest(past));
+      const rested = store.state().sheet;
+      if (count > 0 && rested !== null) spendHitDice(rested, count);
+      settle();
+      return count;
+    },
+    longRest(): void {
+      if (store.state().sheet === null) return;
+      beginRest('longRest');
+      store.update((past) => longRest(past, env.t, env.now));
       settle();
     },
     deathSave(): void {
@@ -280,7 +411,10 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
         ability: null,
         proficient: false,
       };
-      withMode(sheet, request, deathSaveRoll);
+      withMode(sheet, request, (past, mode, spent, rollEnv) => ({
+        ...deathSaveRoll(past, mode, spent, rollEnv),
+        held: true,
+      }));
       settle();
     },
     /** Every hit taken while concentrating owes its own save. */
@@ -341,6 +475,9 @@ export function rollFlow(store: SheetStore, env: Omit<RollEnv, 'why'>) {
       settle();
     },
     cancel(): void {
+      if (current?.kind === 'mode' && current.rollKind === 'concentration_save') {
+        saves.unshift(askedDc);
+      }
       current = null;
       settle();
     },

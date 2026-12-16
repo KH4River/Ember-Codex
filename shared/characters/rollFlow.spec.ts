@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import type { PlayStep } from '../../../shared/characters/sheetPlay';
-import { EN } from '../../../shared/i18n/en';
-import { renderDisplay, text, translate, type MessageRef } from '../../../shared/i18n/messages';
-import type { SheetCombatSave, SheetData } from '../../../shared/models/Sheet';
+import type { PlayStep } from './sheetPlay';
+import { EN } from '../i18n/en';
+import { renderDisplay, text, translate, type MessageRef } from '../i18n/messages';
+import type { SheetCombatSave, SheetData } from '../models/Sheet';
 import {
   action,
   concentrating,
@@ -11,9 +11,9 @@ import {
   sheetEffect,
   sheetWith,
   step,
-} from '../../../shared/testing/sheet-fixture';
+} from '../testing/sheet-fixture';
 import { rollFlow, type Prompt } from './rollFlow';
-import { createSheetStore } from '../../../shared/characters/sheetStore';
+import { createSheetStore } from './sheetStore';
 
 const env = {
   t: (message: MessageRef) => translate(EN, message),
@@ -22,7 +22,11 @@ const env = {
   random: () => 0.5,
 };
 
-const opened = async (overrides: Partial<SheetData> = {}, current = 10) => {
+const opened = async (
+  overrides: Partial<SheetData> = {},
+  current = 10,
+  hold?: (write: () => void) => void
+) => {
   const base = sheetWith(overrides);
   const sheet = { ...base, character: { ...base.character, hp: { max: 40, current, temp: 0 } } };
   const saves: SheetCombatSave[] = [];
@@ -42,7 +46,7 @@ const opened = async (overrides: Partial<SheetData> = {}, current = 10) => {
     'test-uuid'
   );
   await store.load();
-  return { store, saves, flow: rollFlow(store, env) };
+  return { store, saves, flow: rollFlow(store, env, hold) };
 };
 
 /** A spell attack that opens a concentration window and asks who it lands on. */
@@ -52,6 +56,36 @@ const hex = (): PlayStep => {
   const window = { ...cast.steps[1], askOnSelf: true };
   return { action: { ...cast, steps: [attack, window] }, step: attack, effects: [window] };
 };
+
+/** A character who is asked how many dice to throw for a concentration save. */
+const askingConcentrationSaves = () => {
+  const { character } = sheetWith();
+  return {
+    ...character,
+    rules: { ...character.rules, rollPreferences: { concentration_save: 'ask' as const } },
+  };
+};
+
+/** One class at level 3 with a d8. With `random` at 0.5 each die shows 5. */
+const levelThree = (): Partial<SheetData> => ({
+  character: {
+    ...sheetWith().character,
+    classes: [{ class: 'test/fighter', level: 3, subclass: null }],
+  },
+  classes: [
+    {
+      ref: 'test/fighter',
+      name: 'Fighter',
+      level: 3,
+      hitDie: 8,
+      spellcastingAbility: null,
+      castingProgression: 'none',
+    },
+  ],
+});
+
+const logged = (store: ReturnType<typeof createSheetStore>) =>
+  store.state().sheet?.rollLog.map((entry) => [entry.messageKey, entry.values]);
 
 const expectPrompt = <K extends Prompt['kind']>(prompt: Prompt | null, kind: K) => {
   expect(prompt?.kind).toBe(kind);
@@ -237,5 +271,110 @@ describe('rollFlow', () => {
 
     expect(shown(flow.pending())).toEqual(['Dash: Bonus action']);
     expect(told).toBe(1);
+  });
+
+  it('runs what follows a cast once, and not on a cancel', async () => {
+    const { flow } = await opened();
+    const after = vi.fn();
+
+    flow.start(hex(), after);
+    flow.cancel();
+    expect(after).not.toHaveBeenCalled();
+
+    flow.start(hex(), after);
+    expectPrompt(flow.pending(), 'onSelf').choose(false);
+    expectPrompt(flow.pending(), 'mode').choose('normal');
+    expect(after).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a death save and writes it when its holder says so', async () => {
+    let write: () => void = () => {};
+    const { flow, store } = await opened({}, 0, (held) => (write = held));
+
+    flow.deathSave();
+    const card = expectPrompt(flow.pending(), 'result');
+    expect(store.state().sheet?.combat.deathSaveSuccesses).toBe(0);
+    flow.deathSave();
+    expect(flow.pending()).toBe(card);
+
+    write();
+    expect(store.state().sheet?.combat.deathSaveSuccesses).toBe(1);
+  });
+
+  it('drops the saves owed once concentration ends', async () => {
+    const { flow, store } = await opened({ concentration: concentrating('Bless') }, 40);
+    flow.damage(4);
+    flow.damage(4);
+    expectPrompt(flow.pending(), 'concentrationSave');
+
+    store.update((sheet) => ({ ...sheet, concentration: null }));
+
+    expect(flow.pending()).toBeNull();
+  });
+
+  it('keeps the save owed when the dice question is cancelled', async () => {
+    const { flow } = await opened(
+      { concentration: concentrating('Bless'), character: askingConcentrationSaves() },
+      40
+    );
+    flow.damage(24);
+    expectPrompt(flow.pending(), 'concentrationSave').roll();
+    expectPrompt(flow.pending(), 'mode');
+
+    flow.cancel();
+
+    expect(expectPrompt(flow.pending(), 'concentrationSave').dc).toBe(12);
+  });
+
+  it('rolls an ability check, a saving throw and a skill', async () => {
+    const { flow, store } = await opened();
+
+    flow.abilityCheck('STR');
+    flow.cancel();
+    flow.savingThrow('STR');
+    flow.cancel();
+    flow.skillCheck({
+      ref: 'test/skill',
+      name: 'Test Skill',
+      ability: 'STR',
+      proficient: false,
+      expertise: false,
+      modifier: 0,
+    });
+
+    expect(logged(store)).toEqual([
+      ['sheet.log.check', { action: 'Strength' }],
+      ['sheet.log.save', { action: 'Strength' }],
+      ['sheet.log.check', { action: 'Test Skill' }],
+    ]);
+  });
+
+  it('spends no more hit dice on a short rest than the level', async () => {
+    const { flow, store } = await opened(levelThree(), 10);
+
+    expect(flow.shortRest(9)).toBe(3);
+
+    expect(store.state().sheet?.character.hp.current).toBe(25);
+    expect(store.state().sheet?.character.rests.short).toBe(1);
+    expect(expectPrompt(flow.pending(), 'result').card.total).toBe(15);
+  });
+
+  it('shows no card for a short rest without hit dice', async () => {
+    const { flow, store } = await opened();
+
+    expect(flow.shortRest(0)).toBe(0);
+
+    expect(flow.pending()).toBeNull();
+    expect(store.state().sheet?.character.rests.short).toBe(1);
+  });
+
+  it('drops an unanswered roll and the owed saves on a long rest', async () => {
+    const { flow, store } = await opened({ concentration: concentrating('Bless') }, 40);
+    flow.damage(4);
+
+    flow.longRest();
+
+    expect(flow.pending()).toBeNull();
+    expect(store.state().sheet?.character.rests.long).toBe(1);
   });
 });

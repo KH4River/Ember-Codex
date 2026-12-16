@@ -5,7 +5,7 @@ import { spellStep } from '../../../shared/characters/sheetPlay';
 import { damageLabel } from '../../../shared/characters/sheetText';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
-import type { RollFlow } from './rollFlow';
+import type { RollFlow } from '../../../shared/characters/rollFlow';
 import { castLevelFor, type SpellCast } from './spellList';
 
 /** What a cast has to ask: the slot it spends and, for some spells, the damage

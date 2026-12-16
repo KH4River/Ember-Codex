@@ -15,7 +15,7 @@ import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { rowButtons, type RowButtons } from './actionList';
-import type { RollFlow } from './rollFlow';
+import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SpellCast } from './spellList';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 

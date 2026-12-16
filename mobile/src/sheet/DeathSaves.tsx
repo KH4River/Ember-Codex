@@ -6,7 +6,7 @@ import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { setDeathSaves } from './deathPips';
-import type { RollFlow } from './rollFlow';
+import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 const LINES = [

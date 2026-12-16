@@ -5,7 +5,7 @@ import { join } from '../../../shared/characters/sheetText';
 import type { ActionDetail, ActionStep } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
-import type { RollFlow } from './rollFlow';
+import type { RollFlow } from '../../../shared/characters/rollFlow';
 
 /** Which of an action's damage rolls to throw, such as one hand or two. */
 export function DamageSheet({

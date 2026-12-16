@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { RollMode } from '../../../shared/characters/advantage';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
-import type { Prompt } from './rollFlow';
+import type { Prompt } from '../../../shared/characters/rollFlow';
 import { RollSheet } from './RollSheet';
 
 const MODES: RollMode[] = ['disadvantage', 'normal', 'advantage'];

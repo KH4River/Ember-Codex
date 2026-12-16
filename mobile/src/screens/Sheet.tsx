@@ -18,7 +18,7 @@ import { TextSheet } from '../sheet/TextSheet';
 import type { Place } from '../navigation/stack';
 import { HpSheet } from '../sheet/HpSheet';
 import { PromptSheet } from '../sheet/PromptSheet';
-import { rollFlow, type RollFlow } from '../sheet/rollFlow';
+import { rollFlow, type RollFlow } from '../../../shared/characters/rollFlow';
 import { CastSheet } from '../sheet/CastSheet';
 import { asksFirst, type SpellCast } from '../sheet/spellList';
 import { SpellsView } from '../sheet/SpellsView';
