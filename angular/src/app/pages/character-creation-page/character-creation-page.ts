@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
@@ -20,15 +20,10 @@ import { CharacterCreatorStart } from '@/components/character-creator-start/char
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
 import { LocaleService } from '../../locale/locale.service';
-import {
-  CharacterDraftService,
-  type CharacterDraft,
-} from '@/characters/character-draft.service';
-import type { RandomSource } from '@/characters/abilityScores';
+import { CharacterDraftService } from '@/characters/character-draft.service';
 import * as changes from '@/characters/creationChanges';
 import type { CreationEdit, EquipmentState } from '@/characters/creationChanges';
 import { missingRequirements, softFindings } from '@/characters/creationRequirements';
-import { initialRules, rulesOf, withRules } from '@/characters/creationRules';
 import * as reads from '@/characters/creationSources';
 import {
   derivedHp,
@@ -39,21 +34,15 @@ import {
   modeLabel,
   saveLabel,
   type CreationMode,
-  type CreationSheet,
 } from '@/characters/creationSummary';
-import { projectChoices } from '@/characters/creationSync';
 import { proficiencyBonusFor } from '@/characters/derive';
-import { emptyCharacter } from '@/characters/emptyCharacter';
 import { backgroundPackages, classPackages } from '@/characters/equipment';
 import { featureChoiceProjections, type FeatureScope } from '@/characters/featureChoices';
 import type { GrantSelection } from '@/characters/grants';
 import { classPrereqText } from '@/characters/multiclass';
 import { originFeatPool } from '@/characters/originFeats';
-import {
-  quickBuildCharacter,
-  quickBuildNeeds,
-  type QuickBuildChoice,
-} from '@/characters/quickBuild';
+import type { QuickBuildChoice } from '@/characters/quickBuild';
+import { createCreationStore } from '@/characters/creationStore';
 import { buildSpellPlan, spellbookPicks } from '@/characters/spells';
 import {
   type AbilityMethod,
@@ -72,12 +61,9 @@ import {
   type CharacterTool,
   type ClassChoice,
   type ClassOptions,
-  type CreationContent,
   type FeatureDetail,
   type GrantedSpellChoice,
-  type OriginChoices,
   type PremadeChoice,
-  type SpeciesDetail,
   type SpellChoice,
   type SubclassChoice,
 } from '@/models/Character';
@@ -108,38 +94,43 @@ import type { AbilityCode, Ref } from '@/models/ContentPack';
   templateUrl: './character-creation-page.html',
   styleUrl: './character-creation-page.scss',
 })
-export class CharacterCreationPage implements OnInit {
+export class CharacterCreationPage {
   private readonly characters = inject(CharactersService);
   private readonly drafts = inject(CharacterDraftService);
   private readonly router = inject(Router);
   protected readonly locale = inject(LocaleService);
-  private speciesRequest = 0;
 
   /** The edit route passes the uuid it loaded. A new character has none. */
   readonly uuid = input<string>();
 
-  readonly character = signal<Character>(initialCharacter());
-  readonly creationRules = signal<CharacterCreationRules>(initialRules());
-  readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
-  readonly content = signal<CreationContent>(reads.emptyContent());
+  /** One store per character; it holds everything the steps draw. */
+  readonly store = computed(() =>
+    createCreationStore(this.characters, this.drafts, this.uuid() ?? null, (message) =>
+      this.locale.t(message),
+    ),
+  );
+  private readonly changes = signal(0);
+  private readonly state = computed(() => {
+    this.changes();
+    return this.store().state();
+  });
 
+  readonly character = computed(() => this.state().character);
+  readonly creationRules = computed(() => this.state().rules);
+  readonly origins = computed(() => this.state().origins);
+  readonly content = computed(() => this.state().content);
   /** The pack rows arrive asynchronously; until they do the page shows a
    *  loading state, not "no content is installed". */
-  readonly contentLoading = signal(true);
-  readonly classes = signal<ClassChoice[]>([]);
-  readonly premades = signal<PremadeChoice[]>([]);
-  /** Each selected class keeps its own feat, spell and weapon pools. */
-  readonly classOptions = signal<Record<string, ClassOptions>>({});
-  readonly speciesDetail = signal<SpeciesDetail | null>(null);
-  readonly problems = signal<string[]>([]);
-  readonly notice = signal<string | null>(null);
-  readonly quickBuildNotes = signal<string[]>([]);
-  readonly busy = signal(false);
-  /** A new character picks a starting point before any of the steps appear. */
-  readonly mode = signal<CreationMode | null>(null);
-  /** Quick build and premade reveal the steps once they produce a character. */
-  readonly hasGenerated = signal(false);
-  readonly draft = signal<CharacterDraft | null>(null);
+  readonly contentLoading = computed(() => this.state().contentLoading);
+  readonly classes = computed(() => [...this.state().classes]);
+  readonly premades = computed(() => [...this.state().premades]);
+  readonly speciesDetail = computed(() => this.state().speciesDetail);
+  readonly problems = computed(() => this.state().problems);
+  readonly notice = computed(() => this.state().notice);
+  readonly quickBuildNotes = computed(() => [...this.state().notes]);
+  readonly busy = computed(() => this.state().busy);
+  readonly mode = computed(() => this.state().mode);
+  readonly draft = computed(() => this.state().offeredDraft);
 
   readonly baseData = computed<CharacterBaseData>(() => {
     const character = this.character();
@@ -150,22 +141,14 @@ export class CharacterCreationPage implements OnInit {
     };
   });
 
-  /** The character on screen with what is installed for it. */
-  private readonly sheet = computed<CreationSheet>(() => ({
-    ...this.context(),
-    character: this.character(),
-    rules: this.creationRules(),
-    origins: this.origins(),
-  }));
-
-  readonly identity = computed(() => identityLine(this.sheet()));
+  readonly identity = computed(() => identityLine(this.state()));
 
   readonly totalLevel = computed(() => reads.totalLevel(this.character()));
 
   /** A feat choice can count its picks by this. */
   readonly proficiencyBonus = computed(() => proficiencyBonusFor(this.totalLevel()));
 
-  readonly derivedHp = computed(() => derivedHp(this.sheet()));
+  readonly derivedHp = computed(() => derivedHp(this.state()));
 
   readonly backgroundAbilities = computed<AbilityCode[]>(() => {
     const background = this.character().background;
@@ -227,12 +210,12 @@ export class CharacterCreationPage implements OnInit {
   );
 
   readonly proficiencyPlan = computed(() =>
-    reads.proficiencyPlanFor(this.context(), this.character()),
+    reads.proficiencyPlanFor(this.state(), this.character()),
   );
 
   /** Features whose choices the character must answer. */
   readonly featureScopes = computed<FeatureScope[]>(() =>
-    reads.featureScopes(this.context(), this.character()),
+    reads.featureScopes(this.state(), this.character()),
   );
 
   /** Skills and tools a feature choice owns. The Details step shows them
@@ -250,7 +233,7 @@ export class CharacterCreationPage implements OnInit {
       this.totalLevel() < 20,
   );
 
-  readonly hasContent = computed(() => hasContent(this.sheet()));
+  readonly hasContent = computed(() => hasContent(this.state()));
 
   /** The edit route has a stored character and skips the starting-point step. */
   readonly isNew = computed(() => {
@@ -265,7 +248,7 @@ export class CharacterCreationPage implements OnInit {
   /** Step by step shows the tabs at once; the generated modes open them only
    *  after a character exists. */
   readonly showSteps = computed(
-    () => !this.isNew() || this.mode() === 'step-by-step' || this.hasGenerated(),
+    () => !this.isNew() || this.mode() === 'step-by-step' || this.state().hasGenerated,
   );
 
   readonly crumbLabel = computed(() =>
@@ -283,15 +266,15 @@ export class CharacterCreationPage implements OnInit {
   );
 
   readonly softFindings = computed(() =>
-    softFindings(this.sheet(), (message) => this.locale.t(message)),
+    softFindings(this.state(), (message) => this.locale.t(message)),
   );
 
   readonly missing = computed(() =>
-    missingRequirements(this.sheet(), (message) => this.locale.t(message)),
+    missingRequirements(this.state(), (message) => this.locale.t(message)),
   );
 
   readonly footer = computed(() =>
-    footerStatus(this.sheet(), (message) => this.locale.t(message)),
+    footerStatus(this.state(), (message) => this.locale.t(message)),
   );
 
   readonly saveLabel = computed(() =>
@@ -307,57 +290,30 @@ export class CharacterCreationPage implements OnInit {
   readonly canSave = computed(() => this.missing().length === 0);
 
   constructor() {
-    void this.loadChoices();
-    effect(() => {
-      if (!this.isNew() || !this.hasGenerated()) return;
-      const character = this.character();
-      const rules = this.creationRules();
-      const mode = this.mode() ?? 'step-by-step';
-      this.drafts.save({ character, rules, mode, step: 0, updatedAt: Date.now() });
+    effect((onCleanup) => {
+      const store = this.store();
+      const stop = store.subscribe(() => this.changes.update((count) => count + 1));
+      untracked(() => void store.load());
+      onCleanup(() => {
+        stop();
+        void store.flush();
+      });
     });
   }
 
-  ngOnInit(): void {
-    const uuid = this.uuid();
-    if (uuid !== undefined && uuid !== '') {
-      void this.loadCharacter(uuid);
-      return;
-    }
-    const draft = this.drafts.load();
-    if (draft !== null) this.draft.set(draft);
-  }
-
-  resumeDraft(): void {
-    const draft = this.draft();
-    if (draft === null) return;
-    this.character.set(draft.character);
-    this.creationRules.set(draft.rules);
-    this.mode.set(draft.mode as CreationMode);
-    this.hasGenerated.set(true);
-    this.draft.set(null);
-    this.notice.set(this.locale.t({ key: 'creation.notice.resumed' }));
-    void this.loadSpeciesDetail(draft.character.species);
-    for (const entry of draft.character.classes) void this.loadClassOptions(entry.class);
-  }
-
-  discardDraft(): void {
-    this.drafts.clear();
-    this.draft.set(null);
-  }
-
   classChoiceFor(ref: string): ClassChoice | undefined {
-    return reads.classChoiceFor(this.context(), ref);
+    return reads.classChoiceFor(this.state(), ref);
   }
 
   /** The class's features for the choice picker, child features included. */
   featuresForClass(entry: CharacterClass): FeatureDetail[] {
-    return reads.featuresForClass(this.context(), this.character(), entry);
+    return reads.featuresForClass(this.state(), this.character(), entry);
   }
 
   /** The class's own features for the text panel. An option the player chose is
    *  already named by the picker, so it is not printed twice. */
   classTextFor(entry: CharacterClass): FeatureDetail[] {
-    return reads.classTextFor(this.context(), entry);
+    return reads.classTextFor(this.state(), entry);
   }
 
   /** Species traits plus the chosen variant's traits. */
@@ -371,7 +327,7 @@ export class CharacterCreationPage implements OnInit {
   }
 
   optionsFor(ref: string): ClassOptions {
-    return this.classOptions()[ref] ?? reads.emptyClassOptions();
+    return this.state().classOptions[ref] ?? reads.emptyClassOptions();
   }
 
   /** The classes a row may offer: every class nobody else has chosen. */
@@ -414,7 +370,7 @@ export class CharacterCreationPage implements OnInit {
   }
 
   spellOptionsFor(entry: CharacterClass): ClassOptions {
-    return reads.spellOptionsFor(this.context(), entry);
+    return reads.spellOptionsFor(this.state(), entry);
   }
 
   /** The spells a class feature choice may name: any class spell at or below
@@ -481,115 +437,35 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateRules(rules: CharacterCreationRules): void {
-    this.creationRules.set(rules);
+    this.store().setRules(rules);
   }
 
   chooseMode(mode: CreationMode): void {
-    this.mode.set(mode);
+    this.store().chooseMode(mode);
   }
 
-  /** Returning to the choice hides the steps until the next mode produces a
-   *  character, so the page never shows an empty set of tabs. */
   changeMode(): void {
-    this.mode.set(null);
-    this.hasGenerated.set(false);
+    this.store().changeMode();
   }
 
-  /** Quick Build and Randomize write the ordinary page state, so every step
-   *  below renders the result and save() stays the only write path. */
-  async quickBuild(choice: QuickBuildChoice): Promise<void> {
-    await this.generateCharacter(choice, undefined);
+  resumeDraft(): void {
+    this.store().resumeDraft();
   }
 
-  async randomize(choice: QuickBuildChoice): Promise<void> {
-    await this.generateCharacter(choice, Math.random);
+  discardDraft(): void {
+    this.store().discardDraft();
   }
 
-  /** A premade pins the name, class, species, variant and background; the
-   *  generator supplies everything else at level 1. */
-  async usePremade(premade: PremadeChoice): Promise<void> {
-    this.updateName(premade.name);
-    await this.generateCharacter(
-      {
-        classRef: premade.class,
-        speciesRef: premade.species,
-        backgroundRef: premade.background,
-        variantRef: premade.variant,
-      },
-      undefined,
-    );
+  quickBuild(choice: QuickBuildChoice): Promise<void> {
+    return this.store().quickBuild(choice);
   }
 
-  private async generateCharacter(
-    choice: QuickBuildChoice,
-    random: RandomSource | undefined,
-  ): Promise<void> {
-    if (this.busy()) return;
-    const name = this.character().name.trim();
-    const problems = quickBuildNeeds(name, choice, (message) => this.locale.t(message));
-    if (problems.length > 0) {
-      this.problems.set(problems);
-      return;
-    }
-
-    this.busy.set(true);
-    this.problems.set([]);
-    this.notice.set(null);
-    this.quickBuildNotes.set([]);
-    try {
-      const options = await this.ensureClassOptions(choice.classRef);
-      const species = await this.loadSpeciesDetail(choice.speciesRef);
-      const result = quickBuildCharacter(
-        {
-          uuid: this.character().uuid,
-          name,
-          classRef: choice.classRef,
-          speciesRef: choice.speciesRef,
-          backgroundRef: choice.backgroundRef,
-          variantRef: choice.variantRef,
-          random,
-        },
-        {
-          classes: this.classes(),
-          content: this.content(),
-          options,
-          species,
-        },
-        (message) => this.locale.t(message),
-      );
-      if (result === null) {
-        this.problems.set([
-          this.locale.t({
-            key: 'creation.quick.noClass',
-            values: { ref: choice.classRef },
-          }),
-        ]);
-        return;
-      }
-      this.character.set(
-        projectChoices(result.character, result.character.featureChoices, this.context()),
-      );
-      this.creationRules.update((rules) => ({ ...rules, abilityMethod: 'standard' }));
-      this.hasGenerated.set(true);
-      this.quickBuildNotes.set(result.notes);
-      let message = this.locale.t({ key: 'creation.quick.rolled' });
-      if (random === undefined) message = this.locale.t({ key: 'creation.quick.built' });
-      this.notice.set(message);
-    } catch (error) {
-      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
-    } finally {
-      this.busy.set(false);
-    }
+  randomize(choice: QuickBuildChoice): Promise<void> {
+    return this.store().randomize(choice);
   }
 
-  /** The class pools arrive after a class is chosen, so Quick Build reads them
-   *  before it can fill the grants. */
-  private async ensureClassOptions(ref: string): Promise<ClassOptions> {
-    const cached = this.classOptions()[ref];
-    if (cached !== undefined) return cached;
-    const options = await this.characters.listClassOptions(ref);
-    this.classOptions.update((all) => ({ ...all, [ref]: options }));
-    return options;
+  usePremade(premade: PremadeChoice): Promise<void> {
+    return this.store().usePremade(premade);
   }
 
   updateAbilities(abilities: CharacterAbility[]): void {
@@ -597,12 +473,11 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateAbilityMethod(abilityMethod: AbilityMethod): void {
-    this.creationRules.update((rules) => ({ ...rules, abilityMethod }));
+    this.updateRules({ ...this.creationRules(), abilityMethod });
   }
 
   updateSpecies(selection: SpeciesSelection): void {
     this.edit(changes.setSpecies(selection.species, selection.variant));
-    void this.loadSpeciesDetail(selection.species);
   }
 
   updateBackground(background: string): void {
@@ -667,30 +542,14 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateCustomEquipment(allowCustomEquipment: boolean): void {
-    this.creationRules.update((rules) => ({ ...rules, allowCustomEquipment }));
-    this.character.update((character) => ({
-      ...character,
-      rules: { ...character.rules, allowCustomEquipment },
-    }));
+    this.updateRules({ ...this.creationRules(), allowCustomEquipment });
   }
 
-  /** The player wrote an item in the equipment step. It joins the catalogue and
-   *  the carried list, so the step shows it without a reload of the page. The
-   *  content read is refreshed because the list is drawn from it, not from the
-   *  character. */
+  /** The player wrote an item in the equipment step. The content read is
+   *  refreshed because the list is drawn from it, not from the character. */
   protected addCreatedItem(ref: Ref): void {
     this.edit(changes.addCreatedItem(ref));
-    void this.refreshContent();
-  }
-
-  private async refreshContent(): Promise<void> {
-    try {
-      this.content.set(await this.characters.listCreationContent());
-    } catch (error) {
-      this.problems.set([
-        errorMessage(error, this.locale.t({ key: 'error.characterOperation' })),
-      ]);
-    }
+    void this.store().refreshContent();
   }
 
   updateLanguages(languages: CharacterLanguage[]): void {
@@ -706,153 +565,22 @@ export class CharacterCreationPage implements OnInit {
   }
 
   protected featFeatures(): FeatureDetail[] {
-    return reads.featFeatures(this.context(), this.character());
+    return reads.featFeatures(this.state(), this.character());
   }
 
   subclassChoiceFor(entry: CharacterClass): SubclassChoice | undefined {
-    return reads.subclassChoiceFor(this.context(), entry);
+    return reads.subclassChoiceFor(this.state(), entry);
   }
 
-  private context(): reads.CreationContext {
-    return {
-      classes: this.classes(),
-      content: this.content(),
-      classOptions: this.classOptions(),
-      speciesDetail: this.speciesDetail(),
-      isNew: this.isNew(),
-    };
-  }
-
-  /** A class that was not there before brings its own pools. */
   private edit(change: CreationEdit): void {
-    const before = new Set(this.character().classes.map((entry) => entry.class));
-    this.character.update((character) => change(character, this.context()));
-    for (const entry of this.character().classes) {
-      if (!before.has(entry.class)) void this.loadClassOptions(entry.class);
-    }
+    this.store().edit(change);
   }
 
+  /** Saved is not the end of the job: the sheet is where the character is read
+   *  next, so every save lands there, a new one and an edit alike. */
   async save(): Promise<void> {
-    const character = this.character();
-    const problems = this.missing();
-    if (problems.length > 0) {
-      this.problems.set(
-        problems.map((problem) =>
-          this.locale.t({
-            key: 'creation.problem.stillNeeded',
-            values: { problem },
-          }),
-        ),
-      );
-      return;
-    }
-
-    this.busy.set(true);
-    this.problems.set([]);
-    this.notice.set(null);
-    try {
-      const toSave = withRules(character, this.creationRules());
-      const uuid = await this.characters.save(toSave);
-      this.character.set({ ...toSave, uuid });
-      this.drafts.clear();
-      this.draft.set(null);
-      // Saved is not the end of the job: the sheet is where the character is
-      // read next, so every save lands there, a new one and an edit alike.
-      await this.router.navigate(['/characters', uuid, 'sheet']);
-      return;
-    } catch (error) {
-      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
-    } finally {
-      this.busy.set(false);
-    }
+    const uuid = await this.store().save();
+    if (uuid === null) return;
+    await this.router.navigate(['/characters', uuid, 'sheet']);
   }
-
-  private async loadChoices(): Promise<void> {
-    try {
-      const [origins, classes, content, premades] = await Promise.all([
-        this.characters.listOrigins(),
-        this.characters.listClasses(),
-        this.characters.listCreationContent(),
-        this.characters.listPremades(),
-      ]);
-      this.origins.set(origins);
-      this.classes.set(classes);
-      this.content.set(content);
-      this.premades.set(premades);
-    } catch (error) {
-      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
-    } finally {
-      this.contentLoading.set(false);
-    }
-  }
-
-  private async loadCharacter(uuid: string): Promise<void> {
-    try {
-      const saved = await this.characters.load(uuid);
-      if (saved === null) {
-        this.problems.set([
-          this.locale.t({
-            key: 'creation.problem.noCharacter',
-            values: { uuid },
-          }),
-        ]);
-        return;
-      }
-      this.character.set(saved);
-      this.creationRules.set(rulesOf(saved));
-      void this.loadSpeciesDetail(saved.species);
-      for (const entry of saved.classes) {
-        void this.loadClassOptions(entry.class);
-      }
-    } catch (error) {
-      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
-    }
-  }
-
-  /** The class's feat and weapon pools arrive after the class is chosen. A
-   *  slow answer for a class no longer selected is discarded. */
-  private async loadClassOptions(ref: string): Promise<void> {
-    try {
-      const options = await this.characters.listClassOptions(ref);
-      if (!this.character().classes.some((entry) => entry.class === ref)) return;
-      this.classOptions.update((all) => ({ ...all, [ref]: options }));
-    } catch (error) {
-      if (!this.character().classes.some((entry) => entry.class === ref)) return;
-      this.classOptions.update((all) => ({ ...all, [ref]: reads.emptyClassOptions() }));
-      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
-    }
-  }
-
-  /** The traits are read after the choice, not with the page. A slow answer for
-   *  an earlier choice must not replace the current one. */
-  private async loadSpeciesDetail(ref: string): Promise<SpeciesDetail | null> {
-    const request = this.speciesRequest + 1;
-    this.speciesRequest = request;
-    if (ref === '') {
-      this.speciesDetail.set(null);
-      return null;
-    }
-    try {
-      const detail = await this.characters.getSpeciesDetail(ref);
-      if (request !== this.speciesRequest) return null;
-      this.speciesDetail.set(detail);
-      return detail;
-    } catch (error) {
-      if (request !== this.speciesRequest) return null;
-      this.speciesDetail.set(null);
-      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
-      return null;
-    }
-  }
-}
-
-/** A new character: the placeholder image the creator has always shown, six
- *  ability rows and empty lists for every step that has not run yet. */
-function initialCharacter(): Character {
-  return emptyCharacter(crypto.randomUUID());
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error) return error.message;
-  return fallback;
 }
