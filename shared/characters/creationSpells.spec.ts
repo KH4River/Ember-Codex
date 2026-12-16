@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
+import type { ClassChoice, SpellChoice, SubclassChoice } from '../models/Character';
+import {
+  spellStepView,
+  toggleCantrip,
+  togglePrepared,
+  type SpellStepInputs,
+} from './creationSpells';
+
+const t = (message: MessageRef): string => translate(EN, message);
+
+const wizardChoice = {
+  ref: 'pack/wizard',
+  name: 'Wizard',
+  spellSlots: [{ level: 1, slotLevel: 1, count: 2 }],
+  cantripCounts: [{ level: 1, count: 2 }],
+  preparedCounts: [{ level: 1, maxPrepared: 1 }],
+  features: [{ choices: [{ kind: 'spellbook' }] }],
+} as unknown as ClassChoice;
+
+const spell = (ref: string, level: number) => ({ ref, name: ref, level } as SpellChoice);
+
+const inputs: SpellStepInputs = {
+  classChoice: wizardChoice,
+  level: 1,
+  subclass: undefined,
+  options: {
+    feats: [],
+    weapons: [],
+    spells: [
+      spell('pack/a', 0),
+      spell('pack/b', 0),
+      spell('pack/c', 0),
+      spell('pack/booked', 1),
+      spell('pack/unbooked', 1),
+      spell('pack/high', 9),
+    ],
+  },
+  spells: [],
+  cantrips: [],
+  bookSpells: ['pack/booked'],
+};
+
+const atCap: SpellStepInputs = {
+  ...inputs,
+  cantrips: [
+    { spell: 'pack/a', class: 'pack/wizard' },
+    { spell: 'pack/b', class: 'pack/wizard' },
+  ],
+};
+
+const rowOf = (from: SpellStepInputs, ref: string) =>
+  spellStepView(from)
+    .groups.flatMap((group) => group.rows)
+    .find((row) => row.spell.ref === ref);
+
+describe('creationSpells', () => {
+  it('splits the list and leaves out levels the class cannot cast', () => {
+    const view = spellStepView(inputs);
+
+    expect(view.cantrips.map((row) => row.spell.ref)).toEqual(['pack/a', 'pack/b', 'pack/c']);
+    expect(view.groups.map((group) => [group.level, group.rows.length])).toEqual([[1, 2]]);
+    expect(view.book.map((entry) => entry.ref)).toEqual(['pack/booked']);
+    expect([view.cantripCount, view.preparedCount]).toEqual([0, 0]);
+  });
+
+  it('warns at the cantrip cap and unticks freely', () => {
+    expect(toggleCantrip(atCap, 'pack/c', true, t)).toEqual({
+      warning: expect.stringContaining('2'),
+    });
+    expect(spellStepView(atCap).cantrips.map((row) => row.disabled)).toEqual([false, false, true]);
+    expect(toggleCantrip(atCap, 'pack/a', false, t)).toEqual({
+      change: { spells: [], cantrips: [{ spell: 'pack/b', class: 'pack/wizard' }] },
+    });
+    expect(toggleCantrip(atCap, 'pack/a', true, t)).toBeNull();
+  });
+
+  it('refuses a spell the book does not hold', () => {
+    expect(togglePrepared(inputs, 'pack/unbooked', true, t)).toHaveProperty('warning');
+    expect(rowOf(inputs, 'pack/unbooked')).toMatchObject({ disabled: true, notInBook: true });
+  });
+
+  it('marks a prepared book spell, then stops at the cap', () => {
+    const picked = {
+      spell: 'pack/booked',
+      class: 'pack/wizard',
+      prepared: true,
+      inSpellbook: true,
+    };
+    expect(togglePrepared(inputs, 'pack/booked', true, t)).toEqual({
+      change: { spells: [picked], cantrips: [] },
+    });
+
+    const full = { ...inputs, spells: [picked], bookSpells: ['pack/booked', 'pack/unbooked'] };
+    expect(togglePrepared(full, 'pack/booked', true, t)).toBeNull();
+    expect(togglePrepared(full, 'pack/unbooked', true, t)).toHaveProperty('warning');
+  });
+
+  it('lists what the subclass grants by this level', () => {
+    const subclass = {
+      grantedSpells: [
+        { spell: 'pack/now', grantLevel: null },
+        { spell: 'pack/later', grantLevel: 3 },
+      ],
+    } as unknown as SubclassChoice;
+
+    expect(spellStepView({ ...inputs, subclass }).granted.map((grant) => grant.spell)).toEqual([
+      'pack/now',
+    ]);
+  });
+});

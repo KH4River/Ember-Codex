@@ -13,10 +13,10 @@
     </p>
   </div>
 
-  @if (grantedSpells().length > 0) {
+  @if (view().granted.length > 0) {
     <h4>{{ locale.t({ key: 'creation.spells.granted' }) }}</h4>
     <ul class="granted">
-      @for (grant of grantedSpells(); track grant.spell) {
+      @for (grant of view().granted; track grant.spell) {
         <li>
           {{ grant.name }}
           @if (grant.replaceable) {
@@ -29,36 +29,35 @@
     </ul>
   }
 
-  @if (plan().cantripCap > 0 || plan().maxSpellLevel > 0) {
+  @if (view().plan.cantripCap > 0 || view().plan.maxSpellLevel > 0) {
     @if (warning(); as message) {
       <p class="warning" role="alert">{{ message }}</p>
     }
 
-    @if (plan().cantripCap > 0) {
+    @if (view().plan.cantripCap > 0) {
       <h4>
         {{ locale.t({ key: 'creation.spells.cantripsTitle' }) }}
         <span class="count">
           {{
             locale.t({
               key: 'creation.spells.count',
-              values: { actual: classCantrips().length, cap: plan().cantripCap },
+              values: { actual: view().cantripCount, cap: view().plan.cantripCap },
             })
           }}
         </span>
       </h4>
-      @if (cantripChoices().length === 0) {
+      @if (view().cantrips.length === 0) {
         <p class="empty">{{ locale.t({ key: 'creation.spells.noCantrips' }) }}</p>
       } @else {
         <div class="checklist">
-          @for (spell of cantripChoices(); track spell.ref) {
+          @for (row of view().cantrips; track row.spell.ref) {
+            @let spell = row.spell;
             <div class="spell-row">
               <input
                 type="checkbox"
-                [checked]="hasCantrip(spell.ref)"
+                [checked]="row.checked"
                 [attr.aria-label]="spell.name"
-                [disabled]="
-                  !hasCantrip(spell.ref) && classCantrips().length >= plan().cantripCap
-                "
+                [disabled]="row.disabled"
                 (change)="toggleCantrip(spell.ref, $any($event.target).checked)"
               />
               <button
@@ -103,20 +102,20 @@
       }
     }
 
-    @if (plan().maxSpellLevel > 0) {
-      @if (plan().spellbook) {
+    @if (view().plan.maxSpellLevel > 0) {
+      @if (view().plan.spellbook) {
         <h4>
           {{ locale.t({ key: 'creation.spells.bookTitle' }) }}
           <span class="count">
             {{
               locale.t({
                 key: 'creation.spells.bookCount',
-                values: { count: bookChoices().length },
+                values: { count: view().book.length },
               })
             }}
           </span>
         </h4>
-        @if (bookChoices().length === 0) {
+        @if (view().book.length === 0) {
           <p class="empty">
             {{
               locale.t({
@@ -127,7 +126,7 @@
           </p>
         } @else {
           <ul class="granted">
-            @for (spell of bookChoices(); track spell.ref) {
+            @for (spell of view().book; track spell.ref) {
               <li>
                 {{ spell.name }}
                 <span class="level">
@@ -150,15 +149,15 @@
           {{
             locale.t({
               key: 'creation.spells.count',
-              values: { actual: preparedCount(), cap: plan().preparedCap },
+              values: { actual: view().preparedCount, cap: view().plan.preparedCap },
             })
           }}
         </span>
       </h4>
-      @if (preparedChoices().length === 0) {
+      @if (view().groups.length === 0) {
         <p class="empty">{{ locale.t({ key: 'creation.spells.noPrepared' }) }}</p>
       } @else {
-        @for (group of preparedGroups(); track group.level) {
+        @for (group of view().groups; track group.level) {
           <h5 class="spell-level-title">
             {{
               locale.t({
@@ -168,16 +167,14 @@
             }}
           </h5>
           <div class="checklist">
-            @for (spell of group.spells; track spell.ref) {
+            @for (row of group.rows; track row.spell.ref) {
+              @let spell = row.spell;
               <div class="spell-row">
                 <input
                   type="checkbox"
-                  [checked]="isPrepared(spell.ref)"
+                  [checked]="row.checked"
                   [attr.aria-label]="spell.name"
-                  [disabled]="
-                    (!isPrepared(spell.ref) && preparedCount() >= plan().preparedCap) ||
-                    (plan().spellbook && !inBook(spell.ref) && !isPrepared(spell.ref))
-                  "
+                  [disabled]="row.disabled"
                   (change)="toggleSpell(spell.ref, $any($event.target).checked)"
                 />
                 <button
@@ -200,7 +197,7 @@
                   @if (spell.components !== '') {
                     <span class="spell-tag">{{ spell.components }}</span>
                   }
-                  @if (plan().spellbook && !inBook(spell.ref)) {
+                  @if (row.notInBook) {
                     <span class="muted">
                       {{ locale.t({ key: 'creation.spells.notInBookTag' }) }}
                     </span>
@@ -229,7 +226,7 @@
 
       <h4>{{ locale.t({ key: 'creation.spells.slotsTitle' }) }}</h4>
       <ul class="slots">
-        @for (slot of plan().slots; track slot.slotLevel) {
+        @for (slot of view().plan.slots; track slot.slotLevel) {
           <li>
             {{
               locale.t({
@@ -241,7 +238,7 @@
         }
       </ul>
     }
-  } @else if (grantedSpells().length === 0) {
+  } @else if (view().granted.length === 0) {
     <p class="empty">
       {{
         locale.t({

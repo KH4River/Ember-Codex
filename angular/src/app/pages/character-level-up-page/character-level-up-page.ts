@@ -26,8 +26,8 @@ import {
 } from '@/components/character-creator-grants/character-creator-grants';
 import {
   CharacterCreatorSpells,
-  type SpellSelection,
 } from '@/components/character-creator-spells/character-creator-spells';
+import type { SpellSelection } from '@/characters/spells';
 
 interface GrantReviewRow {
   label: string;

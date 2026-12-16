@@ -15,7 +15,7 @@ import { CharacterCreatorPremade } from '@/components/character-creator-premade/
 import { CharacterCreatorQuickBuild } from '@/components/character-creator-quick-build/character-creator-quick-build';
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
 import { CharacterCreatorSpecies } from '@/components/character-creator-species/character-creator-species';
-import { CharacterCreatorSpells, type SpellSelection } from '@/components/character-creator-spells/character-creator-spells';
+import { CharacterCreatorSpells } from '@/components/character-creator-spells/character-creator-spells';
 import { CharacterCreatorStart } from '@/components/character-creator-start/character-creator-start';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
@@ -44,7 +44,7 @@ import { classPrereqText } from '@/characters/multiclass';
 import { originFeatPool } from '@/characters/originFeats';
 import type { QuickBuildChoice } from '@/characters/quickBuild';
 import { createCreationStore } from '@/characters/creationStore';
-import { buildSpellPlan, spellbookPicks } from '@/characters/spells';
+import { buildSpellPlan, spellbookPicks, type SpellSelection } from '@/characters/spells';
 import {
   type AbilityMethod,
   type Character,
