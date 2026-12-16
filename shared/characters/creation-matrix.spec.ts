@@ -52,16 +52,14 @@ describe('creation matrix', () => {
         variantRef: row.variantRef ?? null,
         backgroundRef: row.backgroundRef,
       },
-      { classes, content, options, species },
+      { classes, content, options, species }
     );
     if (result === null) throw new Error(`the matrix row ${row.classRef} did not build`);
     return result.character;
   };
 
   const topUpPicks = (character: Character): Character => {
-    const background = content.backgrounds.find(
-      (entry) => entry.ref === character.background,
-    );
+    const background = content.backgrounds.find((entry) => entry.ref === character.background);
     const classChoices = character.classes
       .map((entry) => classes.find((candidate) => candidate.ref === entry.class))
       .filter((entry): entry is ClassChoice => entry !== undefined);
@@ -71,20 +69,18 @@ describe('creation matrix', () => {
       ...classChoices.flatMap((entry) => entry.skills.map((pick) => pick.ref)),
     ]);
     const skillPool = classChoices.flatMap(
-      (entry) => entry.skillChoice?.from.map((pick) => pick.ref) ?? [],
+      (entry) => entry.skillChoice?.from.map((pick) => pick.ref) ?? []
     );
     const skillCount = classChoices.reduce(
       (sum, entry) => sum + (entry.skillChoice?.choose ?? 0),
-      0,
+      0
     );
     const grantedTools = new Set([
       ...(background?.tools ?? []).map((entry) => entry.ref),
       ...classChoices.flatMap((entry) => entry.tools.map((pick) => pick.ref)),
     ]);
     const toolPool = [
-      ...classChoices.flatMap(
-        (entry) => entry.toolChoice?.from.map((pick) => pick.ref) ?? [],
-      ),
+      ...classChoices.flatMap((entry) => entry.toolChoice?.from.map((pick) => pick.ref) ?? []),
       ...(background?.toolChoice?.from.map((pick) => pick.ref) ?? []),
     ];
     const toolCount =
@@ -97,10 +93,10 @@ describe('creation matrix', () => {
       granted: ReadonlySet<string>,
       pool: readonly string[],
       count: number,
-      make: (ref: string) => T,
+      make: (ref: string) => T
     ): T[] => {
       const chosen = current.filter(
-        (entry) => !granted.has(refOf(entry)) && pool.includes(refOf(entry)),
+        (entry) => !granted.has(refOf(entry)) && pool.includes(refOf(entry))
       );
       const untouched = current.filter((entry) => !chosen.includes(entry));
       const kept = chosen.slice(0, count);
@@ -122,7 +118,7 @@ describe('creation matrix', () => {
         grantedSkills,
         skillPool,
         skillCount,
-        (skill) => ({ skill, proficient: true, expertise: false }),
+        (skill) => ({ skill, proficient: true, expertise: false })
       ),
       tools: fill(
         character.tools,
@@ -130,7 +126,7 @@ describe('creation matrix', () => {
         grantedTools,
         toolPool,
         toolCount,
-        (tool) => ({ tool, proficient: true }),
+        (tool) => ({ tool, proficient: true })
       ),
     };
   };
@@ -158,18 +154,14 @@ describe('creation matrix', () => {
         classRef: 'srd-5.2.1/cleric',
         speciesRef: 'srd-5.2.1/dwarf',
         backgroundRef: 'srd-5.2.1/acolyte',
-        slots: [
-          { pool: 'spellcasting', level: 1, max: 2 },
-        ],
+        slots: [{ pool: 'spellcasting', level: 1, max: 2 }],
       },
       {
         classRef: 'srd-5.2.1/druid',
         speciesRef: 'srd-5.2.1/elf',
         variantRef: 'srd-5.2.1/elven-lineage-wood-elf',
         backgroundRef: 'srd-5.2.1/sage',
-        slots: [
-          { pool: 'spellcasting', level: 1, max: 2 },
-        ],
+        slots: [{ pool: 'spellcasting', level: 1, max: 2 }],
       },
       {
         classRef: 'srd-5.2.1/warlock',
@@ -182,9 +174,7 @@ describe('creation matrix', () => {
         classRef: 'srd-5.2.1/wizard',
         speciesRef: 'srd-5.2.1/human',
         backgroundRef: 'srd-5.2.1/sage',
-        slots: [
-          { pool: 'spellcasting', level: 1, max: 2 },
-        ],
+        slots: [{ pool: 'spellcasting', level: 1, max: 2 }],
       },
     ];
 
@@ -199,9 +189,26 @@ describe('creation matrix', () => {
   it('gives Paladin and Ranger their class table slots at every level', async () => {
     // Slots per spell level 1-5, by class level. The two classes share a table.
     const table = [
-      [2], [2], [3], [3], [4, 2], [4, 2], [4, 3], [4, 3], [4, 3, 2], [4, 3, 2],
-      [4, 3, 3], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 2],
-      [4, 3, 3, 3, 1], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2], [4, 3, 3, 3, 2],
+      [2],
+      [2],
+      [3],
+      [3],
+      [4, 2],
+      [4, 2],
+      [4, 3],
+      [4, 3],
+      [4, 3, 2],
+      [4, 3, 2],
+      [4, 3, 3],
+      [4, 3, 3],
+      [4, 3, 3, 1],
+      [4, 3, 3, 1],
+      [4, 3, 3, 2],
+      [4, 3, 3, 2],
+      [4, 3, 3, 3, 1],
+      [4, 3, 3, 3, 1],
+      [4, 3, 3, 3, 2],
+      [4, 3, 3, 3, 2],
     ];
 
     for (const classRef of ['srd-5.2.1/paladin', 'srd-5.2.1/ranger']) {
@@ -213,13 +220,13 @@ describe('creation matrix', () => {
       for (const [index, counts] of table.entries()) {
         const level = index + 1;
         await save(
-          topUpPicks({ ...character, classes: [{ class: classRef, level, subclass: null }] }),
+          topUpPicks({ ...character, classes: [{ class: classRef, level, subclass: null }] })
         );
 
         const sheet = await loadSheet(port, character.uuid);
 
         expect(sheet?.spellSlotMax, `${classRef} ${level}`).toEqual(
-          counts.map((max, slot) => ({ pool: 'spellcasting', level: slot + 1, max })),
+          counts.map((max, slot) => ({ pool: 'spellcasting', level: slot + 1, max }))
         );
       }
     }
@@ -245,13 +252,13 @@ describe('creation matrix', () => {
             { class: row.halfClass, level: row.halfLevel, subclass: null },
             { class: 'srd-5.2.1/sorcerer', level: row.sorcererLevel, subclass: null },
           ],
-        }),
+        })
       );
 
       const sheet = await loadSheet(port, character.uuid);
 
       expect(sheet?.spellSlotMax, row.halfClass).toEqual(
-        row.slots.map((max, slot) => ({ pool: 'spellcasting', level: slot + 1, max })),
+        row.slots.map((max, slot) => ({ pool: 'spellcasting', level: slot + 1, max }))
       );
     }
   });

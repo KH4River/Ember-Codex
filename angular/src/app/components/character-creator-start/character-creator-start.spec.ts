@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
-import { CharacterCreatorStart, type CreationMode } from './character-creator-start';
+import type { CreationMode } from '@/characters/creationSummary';
+import { CharacterCreatorStart } from './character-creator-start';
 
 describe('CharacterCreatorStart', () => {
   const create = async (hasPremades = true) => {

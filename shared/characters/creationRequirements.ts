@@ -1,0 +1,131 @@
+import type { AbilityCode } from '../models/ContentPack';
+import {
+  ABILITY_CODES,
+  type Character,
+  type CharacterBackgroundAsi,
+  type CharacterClass,
+} from '../models/Character';
+import { abilityScoreProblems } from './abilityScores';
+import {
+  classChoiceFor,
+  featureScopes,
+  proficiencyPlanFor,
+  spellOptionsFor,
+  subclassChoiceFor,
+  totalLevel,
+  type Translate,
+} from './creationSources';
+import type { CreationSheet } from './creationSummary';
+import { effectiveAbilityScore } from './derive';
+import { equipmentProblems } from './equipment';
+import { featureChoiceProblems, featureChoiceProjections } from './featureChoices';
+import { buildGrantPlan, grantPlanProblems } from './grants';
+import { multiclassRequirementProblems } from './multiclass';
+import { proficiencyProblems } from './proficiencies';
+import { buildSpellPlan, spellContentProblems, spellPlanProblems } from './spells';
+
+/** Findings that do not stop a save under the default rules. A player who
+ *  wants a rules-clean character turns strict rules on, which blocks them. */
+export function softFindings(sheet: CreationSheet, t: Translate): string[] {
+  const scopes = featureScopes(sheet, sheet.character);
+  return [
+    ...featureChoiceProblems(sheet.character, scopes, t).warnings,
+    ...equipmentProblems(sheet.character, sheet.content, t),
+  ];
+}
+
+export function missingRequirements(sheet: CreationSheet, t: Translate): string[] {
+  const { character, rules } = sheet;
+  const problems = [
+    ...basics(character, t),
+    ...abilityScoreProblems(character, rules.abilityMethod, t),
+    ...subclassProblems(sheet, t),
+    ...proficiencyProblems(
+      proficiencyPlanFor(sheet, character),
+      character,
+      featureChoiceProjections(character.featureChoices),
+      t
+    ),
+    ...grantPlanProblems(
+      buildGrantPlan(character.classes, sheet.classes),
+      character.grantPicks,
+      character.asiBonuses,
+      true,
+      t
+    ),
+    ...spellProblems(sheet, t),
+    ...multiclassRequirementProblems(
+      character.classes,
+      sheet.classes,
+      abilityScores(character),
+      rules.obeyMulticlassRequirements,
+      t
+    ),
+  ];
+  if (rules.strictRules) problems.push(...softFindings(sheet, t));
+  return problems;
+}
+
+function basics(character: Character, t: Translate): string[] {
+  const problems: string[] = [];
+  if (character.name.trim() === '') problems.push(t({ key: 'problem.missing.name' }));
+  if (character.species.trim() === '') problems.push(t({ key: 'problem.missing.species' }));
+  if (character.background.trim() === '') {
+    problems.push(t({ key: 'problem.missing.background' }));
+  }
+  if (character.classes.length === 0) problems.push(t({ key: 'problem.missing.class' }));
+  if (totalLevel(character) > 20) problems.push(t({ key: 'problem.missing.totalLevel' }));
+  if (!legalBackgroundAsi(character.backgroundAsi)) {
+    problems.push(t({ key: 'problem.missing.backgroundAsi' }));
+  }
+  return problems;
+}
+
+/** The 2024 shapes: +2/+1 on two different abilities, or +1/+1/+1 on three. */
+function legalBackgroundAsi(rows: readonly CharacterBackgroundAsi[]): boolean {
+  const abilities = new Set(rows.map((row) => row.ability));
+  if (abilities.size !== rows.length) return false;
+  if (rows.length === 2) {
+    return rows.some((row) => row.bonus === 2) && rows.some((row) => row.bonus === 1);
+  }
+  if (rows.length === 3) return rows.every((row) => row.bonus === 1);
+  return false;
+}
+
+/** A class that has opened its subclass by this level requires one. */
+function subclassProblems(sheet: CreationSheet, t: Translate): string[] {
+  return sheet.character.classes
+    .filter((entry) => needsSubclass(sheet, entry))
+    .map(() => t({ key: 'problem.missing.subclass' }));
+}
+
+function needsSubclass(sheet: CreationSheet, entry: CharacterClass): boolean {
+  const choice = classChoiceFor(sheet, entry.class);
+  if (choice === undefined || choice.subclasses.length === 0) return false;
+  const unlock = Math.min(...choice.subclasses.map((subclass) => subclass.unlockLevel));
+  return entry.level >= unlock && entry.subclass === null;
+}
+
+function spellProblems(sheet: CreationSheet, t: Translate): string[] {
+  const { spells, cantrips } = sheet.character;
+  const problems: string[] = [];
+  for (const entry of sheet.character.classes) {
+    const choice = classChoiceFor(sheet, entry.class);
+    if (choice === undefined) continue;
+    const plan = buildSpellPlan(choice, entry.level, subclassChoiceFor(sheet, entry));
+    const options = spellOptionsFor(sheet, entry);
+    problems.push(
+      ...spellPlanProblems(plan, spells, cantrips, choice.ref, t),
+      ...spellContentProblems(plan, spells, cantrips, choice.ref, options, t)
+    );
+  }
+  return problems;
+}
+
+function abilityScores(character: Character): Record<AbilityCode, number> {
+  const scores = {} as Record<AbilityCode, number>;
+  for (const ability of ABILITY_CODES) {
+    scores[ability] = effectiveAbilityScore(character, ability);
+  }
+  return scores;
+}

@@ -367,18 +367,10 @@
 
       <footer class="action-bar">
         <div class="action-status">
-          @if (!hasContent()) {
-            <span class="muted">{{ locale.t({ key: 'creation.installBeforeSave' }) }}</span>
-          } @else if (!canSave()) {
-            <span class="muted">
-              {{ locale.t({ key: 'creation.stillNeeded', values: { missing: missing().join(', ') } }) }}
-            </span>
-          } @else if (softFindings().length > 0) {
-            <span class="muted">
-              {{ locale.t({ key: 'creation.unresolved', values: { missing: softFindings().join(', ') } }) }}
-            </span>
+          @if (footer().kind === 'ready') {
+            <span class="ready">{{ footer().text }}</span>
           } @else {
-            <span class="ready">{{ locale.t({ key: 'creation.ready' }) }}</span>
+            <span class="muted">{{ footer().text }}</span>
           }
         </div>
 

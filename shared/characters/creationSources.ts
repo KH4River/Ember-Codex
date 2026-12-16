@@ -5,12 +5,16 @@ import type {
   ClassOptions,
   CreationContent,
   FeatureDetail,
+  ProficiencyPlan,
   SpeciesDetail,
+  SpellChoice,
   SubclassChoice,
 } from '../models/Character';
 import type { MessageRef } from '../i18n/messages';
 import { proficiencyBonusFor } from './derive';
 import type { FeatureScope } from './featureChoices';
+import { buildProficiencyPlanFor } from './proficiencies';
+import { optionsWithSubclassSpells } from './spells';
 
 export type Translate = (message: MessageRef) => string;
 
@@ -61,6 +65,43 @@ export function subclassChoiceFor(
 
 export function totalLevel(character: Character): number {
   return character.classes.reduce((sum, entry) => sum + entry.level, 0);
+}
+
+export function chosenSubclasses(sources: CreationSources, character: Character): SubclassChoice[] {
+  return character.classes
+    .map((entry) => subclassChoiceFor(sources, entry))
+    .filter((choice): choice is SubclassChoice => choice !== undefined);
+}
+
+export function proficiencyPlanFor(
+  sources: CreationSources,
+  character: Character
+): ProficiencyPlan {
+  const background = sources.content.backgrounds.find(
+    (entry) => entry.ref === character.background
+  );
+  const classes = character.classes
+    .map((entry) => classChoiceFor(sources, entry.class))
+    .filter((choice): choice is ClassChoice => choice !== undefined);
+  return buildProficiencyPlanFor(background, classes, chosenSubclasses(sources, character));
+}
+
+/** The class list, the subclass's, and the lists its prepared pool opens. */
+export function spellOptionsFor(sources: CreationSources, entry: CharacterClass): ClassOptions {
+  const options = optionsWithSubclassSpells(
+    sources.classOptions[entry.class] ?? emptyClassOptions(),
+    subclassChoiceFor(sources, entry)
+  );
+  const pools = (options.preparedPool ?? []).filter((pool) => pool.level <= entry.level);
+  if (pools.length === 0) return options;
+  const byRef = new Map<string, SpellChoice>();
+  for (const spell of options.spells) byRef.set(spell.ref, spell);
+  for (const pool of pools) {
+    for (const spell of (sources.classOptions[pool.classRef] ?? emptyClassOptions()).spells) {
+      if (!byRef.has(spell.ref)) byRef.set(spell.ref, spell);
+    }
+  }
+  return { ...options, spells: [...byRef.values()] };
 }
 
 /** The class's and its chosen subclass's features up to the class level. */

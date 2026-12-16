@@ -19,58 +19,42 @@ import {
 import { CharacterCreatorRules } from '@/components/character-creator-rules/character-creator-rules';
 import { CharacterCreatorSpecies, type SpeciesSelection } from '@/components/character-creator-species/character-creator-species';
 import { CharacterCreatorSpells, type SpellSelection } from '@/components/character-creator-spells/character-creator-spells';
-import { CharacterCreatorStart, type CreationMode } from '@/components/character-creator-start/character-creator-start';
+import { CharacterCreatorStart } from '@/components/character-creator-start/character-creator-start';
 import { CharacterCreatorSummary } from '@/components/character-creator-summary/character-creator-summary';
 import { CharactersService } from '@/characters/characters.service';
-import type { MessageKey } from '@/i18n/en';
 import { LocaleService } from '../../locale/locale.service';
 import {
   CharacterDraftService,
   type CharacterDraft,
 } from '@/characters/character-draft.service';
-import { abilityScoreProblems, type RandomSource } from '@/characters/abilityScores';
+import type { RandomSource } from '@/characters/abilityScores';
 import * as changes from '@/characters/creationChanges';
 import type { CreationEdit, EquipmentState } from '@/characters/creationChanges';
+import { missingRequirements, softFindings } from '@/characters/creationRequirements';
+import { initialRules, rulesOf, withRules } from '@/characters/creationRules';
 import * as reads from '@/characters/creationSources';
+import {
+  derivedHp,
+  draftName,
+  footerStatus,
+  hasContent,
+  identityLine,
+  modeLabel,
+  saveLabel,
+  type CreationMode,
+  type CreationSheet,
+} from '@/characters/creationSummary';
 import { projectChoices } from '@/characters/creationSync';
-import {
-  derivedHpMaxForClasses,
-  effectiveAbilityScore,
-  proficiencyBonusFor,
-} from '@/characters/derive';
+import { proficiencyBonusFor } from '@/characters/derive';
 import { emptyCharacter } from '@/characters/emptyCharacter';
-import {
-  backgroundPackages,
-  classPackages,
-  equipmentProblems,
-} from '@/characters/equipment';
-import {
-  featureChoiceProblems,
-  featureChoiceProjections,
-  type FeatureScope,
-} from '@/characters/featureChoices';
-import {
-  buildGrantPlan,
-  grantPlanProblems,
-  type GrantSelection,
-} from '@/characters/grants';
-import { classPrereqText, multiclassRequirementProblems } from '@/characters/multiclass';
-import type { MessageRef } from '@/i18n/messages';
+import { backgroundPackages, classPackages } from '@/characters/equipment';
+import { featureChoiceProjections, type FeatureScope } from '@/characters/featureChoices';
+import type { GrantSelection } from '@/characters/grants';
+import { classPrereqText } from '@/characters/multiclass';
 import { originFeatPool } from '@/characters/originFeats';
-import {
-  buildProficiencyPlanFor,
-  proficiencyProblems,
-} from '@/characters/proficiencies';
 import { quickBuildCharacter } from '@/characters/quickBuild';
+import { buildSpellPlan, spellbookPicks } from '@/characters/spells';
 import {
-  buildSpellPlan,
-  optionsWithSubclassSpells,
-  spellContentProblems,
-  spellPlanProblems,
-  spellbookPicks,
-} from '@/characters/spells';
-import {
-  ABILITY_CODES,
   type AbilityMethod,
   type Character,
   type CharacterAbility,
@@ -165,40 +149,22 @@ export class CharacterCreationPage implements OnInit {
     };
   });
 
-  readonly identity = computed(() => {
-    const character = this.character();
-    const species = this.origins().species.find((entry) => entry.ref === character.species);
-    const background = this.origins().backgrounds.find(
-      (entry) => entry.ref === character.background,
-    );
-    const parts: string[] = [];
-    if (species !== undefined) parts.push(species.name);
-    if (background !== undefined) parts.push(background.name);
-    const classParts: string[] = [];
-    for (const entry of character.classes) {
-      const choice = this.classChoiceFor(entry.class);
-      if (choice !== undefined) classParts.push(`${choice.name} ${entry.level}`);
-    }
-    if (classParts.length > 0) parts.push(classParts.join(' / '));
-    return parts.join(' · ');
-  });
+  /** The character on screen with what is installed for it. */
+  private readonly sheet = computed<CreationSheet>(() => ({
+    ...this.context(),
+    character: this.character(),
+    rules: this.creationRules(),
+    origins: this.origins(),
+  }));
+
+  readonly identity = computed(() => identityLine(this.sheet()));
 
   readonly totalLevel = computed(() => reads.totalLevel(this.character()));
 
   /** A feat choice can count its picks by this. */
   readonly proficiencyBonus = computed(() => proficiencyBonusFor(this.totalLevel()));
 
-  /** 2024: the first class die plus CON, then the fixed value for every other
-   *  class level, including all levels of a second class. */
-  readonly derivedHp = computed(() => {
-    const levels: { hitDie: number; level: number }[] = [];
-    for (const entry of this.character().classes) {
-      const choice = this.classChoiceFor(entry.class);
-      if (choice === undefined) return null;
-      levels.push({ hitDie: choice.hitDie, level: entry.level });
-    }
-    return derivedHpMaxForClasses(this.character(), levels);
-  });
+  readonly derivedHp = computed(() => derivedHp(this.sheet()));
 
   readonly backgroundAbilities = computed<AbilityCode[]>(() => {
     const background = this.character().background;
@@ -260,27 +226,12 @@ export class CharacterCreationPage implements OnInit {
   );
 
   readonly proficiencyPlan = computed(() =>
-    buildProficiencyPlanFor(
-      this.backgroundDetail(),
-      this.character()
-        .classes.map((entry) => this.classChoiceFor(entry.class))
-        .filter((choice): choice is ClassChoice => choice !== undefined),
-      this.subclassChoices(),
-    ),
+    reads.proficiencyPlanFor(this.context(), this.character()),
   );
 
   /** Features whose choices the character must answer. */
   readonly featureScopes = computed<FeatureScope[]>(() =>
     reads.featureScopes(this.context(), this.character()),
-  );
-
-  readonly featureWarnings = computed(
-    () =>
-      featureChoiceProblems(
-        this.character(),
-        this.featureScopes(),
-        (message) => this.locale.t(message),
-      ).warnings,
   );
 
   /** Skills and tools a feature choice owns. The Details step shows them
@@ -292,95 +243,13 @@ export class CharacterCreationPage implements OnInit {
     ),
   );
 
-  readonly grantPlan = computed(() =>
-    buildGrantPlan(this.character().classes, this.classes()),
-  );
-
-  readonly grantProblems = computed(() =>
-    grantPlanProblems(
-      this.grantPlan(),
-      this.character().grantPicks,
-      this.character().asiBonuses,
-      true,
-      (message) => this.locale.t(message),
-    ),
-  );
-
-  readonly spellProblems = computed(() => {
-    const character = this.character();
-    const problems: string[] = [];
-    for (const entry of character.classes) {
-      const choice = this.classChoiceFor(entry.class);
-      if (choice === undefined) continue;
-      const subclass = this.subclassChoiceFor(entry);
-      const plan = buildSpellPlan(choice, entry.level, subclass);
-      problems.push(
-        ...spellPlanProblems(
-          plan,
-          character.spells,
-          character.cantrips,
-          choice.ref,
-          (message) => this.locale.t(message),
-        ),
-        ...spellContentProblems(
-          plan,
-          character.spells,
-          character.cantrips,
-          choice.ref,
-          this.spellOptionsFor(entry),
-          (message) => this.locale.t(message),
-        ),
-      );
-    }
-    return problems;
-  });
-
-  readonly subclassProblems = computed(() => {
-    const problems: string[] = [];
-    for (const entry of this.character().classes) {
-      problems.push(
-        ...subclassRequirement(
-          entry.level,
-          this.classChoiceFor(entry.class),
-          entry.subclass,
-        ),
-      );
-    }
-    return problems;
-  });
-
-  readonly abilityScores = computed<Record<AbilityCode, number>>(() => {
-    const character = this.character();
-    const scores = {} as Record<AbilityCode, number>;
-    for (const ability of ABILITY_CODES) {
-      scores[ability] = effectiveAbilityScore(character, ability);
-    }
-    return scores;
-  });
-
-  readonly multiclassProblems = computed(() =>
-    multiclassRequirementProblems(
-      this.character().classes,
-      this.classes(),
-      this.abilityScores(),
-      this.creationRules().obeyMulticlassRequirements,
-      (message) => this.locale.t(message),
-    ),
-  );
-
   readonly canAddClass = computed(
     () =>
       this.character().classes.length < this.classes().length &&
       this.totalLevel() < 20,
   );
 
-  /** The creation page cannot offer a choice until a pack supplies the rows. */
-  readonly hasContent = computed(
-    () =>
-      this.origins().species.length > 0 &&
-      this.origins().backgrounds.length > 0 &&
-      this.classes().length > 0,
-  );
+  readonly hasContent = computed(() => hasContent(this.sheet()));
 
   /** The edit route has a stored character and skips the starting-point step. */
   readonly isNew = computed(() => {
@@ -405,64 +274,32 @@ export class CharacterCreationPage implements OnInit {
   );
 
   draftName(character: Character): string {
-    if (character.name !== '') return character.name;
-    return this.locale.t({ key: 'creation.draft.unnamed' });
+    return draftName(character, (message) => this.locale.t(message));
   }
 
-  readonly modeLabel = computed(() => {
-    const mode = this.mode();
-    if (mode === null) return '';
-    return this.locale.t({ key: MODE_LABELS[mode] });
-  });
+  readonly modeLabel = computed(() =>
+    modeLabel(this.mode(), (message) => this.locale.t(message)),
+  );
 
-  /** Findings that do not stop a save under the default rules. A player who
-   *  wants a rules-clean character turns strict rules on, which blocks them. */
-  readonly softFindings = computed(() => [
-    ...this.featureWarnings(),
-    ...equipmentProblems(
-      this.character(),
-      this.content(),
-      (message) => this.locale.t(message),
-    ),
-  ]);
+  readonly softFindings = computed(() =>
+    softFindings(this.sheet(), (message) => this.locale.t(message)),
+  );
 
-  readonly missing = computed(() => {
-    const problems = [
-      ...missingRequirements(
-        this.character(),
-        this.creationRules().abilityMethod,
-        this.totalLevel(),
-        (message) => this.locale.t(message),
-      ),
-      ...this.subclassProblems(),
-      ...proficiencyProblems(
-        this.proficiencyPlan(),
-        this.character(),
-        featureChoiceProjections(this.character().featureChoices),
-        (message) => this.locale.t(message),
-      ),
-      ...this.grantProblems(),
-      ...this.spellProblems(),
-      ...this.multiclassProblems(),
-    ];
-    if (this.creationRules().strictRules) {
-      problems.push(...this.softFindings());
-    }
-    return problems;
-  });
+  readonly missing = computed(() =>
+    missingRequirements(this.sheet(), (message) => this.locale.t(message)),
+  );
 
-  /** The button names what the player is about to accept. */
-  readonly saveLabel = computed(() => {
-    if (this.softFindings().length === 0) {
-      return this.locale.t({ key: 'creation.save' });
-    }
-    return this.locale.t({ key: 'creation.saveUnresolved' });
-  });
+  readonly footer = computed(() =>
+    footerStatus(this.sheet(), (message) => this.locale.t(message)),
+  );
 
-  readonly saveButtonLabel = computed(() => {
-    if (this.busy()) return this.locale.t({ key: 'creation.saving' });
-    return this.saveLabel();
-  });
+  readonly saveLabel = computed(() =>
+    saveLabel(this.softFindings(), false, (message) => this.locale.t(message)),
+  );
+
+  readonly saveButtonLabel = computed(() =>
+    saveLabel(this.softFindings(), this.busy(), (message) => this.locale.t(message)),
+  );
 
   /** The save button is a promise the page can keep: it appears only when the
    *  character has every row the schema requires. */
@@ -575,30 +412,8 @@ export class CharacterCreationPage implements OnInit {
     );
   }
 
-  /** The class list plus the subclass's own list, so a Fighter/Eldritch Knight
-   *  sees its subclass spells beside the class ones. A class whose prepared
-   *  pool opens at this level (the 2024 Bard) also sees those classes' lists. */
   spellOptionsFor(entry: CharacterClass): ClassOptions {
-    const options = optionsWithSubclassSpells(
-      this.optionsFor(entry.class),
-      this.subclassChoiceFor(entry),
-    );
-    return this.withPreparedPool(options, entry);
-  }
-
-  /** Adds the spells of every class list the prepared pool opens at this
-   *  class level, deduplicated by ref. */
-  withPreparedPool(options: ClassOptions, entry: CharacterClass): ClassOptions {
-    const pools = (options.preparedPool ?? []).filter((pool) => pool.level <= entry.level);
-    if (pools.length === 0) return options;
-    const byRef = new Map<string, SpellChoice>();
-    for (const spell of options.spells) byRef.set(spell.ref, spell);
-    for (const pool of pools) {
-      for (const spell of this.optionsFor(pool.classRef).spells) {
-        if (!byRef.has(spell.ref)) byRef.set(spell.ref, spell);
-      }
-    }
-    return { ...options, spells: [...byRef.values()] };
+    return reads.spellOptionsFor(this.context(), entry);
   }
 
   /** The spells a class feature choice may name: any class spell at or below
@@ -1037,109 +852,10 @@ export class CharacterCreationPage implements OnInit {
   }
 }
 
-function initialRules(): CharacterCreationRules {
-  return {
-    levelingType: 'xp',
-    hpType: 'fixed',
-    ignoreCoinWeight: true,
-    obeyMulticlassRequirements: false,
-    abilityMethod: 'manual',
-    strictRules: false,
-    allowCustomEquipment: false,
-  };
-}
-
-const MODE_LABELS: Record<CreationMode, MessageKey> = {
-  'step-by-step': 'creation.mode.step',
-  'quick-build': 'creation.mode.quick',
-  premade: 'creation.mode.premade',
-};
-
 /** A new character: the placeholder image the creator has always shown, six
  *  ability rows and empty lists for every step that has not run yet. */
 function initialCharacter(): Character {
   return emptyCharacter(crypto.randomUUID());
-}
-
-/** The rules screen carries the levelling choice; the character stores it as
- *  an XP total, with NULL meaning milestone. */
-function withRules(character: Character, rules: CharacterCreationRules): Character {
-  return {
-    ...character,
-    rules: {
-      hpType: rules.hpType,
-      hpRollL1: rules.hpRollL1 ?? null,
-      ignoreCoinWeight: rules.ignoreCoinWeight,
-      obeyMulticlassRequirements: rules.obeyMulticlassRequirements,
-      abilityMethod: rules.abilityMethod,
-      strictRules: rules.strictRules,
-      allowCustomEquipment: rules.allowCustomEquipment,
-      armourClassOverride: rules.armourClassOverride ?? null,
-      speedOverride: rules.speedOverride ?? null,
-    },
-    experiencePoints: rules.levelingType === 'xp' ? (character.experiencePoints ?? 0) : null,
-  };
-}
-
-function rulesOf(character: Character): CharacterCreationRules {
-  return {
-    levelingType: character.experiencePoints === null ? 'milestone' : 'xp',
-    hpType: character.rules.hpType,
-    hpRollL1: character.rules.hpRollL1 ?? undefined,
-    ignoreCoinWeight: character.rules.ignoreCoinWeight,
-    obeyMulticlassRequirements: character.rules.obeyMulticlassRequirements,
-    abilityMethod: character.rules.abilityMethod,
-    strictRules: character.rules.strictRules,
-    allowCustomEquipment: character.rules.allowCustomEquipment,
-    armourClassOverride: character.rules.armourClassOverride ?? undefined,
-    speedOverride: character.rules.speedOverride ?? undefined,
-  };
-}
-
-type Translate = (message: MessageRef) => string;
-
-function missingRequirements(
-  character: Character,
-  method: AbilityMethod,
-  totalLevel: number,
-  t: Translate,
-): string[] {
-  const problems: string[] = [];
-  if (character.name.trim() === '') problems.push(t({ key: 'problem.missing.name' }));
-  if (character.species.trim() === '') problems.push(t({ key: 'problem.missing.species' }));
-  if (character.background.trim() === '') {
-    problems.push(t({ key: 'problem.missing.background' }));
-  }
-  if (character.classes.length === 0) problems.push(t({ key: 'problem.missing.class' }));
-  if (totalLevel > 20) problems.push(t({ key: 'problem.missing.totalLevel' }));
-  if (!legalBackgroundAsi(character.backgroundAsi)) {
-    problems.push(t({ key: 'problem.missing.backgroundAsi' }));
-  }
-  problems.push(...abilityScoreProblems(character, method, t));
-  return problems;
-}
-
-/** The 2024 shapes: +2/+1 on two different abilities, or +1/+1/+1 on three. */
-function legalBackgroundAsi(rows: readonly CharacterBackgroundAsi[]): boolean {
-  const abilities = new Set(rows.map((row) => row.ability));
-  if (abilities.size !== rows.length) return false;
-  if (rows.length === 2) {
-    return rows.some((row) => row.bonus === 2) && rows.some((row) => row.bonus === 1);
-  }
-  if (rows.length === 3) return rows.every((row) => row.bonus === 1);
-  return false;
-}
-
-/** A class that has opened its subclass by this level requires one. */
-function subclassRequirement(
-  level: number,
-  classChoice: ClassChoice | undefined,
-  subclass: string | null,
-): string[] {
-  if (classChoice === undefined || classChoice.subclasses.length === 0) return [];
-  const unlock = Math.min(...classChoice.subclasses.map((entry) => entry.unlockLevel));
-  if (level >= unlock && subclass === null) return ['a subclass'];
-  return [];
 }
 
 function errorMessage(error: unknown, fallback: string): string {

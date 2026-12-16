@@ -7,14 +7,13 @@ import type {
   CharacterSkill,
   CharacterSpell,
   CharacterTool,
-  ClassChoice,
-  ProficiencyPlan,
-  SubclassChoice,
 } from '../models/Character';
 import {
+  chosenSubclasses,
   classChoiceFor,
   featureScopes,
   featuresForClass,
+  proficiencyPlanFor,
   subclassChoiceFor,
   type CreationContext,
   type CreationSources,
@@ -27,7 +26,7 @@ import {
   type FeatureSpellPick,
 } from './featureChoices';
 import { buildGrantPlan, syncGrants } from './grants';
-import { buildProficiencyPlanFor, syncProficiencies } from './proficiencies';
+import { syncProficiencies } from './proficiencies';
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
@@ -76,7 +75,7 @@ export function projectChoices(
     return projectChoices({ ...character, featureChoices: orphaned }, previous, sources);
   }
 
-  const plan = proficiencyPlan(character, sources);
+  const plan = proficiencyPlanFor(sources, character);
   const skills = gone(before.skills, after.skills);
   const tools = gone(before.tools, after.tools);
   for (const granted of plan.grantedSkills) skills.delete(granted.ref);
@@ -175,7 +174,7 @@ function spellLevel(
     const choice = options.spells.find((entry) => entry.ref === spell);
     if (choice !== undefined) return choice.level;
   }
-  for (const subclass of chosenSubclasses(character, sources)) {
+  for (const subclass of chosenSubclasses(sources, character)) {
     const choice = subclass.spells.find((entry) => entry.ref === spell);
     if (choice !== undefined) return choice.level;
   }
@@ -232,28 +231,12 @@ function withSyncedSpells(character: Character, sources: CreationSources): Chara
  *  allow. */
 function withSyncedProficiencies(character: Character, sources: CreationSources): Character {
   const synced = syncProficiencies(
-    proficiencyPlan(character, sources),
+    proficiencyPlanFor(sources, character),
     character.skills,
     character.tools,
     featureChoiceProjections(character.featureChoices)
   );
   return { ...character, ...synced };
-}
-
-function proficiencyPlan(character: Character, sources: CreationSources): ProficiencyPlan {
-  const background = sources.content.backgrounds.find(
-    (entry) => entry.ref === character.background
-  );
-  const classes = character.classes
-    .map((entry) => classChoiceFor(sources, entry.class))
-    .filter((choice): choice is ClassChoice => choice !== undefined);
-  return buildProficiencyPlanFor(background, classes, chosenSubclasses(character, sources));
-}
-
-function chosenSubclasses(character: Character, sources: CreationSources): SubclassChoice[] {
-  return character.classes
-    .map((entry) => subclassChoiceFor(sources, entry))
-    .filter((choice): choice is SubclassChoice => choice !== undefined);
 }
 
 function mergeSkills(

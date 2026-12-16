@@ -284,25 +284,6 @@ describe('CharacterCreationPage', () => {
     expect(component.saveLabel()).toBe('Save with unresolved choices');
   });
 
-  it('keeps a soft finding out of the blockers until strict rules are on', async () => {
-    component.character.update((character) => ({
-      ...character,
-      startingOptions: ['test/missing-kit'],
-    }));
-    await fixture.whenStable();
-
-    expect(component.missing()).not.toContain(
-      'the starting package "test/missing-kit" is not installed',
-    );
-
-    component.creationRules.update((rules) => ({ ...rules, strictRules: true }));
-    await fixture.whenStable();
-
-    expect(component.missing()).toContain(
-      'the starting package "test/missing-kit" is not installed',
-    );
-  });
-
   it('labels a clean save plainly', () => {
     expect(component.saveLabel()).toBe('Save character');
   });

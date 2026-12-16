@@ -687,6 +687,7 @@ export const EN = {
   'problem.missing.species': 'a species',
   'problem.missing.background': 'a background',
   'problem.missing.class': 'a class',
+  'problem.missing.subclass': 'a subclass',
   'problem.missing.totalLevel': 'a total level of 20 or less',
   'problem.missing.backgroundAsi': 'a legal background bonus (+2/+1 or +1/+1/+1)',
   'problem.choice.detached':

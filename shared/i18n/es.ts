@@ -687,6 +687,7 @@ export const ES = {
   'problem.missing.species': 'una especie',
   'problem.missing.background': 'un trasfondo',
   'problem.missing.class': 'una clase',
+  'problem.missing.subclass': 'una subclase',
   'problem.missing.totalLevel': 'un nivel total de 20 o menos',
   'problem.missing.backgroundAsi': 'un bonificador de trasfondo legal (+2/+1 o +1/+1/+1)',
   'problem.choice.detached':
