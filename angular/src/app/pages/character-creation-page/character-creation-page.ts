@@ -24,6 +24,7 @@ import { CharacterDraftService } from '@/characters/character-draft.service';
 import * as changes from '@/characters/creationChanges';
 import type { CreationEdit, EquipmentState } from '@/characters/creationChanges';
 import { missingRequirements, softFindings } from '@/characters/creationRequirements';
+import * as pools from '@/characters/creationPools';
 import * as reads from '@/characters/creationSources';
 import {
   derivedHp,
@@ -37,14 +38,12 @@ import {
 } from '@/characters/creationSummary';
 import { proficiencyBonusFor } from '@/characters/derive';
 import { backgroundPackages, classPackages } from '@/characters/equipment';
-import { featureChoiceProjections, type FeatureScope } from '@/characters/featureChoices';
+import type { FeatureScope } from '@/characters/featureChoices';
 import type { GrantSelection } from '@/characters/grants';
 import type { SpeciesSelection } from '@/characters/creationSpecies';
-import { classPrereqText } from '@/characters/multiclass';
-import { originFeatPool } from '@/characters/originFeats';
 import type { QuickBuildChoice } from '@/characters/quickBuild';
 import { createCreationStore } from '@/characters/creationStore';
-import { buildSpellPlan, spellbookPicks, type SpellSelection } from '@/characters/spells';
+import type { SpellSelection } from '@/characters/spells';
 import {
   type AbilityMethod,
   type Character,
@@ -63,7 +62,6 @@ import {
   type ClassChoice,
   type ClassOptions,
   type FeatureDetail,
-  type GrantedSpellChoice,
   type PremadeChoice,
   type SpellChoice,
   type SubclassChoice,
@@ -179,18 +177,9 @@ export class CharacterCreationPage {
     backgroundPackages(this.content(), this.character()),
   );
 
-  /** An empty background pool means "an Origin feat of your choice", so the
-   *  category list becomes the pool. A feat the species trait already granted
-   *  is not offered again. */
-  readonly originFeatChoices = computed(() => {
-    const taken = new Set(this.speciesOriginFeatRefs());
-    const current = this.character().originFeats.find(
-      (entry) => entry.origin === 'background',
-    )?.feat;
-    return originFeatPool(this.backgroundDetail(), this.content().originFeats).filter(
-      (feat) => !taken.has(feat.ref) || feat.ref === current,
-    );
-  });
+  readonly originFeatChoices = computed(() =>
+    pools.offeredOriginFeats(this.state(), this.character()),
+  );
 
   readonly backgroundOriginFeatRefs = computed(() =>
     this.character()
@@ -219,13 +208,8 @@ export class CharacterCreationPage {
     reads.featureScopes(this.state(), this.character()),
   );
 
-  /** Skills and tools a feature choice owns. The Details step shows them
-   *  separately from the class pool instead of calling them unoffered. */
   readonly ownedProficiencies = computed(() =>
-    featureChoiceProjections(
-      this.character().featureChoices,
-      this.featureScopes().map((scope) => scope.feature),
-    ),
+    pools.ownedProficiencies(this.state(), this.character()),
   );
 
   readonly canAddClass = computed(
@@ -317,116 +301,44 @@ export class CharacterCreationPage {
     return reads.classTextFor(this.state(), entry);
   }
 
-  /** Species traits plus the chosen variant's traits. */
   speciesFeatures(): FeatureDetail[] {
-    const species = this.speciesDetail();
-    if (species === null) return [];
-    const variant = species.variants.find(
-      (entry) => entry.ref === this.character().variant,
-    );
-    return [...species.features, ...(variant?.features ?? [])];
+    return pools.speciesFeatures(this.state(), this.character());
   }
 
   optionsFor(ref: string): ClassOptions {
     return this.state().classOptions[ref] ?? reads.emptyClassOptions();
   }
 
-  /** The classes a row may offer: every class nobody else has chosen. */
   availableClasses(index: number): ClassChoice[] {
-    const chosen = new Set(
-      this.character()
-        .classes.filter((_, at) => at !== index)
-        .map((entry) => entry.class),
-    );
-    return this.classes().filter((entry) => !chosen.has(entry.ref));
+    return pools.availableClasses(this.state(), this.character(), index);
   }
 
-  /** Shown once a second class makes the gate relevant. */
   prereqHint(entry: CharacterClass): string | null {
-    if (this.character().classes.length < 2) return null;
-    const choice = this.classChoiceFor(entry.class);
-    if (choice === undefined || choice.multiclassPrereqs.length === 0) return null;
-    return this.locale.t({
-      key: 'creation.multiclassRequires',
-      values: {
-        requirement: classPrereqText(choice, (message) => this.locale.t(message)),
-      },
-    });
+    return pools.prerequisiteHint(this.state(), this.character(), entry, (message) =>
+      this.locale.t(message),
+    );
   }
 
-  /** A class with no cantrips and no spell slots at this level has no spell
-   *  choices, so its section is left out. A subclass can act as the caster
-   *  (Eldritch Knight) or grant spells outright, which keeps the section in
-   *  place. */
   showsSpells(entry: CharacterClass): boolean {
-    const choice = this.classChoiceFor(entry.class);
-    if (choice === undefined) return false;
-    const subclass = this.subclassChoiceFor(entry);
-    const plan = buildSpellPlan(choice, entry.level, subclass);
-    return (
-      plan.cantripCap > 0 ||
-      plan.maxSpellLevel > 0 ||
-      this.grantedSpellsAt(entry).length > 0
-    );
+    return pools.showsSpells(this.state(), entry);
   }
 
   spellOptionsFor(entry: CharacterClass): ClassOptions {
     return reads.spellOptionsFor(this.state(), entry);
   }
 
-  /** The spells a class feature choice may name: any class spell at or below
-   *  the class's highest slot, cantrips included. A `spellbook` choice is
-   *  narrowed to leveled spells by the picker, because a book holds no cantrip. */
   featureSpellOptionsFor(entry: CharacterClass): SpellChoice[] {
-    const choice = this.classChoiceFor(entry.class);
-    if (choice === undefined) return [];
-    const plan = buildSpellPlan(choice, entry.level, this.subclassChoiceFor(entry));
-    const extra = this.featuresForClass(entry)
-      .filter((feature) => feature.level === null || feature.level <= entry.level)
-      .flatMap((feature) => feature.choices ?? [])
-      .reduce((max, featureChoice) => Math.max(max, featureChoice.maxSpellLevel ?? 0), 0);
-    return this.spellOptionsFor(entry).spells.filter(
-      (spell) => spell.level <= Math.max(plan.maxSpellLevel, extra),
-    );
+    return pools.featureSpellOptions(this.state(), this.character(), entry);
   }
 
-  /** Every installed class's spell list, deduplicated by ref, for a choice
-   *  that crosses classes (Magical Secrets). */
-  readonly allFeatureSpells = computed(() => {
-    const byRef = new Map<string, SpellChoice>();
-    for (const choice of this.classes()) {
-      for (const spell of this.optionsFor(choice.ref).spells) {
-        if (!byRef.has(spell.ref)) byRef.set(spell.ref, spell);
-      }
-    }
-    return [...byRef.values()];
-  });
+  readonly allFeatureSpells = computed(() => pools.allClassSpells(this.state()));
 
-  /** The class's own maximum spell level, the picker's fallback when a choice
-   *  names no band. */
   maxSpellLevelFor(entry: CharacterClass): number {
-    const choice = this.classChoiceFor(entry.class);
-    if (choice === undefined) return 0;
-    return buildSpellPlan(choice, entry.level, this.subclassChoiceFor(entry)).maxSpellLevel;
+    return pools.maxSpellLevelFor(this.state(), entry);
   }
 
-  /** The book the class's picks declare, so the spells step can tell a
-   *  prepared spell apart from one the book does not hold. */
   bookSpellsFor(entry: CharacterClass): string[] {
-    return spellbookPicks(
-      this.character().featureChoices,
-      this.featuresForClass(entry),
-    );
-  }
-
-  /** Spells the chosen subclass grants by this class level. They are always
-   *  available, so they sit beside the pickable list rather than in it. */
-  grantedSpellsAt(entry: CharacterClass): GrantedSpellChoice[] {
-    const subclass = this.subclassChoiceFor(entry);
-    if (subclass === undefined) return [];
-    return subclass.grantedSpells.filter(
-      (spell) => spell.grantLevel === null || spell.grantLevel <= entry.level,
-    );
+    return pools.bookSpellsFor(this.state(), this.character(), entry);
   }
 
   updateBaseData(baseData: CharacterBaseData): void {
