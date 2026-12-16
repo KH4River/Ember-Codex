@@ -2,7 +2,7 @@
   <p class="hint">{{ locale.t({ key: 'homebrew.itemForm.hint' }) }}</p>
 
   <label class="toggle full-toggle">
-    <input type="checkbox" [checked]="full()" (change)="full.set(checkedOf($event))" />
+    <input type="checkbox" [checked]="full()" (change)="setFull(checkedOf($event))" />
     {{ locale.t({ key: 'homebrew.itemForm.full' }) }}
   </label>
 
@@ -13,7 +13,7 @@
         type="text"
         required
         [value]="draft().name"
-        (input)="patch({ name: valueOf($event) })"
+        (input)="edit(edits.patchItem({ name: valueOf($event) }))"
       />
     </label>
     <label class="field wide">
@@ -21,7 +21,7 @@
       <textarea
         rows="2"
         [value]="draft().description ?? ''"
-        (input)="patch({ description: valueOf($event) })"
+        (input)="edit(edits.patchItem({ description: valueOf($event) }))"
       ></textarea>
     </label>
     <label class="field">
@@ -31,7 +31,7 @@
         min="0"
         step="0.5"
         [value]="draft().weight"
-        (input)="patch({ weight: numberOf($event) })"
+        (input)="edit(edits.patchItem({ weight: edits.numberFrom(valueOf($event)) }))"
       />
     </label>
     <label class="field">
@@ -40,7 +40,7 @@
         type="number"
         min="0"
         [value]="draft().costCp"
-        (input)="patch({ costCp: numberOf($event) })"
+        (input)="edit(edits.patchItem({ costCp: edits.numberFrom(valueOf($event)) }))"
       />
     </label>
   </div>
@@ -50,7 +50,7 @@
       <input
         type="checkbox"
         [checked]="draft().requiresAttunement"
-        (change)="patch({ requiresAttunement: checkedOf($event) })"
+        (change)="edit(edits.patchItem({ requiresAttunement: checkedOf($event) }))"
       />
       {{ locale.t({ key: 'homebrew.itemForm.attunement' }) }}
     </label>
@@ -58,7 +58,7 @@
       <input
         type="checkbox"
         [checked]="draft().isMagicalItem === true"
-        (change)="patch({ isMagicalItem: checkedOf($event) })"
+        (change)="edit(edits.patchItem({ isMagicalItem: checkedOf($event) }))"
       />
       {{ locale.t({ key: 'homebrew.itemForm.magical' }) }}
     </label>
@@ -66,7 +66,7 @@
       <input
         type="checkbox"
         [checked]="draft().ammunition === true"
-        (change)="patch({ ammunition: checkedOf($event) })"
+        (change)="edit(edits.patchItem({ ammunition: checkedOf($event) }))"
       />
       {{ locale.t({ key: 'homebrew.itemForm.isAmmunition' }) }}
     </label>
@@ -78,7 +78,7 @@
         <input
           type="checkbox"
           [checked]="draft().weapon !== undefined"
-          (change)="setWeapon(checkedOf($event))"
+          (change)="edit(edits.toggleWeapon(checkedOf($event)))"
         />
         {{ locale.t({ key: 'homebrew.itemForm.weapon' }) }}
       </label>
@@ -89,10 +89,10 @@
           <mat-label>{{ locale.t({ key: 'homebrew.itemForm.category' }) }}</mat-label>
           <mat-select
             [value]="weapon.category"
-            (selectionChange)="patchWeapon({ category: $event.value })"
+            (selectionChange)="edit(edits.patchWeapon({ category: $event.value }))"
           >
             @for (code of formOptions().categories; track code) {
-              <mat-option [value]="code">{{ codeLabel(code) }}</mat-option>
+              <mat-option [value]="code">{{ edits.codeLabel(code) }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -100,7 +100,7 @@
           <mat-label>{{ locale.t({ key: 'homebrew.itemForm.damageType' }) }}</mat-label>
           <mat-select
             [value]="weapon.damageType"
-            (selectionChange)="patchWeapon({ damageType: $event.value })"
+            (selectionChange)="edit(edits.patchWeapon({ damageType: $event.value }))"
           >
             @for (type of formOptions().damageTypes; track type) {
               <mat-option [value]="type">{{ damageLabel(type) }}</mat-option>
@@ -113,7 +113,7 @@
             type="text"
             placeholder="1d8"
             [value]="weapon.damageDice"
-            (input)="patchWeapon({ damageDice: valueOf($event) })"
+            (input)="edit(edits.patchWeapon({ damageDice: valueOf($event) }))"
           />
         </label>
         <label class="field">
@@ -122,18 +122,18 @@
             type="text"
             placeholder="1d10"
             [value]="weapon.versatileDice ?? ''"
-            (input)="patchWeapon({ versatileDice: valueOf($event) || undefined })"
+            (input)="edit(edits.patchWeapon({ versatileDice: valueOf($event) || undefined }))"
           />
         </label>
         <mat-form-field subscriptSizing="dynamic">
           <mat-label>{{ locale.t({ key: 'homebrew.itemForm.mastery' }) }}</mat-label>
           <mat-select
             [value]="weapon.masteryProperty ?? null"
-            (selectionChange)="patchWeapon({ masteryProperty: $event.value ?? undefined })"
+            (selectionChange)="edit(edits.patchWeapon({ masteryProperty: $event.value ?? undefined }))"
           >
             <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
             @for (code of formOptions().masteries; track code) {
-              <mat-option [value]="code">{{ codeLabel(code) }}</mat-option>
+              <mat-option [value]="code">{{ edits.codeLabel(code) }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -142,10 +142,10 @@
           <mat-select
             multiple
             [value]="weapon.properties ?? []"
-            (selectionChange)="patchWeapon({ properties: $event.value })"
+            (selectionChange)="edit(edits.patchWeapon({ properties: $event.value }))"
           >
             @for (code of formOptions().properties; track code) {
-              <mat-option [value]="code">{{ codeLabel(code) }}</mat-option>
+              <mat-option [value]="code">{{ edits.codeLabel(code) }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -155,7 +155,7 @@
             type="number"
             min="0"
             [value]="weapon.attackBonus ?? 0"
-            (input)="patchWeapon({ attackBonus: numberOf($event) })"
+            (input)="edit(edits.patchWeapon({ attackBonus: edits.numberFrom(valueOf($event)) }))"
           />
         </label>
         <label class="field">
@@ -164,7 +164,7 @@
             type="number"
             min="0"
             [value]="weapon.damageBonus ?? 0"
-            (input)="patchWeapon({ damageBonus: numberOf($event) })"
+            (input)="edit(edits.patchWeapon({ damageBonus: edits.numberFrom(valueOf($event)) }))"
           />
         </label>
         <label class="field">
@@ -173,7 +173,7 @@
             type="number"
             min="1"
             [value]="weapon.range?.normal ?? ''"
-            (input)="patchRange('range', numberOf($event), weapon.range?.long ?? 0)"
+            (input)="edit(edits.patchRange('range', edits.numberFrom(valueOf($event)), weapon.range?.long ?? 0))"
           />
         </label>
         <label class="field">
@@ -182,7 +182,7 @@
             type="number"
             min="1"
             [value]="weapon.range?.long ?? ''"
-            (input)="patchRange('range', weapon.range?.normal ?? 0, numberOf($event))"
+            (input)="edit(edits.patchRange('range', weapon.range?.normal ?? 0, edits.numberFrom(valueOf($event))))"
           />
         </label>
         <label class="field">
@@ -190,8 +190,8 @@
           <input
             type="number"
             min="1"
-            [value]="thrownNormal(weapon)"
-            (input)="patchRange('thrownRange', numberOf($event), thrownLong(weapon))"
+            [value]="edits.thrownNormal(weapon)"
+            (input)="edit(edits.patchRange('thrownRange', edits.numberFrom(valueOf($event)), edits.thrownLong(weapon)))"
           />
         </label>
         <label class="field">
@@ -199,8 +199,8 @@
           <input
             type="number"
             min="1"
-            [value]="thrownLong(weapon)"
-            (input)="patchRange('thrownRange', thrownNormal(weapon), numberOf($event))"
+            [value]="edits.thrownLong(weapon)"
+            (input)="edit(edits.patchRange('thrownRange', edits.thrownNormal(weapon), edits.numberFrom(valueOf($event))))"
           />
         </label>
         @if (formOptions().ammunition.length > 0) {
@@ -208,7 +208,7 @@
             <mat-label>{{ locale.t({ key: 'homebrew.itemForm.ammunitionRef' }) }}</mat-label>
             <mat-select
               [value]="weapon.ammunition ?? null"
-              (selectionChange)="patchWeapon({ ammunition: $event.value ?? undefined })"
+              (selectionChange)="edit(edits.patchWeapon({ ammunition: $event.value ?? undefined }))"
             >
               <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
               @for (option of formOptions().ammunition; track option.ref) {
@@ -227,7 +227,7 @@
         <input
           type="checkbox"
           [checked]="draft().armour !== undefined"
-          (change)="setArmour(checkedOf($event))"
+          (change)="edit(edits.toggleArmour(checkedOf($event)))"
         />
         {{ locale.t({ key: 'homebrew.itemForm.armour' }) }}
       </label>
@@ -238,10 +238,10 @@
           <mat-label>{{ locale.t({ key: 'homebrew.itemForm.armourType' }) }}</mat-label>
           <mat-select
             [value]="armour.armourType"
-            (selectionChange)="patchArmour({ armourType: $event.value })"
+            (selectionChange)="edit(edits.patchArmour({ armourType: $event.value }))"
           >
             @for (type of armourTypes; track type) {
-              <mat-option [value]="type">{{ codeLabel(type) }}</mat-option>
+              <mat-option [value]="type">{{ edits.codeLabel(type) }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -251,7 +251,7 @@
             type="number"
             min="0"
             [value]="armour.baseAc"
-            (input)="patchArmour({ baseAc: numberOf($event) })"
+            (input)="edit(edits.patchArmour({ baseAc: edits.numberFrom(valueOf($event)) }))"
           />
         </label>
         <label class="field">
@@ -260,14 +260,14 @@
             type="number"
             min="0"
             [value]="armour.maxDexBonus ?? ''"
-            (input)="patchArmour({ maxDexBonus: optionalNumberOf($event) })"
+            (input)="edit(edits.patchArmour({ maxDexBonus: edits.optionalNumberFrom(valueOf($event)) }))"
           />
         </label>
         <label class="toggle">
           <input
             type="checkbox"
             [checked]="armour.stealthDisadvantage"
-            (change)="patchArmour({ stealthDisadvantage: checkedOf($event) })"
+            (change)="edit(edits.patchArmour({ stealthDisadvantage: checkedOf($event) }))"
           />
           {{ locale.t({ key: 'homebrew.itemForm.stealth' }) }}
         </label>
@@ -277,7 +277,7 @@
 
   <fieldset class="block">
     <legend>{{ locale.t({ key: 'homebrew.itemForm.damageModifiers' }) }}</legend>
-    <button mat-button type="button" (click)="addDamageModifier()">
+    <button mat-button type="button" (click)="edit(edits.addDamageModifier())">
       {{ locale.t({ key: 'homebrew.itemForm.addDamageModifier' }) }}
     </button>
     @for (row of damageModifiers(); track $index; let ri = $index) {
@@ -286,7 +286,7 @@
           <mat-label>{{ locale.t({ key: 'homebrew.itemForm.damageType' }) }}</mat-label>
           <mat-select
             [value]="row.damageType"
-            (selectionChange)="patchDamageModifier(ri, { damageType: $event.value })"
+            (selectionChange)="edit(edits.patchDamageModifier(ri, { damageType: $event.value }))"
           >
             @for (type of formOptions().damageTypes; track type) {
               <mat-option [value]="type">{{ damageLabel(type) }}</mat-option>
@@ -297,10 +297,10 @@
           <mat-label>{{ locale.t({ key: 'homebrew.itemForm.relation' }) }}</mat-label>
           <mat-select
             [value]="row.relation"
-            (selectionChange)="patchDamageModifier(ri, { relation: $event.value })"
+            (selectionChange)="edit(edits.patchDamageModifier(ri, { relation: $event.value }))"
           >
             @for (relation of damageRelations; track relation) {
-              <mat-option [value]="relation">{{ codeLabel(relation) }}</mat-option>
+              <mat-option [value]="relation">{{ edits.codeLabel(relation) }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -309,10 +309,10 @@
           <input
             type="text"
             [value]="row.conditionsNote ?? ''"
-            (input)="patchDamageModifier(ri, { conditionsNote: valueOf($event) || undefined })"
+            (input)="edit(edits.patchDamageModifier(ri, { conditionsNote: valueOf($event) || undefined }))"
           />
         </label>
-        <button mat-button type="button" (click)="removeDamageModifier(ri)">
+        <button mat-button type="button" (click)="edit(edits.removeDamageModifier(ri))">
           {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
         </button>
       </div>
@@ -321,14 +321,14 @@
 
   <fieldset class="block">
     <legend>{{ locale.t({ key: 'homebrew.itemForm.effects' }) }}</legend>
-    <button mat-button type="button" (click)="addEffect()">
+    <button mat-button type="button" (click)="edit(edits.addEffect())">
       {{ locale.t({ key: 'homebrew.itemForm.addEffect' }) }}
     </button>
     @for (effect of effects(); track effect.key; let ei = $index) {
       <div class="entry">
         <div class="entry-head">
           <strong>{{ effect.name || locale.t({ key: 'homebrew.itemForm.unnamed' }) }}</strong>
-          <button mat-button type="button" (click)="removeEffect(ei)">
+          <button mat-button type="button" (click)="edit(edits.removeEffect(ei))">
             {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
           </button>
         </div>
@@ -339,7 +339,7 @@
             <input
               type="text"
               [value]="effect.name"
-              (input)="patchEffect(ei, { name: valueOf($event) })"
+              (input)="edit(edits.patchEffect(ei, { name: valueOf($event) }))"
             />
           </label>
           <label class="field">
@@ -347,7 +347,7 @@
             <input
               type="number"
               [value]="effect.baseValue"
-              (input)="patchEffect(ei, { baseValue: numberOf($event) })"
+              (input)="edit(edits.patchEffect(ei, { baseValue: edits.numberFrom(valueOf($event)) }))"
             />
           </label>
           <label class="field wide">
@@ -355,13 +355,13 @@
             <textarea
               rows="2"
               [value]="effect.description ?? ''"
-              (input)="patchEffect(ei, { description: valueOf($event) || undefined })"
+              (input)="edit(edits.patchEffect(ei, { description: valueOf($event) || undefined }))"
             ></textarea>
           </label>
         </div>
 
         <h5>{{ locale.t({ key: 'homebrew.itemForm.abilityModifiers' }) }}</h5>
-        <button mat-button type="button" (click)="addAbilityModifier(ei)">
+        <button mat-button type="button" (click)="edit(edits.addEffectRow(ei, 'modifiers'))">
           {{ locale.t({ key: 'homebrew.itemForm.addAbilityModifier' }) }}
         </button>
         @for (modifier of effect.modifiers ?? []; track $index; let mi = $index) {
@@ -370,7 +370,7 @@
               <mat-label>{{ locale.t({ key: 'homebrew.itemForm.ability' }) }}</mat-label>
               <mat-select
                 [value]="modifier.ability"
-                (selectionChange)="patchAbilityModifier(ei, mi, { ability: $event.value })"
+                (selectionChange)="edit(edits.patchEffectRow(ei, 'modifiers', mi, { ability: $event.value }))"
               >
                 @for (ability of formOptions().abilities; track ability) {
                   <mat-option [value]="ability">{{ ability }}</mat-option>
@@ -382,7 +382,7 @@
               <input
                 type="number"
                 [value]="modifier.amount"
-                (input)="patchAbilityModifier(ei, mi, { amount: numberOf($event) })"
+                (input)="edit(edits.patchEffectRow(ei, 'modifiers', mi, { amount: edits.numberFrom(valueOf($event)) }))"
               />
             </label>
             <label class="field">
@@ -392,7 +392,7 @@
                 min="1"
                 max="30"
                 [value]="modifier.maxScore ?? 20"
-                (input)="patchAbilityModifier(ei, mi, { maxScore: numberOf($event, 20) })"
+                (input)="edit(edits.patchEffectRow(ei, 'modifiers', mi, { maxScore: edits.numberFrom(valueOf($event), 20) }))"
               />
             </label>
             @if (full()) {
@@ -402,26 +402,26 @@
                   type="number"
                   min="1"
                   [value]="modifier.maxDelta ?? ''"
-                  (input)="patchAbilityModifier(ei, mi, { maxDelta: optionalNumberOf($event) })"
+                  (input)="edit(edits.patchEffectRow(ei, 'modifiers', mi, { maxDelta: edits.optionalNumberFrom(valueOf($event)) }))"
                 />
               </label>
               <label class="toggle">
                 <input
                   type="checkbox"
                   [checked]="modifier.setsToPersonalMax === true"
-                  (change)="patchAbilityModifier(ei, mi, { setsToPersonalMax: checkedOf($event) })"
+                  (change)="edit(edits.patchEffectRow(ei, 'modifiers', mi, { setsToPersonalMax: checkedOf($event) }))"
                 />
                 {{ locale.t({ key: 'homebrew.itemForm.setsToPersonalMax' }) }}
               </label>
             }
-            <button mat-button type="button" (click)="removeAbilityModifier(ei, mi)">
+            <button mat-button type="button" (click)="edit(edits.removeEffectRow(ei, 'modifiers', mi))">
               {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
             </button>
           </div>
         }
 
         <h5>{{ locale.t({ key: 'homebrew.itemForm.rollModifiers' }) }}</h5>
-        <button mat-button type="button" (click)="addRollModifier(ei)">
+        <button mat-button type="button" (click)="edit(edits.addEffectRow(ei, 'rollModifiers'))">
           {{ locale.t({ key: 'homebrew.itemForm.addRollModifier' }) }}
         </button>
         @for (roll of effect.rollModifiers ?? []; track $index; let ri = $index) {
@@ -430,10 +430,10 @@
               <mat-label>{{ locale.t({ key: 'homebrew.itemForm.scope' }) }}</mat-label>
               <mat-select
                 [value]="roll.scope"
-                (selectionChange)="patchRollModifier(ei, ri, { scope: $event.value })"
+                (selectionChange)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { scope: $event.value }))"
               >
                 @for (scope of formOptions().rollScopes; track scope) {
-                  <mat-option [value]="scope">{{ codeLabel(scope) }}</mat-option>
+                  <mat-option [value]="scope">{{ edits.codeLabel(scope) }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -441,10 +441,10 @@
               <mat-label>{{ locale.t({ key: 'homebrew.itemForm.kind' }) }}</mat-label>
               <mat-select
                 [value]="roll.kind"
-                (selectionChange)="patchRollKind(ei, ri, $event.value)"
+                (selectionChange)="edit(edits.setRollKind(ei, ri, $event.value))"
               >
                 @for (kind of rollKinds; track kind) {
-                  <mat-option [value]="kind">{{ codeLabel(kind) }}</mat-option>
+                  <mat-option [value]="kind">{{ edits.codeLabel(kind) }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -453,7 +453,7 @@
               <input
                 type="number"
                 [value]="roll.amount ?? 0"
-                (input)="patchRollModifier(ei, ri, { amount: numberOf($event) })"
+                (input)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { amount: edits.numberFrom(valueOf($event)) }))"
               />
             </label>
             @if (roll.kind === 'dice') {
@@ -463,7 +463,7 @@
                   type="text"
                   placeholder="1d4"
                   [value]="roll.dice ?? ''"
-                  (input)="patchRollModifier(ei, ri, { dice: valueOf($event) || undefined })"
+                  (input)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { dice: valueOf($event) || undefined }))"
                 />
               </label>
             }
@@ -471,11 +471,11 @@
               <mat-label>{{ locale.t({ key: 'homebrew.itemForm.limit' }) }}</mat-label>
               <mat-select
                 [value]="roll.limit ?? null"
-                (selectionChange)="patchRollModifier(ei, ri, { limit: $event.value ?? undefined })"
+                (selectionChange)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { limit: $event.value ?? undefined }))"
               >
                 @for (limit of rollLimits; track limit) {
                   <mat-option [value]="limit === 'none' ? null : limit">
-                    {{ codeLabel(limit) }}
+                    {{ edits.codeLabel(limit) }}
                   </mat-option>
                 }
               </mat-select>
@@ -485,7 +485,7 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.damageType' }) }}</mat-label>
                 <mat-select
                   [value]="roll.damageType ?? null"
-                  (selectionChange)="patchRollModifier(ei, ri, { damageType: $event.value ?? undefined })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { damageType: $event.value ?? undefined }))"
                 >
                   <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.any' }) }}</mat-option>
                   @for (type of formOptions().damageTypes; track type) {
@@ -497,7 +497,7 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.abilityFilter' }) }}</mat-label>
                 <mat-select
                   [value]="roll.ability ?? null"
-                  (selectionChange)="patchRollModifier(ei, ri, { ability: $event.value ?? undefined })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { ability: $event.value ?? undefined }))"
                 >
                   <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.any' }) }}</mat-option>
                   @for (ability of formOptions().abilities; track ability) {
@@ -510,7 +510,7 @@
                   <mat-label>{{ locale.t({ key: 'homebrew.itemForm.basis' }) }}</mat-label>
                   <mat-select
                     [value]="roll.basis ?? null"
-                    (selectionChange)="patchRollModifier(ei, ri, { basis: $event.value ?? undefined })"
+                    (selectionChange)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { basis: $event.value ?? undefined }))"
                   >
                     @for (ability of formOptions().abilities; track ability) {
                       <mat-option [value]="ability">{{ ability }}</mat-option>
@@ -524,7 +524,7 @@
                   type="number"
                   min="1"
                   [value]="roll.multiplier?.numerator ?? 1"
-                  (input)="patchRollModifier(ei, ri, { multiplier: { numerator: numberOf($event, 1), denominator: roll.multiplier?.denominator ?? 1 } })"
+                  (input)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { multiplier: { numerator: edits.numberFrom(valueOf($event), 1), denominator: roll.multiplier?.denominator ?? 1 } }))"
                 />
               </label>
               <label class="field">
@@ -533,17 +533,17 @@
                   type="number"
                   min="1"
                   [value]="roll.multiplier?.denominator ?? 1"
-                  (input)="patchRollModifier(ei, ri, { multiplier: { numerator: roll.multiplier?.numerator ?? 1, denominator: numberOf($event, 1) } })"
+                  (input)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { multiplier: { numerator: roll.multiplier?.numerator ?? 1, denominator: edits.numberFrom(valueOf($event), 1) } }))"
                 />
               </label>
               <mat-form-field subscriptSizing="dynamic">
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.when' }) }}</mat-label>
                 <mat-select
                   [value]="roll.when?.kind ?? 'always'"
-                  (selectionChange)="patchWhen(ei, ri, $event.value)"
+                  (selectionChange)="edit(edits.setRollCondition(ei, ri, $event.value))"
                 >
                   @for (constraint of rollConstraints; track constraint) {
-                    <mat-option [value]="constraint">{{ codeLabel(constraint) }}</mat-option>
+                    <mat-option [value]="constraint">{{ edits.codeLabel(constraint) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -552,7 +552,7 @@
                   <mat-label>{{ locale.t({ key: 'homebrew.itemForm.whenAbility' }) }}</mat-label>
                   <mat-select
                     [value]="$any(roll.when).ability"
-                    (selectionChange)="patchWhenAbility(ei, ri, $event.value)"
+                    (selectionChange)="edit(edits.patchConditionAbility(ei, ri, $event.value))"
                   >
                     @for (ability of formOptions().abilities; track ability) {
                       <mat-option [value]="ability">{{ ability }}</mat-option>
@@ -566,7 +566,7 @@
                     min="1"
                     max="30"
                     [value]="$any(roll.when).score"
-                    (input)="patchWhenScore(ei, ri, numberOf($event, 13))"
+                    (input)="edit(edits.patchConditionScore(ei, ri, edits.numberFrom(valueOf($event), 13)))"
                   />
                 </label>
               }
@@ -575,11 +575,11 @@
                 <input
                   type="text"
                   [value]="roll.triggerText ?? ''"
-                  (input)="patchRollModifier(ei, ri, { triggerText: valueOf($event) || undefined })"
+                  (input)="edit(edits.patchEffectRow(ei, 'rollModifiers', ri, { triggerText: valueOf($event) || undefined }))"
                 />
               </label>
               <div class="wide">
-                <button mat-button type="button" (click)="addRollLevel(ei, ri)">
+                <button mat-button type="button" (click)="edit(edits.addRollLevel(ei, ri))">
                   {{ locale.t({ key: 'homebrew.itemForm.addLevelRow' }) }}
                 </button>
                 @for (level of roll.byLevel ?? []; track $index; let li = $index) {
@@ -591,7 +591,7 @@
                         min="1"
                         max="20"
                         [value]="level.level"
-                        (input)="patchRollLevel(ei, ri, li, { level: numberOf($event, 1) })"
+                        (input)="edit(edits.patchRollLevel(ei, ri, li, { level: edits.numberFrom(valueOf($event), 1) }))"
                       />
                     </label>
                     <label class="field">
@@ -599,7 +599,7 @@
                       <input
                         type="number"
                         [value]="level.amount ?? ''"
-                        (input)="patchRollLevel(ei, ri, li, { amount: optionalNumberOf($event) })"
+                        (input)="edit(edits.patchRollLevel(ei, ri, li, { amount: edits.optionalNumberFrom(valueOf($event)) }))"
                       />
                     </label>
                     <label class="field">
@@ -607,17 +607,17 @@
                       <input
                         type="text"
                         [value]="level.dice ?? ''"
-                        (input)="patchRollLevel(ei, ri, li, { dice: valueOf($event) || undefined })"
+                        (input)="edit(edits.patchRollLevel(ei, ri, li, { dice: valueOf($event) || undefined }))"
                       />
                     </label>
-                    <button mat-button type="button" (click)="removeRollLevel(ei, ri, li)">
+                    <button mat-button type="button" (click)="edit(edits.removeRollLevel(ei, ri, li))">
                       {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
                     </button>
                   </div>
                 }
               </div>
             }
-            <button mat-button type="button" (click)="removeRollModifier(ei, ri)">
+            <button mat-button type="button" (click)="edit(edits.removeEffectRow(ei, 'rollModifiers', ri))">
               {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
             </button>
           </div>
@@ -628,7 +628,7 @@
           <input
             type="checkbox"
             [checked]="effect.recharge !== undefined"
-            (change)="setRecharge(ei, checkedOf($event))"
+            (change)="edit(edits.toggleRecharge(ei, checkedOf($event)))"
           />
           {{ locale.t({ key: 'homebrew.itemForm.hasRecharge' }) }}
         </label>
@@ -638,10 +638,10 @@
               <mat-label>{{ locale.t({ key: 'homebrew.itemForm.interval' }) }}</mat-label>
               <mat-select
                 [value]="recharge.interval"
-                (selectionChange)="patchRecharge(ei, { interval: $event.value })"
+                (selectionChange)="edit(edits.patchRecharge(ei, { interval: $event.value }))"
               >
                 @for (interval of rechargeIntervals; track interval) {
-                  <mat-option [value]="interval">{{ codeLabel(interval) }}</mat-option>
+                  <mat-option [value]="interval">{{ edits.codeLabel(interval) }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -651,7 +651,7 @@
                 type="number"
                 min="0"
                 [value]="recharge.usesMax"
-                (input)="patchRecharge(ei, { usesMax: numberOf($event) })"
+                (input)="edit(edits.patchRecharge(ei, { usesMax: edits.numberFrom(valueOf($event)) }))"
               />
             </label>
             <label class="field">
@@ -660,12 +660,12 @@
                 type="number"
                 min="0"
                 [value]="recharge.shortRestReturns ?? ''"
-                (input)="patchRecharge(ei, { shortRestReturns: optionalNumberOf($event) })"
+                (input)="edit(edits.patchRecharge(ei, { shortRestReturns: edits.optionalNumberFrom(valueOf($event)) }))"
               />
             </label>
           </div>
           @if (full()) {
-            <button mat-button type="button" (click)="addRechargeLevel(ei)">
+            <button mat-button type="button" (click)="edit(edits.addRechargeLevel(ei))">
               {{ locale.t({ key: 'homebrew.itemForm.addLevelRow' }) }}
             </button>
             @for (level of recharge.levelBonuses ?? []; track $index; let li = $index) {
@@ -676,7 +676,7 @@
                     type="number"
                     min="1"
                     [value]="level.classLevel"
-                    (input)="patchRechargeLevel(ei, li, { classLevel: numberOf($event, 1) })"
+                    (input)="edit(edits.patchRechargeLevel(ei, li, { classLevel: edits.numberFrom(valueOf($event), 1) }))"
                   />
                 </label>
                 <label class="field">
@@ -684,10 +684,10 @@
                   <input
                     type="number"
                     [value]="level.usesBonus"
-                    (input)="patchRechargeLevel(ei, li, { usesBonus: numberOf($event) })"
+                    (input)="edit(edits.patchRechargeLevel(ei, li, { usesBonus: edits.numberFrom(valueOf($event)) }))"
                   />
                 </label>
-                <button mat-button type="button" (click)="removeRechargeLevel(ei, li)">
+                <button mat-button type="button" (click)="edit(edits.removeRechargeLevel(ei, li))">
                   {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
                 </button>
               </div>
@@ -697,7 +697,7 @@
 
         @if (full()) {
           <h5>{{ locale.t({ key: 'homebrew.itemForm.speeds' }) }}</h5>
-          <button mat-button type="button" (click)="addSpeed(ei)">
+          <button mat-button type="button" (click)="edit(edits.addEffectRow(ei, 'speeds'))">
             {{ locale.t({ key: 'homebrew.itemForm.addSpeed' }) }}
           </button>
           @for (speed of effect.speeds ?? []; track $index; let si = $index) {
@@ -706,10 +706,10 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.speedKind' }) }}</mat-label>
                 <mat-select
                   [value]="speed.kind ?? 'walk'"
-                  (selectionChange)="patchSpeed(ei, si, { kind: $event.value })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'speeds', si, { kind: $event.value }))"
                 >
                   @for (kind of speedKinds; track kind) {
-                    <mat-option [value]="kind">{{ codeLabel(kind) }}</mat-option>
+                    <mat-option [value]="kind">{{ edits.codeLabel(kind) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -718,15 +718,15 @@
                 <input
                   type="number"
                   [value]="speed.speedDelta"
-                  (input)="patchSpeed(ei, si, { speedDelta: numberOf($event) })"
+                  (input)="edit(edits.patchEffectRow(ei, 'speeds', si, { speedDelta: edits.numberFrom(valueOf($event)) }))"
                 />
               </label>
               @if ((speed.kind ?? 'walk') === 'walk') {
-                <button mat-button type="button" (click)="addSpeedLevel(ei, si)">
+                <button mat-button type="button" (click)="edit(edits.addSpeedLevel(ei, si))">
                   {{ locale.t({ key: 'homebrew.itemForm.addLevelRow' }) }}
                 </button>
               }
-              <button mat-button type="button" (click)="removeSpeed(ei, si)">
+              <button mat-button type="button" (click)="edit(edits.removeEffectRow(ei, 'speeds', si))">
                 {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
               </button>
               @for (level of speed.byLevel ?? []; track $index; let li = $index) {
@@ -738,7 +738,7 @@
                       min="1"
                       max="20"
                       [value]="level.level"
-                      (input)="patchSpeedLevel(ei, si, li, { level: numberOf($event, 1) })"
+                      (input)="edit(edits.patchSpeedLevel(ei, si, li, { level: edits.numberFrom(valueOf($event), 1) }))"
                     />
                   </label>
                   <label class="field">
@@ -746,10 +746,10 @@
                     <input
                       type="number"
                       [value]="level.speedDelta"
-                      (input)="patchSpeedLevel(ei, si, li, { speedDelta: numberOf($event) })"
+                      (input)="edit(edits.patchSpeedLevel(ei, si, li, { speedDelta: edits.numberFrom(valueOf($event)) }))"
                     />
                   </label>
-                  <button mat-button type="button" (click)="removeSpeedLevel(ei, si, li)">
+                  <button mat-button type="button" (click)="edit(edits.removeSpeedLevel(ei, si, li))">
                     {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
                   </button>
                 </div>
@@ -758,7 +758,7 @@
           }
 
           <h5>{{ locale.t({ key: 'homebrew.itemForm.senses' }) }}</h5>
-          <button mat-button type="button" (click)="addSense(ei)">
+          <button mat-button type="button" (click)="edit(edits.addEffectRow(ei, 'senses'))">
             {{ locale.t({ key: 'homebrew.itemForm.addSense' }) }}
           </button>
           @for (sense of effect.senses ?? []; track $index; let si = $index) {
@@ -767,10 +767,10 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.senseKind' }) }}</mat-label>
                 <mat-select
                   [value]="sense.kind"
-                  (selectionChange)="patchSense(ei, si, { kind: $event.value })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'senses', si, { kind: $event.value }))"
                 >
                   @for (kind of senseKinds; track kind) {
-                    <mat-option [value]="kind">{{ codeLabel(kind) }}</mat-option>
+                    <mat-option [value]="kind">{{ edits.codeLabel(kind) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -780,10 +780,10 @@
                   type="number"
                   min="1"
                   [value]="sense.rangeFeet"
-                  (input)="patchSense(ei, si, { rangeFeet: numberOf($event, 1) })"
+                  (input)="edit(edits.patchEffectRow(ei, 'senses', si, { rangeFeet: edits.numberFrom(valueOf($event), 1) }))"
                 />
               </label>
-              <button mat-button type="button" (click)="removeSense(ei, si)">
+              <button mat-button type="button" (click)="edit(edits.removeEffectRow(ei, 'senses', si))">
                 {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
               </button>
             </div>
@@ -797,7 +797,7 @@
                 min="1"
                 max="20"
                 [value]="effect.crit?.threshold ?? ''"
-                (input)="patchCrit(ei, $event)"
+                (input)="edit(edits.setCrit(ei, edits.optionalNumberFrom(valueOf($event))))"
               />
             </label>
             <label class="field">
@@ -806,18 +806,18 @@
                 type="number"
                 min="1"
                 [value]="effect.extraActions ?? ''"
-                (input)="patchEffect(ei, { extraActions: optionalNumberOf($event) })"
+                (input)="edit(edits.patchEffect(ei, { extraActions: edits.optionalNumberFrom(valueOf($event)) }))"
               />
             </label>
             <mat-form-field subscriptSizing="dynamic">
               <mat-label>{{ locale.t({ key: 'homebrew.itemForm.size' }) }}</mat-label>
               <mat-select
                 [value]="effect.size ?? null"
-                (selectionChange)="patchEffect(ei, { size: $event.value ?? undefined })"
+                (selectionChange)="edit(edits.patchEffect(ei, { size: $event.value ?? undefined }))"
               >
                 <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                 @for (size of sizes; track size) {
-                  <mat-option [value]="size">{{ codeLabel(size) }}</mat-option>
+                  <mat-option [value]="size">{{ edits.codeLabel(size) }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -826,10 +826,10 @@
               <mat-select
                 multiple
                 [value]="effect.weaponProperties ?? []"
-                (selectionChange)="patchEffect(ei, { weaponProperties: $event.value })"
+                (selectionChange)="edit(edits.patchEffect(ei, { weaponProperties: $event.value }))"
               >
                 @for (property of formOptions().properties; track property) {
-                  <mat-option [value]="property">{{ codeLabel(property) }}</mat-option>
+                  <mat-option [value]="property">{{ edits.codeLabel(property) }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -838,7 +838,7 @@
               <mat-select
                 multiple
                 [value]="effect.saveProficiencies ?? []"
-                (selectionChange)="patchEffect(ei, { saveProficiencies: $event.value })"
+                (selectionChange)="edit(edits.patchEffect(ei, { saveProficiencies: $event.value }))"
               >
                 @for (ability of formOptions().abilities; track ability) {
                   <mat-option [value]="ability">{{ ability }}</mat-option>
@@ -850,7 +850,7 @@
               <mat-select
                 multiple
                 [value]="effect.languages ?? []"
-                (selectionChange)="patchEffect(ei, { languages: $event.value })"
+                (selectionChange)="edit(edits.patchEffect(ei, { languages: $event.value }))"
               >
                 @for (language of formOptions().languages; track language.ref) {
                   <mat-option [value]="language.ref">{{ language.name }}</mat-option>
@@ -860,7 +860,7 @@
           </div>
 
           <h5>{{ locale.t({ key: 'homebrew.itemForm.conditionModifiers' }) }}</h5>
-          <button mat-button type="button" (click)="addConditionModifier(ei)">
+          <button mat-button type="button" (click)="edit(edits.addEffectRow(ei, 'conditionModifiers'))">
             {{ locale.t({ key: 'homebrew.itemForm.addConditionModifier' }) }}
           </button>
           @for (modifier of effect.conditionModifiers ?? []; track $index; let ci = $index) {
@@ -869,7 +869,7 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.condition' }) }}</mat-label>
                 <mat-select
                   [value]="modifier.condition"
-                  (selectionChange)="patchConditionModifier(ei, ci, { condition: $event.value })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'conditionModifiers', ci, { condition: $event.value }))"
                 >
                   @for (condition of formOptions().conditions; track condition.ref) {
                     <mat-option [value]="condition.ref">{{ condition.name }}</mat-option>
@@ -880,21 +880,21 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.relation' }) }}</mat-label>
                 <mat-select
                   [value]="modifier.relation"
-                  (selectionChange)="patchConditionModifier(ei, ci, { relation: $event.value })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'conditionModifiers', ci, { relation: $event.value }))"
                 >
                   @for (relation of damageRelations; track relation) {
-                    <mat-option [value]="relation">{{ codeLabel(relation) }}</mat-option>
+                    <mat-option [value]="relation">{{ edits.codeLabel(relation) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
-              <button mat-button type="button" (click)="removeConditionModifier(ei, ci)">
+              <button mat-button type="button" (click)="edit(edits.removeEffectRow(ei, 'conditionModifiers', ci))">
                 {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
               </button>
             </div>
           }
 
           <h5>{{ locale.t({ key: 'homebrew.itemForm.effectDamageModifiers' }) }}</h5>
-          <button mat-button type="button" (click)="addEffectDamageModifier(ei)">
+          <button mat-button type="button" (click)="edit(edits.addEffectRow(ei, 'damageModifiers'))">
             {{ locale.t({ key: 'homebrew.itemForm.addDamageModifier' }) }}
           </button>
           @for (modifier of effect.damageModifiers ?? []; track $index; let di = $index) {
@@ -903,7 +903,7 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.damageType' }) }}</mat-label>
                 <mat-select
                   [value]="modifier.damageType"
-                  (selectionChange)="patchEffectDamageModifier(ei, di, { damageType: $event.value })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'damageModifiers', di, { damageType: $event.value }))"
                 >
                   @for (type of formOptions().damageTypes; track type) {
                     <mat-option [value]="type">{{ damageLabel(type) }}</mat-option>
@@ -914,21 +914,21 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.relation' }) }}</mat-label>
                 <mat-select
                   [value]="modifier.relation"
-                  (selectionChange)="patchEffectDamageModifier(ei, di, { relation: $event.value })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'damageModifiers', di, { relation: $event.value }))"
                 >
                   @for (relation of damageRelations; track relation) {
-                    <mat-option [value]="relation">{{ codeLabel(relation) }}</mat-option>
+                    <mat-option [value]="relation">{{ edits.codeLabel(relation) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
-              <button mat-button type="button" (click)="removeEffectDamageModifier(ei, di)">
+              <button mat-button type="button" (click)="edit(edits.removeEffectRow(ei, 'damageModifiers', di))">
                 {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
               </button>
             </div>
           }
 
           <h5>{{ locale.t({ key: 'homebrew.itemForm.actionOverrides' }) }}</h5>
-          <button mat-button type="button" (click)="addActionOverride(ei)">
+          <button mat-button type="button" (click)="edit(edits.addEffectRow(ei, 'actionOverrides'))">
             {{ locale.t({ key: 'homebrew.itemForm.addActionOverride' }) }}
           </button>
           @for (override of effect.actionOverrides ?? []; track $index; let oi = $index) {
@@ -937,10 +937,10 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.action' }) }}</mat-label>
                 <mat-select
                   [value]="override.action"
-                  (selectionChange)="patchActionOverride(ei, oi, { action: $event.value })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'actionOverrides', oi, { action: $event.value }))"
                 >
                   @for (action of overrideActions; track action) {
-                    <mat-option [value]="action">{{ codeLabel(action) }}</mat-option>
+                    <mat-option [value]="action">{{ edits.codeLabel(action) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -948,14 +948,14 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.activation' }) }}</mat-label>
                 <mat-select
                   [value]="override.activation"
-                  (selectionChange)="patchActionOverride(ei, oi, { activation: $event.value })"
+                  (selectionChange)="edit(edits.patchEffectRow(ei, 'actionOverrides', oi, { activation: $event.value }))"
                 >
                   @for (activation of overrideActivations; track activation) {
-                    <mat-option [value]="activation">{{ codeLabel(activation) }}</mat-option>
+                    <mat-option [value]="activation">{{ edits.codeLabel(activation) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
-              <button mat-button type="button" (click)="removeActionOverride(ei, oi)">
+              <button mat-button type="button" (click)="edit(edits.removeEffectRow(ei, 'actionOverrides', oi))">
                 {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
               </button>
             </div>
@@ -966,7 +966,7 @@
             <input
               type="checkbox"
               [checked]="effect.armourClass !== undefined"
-              (change)="setArmourClass(ei, checkedOf($event))"
+              (change)="edit(edits.toggleArmourClass(ei, checkedOf($event)))"
             />
             {{ locale.t({ key: 'homebrew.itemForm.hasArmourClass' }) }}
           </label>
@@ -976,10 +976,10 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.kind' }) }}</mat-label>
                 <mat-select
                   [value]="armourClass.kind"
-                  (selectionChange)="patchArmourClass(ei, { kind: $event.value })"
+                  (selectionChange)="edit(edits.patchArmourClass(ei, { kind: $event.value }))"
                 >
                   @for (kind of armourClassKinds; track kind) {
-                    <mat-option [value]="kind">{{ codeLabel(kind) }}</mat-option>
+                    <mat-option [value]="kind">{{ edits.codeLabel(kind) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -988,7 +988,7 @@
                 <input
                   type="number"
                   [value]="armourClass.base"
-                  (input)="patchArmourClass(ei, { base: numberOf($event) })"
+                  (input)="edit(edits.patchArmourClass(ei, { base: edits.numberFrom(valueOf($event)) }))"
                 />
               </label>
               <mat-form-field subscriptSizing="dynamic">
@@ -996,7 +996,7 @@
                 <mat-select
                   multiple
                   [value]="armourClass.abilities ?? []"
-                  (selectionChange)="patchArmourClass(ei, { abilities: $event.value })"
+                  (selectionChange)="edit(edits.patchArmourClass(ei, { abilities: $event.value }))"
                 >
                   @for (ability of formOptions().abilities; track ability) {
                     <mat-option [value]="ability">{{ ability }}</mat-option>
@@ -1007,7 +1007,7 @@
                 <input
                   type="checkbox"
                   [checked]="armourClass.requiresNoArmour === true"
-                  (change)="patchArmourClass(ei, { requiresNoArmour: checkedOf($event) })"
+                  (change)="edit(edits.patchArmourClass(ei, { requiresNoArmour: checkedOf($event) }))"
                 />
                 {{ locale.t({ key: 'homebrew.itemForm.requiresNoArmour' }) }}
               </label>
@@ -1015,7 +1015,7 @@
                 <input
                   type="checkbox"
                   [checked]="armourClass.requiresNoShield === true"
-                  (change)="patchArmourClass(ei, { requiresNoShield: checkedOf($event) })"
+                  (change)="edit(edits.patchArmourClass(ei, { requiresNoShield: checkedOf($event) }))"
                 />
                 {{ locale.t({ key: 'homebrew.itemForm.requiresNoShield' }) }}
               </label>
@@ -1023,7 +1023,7 @@
                 <input
                   type="checkbox"
                   [checked]="armourClass.requiresNoHeavyArmour === true"
-                  (change)="patchArmourClass(ei, { requiresNoHeavyArmour: checkedOf($event) })"
+                  (change)="edit(edits.patchArmourClass(ei, { requiresNoHeavyArmour: checkedOf($event) }))"
                 />
                 {{ locale.t({ key: 'homebrew.itemForm.requiresNoHeavyArmour' }) }}
               </label>
@@ -1036,14 +1036,14 @@
 
   <fieldset class="block">
     <legend>{{ locale.t({ key: 'homebrew.itemForm.actions' }) }}</legend>
-    <button mat-button type="button" (click)="addAction()">
+    <button mat-button type="button" (click)="edit(edits.addAction())">
       {{ locale.t({ key: 'homebrew.itemForm.addAction' }) }}
     </button>
     @for (action of actions(); track action.key; let ai = $index) {
       <div class="entry">
         <div class="entry-head">
           <strong>{{ action.name || locale.t({ key: 'homebrew.itemForm.unnamed' }) }}</strong>
-          <button mat-button type="button" (click)="removeAction(ai)">
+          <button mat-button type="button" (click)="edit(edits.removeAction(ai))">
             {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
           </button>
         </div>
@@ -1053,17 +1053,17 @@
             <input
               type="text"
               [value]="action.name"
-              (input)="patchAction(ai, { name: valueOf($event) })"
+              (input)="edit(edits.patchAction(ai, { name: valueOf($event) }))"
             />
           </label>
           <mat-form-field subscriptSizing="dynamic">
             <mat-label>{{ locale.t({ key: 'homebrew.itemForm.activation' }) }}</mat-label>
             <mat-select
               [value]="action.activation"
-              (selectionChange)="patchAction(ai, { activation: $event.value })"
+              (selectionChange)="edit(edits.patchAction(ai, { activation: $event.value }))"
             >
               @for (activation of activations; track activation) {
-                <mat-option [value]="activation">{{ codeLabel(activation) }}</mat-option>
+                <mat-option [value]="activation">{{ edits.codeLabel(activation) }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
@@ -1072,7 +1072,7 @@
             <input
               type="text"
               [value]="action.note ?? ''"
-              (input)="patchAction(ai, { note: valueOf($event) || undefined })"
+              (input)="edit(edits.patchAction(ai, { note: valueOf($event) || undefined }))"
             />
           </label>
           @if (full()) {
@@ -1080,11 +1080,11 @@
               <mat-label>{{ locale.t({ key: 'homebrew.itemForm.trigger' }) }}</mat-label>
               <mat-select
                 [value]="action.trigger ?? null"
-                (selectionChange)="patchAction(ai, { trigger: $event.value ?? undefined })"
+                (selectionChange)="edit(edits.patchAction(ai, { trigger: $event.value ?? undefined }))"
               >
                 <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                 @for (trigger of restTriggers; track trigger) {
-                  <mat-option [value]="trigger">{{ codeLabel(trigger) }}</mat-option>
+                  <mat-option [value]="trigger">{{ edits.codeLabel(trigger) }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -1092,11 +1092,11 @@
               <mat-label>{{ locale.t({ key: 'homebrew.itemForm.oncePer' }) }}</mat-label>
               <mat-select
                 [value]="action.oncePer ?? null"
-                (selectionChange)="patchAction(ai, { oncePer: $event.value ?? undefined })"
+                (selectionChange)="edit(edits.patchAction(ai, { oncePer: $event.value ?? undefined }))"
               >
                 <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                 @for (once of restUses; track once) {
-                  <mat-option [value]="once">{{ codeLabel(once) }}</mat-option>
+                  <mat-option [value]="once">{{ edits.codeLabel(once) }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -1104,7 +1104,7 @@
         </div>
 
         <h5>{{ locale.t({ key: 'homebrew.itemForm.costs' }) }}</h5>
-        <button mat-button type="button" (click)="addCost(ai)">
+        <button mat-button type="button" (click)="edit(edits.addCost(ai))">
           {{ locale.t({ key: 'homebrew.itemForm.addCost' }) }}
         </button>
         @for (cost of action.costs ?? []; track $index; let ci = $index) {
@@ -1113,10 +1113,10 @@
               <mat-label>{{ locale.t({ key: 'homebrew.itemForm.costKind' }) }}</mat-label>
               <mat-select
                 [value]="cost.kind"
-                (selectionChange)="patchCost(ai, ci, { kind: $event.value })"
+                (selectionChange)="edit(edits.patchCost(ai, ci, { kind: $event.value }))"
               >
                 @for (kind of costKinds; track kind) {
-                  <mat-option [value]="kind">{{ codeLabel(kind) }}</mat-option>
+                  <mat-option [value]="kind">{{ edits.codeLabel(kind) }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -1126,7 +1126,7 @@
                 <input
                   type="text"
                   [value]="cost.resource"
-                  (input)="patchCost(ai, ci, { resource: valueOf($event) })"
+                  (input)="edit(edits.patchCost(ai, ci, { resource: valueOf($event) }))"
                 />
               </label>
             }
@@ -1138,7 +1138,7 @@
                   min="1"
                   max="9"
                   [value]="cost.level"
-                  (input)="patchCost(ai, ci, { level: numberOf($event, 1) })"
+                  (input)="edit(edits.patchCost(ai, ci, { level: edits.numberFrom(valueOf($event), 1) }))"
                 />
               </label>
             }
@@ -1148,10 +1148,10 @@
                 type="number"
                 min="1"
                 [value]="cost.amount ?? 1"
-                (input)="patchCost(ai, ci, { amount: numberOf($event, 1) })"
+                (input)="edit(edits.patchCost(ai, ci, { amount: edits.numberFrom(valueOf($event), 1) }))"
               />
             </label>
-            <button mat-button type="button" (click)="removeCost(ai, ci)">
+            <button mat-button type="button" (click)="edit(edits.removeCost(ai, ci))">
               {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
             </button>
           </div>
@@ -1163,7 +1163,7 @@
             <input
               type="checkbox"
               [checked]="action.mitigation !== undefined"
-              (change)="setMitigation(ai, checkedOf($event))"
+              (change)="edit(edits.toggleMitigation(ai, checkedOf($event)))"
             />
             {{ locale.t({ key: 'homebrew.itemForm.hasMitigation' }) }}
           </label>
@@ -1173,10 +1173,10 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.mitigationTrigger' }) }}</mat-label>
                 <mat-select
                   [value]="mitigation.trigger"
-                  (selectionChange)="patchMitigation(ai, { trigger: $event.value })"
+                  (selectionChange)="edit(edits.patchMitigation(ai, { trigger: $event.value }))"
                 >
                   @for (trigger of mitigationTriggers; track trigger) {
-                    <mat-option [value]="trigger">{{ codeLabel(trigger) }}</mat-option>
+                    <mat-option [value]="trigger">{{ edits.codeLabel(trigger) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -1184,10 +1184,10 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.mitigationOperation' }) }}</mat-label>
                 <mat-select
                   [value]="mitigation.operation"
-                  (selectionChange)="patchMitigation(ai, { operation: $event.value })"
+                  (selectionChange)="edit(edits.patchMitigation(ai, { operation: $event.value }))"
                 >
                   @for (operation of mitigationOperations; track operation) {
-                    <mat-option [value]="operation">{{ codeLabel(operation) }}</mat-option>
+                    <mat-option [value]="operation">{{ edits.codeLabel(operation) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -1197,14 +1197,14 @@
                   type="text"
                   placeholder="1d10"
                   [value]="mitigation.dice ?? ''"
-                  (input)="patchMitigation(ai, { dice: valueOf($event) || undefined })"
+                  (input)="edit(edits.patchMitigation(ai, { dice: valueOf($event) || undefined }))"
                 />
               </label>
               <mat-form-field subscriptSizing="dynamic">
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.ability' }) }}</mat-label>
                 <mat-select
                   [value]="mitigation.ability ?? null"
-                  (selectionChange)="patchMitigation(ai, { ability: $event.value ?? undefined })"
+                  (selectionChange)="edit(edits.patchMitigation(ai, { ability: $event.value ?? undefined }))"
                 >
                   <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                   @for (ability of formOptions().abilities; track ability) {
@@ -1216,7 +1216,7 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.class' }) }}</mat-label>
                 <mat-select
                   [value]="mitigation.class ?? null"
-                  (selectionChange)="patchMitigation(ai, { class: $event.value ?? undefined })"
+                  (selectionChange)="edit(edits.patchMitigation(ai, { class: $event.value ?? undefined }))"
                 >
                   <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                   @for (entry of formOptions().classes; track entry.ref) {
@@ -1230,7 +1230,7 @@
                   type="number"
                   min="1"
                   [value]="mitigation.multiplier ?? 1"
-                  (input)="patchMitigation(ai, { multiplier: numberOf($event, 1) })"
+                  (input)="edit(edits.patchMitigation(ai, { multiplier: edits.numberFrom(valueOf($event), 1) }))"
                 />
               </label>
             </div>
@@ -1241,7 +1241,7 @@
             <input
               type="checkbox"
               [checked]="action.reroll !== undefined"
-              (change)="setReroll(ai, checkedOf($event))"
+              (change)="edit(edits.toggleReroll(ai, checkedOf($event)))"
             />
             {{ locale.t({ key: 'homebrew.itemForm.hasReroll' }) }}
           </label>
@@ -1251,10 +1251,10 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.bonusKind' }) }}</mat-label>
                 <mat-select
                   [value]="reroll.bonusKind"
-                  (selectionChange)="patchReroll(ai, { bonusKind: $event.value })"
+                  (selectionChange)="edit(edits.patchReroll(ai, { bonusKind: $event.value }))"
                 >
                   @for (kind of rerollBonuses; track kind) {
-                    <mat-option [value]="kind">{{ codeLabel(kind) }}</mat-option>
+                    <mat-option [value]="kind">{{ edits.codeLabel(kind) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -1263,14 +1263,14 @@
                 <input
                   type="number"
                   [value]="reroll.amount ?? ''"
-                  (input)="patchReroll(ai, { amount: optionalNumberOf($event) })"
+                  (input)="edit(edits.patchReroll(ai, { amount: edits.optionalNumberFrom(valueOf($event)) }))"
                 />
               </label>
               <mat-form-field subscriptSizing="dynamic">
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.ability' }) }}</mat-label>
                 <mat-select
                   [value]="reroll.ability ?? null"
-                  (selectionChange)="patchReroll(ai, { ability: $event.value ?? undefined })"
+                  (selectionChange)="edit(edits.patchReroll(ai, { ability: $event.value ?? undefined }))"
                 >
                   <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                   @for (ability of formOptions().abilities; track ability) {
@@ -1282,7 +1282,7 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.class' }) }}</mat-label>
                 <mat-select
                   [value]="reroll.class ?? null"
-                  (selectionChange)="patchReroll(ai, { class: $event.value ?? undefined })"
+                  (selectionChange)="edit(edits.patchReroll(ai, { class: $event.value ?? undefined }))"
                 >
                   <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                   @for (entry of formOptions().classes; track entry.ref) {
@@ -1298,7 +1298,7 @@
             <input
               type="checkbox"
               [checked]="action.slotRestore !== undefined"
-              (change)="setSlotRestore(ai, checkedOf($event))"
+              (change)="edit(edits.toggleSlotRestore(ai, checkedOf($event)))"
             />
             {{ locale.t({ key: 'homebrew.itemForm.hasSlotRestore' }) }}
           </label>
@@ -1308,10 +1308,10 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.pool' }) }}</mat-label>
                 <mat-select
                   [value]="restore.pool"
-                  (selectionChange)="patchSlotRestore(ai, { pool: $event.value })"
+                  (selectionChange)="edit(edits.patchSlotRestore(ai, { pool: $event.value }))"
                 >
                   @for (pool of slotPools; track pool) {
-                    <mat-option [value]="pool">{{ codeLabel(pool) }}</mat-option>
+                    <mat-option [value]="pool">{{ edits.codeLabel(pool) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -1319,10 +1319,10 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.budgetKind' }) }}</mat-label>
                 <mat-select
                   [value]="restore.budgetKind"
-                  (selectionChange)="patchSlotRestore(ai, { budgetKind: $event.value })"
+                  (selectionChange)="edit(edits.patchSlotRestore(ai, { budgetKind: $event.value }))"
                 >
                   @for (kind of slotBudgetKinds; track kind) {
-                    <mat-option [value]="kind">{{ codeLabel(kind) }}</mat-option>
+                    <mat-option [value]="kind">{{ edits.codeLabel(kind) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -1330,7 +1330,7 @@
                 <mat-label>{{ locale.t({ key: 'homebrew.itemForm.class' }) }}</mat-label>
                 <mat-select
                   [value]="restore.class ?? null"
-                  (selectionChange)="patchSlotRestore(ai, { class: $event.value ?? undefined })"
+                  (selectionChange)="edit(edits.patchSlotRestore(ai, { class: $event.value ?? undefined }))"
                 >
                   <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                   @for (entry of formOptions().classes; track entry.ref) {
@@ -1345,7 +1345,7 @@
                   min="1"
                   max="9"
                   [value]="restore.maxSlotLevel ?? ''"
-                  (input)="patchSlotRestore(ai, { maxSlotLevel: optionalNumberOf($event) })"
+                  (input)="edit(edits.patchSlotRestore(ai, { maxSlotLevel: edits.optionalNumberFrom(valueOf($event)) }))"
                 />
               </label>
             </div>
@@ -1354,19 +1354,17 @@
 
         <h5>{{ locale.t({ key: 'homebrew.itemForm.steps' }) }}</h5>
         <div class="add-steps">
-          @for (kind of stepKinds; track kind) {
-            @if (full() || isCommonStep(kind)) {
-              <button mat-button type="button" (click)="addStep(ai, kind)">
-                + {{ codeLabel(kind) }}
-              </button>
-            }
+          @for (kind of edits.stepKindsShown(full()); track kind) {
+            <button mat-button type="button" (click)="edit(edits.addStep(ai, kind))">
+              + {{ edits.codeLabel(kind) }}
+            </button>
           }
         </div>
         @for (step of action.steps ?? []; track $index; let si = $index) {
           <div class="entry step">
             <div class="entry-head">
-              <strong>{{ codeLabel(step.kind) }}</strong>
-              <button mat-button type="button" (click)="removeStep(ai, si)">
+              <strong>{{ edits.codeLabel(step.kind) }}</strong>
+              <button mat-button type="button" (click)="edit(edits.removeStep(ai, si))">
                 {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
               </button>
             </div>
@@ -1376,7 +1374,7 @@
                   <mat-label>{{ locale.t({ key: 'homebrew.itemForm.ability' }) }}</mat-label>
                   <mat-select
                     [value]="step.ability"
-                    (selectionChange)="patchAttack(ai, si, { ability: $event.value })"
+                    (selectionChange)="edit(edits.patchStep(ai, si, ['attack'], { ability: $event.value }))"
                   >
                     @for (ability of formOptions().abilities; track ability) {
                       <mat-option [value]="ability">{{ ability }}</mat-option>
@@ -1387,10 +1385,10 @@
                   <mat-label>{{ locale.t({ key: 'homebrew.itemForm.proficiency' }) }}</mat-label>
                   <mat-select
                     [value]="step.proficiency ?? 'weapon'"
-                    (selectionChange)="patchAttack(ai, si, { proficiency: $event.value })"
+                    (selectionChange)="edit(edits.patchStep(ai, si, ['attack'], { proficiency: $event.value }))"
                   >
                     @for (proficiency of attackProficiencies; track proficiency) {
-                      <mat-option [value]="proficiency">{{ codeLabel(proficiency) }}</mat-option>
+                      <mat-option [value]="proficiency">{{ edits.codeLabel(proficiency) }}</mat-option>
                     }
                   </mat-select>
                 </mat-form-field>
@@ -1399,7 +1397,7 @@
                   <input
                     type="number"
                     [value]="step.bonus ?? 0"
-                    (input)="patchAttack(ai, si, { bonus: numberOf($event) })"
+                    (input)="edit(edits.patchStep(ai, si, ['attack'], { bonus: edits.numberFrom(valueOf($event)) }))"
                   />
                 </label>
                 <label class="field">
@@ -1407,11 +1405,11 @@
                   <input
                     type="text"
                     [value]="step.label ?? ''"
-                    (input)="patchAttack(ai, si, { label: valueOf($event) || undefined })"
+                    (input)="edit(edits.patchStep(ai, si, ['attack'], { label: valueOf($event) || undefined }))"
                   />
                 </label>
               </div>
-              <button mat-button type="button" (click)="addAttackDamage(ai, si)">
+              <button mat-button type="button" (click)="edit(edits.addAttackDamage(ai, si))">
                 {{ locale.t({ key: 'homebrew.itemForm.addDamage' }) }}
               </button>
               @for (damage of step.damage; track $index; let di = $index) {
@@ -1422,21 +1420,21 @@
                       type="text"
                       placeholder="1d8"
                       [value]="damage.dice"
-                      (input)="patchAttackDamage(ai, si, di, { dice: valueOf($event) })"
+                      (input)="edit(edits.patchAttackDamage(ai, si, di, { dice: valueOf($event) }))"
                     />
                   </label>
                   <mat-form-field subscriptSizing="dynamic">
                     <mat-label>{{ locale.t({ key: 'homebrew.itemForm.damageType' }) }}</mat-label>
                     <mat-select
                       [value]="damage.type"
-                      (selectionChange)="patchAttackDamage(ai, si, di, { type: $event.value })"
+                      (selectionChange)="edit(edits.patchAttackDamage(ai, si, di, { type: $event.value }))"
                     >
                       @for (type of formOptions().damageTypes; track type) {
                         <mat-option [value]="type">{{ damageLabel(type) }}</mat-option>
                       }
                     </mat-select>
                   </mat-form-field>
-                  <button mat-button type="button" (click)="removeAttackDamage(ai, si, di)">
+                  <button mat-button type="button" (click)="edit(edits.removeAttackDamage(ai, si, di))">
                     {{ locale.t({ key: 'homebrew.itemForm.remove' }) }}
                   </button>
                 </div>
@@ -1450,7 +1448,7 @@
                     type="text"
                     placeholder="2d4"
                     [value]="step.dice"
-                    (input)="patchDiceStep(ai, si, { dice: valueOf($event) })"
+                    (input)="edit(edits.patchStep(ai, si, ['damage', 'heal'], { dice: valueOf($event) }))"
                   />
                 </label>
                 @if (step.kind === 'damage') {
@@ -1458,7 +1456,7 @@
                     <mat-label>{{ locale.t({ key: 'homebrew.itemForm.damageType' }) }}</mat-label>
                     <mat-select
                       [value]="step.type"
-                      (selectionChange)="patchDamageType(ai, si, $event.value)"
+                      (selectionChange)="edit(edits.patchStep(ai, si, ['damage'], { type: $event.value }))"
                     >
                       @for (type of formOptions().damageTypes; track type) {
                         <mat-option [value]="type">{{ damageLabel(type) }}</mat-option>
@@ -1471,7 +1469,7 @@
                   <input
                     type="text"
                     [value]="step.label ?? ''"
-                    (input)="patchDiceStep(ai, si, { label: valueOf($event) || undefined })"
+                    (input)="edit(edits.patchStep(ai, si, ['damage', 'heal'], { label: valueOf($event) || undefined }))"
                   />
                 </label>
                 @if (full()) {
@@ -1479,7 +1477,7 @@
                     <input
                       type="checkbox"
                       [checked]="step.bonus !== undefined"
-                      (change)="setStepBonus(ai, si, checkedOf($event))"
+                      (change)="edit(edits.toggleStepBonus(ai, si, checkedOf($event)))"
                     />
                     {{ locale.t({ key: 'homebrew.itemForm.stepBonus' }) }}
                   </label>
@@ -1488,10 +1486,10 @@
                       <mat-label>{{ locale.t({ key: 'homebrew.itemForm.bonusKind' }) }}</mat-label>
                       <mat-select
                         [value]="bonus.kind"
-                        (selectionChange)="patchStepBonus(ai, si, { kind: $event.value })"
+                        (selectionChange)="edit(edits.patchStepBonus(ai, si, { kind: $event.value }))"
                       >
                         @for (kind of amountKinds; track kind) {
-                          <mat-option [value]="kind">{{ codeLabel(kind) }}</mat-option>
+                          <mat-option [value]="kind">{{ edits.codeLabel(kind) }}</mat-option>
                         }
                       </mat-select>
                     </mat-form-field>
@@ -1500,14 +1498,14 @@
                       <input
                         type="number"
                         [value]="bonus.amount ?? ''"
-                        (input)="patchStepBonus(ai, si, { amount: optionalNumberOf($event) })"
+                        (input)="edit(edits.patchStepBonus(ai, si, { amount: edits.optionalNumberFrom(valueOf($event)) }))"
                       />
                     </label>
                     <mat-form-field subscriptSizing="dynamic">
                       <mat-label>{{ locale.t({ key: 'homebrew.itemForm.ability' }) }}</mat-label>
                       <mat-select
                         [value]="bonus.ability ?? null"
-                        (selectionChange)="patchStepBonus(ai, si, { ability: $event.value ?? undefined })"
+                        (selectionChange)="edit(edits.patchStepBonus(ai, si, { ability: $event.value ?? undefined }))"
                       >
                         <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                         @for (ability of formOptions().abilities; track ability) {
@@ -1519,7 +1517,7 @@
                       <mat-label>{{ locale.t({ key: 'homebrew.itemForm.class' }) }}</mat-label>
                       <mat-select
                         [value]="bonus.class ?? null"
-                        (selectionChange)="patchStepBonus(ai, si, { class: $event.value ?? undefined })"
+                        (selectionChange)="edit(edits.patchStepBonus(ai, si, { class: $event.value ?? undefined }))"
                       >
                         <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                         @for (entry of formOptions().classes; track entry.ref) {
@@ -1537,7 +1535,7 @@
                   <mat-label>{{ locale.t({ key: 'homebrew.itemForm.ability' }) }}</mat-label>
                   <mat-select
                     [value]="step.ability"
-                    (selectionChange)="patchAbilityStep(ai, si, { ability: $event.value })"
+                    (selectionChange)="edit(edits.patchStep(ai, si, ['save', 'check'], { ability: $event.value }))"
                   >
                     @for (ability of formOptions().abilities; track ability) {
                       <mat-option [value]="ability">{{ ability }}</mat-option>
@@ -1550,7 +1548,7 @@
                     type="number"
                     min="1"
                     [value]="step.dc ?? ''"
-                    (input)="patchAbilityStep(ai, si, { dc: optionalNumberOf($event) })"
+                    (input)="edit(edits.patchStep(ai, si, ['save', 'check'], { dc: edits.optionalNumberFrom(valueOf($event)) }))"
                   />
                 </label>
                 @if (step.kind === 'save' && full()) {
@@ -1558,7 +1556,7 @@
                     <mat-label>{{ locale.t({ key: 'homebrew.itemForm.dcAbility' }) }}</mat-label>
                     <mat-select
                       [value]="step.dcAbility ?? null"
-                      (selectionChange)="patchSave(ai, si, { dcAbility: $event.value ?? undefined })"
+                      (selectionChange)="edit(edits.patchStep(ai, si, ['save'], { dcAbility: $event.value ?? undefined }))"
                     >
                       <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                       @for (ability of formOptions().abilities; track ability) {
@@ -1573,7 +1571,7 @@
                     <input
                       type="text"
                       [value]="step.skill ?? ''"
-                      (input)="patchCheck(ai, si, { skill: valueOf($event) || undefined })"
+                      (input)="edit(edits.patchStep(ai, si, ['check'], { skill: valueOf($event) || undefined }))"
                     />
                   </label>
                 }
@@ -1586,17 +1584,17 @@
                   <input
                     type="text"
                     [value]="step.name"
-                    (input)="patchApplyEffect(ai, si, { name: valueOf($event) })"
+                    (input)="edit(edits.patchStep(ai, si, ['apply_effect'], { name: valueOf($event) }))"
                   />
                 </label>
                 <mat-form-field subscriptSizing="dynamic">
                   <mat-label>{{ locale.t({ key: 'homebrew.itemForm.effect' }) }}</mat-label>
                   <mat-select
                     [value]="step.effect ?? null"
-                    (selectionChange)="patchApplyEffect(ai, si, { effect: $event.value ?? undefined })"
+                    (selectionChange)="edit(edits.patchStep(ai, si, ['apply_effect'], { effect: $event.value ?? undefined }))"
                   >
                     <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
-                    @for (choice of effectChoices(); track choice.key) {
+                    @for (choice of edits.effectChoices(draft()); track choice.key) {
                       <mat-option [value]="choice.key">{{ choice.name }}</mat-option>
                     }
                   </mat-select>
@@ -1605,7 +1603,7 @@
                   <input
                     type="checkbox"
                     [checked]="step.concentration === true"
-                    (change)="patchApplyEffect(ai, si, { concentration: checkedOf($event) })"
+                    (change)="edit(edits.patchStep(ai, si, ['apply_effect'], { concentration: checkedOf($event) }))"
                   />
                   {{ locale.t({ key: 'homebrew.itemForm.concentration' }) }}
                 </label>
@@ -1614,7 +1612,7 @@
                   <input
                     type="text"
                     [value]="step.note ?? ''"
-                    (input)="patchApplyEffect(ai, si, { note: valueOf($event) || undefined })"
+                    (input)="edit(edits.patchStep(ai, si, ['apply_effect'], { note: valueOf($event) || undefined }))"
                   />
                 </label>
                 @if (full()) {
@@ -1622,7 +1620,7 @@
                     <input
                       type="checkbox"
                       [checked]="step.duration !== undefined"
-                      (change)="setDuration(ai, si, checkedOf($event))"
+                      (change)="edit(edits.toggleDuration(ai, si, checkedOf($event)))"
                     />
                     {{ locale.t({ key: 'homebrew.itemForm.hasDuration' }) }}
                   </label>
@@ -1631,10 +1629,10 @@
                       <mat-label>{{ locale.t({ key: 'homebrew.itemForm.durationKind' }) }}</mat-label>
                       <mat-select
                         [value]="duration.kind"
-                        (selectionChange)="patchDuration(ai, si, { kind: $event.value })"
+                        (selectionChange)="edit(edits.patchDuration(ai, si, { kind: $event.value }))"
                       >
                         @for (kind of durationKinds; track kind) {
-                          <mat-option [value]="kind">{{ codeLabel(kind) }}</mat-option>
+                          <mat-option [value]="kind">{{ edits.codeLabel(kind) }}</mat-option>
                         }
                       </mat-select>
                     </mat-form-field>
@@ -1644,17 +1642,17 @@
                         type="number"
                         min="1"
                         [value]="duration.amount ?? ''"
-                        (input)="patchDuration(ai, si, { amount: optionalNumberOf($event) })"
+                        (input)="edit(edits.patchDuration(ai, si, { amount: edits.optionalNumberFrom(valueOf($event)) }))"
                       />
                     </label>
                     <mat-form-field subscriptSizing="dynamic">
                       <mat-label>{{ locale.t({ key: 'homebrew.itemForm.expiresOn' }) }}</mat-label>
                       <mat-select
                         [value]="duration.expiresOn ?? null"
-                        (selectionChange)="patchDuration(ai, si, { expiresOn: $event.value ?? undefined })"
+                        (selectionChange)="edit(edits.patchDuration(ai, si, { expiresOn: $event.value ?? undefined }))"
                       >
                         @for (expiry of durationExpiry; track expiry) {
-                          <mat-option [value]="expiry">{{ codeLabel(expiry) }}</mat-option>
+                          <mat-option [value]="expiry">{{ edits.codeLabel(expiry) }}</mat-option>
                         }
                       </mat-select>
                     </mat-form-field>
@@ -1662,7 +1660,7 @@
                       <mat-label>{{ locale.t({ key: 'homebrew.itemForm.condition' }) }}</mat-label>
                       <mat-select
                         [value]="step.condition ?? null"
-                        (selectionChange)="patchApplyEffect(ai, si, { condition: $event.value ?? undefined })"
+                        (selectionChange)="edit(edits.patchStep(ai, si, ['apply_effect'], { condition: $event.value ?? undefined }))"
                       >
                         <mat-option [value]="null">{{ locale.t({ key: 'homebrew.itemForm.none' }) }}</mat-option>
                         @for (condition of formOptions().conditions; track condition.ref) {
@@ -1681,7 +1679,7 @@
                   <input
                     type="text"
                     [value]="step.resource"
-                    (input)="patchResourceStep(ai, si, { resource: valueOf($event) })"
+                    (input)="edit(edits.patchStep(ai, si, ['spend', 'regain'], { resource: valueOf($event) }))"
                   />
                 </label>
                 <label class="field">
@@ -1690,7 +1688,7 @@
                     type="number"
                     min="0"
                     [value]="step.amount ?? ''"
-                    (input)="patchResourceStep(ai, si, { amount: optionalNumberOf($event) })"
+                    (input)="edit(edits.patchStep(ai, si, ['spend', 'regain'], { amount: edits.optionalNumberFrom(valueOf($event)) }))"
                   />
                 </label>
               </div>
@@ -1701,7 +1699,7 @@
                 <input
                   type="text"
                   [value]="step.text"
-                  (input)="patchNote(ai, si, valueOf($event))"
+                  (input)="edit(edits.patchStep(ai, si, ['note'], { text: valueOf($event) }))"
                 />
               </label>
             }

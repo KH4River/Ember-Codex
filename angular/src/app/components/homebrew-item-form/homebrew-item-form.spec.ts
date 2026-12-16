@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { MatDialogRef } from '@angular/material/dialog';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CreatedItem, CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
@@ -27,11 +28,16 @@ const options: ItemFormOptions = {
 describe('HomebrewItemForm', () => {
   const create = vi.fn<(input: CustomItemInput) => Promise<CustomItemResult>>();
 
-  const open = async () => {
+  const close = vi.fn();
+
+  const open = async (inDialog = false) => {
     create.mockResolvedValue({ ok: true, ref: 'ember-custom/key' });
     await TestBed.configureTestingModule({
       imports: [HomebrewItemForm],
-      providers: [{ provide: HomebrewService, useValue: { create } }],
+      providers: [
+        { provide: HomebrewService, useValue: { create } },
+        { provide: MatDialogRef, useValue: inDialog ? { close } : null },
+      ],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(HomebrewItemForm);
@@ -57,6 +63,7 @@ describe('HomebrewItemForm', () => {
 
   beforeEach(() => {
     create.mockReset();
+    close.mockReset();
   });
 
   it('creates an item from a name alone', async () => {
@@ -164,5 +171,32 @@ describe('HomebrewItemForm', () => {
         ],
       }),
     );
+  });
+
+  it('starts the page form again empty after a save', async () => {
+    const fixture = await open();
+    const full = () => element(fixture, '.full-toggle input') as HTMLInputElement;
+    const name = () => element(fixture, 'input[type="text"]') as HTMLInputElement;
+    full().click();
+    await typeName(fixture, 'Rusty Key');
+
+    element(fixture, 'form').dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(name().value).toBe('');
+    expect(full().checked).toBe(false);
+  });
+
+  it('closes its dialog with the item it wrote', async () => {
+    const fixture = await open(true);
+    await typeName(fixture, 'Rusty Key');
+
+    element(fixture, 'form').dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(close).toHaveBeenCalledWith({
+      ref: 'ember-custom/key',
+      input: expect.objectContaining({ name: 'Rusty Key' }),
+    });
   });
 });
