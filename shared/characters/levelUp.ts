@@ -24,6 +24,7 @@ import {
   grantKindLabel,
   grantPlanProblems,
   type ExpectedGrantSlot,
+  type GrantSelection,
 } from './grants';
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
@@ -39,6 +40,7 @@ import {
   spellContentProblems,
   spellPlanProblems,
   syncSpells,
+  type SpellSelection,
 } from './spells';
 
 /** The rules a single class level adds, separate from the writer. The plan
@@ -354,6 +356,60 @@ function totalLevel(character: Character): number {
   return character.classes.reduce((sum, entry) => sum + entry.level, 0);
 }
 
+/** The picks of this class at the level being gained, from a selection that
+ *  holds every pick the character has. */
+export function levelUpGrants(
+  plan: LevelUpPlan,
+  selection: GrantSelection,
+): { asi: AsiOrFeatChoice | null; grants: LevelUpGrantChoice[] } {
+  const isNew = (row: { class: Ref; level: number }): boolean =>
+    row.class === plan.classRef && row.level === plan.toLevel;
+  const picks = selection.grantPicks.filter(isNew);
+  const grants = picks
+    .filter((pick) => pick.kind !== 'asi_or_feat')
+    .map(({ kind, pickNo, feat, item }) => ({ kind, pickNo, feat, item }));
+  const increase = picks.find((pick) => pick.kind === 'asi_or_feat');
+  return { asi: asiChoiceFrom(increase, selection.asiBonuses.filter(isNew)), grants };
+}
+
+function asiChoiceFrom(
+  pick: CharacterGrantPick | undefined,
+  bonuses: readonly CharacterAsiBonus[],
+): AsiOrFeatChoice | null {
+  if (pick === undefined) return null;
+  if (pick.feat !== null) return { kind: 'feat', feat: pick.feat };
+  if (bonuses.length === 0) return null;
+  return {
+    kind: 'bonuses',
+    bonuses: bonuses.map(({ ability, bonus }) => ({ ability, bonus })),
+  };
+}
+
+/** What the class gains over its stored lists. A spell it only holds in its
+ *  book counts as new once it is prepared. */
+export function levelUpSpells(
+  character: Character,
+  classRef: Ref,
+  picked: SpellSelection,
+): { cantrips: Ref[]; preparedSpells: Ref[] } {
+  const owned = new Set(
+    character.spells
+      .filter((row) => row.class === classRef && (row.prepared || row.granted === true))
+      .map((row) => row.spell),
+  );
+  const known = new Set(
+    character.cantrips.filter((row) => row.class === classRef).map((row) => row.spell),
+  );
+  return {
+    cantrips: picked.cantrips
+      .filter((row) => row.class === classRef && !known.has(row.spell))
+      .map((row) => row.spell),
+    preparedSpells: picked.spells
+      .filter((row) => row.class === classRef && row.prepared && !owned.has(row.spell))
+      .map((row) => row.spell),
+  };
+}
+
 export function applyLevelUp(
   character: Character,
   plan: LevelUpPlan,
@@ -385,7 +441,7 @@ export function applyLevelUp(
   const synced = syncSpells(
     buildSpellPlan(plan.classChoice, plan.toLevel, subclass ?? undefined),
     plan.options,
-    [...character.spells, ...spells.spells],
+    withPrepared(character.spells, spells.spells),
     [...character.cantrips, ...spells.cantrips],
     plan.classRef,
     spellbookPicks(featureChoices, featureDetails),
@@ -411,6 +467,18 @@ export function applyLevelUp(
   };
   validateNext(next, plan, subclass, t);
   return next;
+}
+
+/** A spell prepared out of the book replaces its unprepared row. */
+function withPrepared(
+  stored: readonly CharacterSpell[],
+  added: readonly CharacterSpell[],
+): CharacterSpell[] {
+  const replaced = (row: CharacterSpell): boolean =>
+    !row.prepared &&
+    row.granted !== true &&
+    added.some((entry) => entry.spell === row.spell && entry.class === row.class);
+  return [...stored.filter((row) => !replaced(row)), ...added];
 }
 
 function resolvedSubclass(
