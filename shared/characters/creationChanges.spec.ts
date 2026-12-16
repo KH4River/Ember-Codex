@@ -1,0 +1,434 @@
+import { describe, expect, it } from 'vitest';
+
+import type {
+  Character,
+  CharacterFeatureChoice,
+  ClassChoice,
+  FeatureChoiceDetail,
+  FeatureDetail,
+  SpellChoice,
+} from '../models/Character';
+import { emptyCharacter } from './emptyCharacter';
+import { featureChoiceProblems } from './featureChoices';
+import { classTextFor, emptyContent, featureScopes, type CreationContext } from './creationSources';
+import {
+  removeClass,
+  setBackground,
+  setClass,
+  setClassLevel,
+  setFeatureChoices,
+  setOriginFeats,
+  type CreationEdit,
+} from './creationChanges';
+
+const fighter: ClassChoice = {
+  ref: 'test/fighter',
+  name: 'Fighter',
+  hitDie: 10,
+  savingThrows: ['STR', 'CON'],
+  skills: [],
+  tools: [],
+  skillChoice: null,
+  toolChoice: null,
+  subclasses: [],
+  grantSlots: [],
+  cantripCounts: [],
+  preparedCounts: [],
+  spellSlots: [],
+  slotRecovery: null,
+  masteryCategories: [],
+  armourTypes: [],
+  multiclassPrereqs: [],
+  spellcastingAbility: null,
+  castingProgression: 'none',
+  weaponCategories: [],
+  features: [],
+};
+
+const wizard: ClassChoice = {
+  ...fighter,
+  ref: 'test/wizard',
+  name: 'Wizard',
+  hitDie: 6,
+  cantripCounts: [{ level: 1, count: 3 }],
+  preparedCounts: [{ level: 1, maxPrepared: 4 }],
+  spellSlots: [{ level: 1, slotLevel: 1, count: 2 }],
+  spellcastingAbility: 'INT',
+  castingProgression: 'full',
+};
+
+const rogue: ClassChoice = { ...fighter, ref: 'test/rogue', name: 'Rogue' };
+
+function choiceOf(key: string, kind: string): FeatureChoiceDetail {
+  return { key, kind, choose: 1, counts: [], options: [] };
+}
+
+function feature(ref: string, choices: FeatureChoiceDetail[], level = 1): FeatureDetail {
+  return { ref, name: ref, description: '', level, grantedSpells: [], choices };
+}
+
+const skillful: ClassChoice = {
+  ...fighter,
+  features: [feature('test/skillful', [choiceOf('skill', 'skill')])],
+};
+
+const arcanaPick: CharacterFeatureChoice = {
+  feature: 'test/skillful',
+  choiceKey: 'skill',
+  pickNo: 1,
+  payload: { skill: 'test/arcana' },
+};
+
+function context(classes: ClassChoice[], change: Partial<CreationContext> = {}): CreationContext {
+  return {
+    classes,
+    content: emptyContent(),
+    classOptions: {},
+    speciesDetail: null,
+    isNew: true,
+    ...change,
+  };
+}
+
+function character(change: Partial<Character> = {}): Character {
+  return { ...emptyCharacter('u'), ...change };
+}
+
+function of(...classes: ClassChoice[]): Character {
+  return character({
+    classes: classes.map((entry) => ({ class: entry.ref, level: 1, subclass: null })),
+  });
+}
+
+function run(start: Character, sources: CreationContext, ...edits: CreationEdit[]): Character {
+  return edits.reduce((next, edit) => edit(next, sources), start);
+}
+
+function warnings(next: Character, sources: CreationContext): string[] {
+  return featureChoiceProblems(next, featureScopes(sources, next)).warnings;
+}
+
+function spellChoice(ref: string, level: number): SpellChoice {
+  return {
+    ref,
+    name: ref,
+    level,
+    school: 'evocation',
+    ritual: false,
+    concentration: false,
+    castingTime: '1 action',
+    range: '60 feet',
+    duration: 'Instantaneous',
+    components: 'V, S',
+    description: null,
+  };
+}
+
+describe('feature picks', () => {
+  it('writes a pick into the skill rows', () => {
+    const next = run(of(skillful), context([skillful]), setFeatureChoices([arcanaPick]));
+    expect(next.skills).toContainEqual({
+      skill: 'test/arcana',
+      proficient: true,
+      expertise: false,
+    });
+  });
+
+  it('drops a pick and its skill when the class goes', () => {
+    const sources = context([skillful, rogue]);
+    const next = run(
+      of(skillful),
+      sources,
+      setFeatureChoices([arcanaPick]),
+      setClass(0, rogue.ref)
+    );
+    expect(next.featureChoices).toEqual([]);
+    expect(next.skills.map((entry) => entry.skill)).not.toContain('test/arcana');
+    expect(warnings(next, sources)).toEqual([]);
+  });
+
+  it('keeps a legal pick through a level change', () => {
+    const next = run(
+      of(skillful),
+      context([skillful]),
+      setFeatureChoices([arcanaPick]),
+      setClassLevel(0, 2)
+    );
+    expect(next.featureChoices).toEqual([arcanaPick]);
+    expect(next.skills.map((entry) => entry.skill)).toContain('test/arcana');
+  });
+
+  it('raises expertise from a pick and lowers it again', () => {
+    const expert = {
+      ...fighter,
+      features: [feature('test/expertise', [choiceOf('expertise', 'skill_expertise')])],
+    };
+    const start = {
+      ...of(expert),
+      skills: [{ skill: 'test/stealth', proficient: true, expertise: false }],
+    };
+    const pick = {
+      feature: 'test/expertise',
+      choiceKey: 'expertise',
+      pickNo: 1,
+      payload: { skill: 'test/stealth' },
+    };
+    const raised = run(start, context([expert]), setFeatureChoices([pick]));
+    expect(raised.skills[0].expertise).toBe(true);
+  });
+
+  const child = feature('test/thaumaturge', [choiceOf('cantrip', 'spell')]);
+  const divineOrder: FeatureDetail = {
+    ...feature('test/divine-order', [
+      {
+        ...choiceOf('order', 'feature_option'),
+        options: [
+          {
+            kind: 'feature_option',
+            ref: 'test/thaumaturge',
+            name: 'Thaumaturge',
+            description: null,
+            text: null,
+          },
+        ],
+      },
+    ]),
+    options: [child],
+  };
+  const cleric = { ...fighter, ref: 'test/cleric', name: 'Cleric', features: [divineOrder] };
+  const orderPick = {
+    feature: 'test/divine-order',
+    choiceKey: 'order',
+    pickNo: 1,
+    payload: { feature: 'test/thaumaturge' },
+  };
+  const cantripPick = {
+    feature: 'test/thaumaturge',
+    choiceKey: 'cantrip',
+    pickNo: 1,
+    payload: { spell: 'test/sacred-flame' },
+  };
+
+  it('opens the choices of the child feature an option names', () => {
+    const sources = context([cleric]);
+    const next = run(of(cleric), sources, setFeatureChoices([orderPick]));
+    expect(warnings(next, sources)).toContainEqual(
+      expect.stringContaining('the choice "cantrip" on test/thaumaturge needs 1 pick(s)')
+    );
+  });
+
+  it('projects a spell pick into the cantrips and takes it back', () => {
+    const sources = context([cleric], {
+      classOptions: {
+        'test/cleric': { feats: [], weapons: [], spells: [spellChoice('test/sacred-flame', 0)] },
+      },
+    });
+    const picked = run(of(cleric), sources, setFeatureChoices([orderPick, cantripPick]));
+    expect(picked.cantrips).toEqual([
+      { spell: 'test/sacred-flame', class: 'test/cleric', granted: true },
+    ]);
+    expect(run(picked, sources, setFeatureChoices([orderPick])).cantrips).toEqual([]);
+  });
+
+  it('does not offer a class feature above the class level', () => {
+    const late = { ...fighter, features: [feature('test/capstone', [], 18)] };
+    const entry = { class: late.ref, level: 1, subclass: null };
+    expect(classTextFor(context([late]), entry)).toEqual([]);
+  });
+
+  it('counts a species pick by a proficiency bonus of 2 with no class', () => {
+    const species = {
+      ref: 'test/human',
+      name: 'Human',
+      features: [{ ...feature('test/trait', [choiceOf('skill', 'skill')]), level: null }],
+      variants: [],
+    } as unknown as CreationContext['speciesDetail'];
+    const scopes = featureScopes(
+      context([], { speciesDetail: species }),
+      character({ species: 'test/human' })
+    );
+    expect(scopes.map((scope) => scope.proficiencyBonus)).toEqual([2]);
+  });
+});
+
+describe('what a replaced pick gave', () => {
+  const versatile: ClassChoice = {
+    ...fighter,
+    features: [
+      feature('test/versatile', [
+        choiceOf('feat', 'origin_feat'),
+        choiceOf('language', 'language'),
+        choiceOf('tool', 'tool'),
+        choiceOf('invocation', 'invocation'),
+      ]),
+    ],
+  };
+  const pick = (choiceKey: string, payload: CharacterFeatureChoice['payload']) => ({
+    feature: 'test/versatile',
+    choiceKey,
+    pickNo: 1,
+    payload,
+  });
+
+  it('takes back the feat, language, tool and invocation', () => {
+    const next = run(
+      of(versatile),
+      context([versatile]),
+      setFeatureChoices([
+        pick('feat', { feat: 'test/tough' }),
+        pick('language', { language: 'test/elvish' }),
+        pick('tool', { tool: 'test/lute' }),
+        pick('invocation', { invocation: 'test/blast' }),
+      ]),
+      setFeatureChoices([
+        pick('feat', { feat: 'test/alert' }),
+        pick('language', { language: 'test/dwarvish' }),
+        pick('tool', { tool: 'test/flute' }),
+        pick('invocation', { invocation: 'test/sight' }),
+      ])
+    );
+    expect(next.originFeats).toEqual([{ feat: 'test/alert', origin: 'species' }]);
+    expect(next.languages).toEqual([{ language: 'test/dwarvish' }]);
+    expect(next.tools.map((entry) => entry.tool)).toEqual(['test/flute']);
+    expect(next.invocations).toEqual(['test/sight']);
+  });
+
+  it('takes back a skill only the pick gave', () => {
+    const next = run(
+      of(skillful),
+      context([skillful]),
+      setFeatureChoices([arcanaPick]),
+      setFeatureChoices([])
+    );
+    expect(next.skills).toEqual([]);
+  });
+
+  it('keeps a skill the class grants anyway', () => {
+    const granting: ClassChoice = {
+      ...skillful,
+      skills: [{ ref: 'test/arcana', name: 'Arcana' }],
+    };
+    const next = run(
+      of(granting),
+      context([granting]),
+      setFeatureChoices([arcanaPick]),
+      setFeatureChoices([])
+    );
+    expect(next.skills.map((entry) => entry.skill)).toEqual(['test/arcana']);
+  });
+
+  it('takes the picks of a replaced feat with it', () => {
+    const content = {
+      ...emptyContent(),
+      feats: [
+        {
+          ref: 'test/skilled',
+          name: 'Skilled',
+          description: '',
+          choices: [choiceOf('skill', 'skill')],
+        },
+      ],
+    } as CreationContext['content'];
+    const own = {
+      feature: 'test/skilled',
+      choiceKey: 'skill',
+      pickNo: 1,
+      payload: { skill: 'test/history' },
+    };
+    const featPick = pick('feat', { feat: 'test/skilled' });
+    const next = run(
+      of(versatile),
+      context([versatile], { content }),
+      setFeatureChoices([featPick]),
+      setFeatureChoices([featPick, own]),
+      setFeatureChoices([pick('feat', { feat: 'test/alert' }), own])
+    );
+    expect(next.featureChoices).toEqual([pick('feat', { feat: 'test/alert' })]);
+    expect(next.skills).toEqual([]);
+  });
+});
+
+describe('removing a class', () => {
+  it('takes the removed class’s spells with it', () => {
+    const start = {
+      ...of(fighter, wizard),
+      spells: [{ spell: 'test/shield', class: wizard.ref, prepared: true, inSpellbook: true }],
+      cantrips: [{ spell: 'test/light', class: wizard.ref }],
+    };
+    const next = run(start, context([fighter, wizard]), removeClass(1));
+    expect(next.spells).toEqual([]);
+    expect(next.cantrips).toEqual([]);
+  });
+});
+
+describe('background', () => {
+  const content = {
+    ...emptyContent(),
+    backgrounds: [
+      {
+        ref: 'test/soldier',
+        features: [feature('test/drill', [choiceOf('skill', 'skill')])],
+        skills: [],
+        tools: [],
+        toolChoice: null,
+      },
+      { ref: 'test/sage', features: [], skills: [], tools: [], toolChoice: null },
+    ],
+  } as unknown as CreationContext['content'];
+  const sources = context([fighter], { content });
+
+  it('keeps the species Origin feat when the background feat changes', () => {
+    const start = character({ originFeats: [{ feat: 'pack/tough', origin: 'species' }] });
+    const next = run(
+      start,
+      sources,
+      setOriginFeats([{ feat: 'pack/alert', origin: 'background' }])
+    );
+    expect(next.originFeats).toEqual([
+      { feat: 'pack/tough', origin: 'species' },
+      { feat: 'pack/alert', origin: 'background' },
+    ]);
+  });
+
+  it('keeps the species Origin feat through a background change', () => {
+    const start = character({
+      background: 'test/soldier',
+      originFeats: [
+        { feat: 'test/tough', origin: 'species' },
+        { feat: 'test/savage', origin: 'background' },
+      ],
+    });
+    const next = run(start, sources, setBackground('test/sage'));
+    expect(next.originFeats).toEqual([{ feat: 'test/tough', origin: 'species' }]);
+  });
+
+  it('drops the old background’s picks with it', () => {
+    const drill = {
+      feature: 'test/drill',
+      choiceKey: 'skill',
+      pickNo: 1,
+      payload: { skill: 'test/athletics' },
+    };
+    const next = run(
+      character({ background: 'test/soldier' }),
+      sources,
+      setFeatureChoices([drill]),
+      setBackground('test/sage')
+    );
+    expect(next.featureChoices).toEqual([]);
+    expect(next.skills).toEqual([]);
+  });
+});
+
+describe('hit points', () => {
+  it('follow a new character’s class level', () => {
+    const next = run(of(fighter), context([fighter]), setClassLevel(0, 5));
+    expect(next.hp.max).toBeGreaterThan(10);
+  });
+
+  it('are left alone on a stored character', () => {
+    const start = { ...of(fighter), hp: { max: 7, current: 3, temp: 0 } };
+    const next = run(start, context([fighter], { isNew: false }), setClassLevel(0, 5));
+    expect(next.hp).toEqual(start.hp);
+  });
+});

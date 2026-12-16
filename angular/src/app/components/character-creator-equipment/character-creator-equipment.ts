@@ -12,6 +12,7 @@ import type {
   StartingEquipmentEntry,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
+import type { EquipmentState } from '@/characters/creationChanges';
 import type { ItemFormOptions } from '@/models/CustomItem';
 import type { MessageRef } from '@/i18n/messages';
 import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
@@ -30,15 +31,6 @@ import {
 
 /** 2024: a creature can be attuned to at most three items at a time. */
 export const ATTUNEMENT_CAP = 3;
-
-/** What the equipment step writes: the carried items, the gold the packages
- *  leave, the chosen package refs and the custom-purchase ledger. */
-export interface EquipmentState {
-  items: CharacterItem[];
-  goldCp: number;
-  startingOptions: Ref[];
-  purchases: CharacterPurchase[];
-}
 
 /** Starting equipment: one class package and one background package. A pack
  *  that declares none falls back to a manual list, so a homebrew class is not

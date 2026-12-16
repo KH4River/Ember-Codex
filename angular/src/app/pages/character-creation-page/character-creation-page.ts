@@ -8,7 +8,7 @@ import { CharacterCreatorBackground } from '@/components/character-creator-backg
 import { CharacterCreatorClassSelector } from '@/components/character-creator-class-selector/character-creator-class-selector';
 import { CharacterCreatorClassFeatures } from '@/components/character-creator-class-features/character-creator-class-features';
 import { CharacterCreatorDetails } from '@/components/character-creator-details/character-creator-details';
-import { CharacterCreatorEquipment, type EquipmentState } from '@/components/character-creator-equipment/character-creator-equipment';
+import { CharacterCreatorEquipment } from '@/components/character-creator-equipment/character-creator-equipment';
 import { CharacterCreatorFeatureChoices } from '@/components/character-creator-feature-choices/character-creator-feature-choices';
 import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
 import { CharacterCreatorPremade } from '@/components/character-creator-premade/character-creator-premade';
@@ -29,10 +29,14 @@ import {
   type CharacterDraft,
 } from '@/characters/character-draft.service';
 import { abilityScoreProblems, type RandomSource } from '@/characters/abilityScores';
+import * as changes from '@/characters/creationChanges';
+import type { CreationEdit, EquipmentState } from '@/characters/creationChanges';
+import * as reads from '@/characters/creationSources';
+import { projectChoices } from '@/characters/creationSync';
 import {
-  applyClassSavingThrows,
   derivedHpMaxForClasses,
   effectiveAbilityScore,
+  proficiencyBonusFor,
 } from '@/characters/derive';
 import { emptyCharacter } from '@/characters/emptyCharacter';
 import {
@@ -43,14 +47,11 @@ import {
 import {
   featureChoiceProblems,
   featureChoiceProjections,
-  syncFeatureChoices,
   type FeatureScope,
-  type FeatureSpellPick,
 } from '@/characters/featureChoices';
 import {
   buildGrantPlan,
   grantPlanProblems,
-  syncGrants,
   type GrantSelection,
 } from '@/characters/grants';
 import { classPrereqText, multiclassRequirementProblems } from '@/characters/multiclass';
@@ -59,18 +60,14 @@ import { originFeatPool } from '@/characters/originFeats';
 import {
   buildProficiencyPlanFor,
   proficiencyProblems,
-  syncProficiencies,
 } from '@/characters/proficiencies';
 import { quickBuildCharacter } from '@/characters/quickBuild';
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
-  projectSpellPicks,
   spellContentProblems,
   spellPlanProblems,
   spellbookPicks,
-  syncSpells,
-  type SpellPickGrant,
 } from '@/characters/spells';
 import {
   ABILITY_CODES,
@@ -79,17 +76,14 @@ import {
   type CharacterAbility,
   type CharacterBackgroundAsi,
   type CharacterBaseData,
-  type CharacterCantrip,
   type CharacterClass,
   type CharacterCondition,
   type CharacterCreationRules,
   type CharacterFeatureChoice,
   type CharacterIdentity,
-  type CharacterItem,
   type CharacterLanguage,
   type CharacterOriginFeat,
   type CharacterSkill,
-  type CharacterSpell,
   type CharacterTool,
   type ClassChoice,
   type ClassOptions,
@@ -142,7 +136,7 @@ export class CharacterCreationPage implements OnInit {
   readonly character = signal<Character>(initialCharacter());
   readonly creationRules = signal<CharacterCreationRules>(initialRules());
   readonly origins = signal<OriginChoices>({ species: [], backgrounds: [] });
-  readonly content = signal<CreationContent>(emptyContent());
+  readonly content = signal<CreationContent>(reads.emptyContent());
 
   /** The pack rows arrive asynchronously; until they do the page shows a
    *  loading state, not "no content is installed". */
@@ -189,14 +183,10 @@ export class CharacterCreationPage implements OnInit {
     return parts.join(' · ');
   });
 
-  readonly totalLevel = computed(() =>
-    this.character().classes.reduce((sum, entry) => sum + entry.level, 0),
-  );
+  readonly totalLevel = computed(() => reads.totalLevel(this.character()));
 
-  /** 2024 proficiency bonus; a feat choice can count its picks by this. */
-  readonly proficiencyBonus = computed(() =>
-    2 + Math.floor((this.totalLevel() - 1) / 4),
-  );
+  /** A feat choice can count its picks by this. */
+  readonly proficiencyBonus = computed(() => proficiencyBonusFor(this.totalLevel()));
 
   /** 2024: the first class die plus CON, then the fixed value for every other
    *  class level, including all levels of a second class. */
@@ -279,11 +269,9 @@ export class CharacterCreationPage implements OnInit {
     ),
   );
 
-  /** Features whose choices the character must answer. A class feature's scope
-   *  is its class level; a species or background feature uses the character's
-   *  total level. */
+  /** Features whose choices the character must answer. */
   readonly featureScopes = computed<FeatureScope[]>(() =>
-    this.scopesFor(this.character()),
+    reads.featureScopes(this.context(), this.character()),
   );
 
   readonly featureWarnings = computed(
@@ -520,26 +508,18 @@ export class CharacterCreationPage implements OnInit {
   }
 
   classChoiceFor(ref: string): ClassChoice | undefined {
-    return this.classes().find((entry) => entry.ref === ref);
+    return reads.classChoiceFor(this.context(), ref);
   }
 
-  /** The class's and its chosen subclass's features, for the choice picker and
-   *  the class text. A feature above the class's level is not owned yet, and an
-   *  option the player selected contributes its own child features. */
+  /** The class's features for the choice picker, child features included. */
   featuresForClass(entry: CharacterClass): FeatureDetail[] {
-    const owned = this.classTextFor(entry);
-    return [...owned, ...chosenOptions(owned, pickedOptions(this.character()))];
+    return reads.featuresForClass(this.context(), this.character(), entry);
   }
 
   /** The class's own features for the text panel. An option the player chose is
    *  already named by the picker, so it is not printed twice. */
   classTextFor(entry: CharacterClass): FeatureDetail[] {
-    const choice = this.classChoiceFor(entry.class);
-    if (choice === undefined) return [];
-    const subclass = this.subclassChoiceFor(entry);
-    return [...(choice.features ?? []), ...(subclass?.features ?? [])].filter(
-      (feature) => feature.level === null || feature.level <= entry.level,
-    );
+    return reads.classTextFor(this.context(), entry);
   }
 
   /** Species traits plus the chosen variant's traits. */
@@ -553,7 +533,7 @@ export class CharacterCreationPage implements OnInit {
   }
 
   optionsFor(ref: string): ClassOptions {
-    return this.classOptions()[ref] ?? emptyClassOptions();
+    return this.classOptions()[ref] ?? reads.emptyClassOptions();
   }
 
   /** The classes a row may offer: every class nobody else has chosen. */
@@ -677,11 +657,7 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateBaseData(baseData: CharacterBaseData): void {
-    this.character.update((character) => ({
-      ...character,
-      name: baseData.name,
-      image: { src: baseData.imgSrc, altText: baseData.imgAltText },
-    }));
+    this.edit(changes.setBaseData(baseData));
   }
 
   updateName(name: string): void {
@@ -781,7 +757,9 @@ export class CharacterCreationPage implements OnInit {
         ]);
         return;
       }
-      this.character.set(this.withFeatureProjections(result.character));
+      this.character.set(
+        projectChoices(result.character, result.character.featureChoices, this.context()),
+      );
       this.creationRules.update((rules) => ({ ...rules, abilityMethod: 'standard' }));
       this.hasGenerated.set(true);
       this.quickBuildNotes.set(result.notes);
@@ -806,9 +784,7 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateAbilities(abilities: CharacterAbility[]): void {
-    this.character.update((character) =>
-      this.recalculateForCreation({ ...character, abilities }),
-    );
+    this.edit(changes.setAbilities(abilities));
   }
 
   updateAbilityMethod(abilityMethod: AbilityMethod): void {
@@ -816,268 +792,69 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateSpecies(selection: SpeciesSelection): void {
-    this.character.update((character) => ({
-      ...character,
-      species: selection.species,
-      variant: selection.variant,
-    }));
+    this.edit(changes.setSpecies(selection.species, selection.variant));
     void this.loadSpeciesDetail(selection.species);
   }
 
   updateBackground(background: string): void {
-    this.character.update((character) => {
-      const backgroundChanged = character.background !== background;
-      const next = {
-        ...character,
-        background,
-        // The pools belong to the background, so a stale pick would name an
-        // ability or feat the new background does not offer.
-        backgroundAsi: backgroundChanged ? [] : character.backgroundAsi,
-        originFeats: backgroundChanged ? [] : character.originFeats,
-      };
-      return this.recalculateForCreation(this.withSyncedProficiencies(next));
-    });
+    this.edit(changes.setBackground(background));
   }
 
   addClass(): void {
-    if (this.totalLevel() >= 20) return;
-    const chosen = new Set(this.character().classes.map((entry) => entry.class));
-    const next = this.classes().find((entry) => !chosen.has(entry.ref));
-    if (next === undefined) return;
-    this.appendClass(next.ref);
+    this.edit(changes.addClass());
   }
 
-  /** The first class has no row yet, so the selector's change event is the
-   *  only way in. */
   chooseFirstClass(choice: ClassChoice | null): void {
     if (choice === null) return;
-    if (this.character().classes.length > 0) return;
-    this.appendClass(choice.ref);
-  }
-
-  private appendClass(ref: string): void {
-    this.character.update((character) => {
-      const withClass: Character = {
-        ...character,
-        classes: [...character.classes, { class: ref, level: 1, subclass: null }],
-      };
-      return this.recalculateForCreation(this.withSyncedAll(withClass));
-    });
-    void this.loadClassOptions(ref);
+    this.edit(changes.chooseFirstClass(choice.ref));
   }
 
   removeClassAt(index: number): void {
-    this.character.update((character) => this.withoutClassAt(character, index));
+    this.edit(changes.removeClass(index));
   }
 
   updateClassAt(index: number, choice: ClassChoice | null): void {
-    if (choice === null) {
-      this.removeClassAt(index);
-      return;
-    }
-    const current = this.character().classes[index];
-    if (current === undefined || current.class === choice.ref) return;
-    const taken = this.character()
-      .classes.some((entry, at) => at !== index && entry.class === choice.ref);
-    if (taken) return;
-
-    const oldClass = current.class;
-    this.character.update((character) => {
-      const classes = character.classes.map((entry, at) =>
-        at === index
-          ? { class: choice.ref, level: entry.level, subclass: null }
-          : entry,
-      );
-      const next: Character = {
-        ...character,
-        classes,
-        // A new class brings its own choices, so nothing keyed to the old one
-        // can survive the change.
-        grantPicks: character.grantPicks.filter((entry) => entry.class !== oldClass),
-        asiBonuses: character.asiBonuses.filter((entry) => entry.class !== oldClass),
-        spells: character.spells.filter((entry) => entry.class !== oldClass),
-        cantrips: character.cantrips.filter((entry) => entry.class !== oldClass),
-      };
-      return this.recalculateForCreation(this.withSyncedAll(next));
-    });
-    void this.loadClassOptions(choice.ref);
+    this.edit(changes.setClass(index, choice?.ref ?? null));
   }
 
   updateSubclassAt(index: number, subclass: string | null): void {
-    const current = this.character().classes[index];
-    if (current === undefined) return;
-    const choice = this.classChoiceFor(current.class);
-    const picked = choice?.subclasses.find((entry) => entry.ref === subclass);
-    if (picked !== undefined && picked.unlockLevel > current.level) return;
-
-    this.character.update((character) => {
-      const classes = character.classes.map((entry, at) =>
-        at === index ? { ...entry, subclass } : entry,
-      );
-      // A subclass can bring proficiencies and its own spell progression.
-      return this.withSyncedAll({ ...character, classes });
-    });
+    this.edit(changes.setSubclass(index, subclass));
   }
 
   updateClassLevelAt(index: number, value: number | string): void {
-    const level = Number(value);
-    const current = this.character().classes[index];
-    if (current === undefined) return;
-    if (!Number.isInteger(level) || level < 1 || level > 20) return;
-    if (this.totalLevel() - current.level + level > 20) return;
-
-    const choice = this.classChoiceFor(current.class);
-    const picked = choice?.subclasses.find((entry) => entry.ref === current.subclass);
-    const subclass = picked !== undefined && picked.unlockLevel <= level ? picked.ref : null;
-
-    this.character.update((character) => {
-      const classes = character.classes.map((entry, at) =>
-        at === index ? { ...entry, level, subclass } : entry,
-      );
-      return this.recalculateForCreation(this.withSyncedAll({ ...character, classes }));
-    });
+    this.edit(changes.setClassLevel(index, Number(value)));
   }
 
   updateGrants(selection: GrantSelection): void {
-    this.character.update((character) =>
-      this.recalculateForCreation({ ...character, ...selection }),
-    );
+    this.edit(changes.setGrants(selection));
   }
 
   updateSpells(selection: SpellSelection): void {
-    this.character.update((character) =>
-      this.withFeatureProjections({ ...character, ...selection }),
-    );
+    this.edit(changes.setSpells(selection));
   }
 
   updateBackgroundAsi(backgroundAsi: CharacterBackgroundAsi[]): void {
-    this.character.update((character) =>
-      this.recalculateForCreation({ ...character, backgroundAsi }),
-    );
+    this.edit(changes.setBackgroundAsi(backgroundAsi));
   }
 
   updateOriginFeats(originFeats: CharacterOriginFeat[]): void {
-    this.character.update((character) => ({
-      ...character,
-      originFeats: [
-        ...character.originFeats.filter((entry) => entry.origin !== 'background'),
-        ...originFeats,
-      ],
-    }));
+    this.edit(changes.setOriginFeats(originFeats));
   }
 
   updateFeatureChoices(featureChoices: CharacterFeatureChoice[]): void {
-    this.character.update((character) =>
-      this.withFeatureProjections(
-        { ...character, featureChoices },
-        character.featureChoices,
-      ),
-    );
-  }
-
-  /** A feature choice also writes the projection the sheet reads. The choice
-   *  row remains the source of truth for which feature granted it. `previous`
-   *  is the pick list the character had before this change, so an Expertise
-   *  flag raised by a pick that is gone can be lowered again. */
-  private withFeatureProjections(
-    character: Character,
-    previous: readonly CharacterFeatureChoice[] = character.featureChoices,
-  ): Character {
-    const scopes = this.scopesFor(character);
-    const projected = featureChoiceProjections(
-      character.featureChoices,
-      scopes.map((scope) => scope.feature),
-    );
-    const dropped = featureChoiceProjections(
-      previous,
-      this.scopesFor({ ...character, featureChoices: [...previous] }).map(
-        (scope) => scope.feature,
-      ),
-    ).expertise;
-    const skills = mergeSkills(
-      character.skills,
-      projected.skills,
-      projected.expertise,
-      dropped,
-    );
-    const tools = mergeTools(character.tools, projected.tools);
-    const languages = mergeLanguages(character.languages, projected.languages);
-    const originFeats = mergeOriginFeats(character.originFeats, projected.originFeats);
-    const invocations = mergeInvocations(character.invocations, projected.invocations);
-    const spells = this.projectFeatureSpells(
-      projected.spellPicks,
-      scopes,
-      character,
-    );
-    return {
-      ...character,
-      skills,
-      tools,
-      languages,
-      originFeats,
-      invocations,
-      ...spells,
-    };
-  }
-
-  /** A spell pick belongs to the class that owns its feature. The spell's own
-   *  level decides whether it is a cantrip or a spell; the pick's kind decides
-   *  whether it is granted or a book row. */
-  private projectFeatureSpells(
-    picks: readonly FeatureSpellPick[],
-    scopes: readonly FeatureScope[],
-    character: Character,
-  ): { spells: CharacterSpell[]; cantrips: CharacterCantrip[] } {
-    const classOf = new Map<string, string>();
-    for (const scope of scopes) {
-      if (scope.classRef !== null && scope.classRef !== undefined) {
-        classOf.set(scope.feature.ref, scope.classRef);
-      }
-    }
-    const grants: SpellPickGrant[] = [];
-    for (const pick of picks) {
-      const classRef = classOf.get(pick.feature);
-      if (classRef === undefined) continue;
-      grants.push({ ...pick, class: classRef });
-    }
-    return projectSpellPicks(
-      grants,
-      character.spells,
-      character.cantrips,
-      (spell) => this.spellLevel(spell),
-    );
-  }
-
-  /** The installed spell lists are the only place a pick's level is known. A
-   *  subclass can add its own list, so it is searched too. */
-  private spellLevel(spell: string): number | undefined {
-    for (const options of Object.values(this.classOptions())) {
-      const choice = options.spells.find((entry) => entry.ref === spell);
-      if (choice !== undefined) return choice.level;
-    }
-    for (const subclass of this.subclassChoices()) {
-      const choice = subclass.spells.find((entry) => entry.ref === spell);
-      if (choice !== undefined) return choice.level;
-    }
-    return undefined;
+    this.edit(changes.setFeatureChoices(featureChoices));
   }
 
   updateSkills(skills: CharacterSkill[]): void {
-    this.character.update((character) => ({ ...character, skills }));
+    this.edit(changes.setDetails({ skills }));
   }
 
   updateTools(tools: CharacterTool[]): void {
-    this.character.update((character) => ({ ...character, tools }));
+    this.edit(changes.setDetails({ tools }));
   }
 
   updateEquipment(state: EquipmentState): void {
-    this.character.update((character) => ({
-      ...character,
-      items: state.items,
-      goldCp: state.goldCp,
-      startingOptions: state.startingOptions,
-      purchases: state.purchases,
-    }));
+    this.edit(changes.setEquipment(state));
   }
 
   updateCustomEquipment(allowCustomEquipment: boolean): void {
@@ -1093,17 +870,7 @@ export class CharacterCreationPage implements OnInit {
    *  content read is refreshed because the list is drawn from it, not from the
    *  character. */
   protected addCreatedItem(ref: Ref): void {
-    this.character.update((character) => {
-      if (character.items.some((entry) => entry.item === ref)) return character;
-      return {
-        ...character,
-        items: [
-          ...character.items,
-          { item: ref, quantity: 1, equipped: false, attuned: false },
-        ],
-        purchases: [...character.purchases, { item: ref, quantity: 1, costCp: 0 }],
-      };
-    });
+    this.edit(changes.addCreatedItem(ref));
     void this.refreshContent();
   }
 
@@ -1118,238 +885,42 @@ export class CharacterCreationPage implements OnInit {
   }
 
   updateLanguages(languages: CharacterLanguage[]): void {
-    this.character.update((character) => ({ ...character, languages }));
+    this.edit(changes.setDetails({ languages }));
   }
 
   updateIdentity(identity: CharacterIdentity): void {
-    this.character.update((character) => ({ ...character, identity }));
+    this.edit(changes.setDetails({ identity }));
   }
 
   updateConditions(conditions: CharacterCondition[]): void {
-    this.character.update((character) => ({ ...character, conditions }));
-  }
-
-  /** Hit points belong to the classes, so only a new character follows a change
-   *  to CON or a class level. Recomputing a stored character would silently
-   *  heal it. */
-  private recalculateForCreation(character: Character): Character {
-    const uuid = this.uuid();
-    if (uuid !== undefined && uuid !== '') return character;
-    return this.withDerivedHp(character);
-  }
-
-  private withDerivedHp(character: Character): Character {
-    const levels: { hitDie: number; level: number }[] = [];
-    for (const entry of character.classes) {
-      const choice = this.classChoiceFor(entry.class);
-      if (choice === undefined) return character;
-      levels.push({ hitDie: choice.hitDie, level: entry.level });
-    }
-    const max = derivedHpMaxForClasses(character, levels);
-    if (max === null) return character;
-    return { ...character, hp: { max, current: max, temp: character.hp.temp } };
-  }
-
-  /** The scopes for a candidate character, not the one on screen, so a change
-   *  can be pruned before it is committed to the signal. A feature above the
-   *  owner's level is not owned yet, and a selected `feature_option` brings its
-   *  child feature's choices with it. */
-  private scopesFor(character: Character): FeatureScope[] {
-    const totalLevel = character.classes.reduce((sum, entry) => sum + entry.level, 0);
-    const proficiencyBonus = 2 + Math.floor((totalLevel - 1) / 4);
-    const picked = pickedOptions(character);
-    const scopes: FeatureScope[] = [];
-    for (const entry of character.classes) {
-      const choice = this.classChoiceFor(entry.class);
-      if (choice === undefined) continue;
-      const subclass = this.subclassChoiceFor(entry);
-      const features = [...(choice.features ?? []), ...(subclass?.features ?? [])]
-        .filter((feature) => feature.level === null || feature.level <= entry.level);
-      for (const feature of [...features, ...chosenOptions(features, picked)]) {
-        scopes.push({
-          feature,
-          level: entry.level,
-          classRef: entry.class,
-          proficiencyBonus,
-        });
-      }
-    }
-    const species = this.speciesDetail();
-    if (species !== null && species.ref === character.species) {
-      const variant = species.variants.find(
-        (entry) => entry.ref === character.variant,
-      );
-      const features = [...species.features, ...(variant?.features ?? [])]
-        .filter((feature) => feature.level === null || feature.level <= totalLevel);
-      for (const feature of [...features, ...chosenOptions(features, picked)]) {
-        scopes.push({ feature, level: totalLevel, classRef: null, proficiencyBonus });
-      }
-    }
-    const background = this.content().backgrounds.find(
-      (entry) => entry.ref === character.background,
-    );
-    const features = (background?.features ?? []).filter(
-      (feature) => feature.level === null || feature.level <= totalLevel,
-    );
-    for (const feature of [...features, ...chosenOptions(features, picked)]) {
-      scopes.push({ feature, level: totalLevel, classRef: null, proficiencyBonus });
-    }
-    for (const feature of this.featFeaturesFor(character)) {
-      scopes.push({ feature, level: totalLevel, classRef: null, proficiencyBonus });
-    }
-    return scopes;
-  }
-
-  /** The installed feat definitions for every feat the character owns and that
-   *  opens a pick. The picker treats one as a feature whose choices are the
-   *  feat's own. */
-  private featFeaturesFor(character: Character): FeatureDetail[] {
-    const refs = new Set<string>();
-    for (const entry of character.originFeats) refs.add(entry.feat);
-    for (const entry of character.epicBoons) refs.add(entry.feat);
-    for (const entry of character.grantPicks) {
-      if (entry.feat !== null) refs.add(entry.feat);
-    }
-    for (const pick of character.featureChoices) {
-      if ('feat' in pick.payload) refs.add(pick.payload.feat);
-    }
-    const feats = this.content().feats ?? [];
-    const result: FeatureDetail[] = [];
-    for (const ref of refs) {
-      const feat = feats.find((entry) => entry.ref === ref);
-      if (feat === undefined || (feat.choices ?? []).length === 0) continue;
-      result.push({
-        ref: feat.ref,
-        name: feat.name,
-        description: feat.description ?? '',
-        level: null,
-        grantedSpells: [],
-        choices: feat.choices,
-      });
-    }
-    return result;
+    this.edit(changes.setDetails({ conditions }));
   }
 
   protected featFeatures(): FeatureDetail[] {
-    return this.featFeaturesFor(this.character());
-  }
-
-  /** A class change rewrites saving throws, choices, grants, spells and
-   *  proficiencies together, because each reads from the class list. Picks go
-   *  first: the proficiencies treat a feature choice's skill as owned, so a
-   *  dropped pick must be gone before they sync. */
-  private withSyncedAll(character: Character): Character {
-    const contentReady =
-      this.classes().length > 0 &&
-      (character.species === '' ||
-        this.speciesDetail()?.ref === character.species);
-    const choices = contentReady
-      ? syncFeatureChoices(character.featureChoices, this.scopesFor(character))
-          .choices
-      : character.featureChoices;
-    const next = { ...character, featureChoices: choices };
-    return this.withFeatureProjections(
-      this.withSyncedGrants(
-        this.withSyncedSpells(
-          this.withSyncedProficiencies(this.withClassSavingThrows(next)),
-        ),
-      ),
-      character.featureChoices,
-    );
-  }
-
-  private withoutClassAt(character: Character, index: number): Character {
-    if (character.classes[index] === undefined) return character;
-    const classes = character.classes.filter((_, at) => at !== index);
-    return this.recalculateForCreation(this.withSyncedAll({ ...character, classes }));
-  }
-
-  /** The first class grants its saving throws; later classes do not. Removing
-   *  the first class therefore hands them to the next one. */
-  private withClassSavingThrows(character: Character): Character {
-    const first = character.classes[0];
-    if (first === undefined) {
-      return {
-        ...character,
-        abilities: character.abilities.map((ability) => ({
-          ...ability,
-          proficient: false,
-        })),
-      };
-    }
-    const choice = this.classChoiceFor(first.class);
-    if (choice === undefined) return character;
-    return {
-      ...character,
-      abilities: applyClassSavingThrows(character.abilities, choice.savingThrows),
-    };
-  }
-
-  /** Keep only the picks every class and level still opens. Legal choices
-   *  survive, and an ability bonus goes with the pick that held it. */
-  private withSyncedGrants(character: Character): Character {
-    const plan = buildGrantPlan(character.classes, this.classes());
-    const synced = syncGrants(plan, character.grantPicks, character.asiBonuses);
-    return { ...character, ...synced };
-  }
-
-  /** Keep only the spells each class's level still allows. If that class's
-   *  spell list has not arrived yet, its rows are left for validation rather
-   *  than wiped. */
-  private withSyncedSpells(character: Character): Character {
-    let next = character;
-    for (const entry of character.classes) {
-      const choice = this.classChoiceFor(entry.class);
-      const options = this.classOptions()[entry.class];
-      if (choice === undefined || options === undefined) continue;
-      const subclass = this.subclassChoiceFor(entry);
-      const spellOptions = optionsWithSubclassSpells(options, subclass);
-      if (spellOptions.spells.length === 0) continue;
-      const plan = buildSpellPlan(choice, entry.level, subclass);
-      const book = spellbookPicks(
-        next.featureChoices,
-        this.featuresForClass(entry),
-      );
-      const synced = syncSpells(
-        plan,
-        spellOptions,
-        next.spells,
-        next.cantrips,
-        choice.ref,
-        book,
-      );
-      next = { ...next, ...synced };
-    }
-    return next;
-  }
-
-  /** Add fixed grants and keep only the choices the new classes and background
-   *  still allow. */
-  private withSyncedProficiencies(character: Character): Character {
-    const background = this.content().backgrounds.find(
-      (entry) => entry.ref === character.background,
-    );
-    const classChoices = character.classes
-      .map((entry) => this.classChoiceFor(entry.class))
-      .filter((choice): choice is ClassChoice => choice !== undefined);
-    const subclasses = character.classes
-      .map((entry) => this.subclassChoiceFor(entry))
-      .filter((choice): choice is SubclassChoice => choice !== undefined);
-    const plan = buildProficiencyPlanFor(background, classChoices, subclasses);
-    const synced = syncProficiencies(
-      plan,
-      character.skills,
-      character.tools,
-      featureChoiceProjections(character.featureChoices),
-    );
-    return { ...character, ...synced };
+    return reads.featFeatures(this.context(), this.character());
   }
 
   subclassChoiceFor(entry: CharacterClass): SubclassChoice | undefined {
-    if (entry.subclass === null) return undefined;
-    return this.classChoiceFor(entry.class)?.subclasses.find(
-      (choice) => choice.ref === entry.subclass,
-    );
+    return reads.subclassChoiceFor(this.context(), entry);
+  }
+
+  private context(): reads.CreationContext {
+    return {
+      classes: this.classes(),
+      content: this.content(),
+      classOptions: this.classOptions(),
+      speciesDetail: this.speciesDetail(),
+      isNew: this.isNew(),
+    };
+  }
+
+  /** A class that was not there before brings its own pools. */
+  private edit(change: CreationEdit): void {
+    const before = new Set(this.character().classes.map((entry) => entry.class));
+    this.character.update((character) => change(character, this.context()));
+    for (const entry of this.character().classes) {
+      if (!before.has(entry.class)) void this.loadClassOptions(entry.class);
+    }
   }
 
   async save(): Promise<void> {
@@ -1438,7 +1009,7 @@ export class CharacterCreationPage implements OnInit {
       this.classOptions.update((all) => ({ ...all, [ref]: options }));
     } catch (error) {
       if (!this.character().classes.some((entry) => entry.class === ref)) return;
-      this.classOptions.update((all) => ({ ...all, [ref]: emptyClassOptions() }));
+      this.classOptions.update((all) => ({ ...all, [ref]: reads.emptyClassOptions() }));
       this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
     }
   }
@@ -1483,24 +1054,6 @@ const MODE_LABELS: Record<CreationMode, MessageKey> = {
   'quick-build': 'creation.mode.quick',
   premade: 'creation.mode.premade',
 };
-
-function emptyContent(): CreationContent {
-  return {
-    skills: [],
-    tools: [],
-    items: [],
-    conditions: [],
-    languages: [],
-    backgrounds: [],
-    originFeats: [],
-    feats: [],
-    startingEquipment: [],
-  };
-}
-
-function emptyClassOptions(): ClassOptions {
-  return { feats: [], spells: [], weapons: [], invocations: [] };
-}
 
 /** A new character: the placeholder image the creator has always shown, six
  *  ability rows and empty lists for every step that has not run yet. */
@@ -1592,92 +1145,4 @@ function subclassRequirement(
 function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message;
   return fallback;
-}
-
-function mergeSkills(
-  current: CharacterSkill[],
-  added: readonly string[],
-  expertise: readonly string[] = [],
-  dropped: readonly string[] = [],
-): CharacterSkill[] {
-  const raised = new Set(expertise);
-  const lowered = new Set(dropped);
-  const rows = current.map((entry) => {
-    if (raised.has(entry.skill)) return { ...entry, expertise: true };
-    if (lowered.has(entry.skill)) return { ...entry, expertise: false };
-    return entry;
-  });
-  for (const skill of added) {
-    if (rows.some((entry) => entry.skill === skill)) continue;
-    rows.push({ skill, proficient: true, expertise: raised.has(skill) });
-  }
-  return rows;
-}
-
-/** The child features of the `feature_option` picks a character made, in the
- *  order the parents declare them. A child keeps its parent's owner. */
-function chosenOptions(
-  features: readonly FeatureDetail[],
-  picked: ReadonlySet<string>,
-): FeatureDetail[] {
-  const children: FeatureDetail[] = [];
-  for (const feature of features) {
-    for (const option of feature.options ?? []) {
-      if (!picked.has(option.ref)) continue;
-      children.push(option, ...chosenOptions([option], picked));
-    }
-  }
-  return children;
-}
-
-function pickedOptions(character: Character): Set<string> {
-  const picked = new Set<string>();
-  for (const choice of character.featureChoices) {
-    if ('feature' in choice.payload) picked.add(choice.payload.feature);
-  }
-  return picked;
-}
-
-function mergeTools(current: CharacterTool[], added: readonly string[]): CharacterTool[] {
-  const rows = [...current];
-  for (const tool of added) {
-    if (rows.some((entry) => entry.tool === tool)) continue;
-    rows.push({ tool, proficient: true });
-  }
-  return rows;
-}
-
-function mergeLanguages(
-  current: CharacterLanguage[],
-  added: readonly string[],
-): CharacterLanguage[] {
-  const rows = [...current];
-  for (const language of added) {
-    if (rows.some((entry) => entry.language === language)) continue;
-    rows.push({ language });
-  }
-  return rows;
-}
-
-function mergeOriginFeats(
-  current: CharacterOriginFeat[],
-  added: readonly string[],
-): CharacterOriginFeat[] {
-  const rows = [...current];
-  for (const feat of added) {
-    if (rows.some((entry) => entry.feat === feat)) continue;
-    rows.push({ feat, origin: 'species' });
-  }
-  return rows;
-}
-
-function mergeInvocations(
-  current: readonly string[],
-  added: readonly string[],
-): string[] {
-  const rows = [...current];
-  for (const invocation of added) {
-    if (!rows.includes(invocation)) rows.push(invocation);
-  }
-  return rows;
 }

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
 import type { CreatedItem } from '@/models/CustomItem';
+import type { EquipmentState } from '@/characters/creationChanges';
 import { HomebrewService } from '@/homebrew/homebrew.service';
 
 import type {
@@ -17,7 +18,6 @@ import type { Ref } from '@/models/ContentPack';
 
 import {
   CharacterCreatorEquipment,
-  type EquipmentState,
 } from './character-creator-equipment';
 
 function detail(ref: string, name: string, requiresAttunement: boolean): ItemDetail {
