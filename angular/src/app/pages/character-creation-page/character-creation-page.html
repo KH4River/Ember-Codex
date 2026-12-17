@@ -6,15 +6,6 @@
       <span>{{ crumbLabel() }}</span>
     </nav>
     <app-menu class="head-menu" />
-    @if (showSteps()) {
-      <app-character-creator-summary
-        [baseData]="baseData()"
-        (dataUpdated)="updateBaseData($event)"
-      />
-      @if (identity()) {
-        <p class="muted identity">{{ identity() }}</p>
-      }
-    }
   </header>
 
   @if (!contentLoading() && !hasContent()) {
@@ -103,8 +94,41 @@
     }
 
     @if (showSteps()) {
+      <div class="builder">
+        <app-side-panel side="start" class="steps" [heading]="locale.t({ key: 'creation.steps' })">
+          <nav full class="step-list">
+            @for (tab of steps; track tab; let i = $index) {
+              <button type="button" [class.current]="step() === i" (click)="step.set(i)">
+                {{ locale.t({ key: tab }) }}
+              </button>
+            }
+          </nav>
+          <nav mini class="step-list">
+            @for (tab of steps; track tab; let i = $index) {
+              <button
+                type="button"
+                [class.current]="step() === i"
+                [attr.aria-label]="locale.t({ key: tab })"
+                [attr.title]="locale.t({ key: tab })"
+                (click)="step.set(i)"
+              >
+                @if (i === 0) {
+                  <span class="material-symbols-outlined step-number" aria-hidden="true">tune</span>
+                } @else {
+                  <span class="step-number">{{ i }}</span>
+                }
+              </button>
+            }
+          </nav>
+        </app-side-panel>
+
       <div class="card tabs-card">
-        <mat-tab-group animationDuration="150ms" disablePagination>
+        <mat-tab-group
+          animationDuration="150ms"
+          disablePagination
+          [selectedIndex]="step()"
+          (selectedIndexChange)="step.set($event)"
+        >
           <mat-tab [label]="locale.t({ key: 'creation.tab.rules' })">
             <div class="tab-panel">
               <app-character-creator-rules
@@ -366,21 +390,54 @@
         </mat-tab-group>
       </div>
 
-      <footer class="action-bar">
-        <div class="action-status">
-          @if (footer().kind === 'ready') {
-            <span class="ready">{{ footer().text }}</span>
-          } @else {
-            <span class="muted">{{ footer().text }}</span>
-          }
-        </div>
-
-        @if (canSave()) {
-          <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
-            {{ saveButtonLabel() }}
-          </button>
-        }
-      </footer>
+        <app-side-panel side="end" class="character-panel" [heading]="locale.t({ key: 'creation.character' })">
+          <div full class="character-full">
+            <app-character-creator-summary
+              [baseData]="baseData()"
+              (dataUpdated)="updateBaseData($event)"
+            />
+            @if (identity()) {
+              <p class="muted identity">{{ identity() }}</p>
+            }
+            @if (derivedHp(); as max) {
+              <p class="vital">
+                <span class="vital-label">{{ locale.t({ key: 'creation.hp' }) }}</span>
+                <strong>{{ character().hp.current }} / {{ max }}</strong>
+              </p>
+            }
+            <p class="action-status">
+              @if (footer().kind === 'ready') {
+                <span class="ready">{{ footer().text }}</span>
+              } @else {
+                <span class="muted">{{ footer().text }}</span>
+              }
+            </p>
+            @if (canSave()) {
+              <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
+                {{ saveButtonLabel() }}
+              </button>
+            }
+          </div>
+          <div mini class="mini-character">
+            @if (derivedHp(); as max) {
+              <span class="vital-label">{{ locale.t({ key: 'creation.hp' }) }}</span>
+              <strong>{{ max }}</strong>
+            }
+            @if (canSave()) {
+              <button
+                type="button"
+                class="mini-save"
+                [attr.aria-label]="saveButtonLabel()"
+                [attr.title]="saveButtonLabel()"
+                [disabled]="busy()"
+                (click)="save()"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">save</span>
+              </button>
+            }
+          </div>
+        </app-side-panel>
+      </div>
     }
   }
 </div>

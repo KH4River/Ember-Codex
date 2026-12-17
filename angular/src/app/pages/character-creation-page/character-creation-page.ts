@@ -68,10 +68,23 @@ import {
 } from '@/models/Character';
 import type { AbilityCode, Ref } from '@/models/ContentPack';
 import { AppMenu } from '@/components/app-menu/app-menu';
+import { SidePanel } from '@/components/side-panel/side-panel';
+
+/** The tabs, in order, as the step list names them. */
+const STEPS = [
+  'creation.tab.rules',
+  'creation.tab.class',
+  'creation.tab.background',
+  'creation.tab.species',
+  'creation.tab.abilities',
+  'creation.tab.equipment',
+  'creation.tab.details',
+] as const;
 
 @Component({
   selector: 'app-character-creation-page',
-  imports: [AppMenu, 
+  imports: [
+    SidePanel,AppMenu, 
     MatTabsModule,
     CharacterCreatorRules,
     CharacterCreatorSummary,
@@ -104,6 +117,8 @@ export class CharacterCreationPage {
   readonly uuid = input<string>();
 
   /** One store per character; it holds everything the steps draw. */
+  readonly steps = STEPS;
+  readonly step = signal(0);
   readonly store = computed(() =>
     createCreationStore(this.characters, this.drafts, this.uuid() ?? null, (message) =>
       this.locale.t(message),

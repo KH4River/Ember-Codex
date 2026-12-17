@@ -23,11 +23,6 @@
   padding-inline: 0.5rem;
 }
 
-.identity {
-  padding-inline-start: calc(96px + 1.25rem);
-  font: var(--mat-sys-body-large);
-}
-
 .tabs-card {
   padding: 0.35rem 1rem 1rem;
 }
@@ -102,29 +97,7 @@
   flex-basis: 100%;
 }
 
-.action-bar {
-  position: sticky;
-  bottom: 0.75rem;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-block-start: 1rem;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-}
-
-.action-status {
-  min-width: 0;
-}
-
-.action-status .muted,
-.action-status .ready {
+.ready {
   font: var(--mat-sys-body-medium);
 }
 
@@ -162,15 +135,6 @@
   .creation .card {
     padding: 1rem;
   }
-
-  .identity {
-    padding-inline-start: 0;
-  }
-
-  .action-bar {
-    bottom: 0;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-  }
 }
 
 .creation-head {
@@ -181,4 +145,119 @@
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;
+}
+
+.creation {
+  --page-width: 1600px;
+}
+
+.builder {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--gap-md);
+}
+
+.steps,
+.character-panel {
+  position: sticky;
+  top: var(--gap-md);
+  max-height: calc(100dvh - 2 * var(--gap-md));
+  overflow-y: auto;
+}
+
+.steps {
+  --side-width: 220px;
+}
+
+.character-panel {
+  --side-width: 320px;
+}
+
+.step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.step-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: var(--mat-sys-title-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.step-list button:hover {
+  background: var(--surface-raised);
+}
+
+.step-list button.current {
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.step-number {
+  min-width: 1.2rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.mini-character {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.mini-save {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
+  cursor: pointer;
+}
+
+/* The step list is the tab strip on a wide window. */
+:host ::ng-deep .mat-mdc-tab-header {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps {
+    display: none;
+  }
+
+  .character-panel {
+    position: static;
+    width: auto;
+  }
+
+  :host ::ng-deep .mat-mdc-tab-header {
+    display: flex;
+  }
+}
+
+.character-full {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.character-full p {
+  margin: 0;
 }
