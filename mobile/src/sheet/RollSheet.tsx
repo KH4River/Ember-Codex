@@ -18,10 +18,23 @@ const TICKS = 20;
 
 /** A roll's result: the faces tumble for a second and settle on what was
  *  already rolled and written. */
-export function RollSheet({ card, close }: { card: RollDisplay; close: () => void }) {
+export function RollSheet({
+  card,
+  close,
+  onSettled,
+}: {
+  card: RollDisplay;
+  close: () => void;
+  onSettled: () => void;
+}) {
   const { palette, t } = useAppearance();
   const tick = useTumble();
   const settled = tick === null;
+  useEffect(() => {
+    if (settled) onSettled();
+  }, [settled, onSettled]);
+  // Closed early, the card still writes what waited for its dice.
+  useEffect(() => onSettled, [onSettled]);
   return (
     <View accessibilityLiveRegion="polite" style={styles.card}>
       <Text style={[styles.label, { color: palette.text }]}>{card.label}</Text>

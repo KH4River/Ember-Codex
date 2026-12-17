@@ -32,6 +32,7 @@ import {
   spellUses,
   spendMetamagic,
   ritualPlay,
+  spellCells,
 } from './sheetSpells';
 
 const english = (message: MessageRef): string => translate(EN, message);
@@ -399,5 +400,46 @@ describe('ritualPlay', () => {
 
   it('is not offered when casting costs nothing anyway', () => {
     expect(ritualOf(caster({ spells: [rite], actions: [cast(rite, 'spellcasting')] }))).toBeNull();
+  });
+});
+
+describe('spellCells', () => {
+  it('blocks a row whose level has no slot and says so', () => {
+    const base = caster({ spellSlots: [spentSlots('spellcasting', 1, 2)] });
+    const sheet = {
+      ...base,
+      character: { ...base.character, hp: { max: 8, current: 8, temp: 0 } },
+    };
+
+    const cells = spellCells(sheet, [], bolt, 1, () => null, english);
+
+    expect(cells.blocked).toBe(true);
+    expect(cells.tags).toContain('No slots');
+  });
+});
+
+describe('spellCells without a slot to check', () => {
+  it('leaves a spell nothing casts open to read but with nothing to roll', () => {
+    const bolt = spell({ ref: 'test/bolt', name: 'Bolt', level: 1 });
+    const base = sheetWith({ spells: [bolt] });
+    const sheet = {
+      ...base,
+      character: { ...base.character, hp: { max: 8, current: 8, temp: 0 } },
+    };
+
+    const cells = spellCells(sheet, [], bolt, 1, () => null, english);
+
+    expect(cells).toMatchObject({ hit: null, damage: null, ritual: null, blocked: false });
+  });
+
+  it('is blocked at 0 hit points', () => {
+    const bolt = spell({ ref: 'test/bolt', name: 'Bolt', level: 1 });
+    const base = sheetWith({ spells: [bolt] });
+    const sheet = {
+      ...base,
+      character: { ...base.character, hp: { max: 8, current: 0, temp: 0 } },
+    };
+
+    expect(spellCells(sheet, [], bolt, 1, () => null, english).blocked).toBe(true);
   });
 });

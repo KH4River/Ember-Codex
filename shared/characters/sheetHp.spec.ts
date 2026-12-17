@@ -16,6 +16,7 @@ import {
   withRegained,
   deathSaves,
   setDeathSaves,
+  deathNote,
 } from './sheetHp';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
@@ -256,5 +257,13 @@ describe('setDeathSaves', () => {
   it('empties the last filled pip when it is tapped again', () => {
     expect(counts(setDeathSaves(marked(1, 0), 'success', 1))).toEqual([0, 0]);
     expect(counts(setDeathSaves(marked(0, 2), 'failure', 2))).toEqual([0, 1]);
+  });
+});
+
+describe('deathNote', () => {
+  it('explains each outcome', () => {
+    expect(deathNote('rolling')).toBe('sheet.deathNote');
+    expect(deathNote('stable')).toBe('sheet.deathStableNote');
+    expect(deathNote('dead')).toBe('sheet.deathDeadNote');
   });
 });

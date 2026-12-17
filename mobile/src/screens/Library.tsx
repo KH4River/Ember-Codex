@@ -7,6 +7,7 @@ import {
   createPacksStore,
   packsNoticeText,
   suggestedKey,
+  totalsText,
   type ImportReport,
   type PacksState,
   type PacksStore,
@@ -16,6 +17,7 @@ import { database } from '../data/opSqlite';
 import { jsonFiles } from '../platform/jsonFiles';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
+import { ProgressBar } from '../ui/LoadingBar';
 import { BottomSheet } from '../ui/Sheet';
 
 /** The installed content packs: import, translate, export and remove. */
@@ -50,9 +52,15 @@ export function Library() {
       </View>
       <View accessibilityLiveRegion="polite">
         {busy && importProgress !== null && (
-          <Text style={{ color: palette.muted }}>
-            {t('packs.progress.rows', { count: importProgress.rowsWritten })}
-          </Text>
+          <>
+            <Text style={{ color: palette.text }}>
+              {importProgress.phase} {importProgress.percent}%
+            </Text>
+            <ProgressBar percent={importProgress.percent} />
+            <Text style={{ color: palette.muted }}>
+              {t('packs.progress.rows', { count: importProgress.rowsWritten })}
+            </Text>
+          </>
         )}
         {notice !== null && (
           <Text style={{ color: palette.text }}>{packsNoticeText(notice, translate)}</Text>
@@ -67,7 +75,17 @@ export function Library() {
       {packs.map((pack) => (
         <Pack key={pack.slug} pack={pack} store={store} busy={busy} />
       ))}
-      {packs.length === 0 && <Text style={{ color: palette.muted }}>{t('packs.empty')}</Text>}
+      {packs.length === 0 && (
+        <>
+          <Text style={{ color: palette.muted }}>{t('packs.empty')}</Text>
+          <Button
+            tone="outlined"
+            disabled={busy}
+            text={t('packs.importOne')}
+            onPress={store.importPicked}
+          />
+        </>
+      )}
       <Questions store={store} state={state} />
       <BottomSheet visible={confirmingRemoval !== null} onClose={store.cancelRemoval}>
         {confirmingRemoval !== null && (
@@ -136,11 +154,17 @@ function Report({ report }: { report: ImportReport }) {
       <Text style={{ color: palette.text }}>
         {t('packs.imported', { name: report.name ?? '' })}
       </Text>
+      <Text style={{ color: palette.text }}>{totalsText(report, translate)}</Text>
       {report.counts.map((count) => (
         <Text key={count.table} style={{ color: palette.muted }}>
           {countLine(count, translate)}
         </Text>
       ))}
+      {report.warnings.length > 0 && (
+        <Text accessibilityRole="header" style={[styles.name, { color: palette.text }]}>
+          {t('packs.skipped')}
+        </Text>
+      )}
       {report.warnings.map((warning) => (
         <Text key={warning} style={{ color: palette.muted }}>
           {warning}

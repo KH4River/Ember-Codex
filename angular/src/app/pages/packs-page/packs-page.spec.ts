@@ -30,6 +30,8 @@ describe('PacksPage', () => {
     locale: 'en',
     importedAt: '2026-11-10T18:00:00Z',
     supersededBy: null,
+    license: null,
+    attribution: null,
   };
 
   const aPack: PackFile = {

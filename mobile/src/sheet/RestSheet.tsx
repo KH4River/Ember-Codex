@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import type { RollFlow } from '../../../shared/characters/rollFlow';
 import { maxHitDice } from '../../../shared/characters/sheetViews';
+import type { MessageKey } from '../../../shared/i18n/en';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
@@ -14,11 +15,13 @@ export function RestSheet({
   sheet,
   flow,
   close,
+  done,
 }: {
   rest: 'short' | 'long';
   sheet: SheetData;
   flow: RollFlow;
   close: () => void;
+  done: (message: MessageKey) => void;
 }) {
   const { palette, t } = useAppearance();
   const [dice, setDice] = useState(0);
@@ -28,8 +31,10 @@ export function RestSheet({
     close();
     if (short) {
       flow.shortRest(dice);
+      done('sheet.rest.shortDone');
     } else {
       flow.longRest();
+      done('sheet.rest.longDone');
     }
   }
 

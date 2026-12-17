@@ -27,12 +27,17 @@ export function Characters({
   levelUp,
   edit,
   adopt,
+  backupOpen,
+  closeBackup,
 }: {
   open: (uuid: string) => void;
   levelUp: (uuid: string) => void;
   edit: (uuid: string) => void;
   /** Takes up the settings a restored backup carried. */
   adopt: () => Promise<void>;
+  /** The menu's Backup tile asks for the backup actions. */
+  backupOpen: boolean;
+  closeBackup: () => void;
 }) {
   const { palette, t } = useAppearance();
   const { locale } = useAppearance();
@@ -108,6 +113,9 @@ export function Characters({
         )}
         ListEmptyComponent={loaded && <Empty stored={loaded.length} query={query.trim()} />}
       />
+      <BottomSheet visible={backupOpen} onClose={closeBackup}>
+        <BackupMenu list={list} busy={busy} close={closeBackup} />
+      </BottomSheet>
       <BottomSheet visible={menu !== null} onClose={() => setMenu(null)}>
         {menu !== null && (
           <RowMenu
@@ -198,6 +206,42 @@ function RowMenu({
         tone="outlined"
         text={t('list.remove')}
         onPress={() => run(() => list.askToRemove(character))}
+      />
+    </>
+  );
+}
+
+/** Everything out to one file, or back from one. */
+function BackupMenu({
+  list,
+  busy,
+  close,
+}: {
+  list: CharacterList;
+  busy: boolean;
+  close: () => void;
+}) {
+  const { palette, t } = useAppearance();
+  function run(action: () => void) {
+    close();
+    action();
+  }
+  return (
+    <>
+      <Text accessibilityRole="header" style={[styles.question, { color: palette.text }]}>
+        {t('list.backup.title')}
+      </Text>
+      <Button
+        tone="outlined"
+        disabled={busy}
+        text={t('list.backup.do')}
+        onPress={() => run(list.exportBackup)}
+      />
+      <Button
+        tone="outlined"
+        disabled={busy}
+        text={t('list.backup.restore')}
+        onPress={() => run(list.restoreBackup)}
       />
     </>
   );

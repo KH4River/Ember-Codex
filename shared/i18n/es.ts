@@ -304,7 +304,6 @@ export const ES = {
   'mobile.noMatch': 'Ningún personaje coincide con «{query}».',
   'mobile.loadFailed': 'No se pudieron cargar los personajes.',
   'mobile.tryAgain': 'Reintentar',
-  'mobile.sheetLoadFailed': 'No se pudo cargar el personaje.',
   'mobile.backspace': 'Borrar el último dígito',
   'mobile.loseHp': 'Perder 1 punto de golpe',
   'mobile.regainHp': 'Recuperar 1 punto de golpe',

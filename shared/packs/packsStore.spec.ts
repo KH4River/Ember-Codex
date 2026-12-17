@@ -12,6 +12,8 @@ import type { PackRemoval } from './removePack';
 import type { TranslationResult } from './translation';
 import {
   countLine,
+  creditedPacks,
+  totalsText,
   createPacksStore,
   packsNoticeText,
   suggestedKey,
@@ -25,6 +27,8 @@ const homebrew: PackSummary = {
   locale: 'en',
   importedAt: '2026-11-10T18:00:00Z',
   supersededBy: null,
+  license: null,
+  attribution: null,
 };
 
 const aPack: PackFile = {
@@ -431,5 +435,24 @@ describe('pack screen texts', () => {
     expect(packsNoticeText(notice, t)).toBe(
       'Translated 3 entries of "x". 1 entries matched no installed row.'
     );
+  });
+});
+
+describe('the credits and the import totals', () => {
+  it('credits only the packs that carry an attribution', () => {
+    const credited = { ...homebrew, slug: 'srd', license: 'CC-BY-4.0', attribution: 'SRD' };
+
+    expect(creditedPacks([homebrew, credited])).toEqual([credited]);
+  });
+
+  it('counts what was skipped after the totals', () => {
+    const t = (message: MessageRef) => translate(EN, message);
+    const report = { added: 2, updated: 1, rowsWritten: 9, warnings: ['x'] };
+
+    expect(totalsText(report, t)).toBe(
+      t({ key: 'packs.totals', values: { added: 2, updated: 1, rows: 9 } }) +
+        t({ key: 'packs.skippedCount', values: { count: 1 } })
+    );
+    expect(totalsText({ ...report, warnings: [] }, t)).not.toContain('skipped');
   });
 });

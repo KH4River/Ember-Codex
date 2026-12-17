@@ -1,9 +1,11 @@
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setTempHp, withHealing } from './sheetHp';
 import type { SheetCombatSave, SheetData } from '../models/Sheet';
 import { concentrating, sheetWith, spell } from '../testing/sheet-fixture';
-import { createSheetStore } from './sheetStore';
+import { createSheetStore, failureText } from './sheetStore';
 
 const fakeApi = (sheet: SheetData | null = sheetWith()) => {
   const saves: SheetCombatSave[] = [];
@@ -44,6 +46,8 @@ const hurt = (sheet: SheetData): SheetData => ({
     hp: { ...sheet.character.hp, current: sheet.character.hp.current - 1 },
   },
 });
+
+const english = (message: MessageRef): string => translate(EN, message);
 
 describe('sheet store', () => {
   beforeEach(() => {
@@ -202,5 +206,20 @@ describe('sheet store', () => {
     stop();
     store.update((sheet) => withHealing(sheet, 1));
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('failureText', () => {
+  it('names the missing character', () => {
+    expect(failureText({ kind: 'missing' }, 'abc', english)).toBe(
+      english({ key: 'sheet.noCharacter', values: { uuid: 'abc' } })
+    );
+  });
+
+  it('gives what was thrown, else that the sheet could not be saved', () => {
+    expect(failureText({ kind: 'error', message: 'disk full' }, 'abc', english)).toBe('disk full');
+    expect(failureText({ kind: 'error', message: null }, 'abc', english)).toBe(
+      english({ key: 'error.saveSheet' })
+    );
   });
 });

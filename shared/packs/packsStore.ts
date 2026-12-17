@@ -234,6 +234,22 @@ export function suggestedKey(installed: PackSummary): string {
   return `${installed.slug}-v2`;
 }
 
+/** The packs whose terms ask to be credited. */
+export function creditedPacks(packs: readonly PackSummary[]): PackSummary[] {
+  return packs.filter((pack) => pack.attribution !== null);
+}
+
+/** What an import added and updated, with how many entries it skipped. */
+export function totalsText(
+  report: Pick<ImportReport, 'added' | 'updated' | 'rowsWritten' | 'warnings'>,
+  t: Translate
+): string {
+  const { added, updated, rowsWritten: rows } = report;
+  const totals = t({ key: 'packs.totals', values: { added, updated, rows } });
+  if (report.warnings.length === 0) return totals;
+  return totals + t({ key: 'packs.skippedCount', values: { count: report.warnings.length } });
+}
+
 /** A count row names a table. An unknown one keeps its key rather than
  *  disappearing from the report. */
 export function countLine(count: ImportCount, t: Translate): string {

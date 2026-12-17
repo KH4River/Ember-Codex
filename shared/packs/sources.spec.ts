@@ -33,6 +33,8 @@ describe('pack sources', () => {
         locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
+        license: null,
+        attribution: null,
       },
       {
         slug: 'my-homebrew',
@@ -41,6 +43,8 @@ describe('pack sources', () => {
         locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
+        license: packFixture.source.license,
+        attribution: packFixture.source.attribution,
       },
       {
         slug: 'srd-lite',
@@ -49,6 +53,8 @@ describe('pack sources', () => {
         locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
+        license: null,
+        attribution: null,
       },
     ]);
   });
@@ -77,6 +83,8 @@ describe('pack sources', () => {
     expect(await getPack(port, 'my-homebrew-2')).toMatchObject({
       name: 'My Homebrew',
       supersededBy: null,
+      license: packFixture.source.license,
+      attribution: packFixture.source.attribution,
     });
   });
 });

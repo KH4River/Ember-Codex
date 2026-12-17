@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   BackHandler,
   Pressable,
   StatusBar,
@@ -13,13 +12,15 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import type { AppSettings } from '../shared/models/AppSettings';
 import { DEFAULT_ACCENT, DEFAULT_SCHEME } from '../shared/models/Theme';
+import { preferredLocale } from '../shared/i18n/preferredLocale';
 import { switchLanguage } from '../shared/i18n/switchLanguage';
 import type { ImportProgress } from '../shared/packs/importPack';
 import { database } from './src/data/opSqlite';
-import { MeasureScreen } from './src/dev/MeasureScreen';
 import { back, open, replace, type Place } from './src/navigation/stack';
+import { deviceLanguages } from './src/platform/deviceLanguages';
 import { Characters } from './src/screens/Characters';
 import { Creation } from './src/screens/Creation';
+import { Credits } from './src/screens/Credits';
 import { Hub } from './src/screens/Hub';
 import { Items } from './src/screens/Items';
 import { LevelUp } from './src/screens/LevelUp';
@@ -30,13 +31,18 @@ import { THEMES, type Palette } from './src/theme/themes.generated';
 import { appearance, AppearanceContext, useAppearance } from './src/ui/appearance';
 import { BottomStrip } from './src/ui/BottomStrip';
 import { Button } from './src/ui/Button';
+import { LoadingBar, ProgressBar } from './src/ui/LoadingBar';
 
 /** What the screens use until the stored settings are read. */
-const FIRST: AppSettings = { uiLocale: 'en', uiScheme: DEFAULT_SCHEME, uiAccent: DEFAULT_ACCENT };
+const FIRST: AppSettings = {
+  uiLocale: preferredLocale(deviceLanguages()),
+  uiScheme: DEFAULT_SCHEME,
+  uiAccent: DEFAULT_ACCENT,
+};
 
 export default function App() {
   const [settings, setSettings] = useState(FIRST);
-  const [bootSeconds, setBootSeconds] = useState<number>();
+  const [ready, setReady] = useState(false);
   const [progress, setProgress] = useState<ImportProgress>();
   const [failure, setFailure] = useState<string>();
   const system = useColorScheme();
@@ -44,11 +50,9 @@ export default function App() {
   const start = useCallback(async () => {
     setFailure(undefined);
     try {
-      const from = performance.now();
       await database.boot(setProgress);
-      const seconds = (performance.now() - from) / 1000;
       setSettings(await database.api.getSettings());
-      setBootSeconds(seconds);
+      setReady(true);
     } catch (error) {
       setFailure(String(error));
     }
@@ -67,11 +71,10 @@ export default function App() {
       <AppearanceContext.Provider value={look}>
         <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} />
         <Frame palette={look.palette}>
-          {bootSeconds === undefined ? (
+          {!ready ? (
             <Preparing progress={progress} failure={failure} retry={start} />
           ) : (
             <Screens
-              bootSeconds={bootSeconds}
               settings={settings}
               change={change}
               adopt={async () => setSettings(await database.api.getSettings())}
@@ -146,33 +149,49 @@ function Preparing({
   retry: () => void;
 }) {
   const { palette, t } = useAppearance();
-  if (failure) {
+  return (
+    <View style={styles.middle}>
+      <Text style={[styles.brand, { color: palette.text }]}>Ember Codex</Text>
+      {failure !== undefined && (
+        <View>
+          <Text style={[styles.line, { color: palette.text }]}>{t('boot.failedTitle')}</Text>
+          <Text style={[styles.line, { color: palette.error }]}>{failure}</Text>
+          <Pressable accessibilityRole="button" style={styles.retry} onPress={retry}>
+            <Text style={[styles.line, { color: palette.primary }]}>{t('boot.retry')}</Text>
+          </Pressable>
+        </View>
+      )}
+      {failure === undefined && <Progress progress={progress} />}
+    </View>
+  );
+}
+
+/** A first launch reports its seed; a later one has only a short wait. */
+function Progress({ progress }: { progress?: ImportProgress }) {
+  const { palette, t } = useAppearance();
+  if (progress === undefined) {
     return (
-      <View style={styles.middle}>
-        <Text style={[styles.line, { color: palette.error }]}>{failure}</Text>
-        <Pressable accessibilityRole="button" style={styles.retry} onPress={retry}>
-          <Text style={[styles.line, { color: palette.primary }]}>{t('mobile.tryAgain')}</Text>
-        </Pressable>
+      <View>
+        <Text style={[styles.line, { color: palette.text }]}>{t('boot.loading')}</Text>
+        <LoadingBar />
       </View>
     );
   }
   return (
-    <View style={styles.middle}>
-      <ActivityIndicator size="large" color={palette.primary} />
+    <View>
       <Text style={[styles.line, { color: palette.text }]}>
-        {progress?.phase} {progress?.percent ?? 0}%
+        {progress.phase || t('boot.preparing')} {progress.percent}%
       </Text>
+      <ProgressBar percent={progress.percent} />
     </View>
   );
 }
 
 function Screens({
-  bootSeconds,
   settings,
   change,
   adopt,
 }: {
-  bootSeconds: number;
   settings: AppSettings;
   change: SettingsChange;
   adopt: () => Promise<void>;
@@ -228,13 +247,18 @@ function Screens({
   return (
     <>
       <View style={styles.content}>
-        {current.name === 'settings' && <Settings settings={settings} change={change} />}
+        {current.name === 'settings' && <Settings settings={settings} change={change} go={go} />}
         {current.name !== 'settings' && (
-          <Content screen={current.name} go={go} bootSeconds={bootSeconds} adopt={adopt} />
+          <Content
+            screen={current.name}
+            go={go}
+            closeBackup={() => setVisited((past) => replace(past, { name: 'characters' }))}
+            adopt={adopt}
+          />
         )}
       </View>
       <BottomStrip current={current} go={go}>
-        {current.name === 'characters' && (
+        {(current.name === 'characters' || current.name === 'backup') && (
           <Button
             tone="filled"
             text={t('creation.crumb.new')}
@@ -249,21 +273,23 @@ function Screens({
 function Content({
   screen,
   go,
-  bootSeconds,
+  closeBackup,
   adopt,
 }: {
-  screen: 'hub' | 'characters' | 'library' | 'items' | 'measure';
+  screen: 'hub' | 'characters' | 'backup' | 'library' | 'items' | 'credits';
   adopt: () => Promise<void>;
   go: (place: Place) => void;
-  bootSeconds: number;
+  closeBackup: () => void;
 }) {
-  if (screen === 'characters') {
+  if (screen === 'characters' || screen === 'backup') {
     return (
       <Characters
         open={(uuid) => go({ name: 'sheet', uuid })}
         levelUp={(uuid) => go({ name: 'levelUp', uuid })}
         edit={(uuid) => go({ name: 'edit', uuid })}
         adopt={adopt}
+        backupOpen={screen === 'backup'}
+        closeBackup={closeBackup}
       />
     );
   }
@@ -273,13 +299,8 @@ function Content({
   if (screen === 'items') {
     return <Items />;
   }
-  if (screen === 'measure') {
-    // The measurement screen is a throwaway drawn in the platform's own colours.
-    return (
-      <View style={styles.measure}>
-        <MeasureScreen bootSeconds={bootSeconds} onClose={() => go({ name: 'hub' })} />
-      </View>
-    );
+  if (screen === 'credits') {
+    return <Credits />;
   }
   return <Hub go={go} />;
 }
@@ -290,5 +311,5 @@ const styles = StyleSheet.create({
   middle: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
   line: { fontSize: 18, marginVertical: 8, textAlign: 'center' },
   retry: { minHeight: 48, justifyContent: 'center' },
-  measure: { flex: 1, backgroundColor: '#ffffff' },
+  brand: { fontSize: 24, marginBottom: 16, textAlign: 'center' },
 });

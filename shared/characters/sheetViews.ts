@@ -198,6 +198,12 @@ export function carriedWeight(rows: readonly InventoryRow[]): number {
 }
 
 /** Worn armour outside the character's training is a note, not a block. */
+/** A character with no spellcasting class, cantrip or spell has no spell list
+ *  to open. */
+export function canCast(sheet: SheetData, derived: SheetDerived): boolean {
+  return sheet.spells.length > 0 || derived.spellcasting.length > 0;
+}
+
 export function untrainedArmour(
   sheet: SheetData,
   rows: readonly InventoryRow[],

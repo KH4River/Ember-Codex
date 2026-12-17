@@ -3,14 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import { deriveSheet } from '../../../shared/characters/derive';
 import { recentLog } from '../../../shared/characters/rollLog';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
-import { clearLog, logDetail, logLabel } from '../../../shared/characters/sheetLog';
+import { clearLog, logDetail, logLabel, logTime } from '../../../shared/characters/sheetLog';
 import {
   rollPreferenceRows,
   setRollPreference,
   type PreferenceChoice,
 } from '../../../shared/characters/sheetPreferences';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
-import { extraSpeedText, senseText } from '../../../shared/characters/sheetText';
+import { extraSpeedText, join, senseText } from '../../../shared/characters/sheetText';
 import { abilityGroups, passiveRows } from '../../../shared/characters/sheetViews';
 import type { RollPreferences } from '../../../shared/models/Advantage';
 import type { SheetData } from '../../../shared/models/Sheet';
@@ -57,7 +57,8 @@ export function OverviewView({ sheet, store, flow, defaults }: Props) {
 
 function Abilities({ sheet, flow }: { sheet: SheetData; flow: RollFlow }) {
   const { palette, t, translate } = useAppearance();
-  return abilityGroups(sheet, deriveSheet(sheet), translate).map((ability) => (
+  const derived = deriveSheet(sheet);
+  const abilities = abilityGroups(sheet, derived, translate).map((ability) => (
     <View key={ability.ability} style={styles.ability}>
       <Text style={[styles.heading, { color: palette.primary }]}>
         {ability.name} {ability.score}
@@ -86,6 +87,12 @@ function Abilities({ sheet, flow }: { sheet: SheetData; flow: RollFlow }) {
       ))}
     </View>
   ));
+  return (
+    <>
+      <Line name={t('sheet.proficiency')} value={signed(derived.proficiencyBonus)} />
+      {abilities}
+    </>
+  );
 }
 
 function Passives({ sheet }: { sheet: SheetData }) {
@@ -96,7 +103,7 @@ function Passives({ sheet }: { sheet: SheetData }) {
   return (
     <>
       {passiveRows(derived, translate).map((row) => (
-        <Line key={row.ref} name={row.name} value={String(row.value)} />
+        <Line key={row.ref} name={row.name} value={String(row.value)} accent={row.spotlight} />
       ))}
       {speeds !== '' && <Line name={t('sheet.speeds')} detail={speeds} />}
       {senses !== '' && <Line name={t('sheet.senses')} detail={senses} />}
@@ -116,7 +123,7 @@ function Log({ sheet, store }: { sheet: SheetData; store: SheetStore }) {
         <Line
           key={index}
           name={logLabel(entry, stored)}
-          detail={logDetail(entry, stored) ?? undefined}
+          detail={join(logTime(entry), logDetail(entry, stored))}
           value={entry.total === null ? undefined : String(entry.total)}
         />
       ))}

@@ -113,26 +113,7 @@
       </div>
 
       @if (report.status === 'imported') {
-        <p class="report-totals">
-          {{
-            locale.t({
-              key: 'packs.totals',
-              values: {
-                added: report.added,
-                updated: report.updated,
-                rows: report.rowsWritten,
-              },
-            })
-          }}
-          @if (report.warnings.length > 0) {
-            {{
-              locale.t({
-                key: 'packs.skippedCount',
-                values: { count: report.warnings.length },
-              })
-            }}
-          }
-        </p>
+        <p class="report-totals">{{ totalsText(report) }}</p>
         @if (report.counts.length > 0) {
           <ul class="report-counts">
             @for (count of report.counts; track count.table) {

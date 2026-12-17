@@ -10,7 +10,7 @@ export interface PackSourceRow {
 export async function listPacks(port: DatabasePort): Promise<PackSummary[]> {
   return port.all<PackSummary>(
     `SELECT s.slug, s.name, s.version, s.locale, s.imported_at AS importedAt,
-            p.slug AS supersededBy
+            p.slug AS supersededBy, s.license, s.attribution
        FROM source s LEFT JOIN source p ON p.id = s.superseded_by
       ORDER BY s.slug`,
   );
@@ -22,7 +22,7 @@ export async function getPack(
 ): Promise<PackSummary | undefined> {
   return port.get<PackSummary>(
     `SELECT s.slug, s.name, s.version, s.locale, s.imported_at AS importedAt,
-            p.slug AS supersededBy
+            p.slug AS supersededBy, s.license, s.attribution
        FROM source s LEFT JOIN source p ON p.id = s.superseded_by
       WHERE s.slug = ?`,
     [slug],

@@ -4,6 +4,7 @@ import type { Spent } from './sheetRest';
 import { toCombatSave } from './sheetSave';
 import type { RollPreferences } from '../models/Advantage';
 import type { SheetData } from '../models/Sheet';
+import type { Translate } from '../packs/diagnostics';
 
 const SAVE_DELAY_MS = 400;
 
@@ -20,6 +21,14 @@ export interface SheetState {
   /** The app's advantage habits, under the character's own. */
   defaults: RollPreferences;
   failure: SheetFailure | null;
+}
+
+/** What a failure says: the missing character, else what was thrown. */
+export function failureText(failure: SheetFailure, uuid: string, t: Translate): string {
+  if (failure.kind === 'missing') {
+    return t({ key: 'sheet.noCharacter', values: { uuid } });
+  }
+  return failure.message ?? t({ key: 'error.saveSheet' });
 }
 
 type SheetApi = Pick<DatabaseApi, 'loadSheet' | 'saveCombatState' | 'getSettings'>;

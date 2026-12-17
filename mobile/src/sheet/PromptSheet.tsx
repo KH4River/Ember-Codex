@@ -12,7 +12,16 @@ const MODES: RollMode[] = ['disadvantage', 'normal', 'advantage'];
 type Of<K extends Prompt['kind']> = Extract<Prompt, { kind: K }>;
 
 /** Draws whatever the roll is waiting for. The way out is always on the left. */
-export function PromptSheet({ prompt, cancel }: { prompt: Prompt; cancel: () => void }) {
+export function PromptSheet({
+  prompt,
+  cancel,
+  settled,
+}: {
+  prompt: Prompt;
+  cancel: () => void;
+  /** The result's dice have stopped, or its card is gone. */
+  settled: () => void;
+}) {
   switch (prompt.kind) {
     case 'replace':
       return <Replace prompt={prompt} cancel={cancel} />;
@@ -23,7 +32,7 @@ export function PromptSheet({ prompt, cancel }: { prompt: Prompt; cancel: () => 
     case 'concentrationSave':
       return <ConcentrationSave prompt={prompt} cancel={cancel} />;
     case 'result':
-      return <RollSheet card={prompt.card} close={cancel} />;
+      return <RollSheet card={prompt.card} close={cancel} onSettled={settled} />;
     case 'logged':
       return <Logged prompt={prompt} close={cancel} />;
   }

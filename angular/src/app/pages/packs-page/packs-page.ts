@@ -7,7 +7,13 @@ import type { MessageRef } from '@/i18n/messages';
 import type { PackSummary } from '@/models/PackSummary';
 import type { ImportCount } from '@/packs/importPack';
 import { PacksService } from '@/packs/packs.service';
-import { countLine, packsNoticeText, suggestedKey } from '@/packs/packsStore';
+import {
+  countLine,
+  packsNoticeText,
+  suggestedKey,
+  totalsText,
+  type ImportReport,
+} from '@/packs/packsStore';
 import { LocaleService } from '@/locale/locale.service';
 import { AppMenu } from '@/components/app-menu/app-menu';
 
@@ -51,6 +57,10 @@ export class PacksPage {
   constructor() {
     inject(DestroyRef).onDestroy(this.store.subscribe(() => this.state.set(this.store.state())));
     void this.store.load();
+  }
+
+  totalsText(report: ImportReport): string {
+    return totalsText(report, this.t);
   }
 
   countLine(count: ImportCount): string {

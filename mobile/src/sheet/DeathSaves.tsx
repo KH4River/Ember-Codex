@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { deathSaves, setDeathSaves } from '../../../shared/characters/sheetHp';
+import { deathNote, deathSaves, setDeathSaves } from '../../../shared/characters/sheetHp';
 import { deathState } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
@@ -31,46 +31,56 @@ export function DeathSaves({
   const settled = outcome !== 'rolling';
 
   return (
-    <View style={[styles.block, { backgroundColor: palette.raised, borderColor: palette.line }]}>
-      <View style={styles.side}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('sheet.heal')}
-          style={styles.value}
-          onPress={heal}
-        >
-          <Text style={[styles.hp, { color: palette.text }]}>
-            0<Text style={[styles.max, { color: palette.muted }]}> / {sheet.character.hp.max}</Text>
-          </Text>
-        </Pressable>
-        {settled && (
-          <Text
-            style={[styles.state, { backgroundColor: palette.selected, color: palette.onSelected }]}
+    <View style={[styles.card, { backgroundColor: palette.raised, borderColor: palette.line }]}>
+      <View style={styles.block}>
+        <View style={styles.side}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('sheet.heal')}
+            style={styles.value}
+            onPress={heal}
           >
-            {deathState(sheet, translate)}
-          </Text>
-        )}
-        {!settled && (
-          <Button tone="filled" text={t('sheet.rollDeathSave')} onPress={flow.deathSave} />
-        )}
-      </View>
-      <View>
-        {LINES.map(({ result, label }) => (
-          <View key={result}>
-            <Text style={[styles.label, { color: palette.muted }]}>{t(label)}</Text>
-            <View style={styles.line}>
-              {[1, 2, 3].map((pip) => (
-                <Pip
-                  key={pip}
-                  filled={pip <= counts[result]}
-                  label={`${t(label)} ${pip}`}
-                  onPress={() => store.update((current) => setDeathSaves(current, result, pip))}
-                />
-              ))}
+            <Text style={[styles.hp, { color: palette.text }]}>
+              0
+              <Text style={[styles.max, { color: palette.muted }]}>
+                {' '}
+                / {sheet.character.hp.max}
+              </Text>
+            </Text>
+          </Pressable>
+          {settled && (
+            <Text
+              style={[
+                styles.state,
+                { backgroundColor: palette.selected, color: palette.onSelected },
+              ]}
+            >
+              {deathState(sheet, translate)}
+            </Text>
+          )}
+          {!settled && (
+            <Button tone="filled" text={t('sheet.rollDeathSave')} onPress={flow.deathSave} />
+          )}
+        </View>
+        <View>
+          {LINES.map(({ result, label }) => (
+            <View key={result}>
+              <Text style={[styles.label, { color: palette.muted }]}>{t(label)}</Text>
+              <View style={styles.line}>
+                {[1, 2, 3].map((pip) => (
+                  <Pip
+                    key={pip}
+                    filled={pip <= counts[result]}
+                    label={`${t(label)} ${pip}`}
+                    onPress={() => store.update((current) => setDeathSaves(current, result, pip))}
+                  />
+                ))}
+              </View>
             </View>
-          </View>
-        ))}
+          ))}
+        </View>
       </View>
+      <Text style={[styles.hint, { color: palette.muted }]}>{t(deathNote(outcome))}</Text>
     </View>
   );
 }
@@ -100,14 +110,9 @@ function Pip({ filled, label, onPress }: { filled: boolean; label: string; onPre
 }
 
 const styles = StyleSheet.create({
-  block: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingRight: 4,
-    paddingVertical: 8,
-  },
+  card: { borderWidth: 1, borderRadius: 12, paddingRight: 4, paddingVertical: 8 },
+  block: { flexDirection: 'row', alignItems: 'center' },
+  hint: { fontSize: 12, paddingHorizontal: 12 },
   side: { flex: 1, alignItems: 'center', gap: 4, paddingHorizontal: 4 },
   value: { minHeight: 48, justifyContent: 'center' },
   hp: { fontSize: 24, fontVariant: ['tabular-nums'] },

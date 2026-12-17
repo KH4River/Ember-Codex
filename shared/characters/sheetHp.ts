@@ -1,3 +1,4 @@
+import type { MessageKey } from '../i18n/en';
 import type { CharacterRollLogEntry } from '../models/Character';
 import type { CombatState, SheetData } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
@@ -180,4 +181,15 @@ function countOf(sheet: SheetData, result: 'success' | 'failure'): number {
     return sheet.combat.deathSaveSuccesses;
   }
   return sheet.combat.deathSaveFailures;
+}
+
+const DEATH_NOTES: Record<DeathSaveState, MessageKey> = {
+  rolling: 'sheet.deathNote',
+  stable: 'sheet.deathStableNote',
+  dead: 'sheet.deathDeadNote',
+};
+
+/** What the death saves' outcome means. */
+export function deathNote(outcome: DeathSaveState): MessageKey {
+  return DEATH_NOTES[outcome];
 }

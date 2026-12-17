@@ -15,7 +15,7 @@ import { characterFixture } from '../testing/character-fixture';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { saveCharacter } from '../characters/saveCharacter';
 
-import { ensureSrdContent } from './ensureSrdContent';
+import { ensureSrdContent, isUnseeded } from './ensureSrdContent';
 
 /** The generated pack is content like any other: it must pass the importer,
  *  and it must be enough for a character to be created. */
@@ -30,6 +30,12 @@ describe('built-in SRD content', () => {
 
   afterEach(async () => {
     await port.close();
+  });
+
+  it('counts as unseeded only before the first seed', async () => {
+    expect(await isUnseeded(port)).toBe(true);
+    await ensureSrdContent(port);
+    expect(await isUnseeded(port)).toBe(false);
   });
 
   it('imports the generated 5.2.1 pack and the starters once', async () => {

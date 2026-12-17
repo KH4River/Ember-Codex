@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { signed } from '../../../shared/characters/derive';
 import { withHealing } from '../../../shared/characters/sheetHp';
@@ -38,19 +38,36 @@ export function PinnedBlock({
 }
 
 function NameLine({ sheet }: { sheet: SheetData }) {
-  const { palette, translate } = useAppearance();
+  const { palette, t, translate } = useAppearance();
+  const { image, inspiration, name } = sheet.character;
   return (
     <View style={styles.nameLine}>
-      <Text
-        accessibilityRole="header"
-        numberOfLines={1}
-        style={[styles.name, { color: palette.text }]}
-      >
-        {sheet.character.name}
-      </Text>
-      <Text numberOfLines={1} style={[styles.classes, { color: palette.muted }]}>
-        {levelAndClass(sheet, translate)}
-      </Text>
+      {image?.src && (
+        <Image
+          source={{ uri: image.src }}
+          accessibilityLabel={image.altText ?? name}
+          style={[styles.portrait, { borderColor: palette.line }]}
+        />
+      )}
+      <View style={styles.who}>
+        <Text
+          accessibilityRole="header"
+          numberOfLines={1}
+          style={[styles.name, { color: palette.text }]}
+        >
+          {name}
+        </Text>
+        <Text numberOfLines={1} style={[styles.classes, { color: palette.muted }]}>
+          {levelAndClass(sheet, translate)}
+        </Text>
+      </View>
+      {inspiration && (
+        <Text
+          style={[styles.badge, { backgroundColor: palette.selected, color: palette.onSelected }]}
+        >
+          {t('sheet.inspired')}
+        </Text>
+      )}
     </View>
   );
 }
@@ -143,14 +160,23 @@ function StatRow({ numbers, rollInitiative }: { numbers: Numbers; rollInitiative
   const { palette, t } = useAppearance();
   return (
     <View style={styles.row}>
-      <Stat label={t('sheet.ac')} value={String(numbers.armourClass)} outline={palette.primary} />
+      <Stat
+        label={t('sheet.ac')}
+        value={String(numbers.armourClass)}
+        note={numbers.armourClassManual ? t('sheet.manual') : undefined}
+        outline={palette.primary}
+      />
       <Stat
         label={t('sheet.initiative')}
         value={signed(numbers.initiative)}
         roll={rollInitiative}
       />
       {numbers.speed !== null && (
-        <Stat label={t('sheet.speed')} value={t('sheet.speedFeet', { value: numbers.speed })} />
+        <Stat
+          label={t('sheet.speed')}
+          value={t('sheet.speedFeet', { value: numbers.speed })}
+          note={numbers.speedManual ? t('sheet.manual') : undefined}
+        />
       )}
     </View>
   );
@@ -159,11 +185,13 @@ function StatRow({ numbers, rollInitiative }: { numbers: Numbers; rollInitiative
 function Stat({
   label,
   value,
+  note,
   outline,
   roll,
 }: {
   label: string;
   value: string;
+  note?: string;
   outline?: string;
   /** Makes the stat a button, marked with the die glyph. */
   roll?: () => void;
@@ -191,6 +219,9 @@ function Stat({
         {roll !== undefined && <Icon name="casino" color={palette.muted} size={12} />}
       </View>
       <Text style={[styles.statValue, styles.centred, { color: palette.text }]}>{value}</Text>
+      {note !== undefined && (
+        <Text style={[styles.note, styles.centred, { color: palette.muted }]}>{note}</Text>
+      )}
     </Pressable>
   );
 }
@@ -199,11 +230,13 @@ const styles = StyleSheet.create({
   block: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
   nameLine: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     gap: 8,
     minHeight: 40,
     paddingTop: 8,
   },
+  portrait: { width: 32, height: 32, borderRadius: 16, borderWidth: 1 },
+  who: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   name: { flexShrink: 1, fontSize: 16, fontWeight: '500' },
   classes: { flexShrink: 1, fontSize: 14 },
   hp: {

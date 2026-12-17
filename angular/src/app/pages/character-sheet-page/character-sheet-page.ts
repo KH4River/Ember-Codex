@@ -59,6 +59,7 @@ import type { Translate } from '@/packs/diagnostics';
 import {
   abilityGroups,
   actionGroups,
+  canCast,
   actionSections,
   activationOf,
   carriedWeight,
@@ -148,7 +149,7 @@ import {
 } from '@/characters/sheetResources';
 import { activeEffectSummary } from '@/characters/sheetEffectText';
 import { concentrationTrack } from '@/characters/sheetStatus';
-import { adjustDeathSave, canAct, deathSaves, setTempHp, withHealing } from '@/characters/sheetHp';
+import { adjustDeathSave, canAct, deathNote, deathSaves, setTempHp, withHealing } from '@/characters/sheetHp';
 import { vitals } from '@/characters/sheetVitals';
 import { endConcentration, resetTurns } from '@/characters/sheetCombat';
 import {
@@ -178,7 +179,7 @@ import {
   logTime,
   type StoredText,
 } from '@/characters/sheetLog';
-import { createSheetStore, type SheetFailure, type SheetState } from '@/characters/sheetStore';
+import { createSheetStore, failureText, type SheetState } from '@/characters/sheetStore';
 import { rollFlow, type Prompt } from '@/characters/rollFlow';
 import {
   actionSubtitle,
@@ -190,20 +191,12 @@ import {
 } from '@/characters/sheetActions';
 import {
   healAgain,
-  noSlotAt,
   noSlots,
-  ritualPlay,
-  spellCastFor,
-  spellDamage,
-  spellHeal,
-  spellHit,
-  spellSeparate,
-  spellSource,
-  spellTags,
-  spellUses,
+  spellCells,
   spendMetamagic,
   type CastChoice,
   type SpellCast,
+  type SpellCells,
   type SpellRoll,
 } from '@/characters/sheetSpells';
 import { AppMenu } from '@/components/app-menu/app-menu';
@@ -231,20 +224,6 @@ const DEFAULT_VIEW: SheetView = 'actions';
 
 /** The tumble a roll takes before it settles: 20 ticks of 50 ms, one second. */
 const DESKTOP_SUBTITLE: readonly SubtitlePart[] = ['source', 'activation', 'override', 'attacks'];
-
-interface SpellCells {
-  source: string;
-  tags: string[];
-  uses: string | null;
-  hit: string | null;
-  damage: SpellRoll | null;
-  separate: SpellRoll | null;
-  heal: SpellRoll | null;
-  /** Casting it as a ritual, which needs no slot. */
-  ritual: PlayStep | null;
-  /** The row cannot be cast now. */
-  blocked: boolean;
-}
 
 const NO_CELLS: SpellCells = {
   source: '',
@@ -323,7 +302,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   readonly problems = computed(() => {
     const failure = this.state()?.failure;
     if (failure === null || failure === undefined) return [];
-    return [this.problemText(failure)];
+    return [failureText(failure, this.uuid(), this.t)];
   });
   readonly notice = signal<string | null>(null);
   readonly damageAmount = signal(0);
@@ -338,13 +317,11 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly wideQuery = window.matchMedia?.('(min-width: 1360px)');
   readonly wide = signal(this.wideQuery?.matches ?? false);
   readonly deathSavePips = [1, 2, 3];
-  /** A character with no spellcasting class, cantrip or spell has no spell
-   *  list to open, so the tab is not offered. */
   readonly canCast = computed(() => {
     const sheet = this.sheet();
-    if (sheet === null) return false;
-    if (sheet.spells.length > 0) return true;
-    return (this.derived()?.spellcasting.length ?? 0) > 0;
+    const derived = this.derived();
+    if (sheet === null || derived === null) return false;
+    return canCast(sheet, derived);
   });
   readonly views = computed(() =>
     VIEW_TABS.filter((tab) => tab.view !== 'spells' || this.canCast()),
@@ -462,6 +439,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** Three failures kill and three successes stabilize; the card stops rolling
    *  at either, and only a correction (the step buttons) moves the count. */
   readonly deathOutcome = computed(() => this.deathSaves().outcome);
+  readonly deathNote = computed(() => deathNote(this.deathOutcome()));
   readonly deathState = computed(() => {
     const sheet = this.sheet();
     if (sheet === null) return this.locale.t({ key: 'sheet.death.rolling' });
@@ -1032,29 +1010,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sheet = this.sheet();
     if (sheet === null) return NO_CELLS;
     const casting = this.derived()?.spellcasting ?? [];
-    const action = spellActionFor(sheet, spell);
-    let damageType: string | null = null;
-    let cast: SpellCast | null = null;
-    if (action !== null) {
-      damageType = this.flow().damageType(action.ref);
-      cast = spellCastFor(sheet, action);
-    }
-    const spent = cast !== null && noSlotAt(cast, level);
-    let ritual: PlayStep | null = null;
-    if (cast !== null) ritual = ritualPlay(cast, level);
-    const tags = spellTags(spell, this.t);
-    if (spent) tags.push(this.locale.t({ key: 'mobile.noSlots' }));
-    return {
-      source: spellSource(sheet, spell, this.t),
-      tags,
-      uses: spellUses(sheet, spell),
-      hit: spellHit(sheet, casting, spell, this.t),
-      damage: spellDamage(sheet, spell, level, damageType, this.t),
-      separate: spellSeparate(sheet, casting, spell, level, damageType, this.t),
-      heal: spellHeal(sheet, spell, level, this.t),
-      ritual,
-      blocked: this.isDown() || spent,
-    };
+    return spellCells(sheet, casting, spell, level, this.flow().damageType, this.t);
   }
 
   /** The spell's attack or save, rolled from its HIT cell: the row's cast. */
@@ -1288,13 +1244,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     });
     this.logClockTimer = setInterval(() => this.logClock.set(Date.now()), 60_000);
     void this.store().load();
-  }
-
-  private problemText(failure: SheetFailure): string {
-    if (failure.kind === 'missing') {
-      return this.locale.t({ key: 'sheet.noCharacter', values: { uuid: this.uuid() } });
-    }
-    return failure.message ?? this.locale.t({ key: 'error.saveSheet' });
   }
 
   // ---- uses and slots ----

@@ -29,6 +29,7 @@ import {
   spellGroupsByLevel,
   totalLevel,
   untrainedArmour,
+  canCast,
 } from './sheetViews';
 
 const t = (message: MessageRef): string => translate(EN, message);
@@ -363,5 +364,15 @@ describe('abilities and passives', () => {
     const skill = groups.flatMap((group) => group.skills)[0];
     expect(skill.label).toBe('Stealth');
     expect(skill.proficiencyHint).toBe(t({ key: 'sheet.expertiseHint' }));
+  });
+});
+
+describe('canCast', () => {
+  it('is true with a spell and false with no spell and no spellcasting class', () => {
+    const none = sheetWith();
+    const one = sheetWith({ spells: [spell({ ref: 'test/bolt', name: 'Bolt', level: 1 })] });
+
+    expect(canCast(none, deriveSheet(none))).toBe(false);
+    expect(canCast(one, deriveSheet(one))).toBe(true);
   });
 });

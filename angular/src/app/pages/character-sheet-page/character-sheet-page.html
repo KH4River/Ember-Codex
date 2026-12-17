@@ -333,19 +333,7 @@
               {{ locale.t({ key: 'sheet.rollDeathSave' }) }}
             </button>
           </div>
-          @if (deathOutcome() === 'stable') {
-            <p class="hint">
-              {{ locale.t({ key: 'sheet.deathStableNote' }) }}
-            </p>
-          } @else if (deathOutcome() === 'dead') {
-            <p class="hint">
-              {{ locale.t({ key: 'sheet.deathDeadNote' }) }}
-            </p>
-          } @else {
-            <p class="hint">
-              {{ locale.t({ key: 'sheet.deathNote' }) }}
-            </p>
-          }
+          <p class="hint">{{ locale.t({ key: deathNote() }) }}</p>
         </div>
       </section>
     }

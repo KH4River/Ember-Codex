@@ -11,6 +11,7 @@ export function Line({
   value,
   label,
   press,
+  accent = false,
   children,
 }: {
   name: string;
@@ -18,9 +19,13 @@ export function Line({
   value?: string;
   label?: string;
   press?: () => void;
+  /** Sets the line apart from the ones around it. */
+  accent?: boolean;
   children?: ReactNode;
 }) {
   const { palette } = useAppearance();
+  let ink = palette.text;
+  if (accent) ink = palette.primary;
   return (
     <View style={[styles.line, { borderColor: palette.line }]}>
       <Pressable
@@ -31,14 +36,12 @@ export function Line({
         onPress={press}
       >
         <View style={styles.names}>
-          <Text style={[styles.name, { color: palette.text }]}>{name}</Text>
+          <Text style={[styles.name, { color: ink }]}>{name}</Text>
           {detail !== undefined && detail !== '' && (
             <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
           )}
         </View>
-        {value !== undefined && (
-          <Text style={[styles.value, { color: palette.text }]}>{value}</Text>
-        )}
+        {value !== undefined && <Text style={[styles.value, { color: ink }]}>{value}</Text>}
       </Pressable>
       {children}
     </View>

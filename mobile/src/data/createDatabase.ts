@@ -4,7 +4,9 @@ import { scheduleDatabaseCalls } from '../../../shared/api/scheduleDatabaseCalls
 import type { DatabasePort } from '../../../shared/db/DatabasePort';
 import { openDatabase, openReader, enableWriteAheadLog } from '../../../shared/db/openDatabase';
 import type { ImportProgressHandler } from '../../../shared/packs/importPack';
-import { ensureSrdContent } from '../../../shared/srd/ensureSrdContent';
+import type { Locale } from '../../../shared/i18n/messages';
+import { preferredLocale } from '../../../shared/i18n/preferredLocale';
+import { ensureSrdContent, isUnseeded } from '../../../shared/srd/ensureSrdContent';
 
 /** Three connections to one database file. */
 export interface Ports {
@@ -13,7 +15,10 @@ export interface Ports {
   bulk: DatabasePort;
 }
 
-export function createDatabase({ writer, reader, bulk }: Ports): {
+export function createDatabase(
+  { writer, reader, bulk }: Ports,
+  languages: readonly string[] = []
+): {
   api: DatabaseApi;
   boot(onProgress?: ImportProgressHandler): Promise<void>;
 } {
@@ -23,8 +28,10 @@ export function createDatabase({ writer, reader, bulk }: Ports): {
   async function seed(onProgress?: ImportProgressHandler): Promise<void> {
     await enableWriteAheadLog(writer);
     await openDatabase(writer);
-    // No language is passed, so the stored one is kept.
-    await ensureSrdContent(writer, undefined, onProgress);
+    // A first launch follows the device; later ones keep the stored language.
+    let locale: Locale | undefined;
+    if (await isUnseeded(writer)) locale = preferredLocale(languages);
+    await ensureSrdContent(writer, locale, onProgress);
     await openReader(reader);
     await openReader(bulk);
   }

@@ -304,7 +304,6 @@ export const EN = {
   'mobile.noMatch': 'No character matches “{query}”.',
   'mobile.loadFailed': 'The characters could not be loaded.',
   'mobile.tryAgain': 'Try again',
-  'mobile.sheetLoadFailed': 'The character could not be loaded.',
   'mobile.backspace': 'Delete last digit',
   'mobile.loseHp': 'Lose 1 hit point',
   'mobile.regainHp': 'Regain 1 hit point',

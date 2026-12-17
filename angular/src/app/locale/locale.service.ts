@@ -8,6 +8,7 @@ import {
   type Locale,
   type MessageRef,
 } from '@/i18n/messages';
+import { preferredLocale } from '@/i18n/preferredLocale';
 
 const UI_LOCALE_KEY = 'ember-codex.ui-locale';
 
@@ -80,7 +81,7 @@ function initialLocale(): Locale {
   if (stored !== null) return stored;
   // The first-run inference is stored too, so the database can mirror it and a
   // backup carries the language the player actually sees.
-  const detected = preferredLocale();
+  const detected = preferredLocale(browserLanguages());
   storeLocale(detected);
   return detected;
 }
@@ -95,20 +96,13 @@ function readStoredLocale(): Locale | null {
   }
 }
 
-/** First run: the browser's ordered language list decides, and a tag this
- *  build does not carry (`fr-FR`) is skipped rather than ending the search.
- *  The static splash in index.html reads the same list, so the pre-bundle
+/** The static splash in index.html reads the same list, so the pre-bundle
  *  frame and the app agree. */
-function preferredLocale(): Locale {
-  const tags =
-    navigator.languages !== undefined && navigator.languages.length > 0
-      ? navigator.languages
-      : [navigator.language];
-  for (const tag of tags) {
-    const base = tag.split('-')[0].toLowerCase();
-    if (isLocale(base)) return base;
+function browserLanguages(): readonly string[] {
+  if (navigator.languages !== undefined && navigator.languages.length > 0) {
+    return navigator.languages;
   }
-  return 'en';
+  return [navigator.language];
 }
 
 function storeLocale(locale: Locale): void {

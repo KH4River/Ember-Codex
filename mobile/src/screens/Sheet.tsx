@@ -9,6 +9,7 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 
+import { deriveSheet } from '../../../shared/characters/derive';
 import { canAct } from '../../../shared/characters/sheetHp';
 import { spellStep } from '../../../shared/characters/sheetPlay';
 import { canLevelUp } from '../../../shared/characters/sheetProfile';
@@ -25,7 +26,14 @@ import { CastSheet } from '../sheet/CastSheet';
 import { asksFirst, type SpellCast } from '../../../shared/characters/sheetSpells';
 import { SpellsView } from '../sheet/SpellsView';
 import { textInfo, type SheetInfo } from '../../../shared/characters/sheetInfo';
-import { createSheetStore, type SheetStore } from '../../../shared/characters/sheetStore';
+import {
+  createSheetStore,
+  failureText,
+  type SheetFailure,
+  type SheetStore,
+} from '../../../shared/characters/sheetStore';
+import { canCast } from '../../../shared/characters/sheetViews';
+import type { MessageKey } from '../../../shared/i18n/en';
 import { PinnedBlock } from '../sheet/PinnedBlock';
 import { StatusRow } from '../sheet/StatusRow';
 import { StatusSheet } from '../sheet/StatusSheet';
@@ -43,13 +51,13 @@ import { BottomSheet } from '../ui/Sheet';
 import { useReducedMotion } from '../ui/useReducedMotion';
 
 export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }) {
-  const { store, flow, sheet, failure, defaults } = useSheet(uuid);
+  const { store, flow, release, sheet, failure, defaults } = useSheet(uuid);
   if (sheet === null) {
     return (
       <>
         <View style={styles.screen}>
           {failure === null && <LoadingBar />}
-          {failure !== null && <Notice message="mobile.sheetLoadFailed" retry={store.load} />}
+          {failure !== null && <Notice failure={failure} uuid={uuid} retry={store.load} />}
         </View>
         <BottomStrip current={{ name: 'sheet', uuid }} go={go} />
       </>
@@ -61,9 +69,10 @@ export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }
       go={go}
       store={store}
       flow={flow}
+      release={release}
       sheet={sheet}
       defaults={defaults}
-      failed={failure !== null}
+      failure={failure}
     />
   );
 }
@@ -74,24 +83,42 @@ function useSheet(uuid: string) {
   const [store] = useState(() => createSheetStore(database.api, uuid));
   const state = useSyncExternalStore(store.subscribe, store.state);
   const { translate, render } = useAppearance();
+  const [held] = useState(heldWrite);
   const [flow] = useState(() =>
-    rollFlow(store, { t: translate, render, now: Date.now, random: Math.random })
+    rollFlow(store, { t: translate, render, now: Date.now, random: Math.random }, held.hold)
   );
 
   useEffect(() => {
     store.load();
     const listener = AppState.addEventListener('change', (next) => {
       if (next !== 'active') {
+        held.release();
         store.flush();
       }
     });
     return () => {
       listener.remove();
+      held.release();
       store.flush();
     };
-  }, [store]);
+  }, [store, held]);
 
-  return { store, flow, ...state };
+  return { store, flow, release: held.release, ...state };
+}
+
+/** A death save's write, kept until its dice settle or the sheet is left. */
+function heldWrite() {
+  let write: (() => void) | null = null;
+  return {
+    hold(next: () => void) {
+      write = next;
+    },
+    release() {
+      const due = write;
+      write = null;
+      due?.();
+    },
+  };
 }
 
 type Prompt =
@@ -109,17 +136,19 @@ function Loaded({
   go,
   store,
   flow,
+  release,
   sheet,
   defaults,
-  failed,
+  failure,
 }: {
   uuid: string;
   go: (place: Place) => void;
   store: SheetStore;
   flow: RollFlow;
+  release: () => void;
   sheet: SheetData;
   defaults: RollPreferences;
-  failed: boolean;
+  failure: SheetFailure | null;
 }) {
   const [open, setOpen] = useState<ViewName>('actions');
   const [width, setWidth] = useState(0);
@@ -127,13 +156,14 @@ function Loaded({
   const reduced = useReducedMotion();
   const [prompt, setPrompt] = useState<Prompt>(null);
   const close = () => setPrompt(null);
+  const [rested, setRested] = useState<MessageKey | null>(null);
   const rolling = useSyncExternalStore(flow.subscribe, flow.pending);
   let dismiss = close;
   if (rolling !== null) {
     dismiss = flow.cancel;
   }
   const views: ViewName[] = ['actions'];
-  if (sheet.spells.length > 0) {
+  if (canCast(sheet, deriveSheet(sheet))) {
     views.push('spells');
   }
   views.push('features', 'overview', 'inventory');
@@ -191,7 +221,8 @@ function Loaded({
       <View style={styles.screen}>
         <PinnedBlock sheet={sheet} store={store} flow={flow} openHp={() => setPrompt('hp')} />
         <StatusRow sheet={sheet} open={() => setPrompt('status')} />
-        {failed && <Notice message="error.saveSheet" retry={store.flush} />}
+        {failure !== null && <Notice failure={failure} uuid={uuid} retry={store.flush} />}
+        {rested !== null && <Rested message={rested} dismiss={() => setRested(null)} />}
         <ScrollView
           ref={pager}
           horizontal
@@ -245,14 +276,16 @@ function Loaded({
         <ViewTabs views={views} open={open} choose={choose} />
       </BottomStrip>
       <BottomSheet visible={prompt !== null || rolling !== null} onClose={dismiss}>
-        {rolling !== null && <PromptSheet prompt={rolling} cancel={flow.cancel} />}
+        {rolling !== null && (
+          <PromptSheet prompt={rolling} cancel={flow.cancel} settled={release} />
+        )}
         {rolling === null && prompt === 'hp' && <HpSheet store={store} flow={flow} close={close} />}
         {rolling === null && prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
         {rolling === null && prompt === 'coins' && (
           <CoinSheet sheet={sheet} store={store} close={close} />
         )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'rest' in prompt && (
-          <RestSheet rest={prompt.rest} sheet={sheet} flow={flow} close={close} />
+          <RestSheet rest={prompt.rest} sheet={sheet} flow={flow} close={close} done={setRested} />
         )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'name' in prompt && (
           <TextSheet info={prompt} close={close} />
@@ -271,20 +304,39 @@ function Loaded({
   );
 }
 
+/** Says a rest was taken, until tapped. */
+function Rested({ message, dismiss }: { message: MessageKey; dismiss: () => void }) {
+  const { palette, t } = useAppearance();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLiveRegion="polite"
+      style={[styles.rested, { backgroundColor: palette.selected }]}
+      onPress={dismiss}
+    >
+      <Text style={{ color: palette.onSelected }}>{t(message)}</Text>
+    </Pressable>
+  );
+}
+
 function Notice({
-  message,
+  failure,
+  uuid,
   retry,
 }: {
-  message: 'mobile.sheetLoadFailed' | 'error.saveSheet';
+  failure: SheetFailure;
+  uuid: string;
   retry: () => void;
 }) {
-  const { palette, t } = useAppearance();
+  const { palette, t, translate } = useAppearance();
   return (
     <View
       accessibilityRole="alert"
       style={[styles.notice, { backgroundColor: palette.errorContainer }]}
     >
-      <Text style={[styles.failure, { color: palette.onErrorContainer }]}>{t(message)}</Text>
+      <Text style={[styles.failure, { color: palette.onErrorContainer }]}>
+        {failureText(failure, uuid, translate)}
+      </Text>
       <Pressable accessibilityRole="button" style={styles.retry} onPress={retry}>
         <Text style={[styles.again, { color: palette.onErrorContainer }]}>
           {t('mobile.tryAgain')}
@@ -308,4 +360,12 @@ const styles = StyleSheet.create({
   failure: { flex: 1 },
   retry: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
   again: { fontWeight: '500' },
+  rested: {
+    minHeight: 48,
+    justifyContent: 'center',
+    marginHorizontal: 16,
+    marginVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+  },
 });

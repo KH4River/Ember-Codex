@@ -52,7 +52,22 @@ export function LoadingBar() {
   );
 }
 
+/** How far a job of known length has got. */
+export function ProgressBar({ percent }: { percent: number }) {
+  const { palette } = useAppearance();
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: percent }}
+      style={[styles.track, { backgroundColor: palette.raised }]}
+    >
+      <View style={[styles.fill, { backgroundColor: palette.primary, width: `${percent}%` }]} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   track: { height: 4, overflow: 'hidden' },
   bar: { height: 4, width: '33%' },
+  fill: { height: 4 },
 });

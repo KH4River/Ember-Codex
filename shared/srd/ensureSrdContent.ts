@@ -26,6 +26,16 @@ function contentHash(value: string): string {
   return (hash >>> 0).toString(16);
 }
 
+/** True until the SRD has been seeded once, when the player cannot yet have
+ *  chosen a language. */
+export async function isUnseeded(port: DatabasePort): Promise<boolean> {
+  const stored = await port.get<{ value: string }>(
+    'SELECT value FROM app_setting WHERE setting_key = ?',
+    [SRD_CONTENT_HASH_KEY],
+  );
+  return stored === undefined;
+}
+
 /** The database carries the SRD on first launch and the app's own starter
  *  premades beside it. Both go through the same importer a user's pack does.
  *  An install without the proficiency tables is the previous SRD seed, so it

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { deriveSheet } from '../../../shared/characters/derive';
 import { canAct } from '../../../shared/characters/sheetHp';
-import { damageForStep } from '../../../shared/characters/sheetOutcomes';
 import { pips, spendSlot, usesText } from '../../../shared/characters/sheetResources';
 import { join, slotPipLabel } from '../../../shared/characters/sheetText';
 import type { SlotRow } from '../../../shared/characters/sheetViews';
-import type { SheetData } from '../../../shared/models/Sheet';
+import type { SheetData, SheetDerived } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
@@ -16,14 +16,11 @@ import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import {
   attackDamage,
-  noSlots,
-  ritualPlay,
+  spellCells,
   spellList,
-  spellTags,
   type SpellListRow,
   type SpellSection,
 } from '../../../shared/characters/sheetSpells';
-import type { PlayStep } from '../../../shared/characters/sheetPlay';
 
 /** The open level of each character's list, kept until the app closes. */
 const openLevels = new Map<string, number | null>();
@@ -43,6 +40,7 @@ export function SpellsView(props: Props) {
   const { palette, t, translate } = useAppearance();
   const sections = spellList(props.sheet, translate);
   const down = !canAct(props.sheet);
+  const casting = deriveSheet(props.sheet).spellcasting;
   const [open, setOpen] = useState(() => firstOpen(props.uuid, sections));
 
   function toggle(level: number) {
@@ -56,6 +54,9 @@ export function SpellsView(props: Props) {
     <View style={styles.list}>
       {down && (
         <Text style={[styles.down, { color: palette.muted }]}>{t('mobile.downNotice')}</Text>
+      )}
+      {props.sheet.spells.length === 0 && (
+        <Text style={{ color: palette.muted }}>{t('sheet.noSpell')}</Text>
       )}
       {sections.map((section) => {
         const { level } = section;
@@ -72,7 +73,7 @@ export function SpellsView(props: Props) {
             aside={<Slots slots={section.slots} store={props.store} down={down} />}
           >
             {section.rows.map((row) => (
-              <SpellRow key={row.key} {...props} row={row} level={level} />
+              <SpellRow key={row.key} {...props} casting={casting} row={row} level={level} />
             ))}
           </Dropdown>
         );
@@ -127,7 +128,9 @@ function Slots({ slots, store, down }: { slots: SlotRow[]; store: SheetStore; do
             accessibilityLabel={slotPipLabel(slot.level, pip, translate)}
             disabled={down}
             style={styles.target}
-            onPress={() => store.update((past) => spendSlot(past, slot.pool, slot.level, pip.change))}
+            onPress={() =>
+              store.update((past) => spendSlot(past, slot.pool, slot.level, pip.change))
+            }
           >
             <View
               style={[
@@ -139,35 +142,40 @@ function Slots({ slots, store, down }: { slots: SlotRow[]; store: SheetStore; do
           </Pressable>
         );
       })}
-      <Text style={[styles.count, { color: palette.muted }]}>
-        {usesText(slot.max, slot.spent)}
-      </Text>
+      <Text style={[styles.count, { color: palette.muted }]}>{usesText(slot.max, slot.spent)}</Text>
     </View>
   ));
 }
 
 function SpellRow({
   sheet,
+  casting,
   row,
   level,
   flow,
   showInfo,
   openCast,
-}: Props & { row: SpellListRow; level: number }) {
+}: Props & { casting: SheetDerived['spellcasting']; row: SpellListRow; level: number }) {
   const { palette, t, translate } = useAppearance();
   // Wide enough for a long word at any text size; the buttons wrap instead.
   const nameWidth = 80 * useWindowDimensions().fontScale;
   const { spell, cast } = row;
   const down = !canAct(sheet);
-  const empty = cast !== null && noSlots(cast);
-  const parts = [spell.castingTime, ...spellTags(spell, translate)];
-  if (empty) parts.push(t('mobile.noSlots'));
+  const cells = spellCells(sheet, casting, spell, level, flow.damageType, translate);
+  const { ritual } = cells;
+  let hit: string | null = null;
+  if (cells.hit !== null) hit = `${t('sheet.column.hit')} ${cells.hit}`;
+  const line = join(
+    spell.castingTime,
+    spell.range,
+    hit,
+    spell.duration,
+    spell.components,
+    ...cells.tags
+  );
+  // Only a spell that attacks rolls its damage apart from its cast.
   let damage = null;
-  let ritual: PlayStep | null = null;
-  if (cast !== null) {
-    damage = attackDamage(cast, level);
-    ritual = ritualPlay(cast, level);
-  }
+  if (cast !== null && attackDamage(cast, level) !== null) damage = cells.damage;
   return (
     <View style={[styles.row, { borderColor: palette.line }]}>
       <Pressable
@@ -176,16 +184,16 @@ function SpellRow({
         onPress={() => showInfo(spellInfo(spell))}
       >
         <Text style={[styles.name, { color: palette.text }]}>{spell.name}</Text>
-        <Text style={[styles.sub, { color: palette.muted }]}>{join(...parts)}</Text>
+        <Text style={[styles.sub, { color: palette.muted }]}>{line}</Text>
       </Pressable>
       <View style={styles.buttons}>
         {damage !== null && (
           <Button
             tone="outlined"
-            text={damageForStep(damage.step)}
-            label={`${t('sheet.column.damage')}: ${spell.name} ${damageForStep(damage.step)}`}
+            text={damage.text}
+            label={`${t('sheet.column.damage')}: ${spell.name} ${damage.text}`}
             disabled={down}
-            onPress={() => flow.damageRoll(damage.action, damage.step)}
+            onPress={() => flow.damageRoll(damage.cast, damage.step)}
           />
         )}
         {cast !== null && (
@@ -193,7 +201,7 @@ function SpellRow({
             tone="tonal"
             text={t('sheet.cast')}
             label={t('mobile.castNamed', { name: spell.name })}
-            disabled={down || empty}
+            disabled={cells.blocked}
             onPress={() => openCast(cast, level)}
           />
         )}

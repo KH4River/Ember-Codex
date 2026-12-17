@@ -7,6 +7,7 @@ import { ADVANTAGE_PREFERENCES, ROLL_KINDS } from '../../../shared/models/Advant
 import type { AppSettings } from '../../../shared/models/AppSettings';
 import type { Accent, Scheme } from '../../../shared/models/Theme';
 import { database } from '../data/opSqlite';
+import type { Place } from '../navigation/stack';
 import { Line } from '../sheet/parts';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
@@ -24,7 +25,15 @@ export interface SettingsChange {
 }
 
 /** Every choice applies at once; there is nothing to save. */
-export function Settings({ settings, change }: { settings: AppSettings; change: SettingsChange }) {
+export function Settings({
+  settings,
+  change,
+  go,
+}: {
+  settings: AppSettings;
+  change: SettingsChange;
+  go: (place: Place) => void;
+}) {
   const { palette, t } = useAppearance();
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -62,6 +71,11 @@ export function Settings({ settings, change }: { settings: AppSettings; change: 
         ))}
       </Group>
       <RollDefaults />
+      <Button
+        tone="outlined"
+        text={t('settings.credits')}
+        onPress={() => go({ name: 'credits' })}
+      />
     </ScrollView>
   );
 }

@@ -1,5 +1,6 @@
 import { spellCastAt } from './actions';
 import { signed } from './derive';
+import { canAct } from './sheetHp';
 import { appendLogs, logMessage } from './sheetLog';
 import { damageForStep, healStepAt, withDamageBonus, withDamageType } from './sheetOutcomes';
 import { spellStep, type PlayStep } from './sheetPlay';
@@ -292,6 +293,54 @@ export function spellUses(sheet: SheetData, spell: SheetSpellContent): string | 
   const max = resourceMax(sheet, resource);
   if (max === null) return null;
   return usesText(max, resource.spent);
+}
+
+/** Everything a spell row prints and rolls at the level it is listed at. */
+export interface SpellCells {
+  source: string;
+  tags: string[];
+  uses: string | null;
+  hit: string | null;
+  damage: SpellRoll | null;
+  separate: SpellRoll | null;
+  heal: SpellRoll | null;
+  /** Casting it as a ritual, which needs no slot. */
+  ritual: PlayStep | null;
+  /** The row cannot be cast now. */
+  blocked: boolean;
+}
+
+export function spellCells(
+  sheet: SheetData,
+  casting: Casting,
+  spell: SheetSpellContent,
+  level: number,
+  damageTypeOf: (ref: string) => string | null,
+  t: Translate
+): SpellCells {
+  const action = spellActionFor(sheet, spell);
+  let damageType: string | null = null;
+  let cast: SpellCast | null = null;
+  if (action !== null) {
+    damageType = damageTypeOf(action.ref);
+    cast = castOf(sheet, spell);
+  }
+  const spent = cast !== null && noSlotAt(cast, level);
+  let ritual: PlayStep | null = null;
+  if (cast !== null) ritual = ritualPlay(cast, level);
+  const tags = spellTags(spell, t);
+  if (spent) tags.push(t({ key: 'mobile.noSlots' }));
+  return {
+    source: spellSource(sheet, spell, t),
+    tags,
+    uses: spellUses(sheet, spell),
+    hit: spellHit(sheet, casting, spell, t),
+    damage: spellDamage(sheet, spell, level, damageType, t),
+    separate: spellSeparate(sheet, casting, spell, level, damageType, t),
+    heal: spellHeal(sheet, spell, level, t),
+    ritual,
+    blocked: !canAct(sheet) || spent,
+  };
 }
 
 /** The points and the log row of a Metamagic option. The option never changes
