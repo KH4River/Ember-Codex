@@ -10,12 +10,15 @@ export function Button({
   label,
   tone = 'text',
   disabled = false,
+  large = false,
   onPress,
 }: {
   text: string;
   label?: string;
   tone?: 'filled' | 'tonal' | 'outlined' | 'heal' | 'text';
   disabled?: boolean;
+  /** For the presses that move through a flow. */
+  large?: boolean;
   onPress: () => void;
 }) {
   const { palette } = useAppearance();
@@ -35,12 +38,13 @@ export function Button({
       disabled={disabled}
       style={[
         styles.button,
+        large && styles.large,
         { backgroundColor: face.background, borderColor: face.border },
         disabled && styles.disabled,
       ]}
       onPress={onPress}
     >
-      <Text style={[styles.text, { color: face.ink }]}>{text}</Text>
+      <Text style={[styles.text, large && styles.largeText, { color: face.ink }]}>{text}</Text>
     </Pressable>
   );
 }
@@ -56,6 +60,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 999,
   },
+  large: { minHeight: 56 },
+  largeText: { fontSize: 16 },
   disabled: { opacity: 0.4 },
   text: { fontSize: 14, fontWeight: '500', textAlign: 'center' },
 });

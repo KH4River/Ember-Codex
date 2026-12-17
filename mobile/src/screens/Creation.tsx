@@ -141,28 +141,41 @@ export function Creation({
         )}
       </ScrollView>
       <BottomStrip current={place} go={go}>
-        <Button
-          tone="outlined"
-          text={t(screen.choosingMode ? 'sheet.cancel' : 'levelUp.back')}
-          disabled={state.busy}
-          onPress={back}
-        />
-        {form === 'quick-build' && (
+        <View style={styles.nav}>
           <Button
-            tone="filled"
-            text={t('mobile.build')}
-            disabled={!canBuild || state.busy}
-            onPress={() => build(() => store.quickBuild(choice))}
+            large
+            tone="outlined"
+            text={t(screen.choosingMode ? 'sheet.cancel' : 'levelUp.back')}
+            disabled={state.busy}
+            onPress={back}
           />
+        </View>
+        {form === 'quick-build' && (
+          <View style={styles.nav}>
+            <Button
+              large
+              tone="filled"
+              text={t('mobile.build')}
+              disabled={!canBuild || state.busy}
+              onPress={() => build(() => store.quickBuild(choice))}
+            />
+          </View>
         )}
         {inSteps && position !== 'review' && (
-          <Button
-            tone="filled"
-            text={t(nextPosition(position) === 'review' ? 'creation.step.review' : 'mobile.next')}
-            onPress={() => setMoved(nextPosition(position))}
-          />
+          <View style={styles.nav}>
+            <Button
+              large
+              tone="filled"
+              text={t(nextPosition(position) === 'review' ? 'creation.step.review' : 'mobile.next')}
+              onPress={() => setMoved(nextPosition(position))}
+            />
+          </View>
         )}
-        {inSteps && position === 'review' && <Save store={store} state={state} saved={saved} />}
+        {inSteps && position === 'review' && (
+          <View style={styles.nav}>
+            <Save store={store} state={state} saved={saved} />
+          </View>
+        )}
       </BottomStrip>
     </>
   );
@@ -251,6 +264,7 @@ function Save({ store, state, saved }: StepProps & { saved: (uuid: string) => vo
 
   return (
     <Button
+      large
       tone="filled"
       text={createLabel(store.isNew, softFindings(state, translate), state.busy, translate)}
       disabled={!ready || state.busy}
@@ -263,4 +277,5 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   page: { gap: 12, padding: 16 },
   title: { fontSize: 24 },
+  nav: { flex: 1, paddingLeft: 12, paddingVertical: 8 },
 });
