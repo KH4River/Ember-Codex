@@ -23,7 +23,7 @@ import { HpSheet } from '../sheet/HpSheet';
 import { PromptSheet } from '../sheet/PromptSheet';
 import { rollFlow, type RollFlow } from '../../../shared/characters/rollFlow';
 import { CastSheet } from '../sheet/CastSheet';
-import { asksFirst, type SpellCast } from '../../../shared/characters/sheetSpells';
+import { asksBeforeCast, type SpellCast } from '../../../shared/characters/sheetSpells';
 import { SpellsView } from '../sheet/SpellsView';
 import { textInfo, type SheetInfo } from '../../../shared/characters/sheetInfo';
 import {
@@ -200,7 +200,7 @@ function Loaded({
 
   /** A spell with nothing to choose is cast at once. */
   function openCast(cast: SpellCast, level: number) {
-    if (asksFirst(cast)) {
+    if (asksBeforeCast(cast)) {
       setPrompt({ cast, level });
       return;
     }
@@ -285,13 +285,26 @@ function Loaded({
           <CoinSheet sheet={sheet} store={store} close={close} />
         )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'rest' in prompt && (
-          <RestSheet rest={prompt.rest} sheet={sheet} flow={flow} close={close} done={setRested} />
+          <RestSheet
+            rest={prompt.rest}
+            sheet={sheet}
+            store={store}
+            flow={flow}
+            close={close}
+            done={setRested}
+          />
         )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'name' in prompt && (
           <TextSheet info={prompt} close={close} />
         )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'cast' in prompt && (
-          <CastSheet cast={prompt.cast} level={prompt.level} flow={flow} close={close} />
+          <CastSheet
+            sheet={sheet}
+            cast={prompt.cast}
+            level={prompt.level}
+            flow={flow}
+            close={close}
+          />
         )}
         {rolling === null &&
           typeof prompt === 'object' &&

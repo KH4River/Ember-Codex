@@ -158,8 +158,10 @@ export function restActionUsed(sheet: SheetData, action: ActionDetail): boolean 
 }
 
 /** A rest feature that restores points or slots. It never rolls: the
- *  counters move and the feature is marked used for this rest. */
+ *  counters move and the feature is marked used for this rest. The sheet itself
+ *  when it was already used. */
 export function runRestAction(sheet: SheetData, action: ActionDetail): SheetData {
+  if (restActionUsed(sheet, action)) return sheet;
   const context = resourceContext(sheet);
   let next = sheet;
   for (const step of action.steps) {

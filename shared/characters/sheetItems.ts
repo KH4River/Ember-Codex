@@ -5,7 +5,7 @@ import type { SheetData } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
 import { customItemContent } from './customItems';
 import { coinText, optionalNumber } from './sheetText';
-import { inventoryRows, type InventoryRow } from './sheetViews';
+import { carriedWeight, inventoryRows, type InventoryRow } from './sheetViews';
 
 export interface ItemBadge {
   kind: 'magic' | 'healing' | 'equipped' | 'attuned';
@@ -15,7 +15,8 @@ export interface ItemBadge {
 /** An inventory row with its words. */
 export interface InventoryEntry extends InventoryRow {
   badges: ItemBadge[];
-  quantityText: string;
+  /** The weight of all of them together. */
+  weightText: string;
   costText: string | null;
   equipLabel: string;
   /** Null when the item needs no attunement. */
@@ -76,7 +77,6 @@ export function inventoryEntries(sheet: SheetData, t: Translate): InventoryEntry
 }
 
 function entryOf(row: InventoryRow, t: Translate): InventoryEntry {
-  const values = { quantity: row.quantity, weight: row.weight };
   let costText: string | null = null;
   if (row.costCp > 0) costText = coinText(row.costCp, t);
   let equipLabel = t({ key: 'sheet.equip' });
@@ -84,7 +84,7 @@ function entryOf(row: InventoryRow, t: Translate): InventoryEntry {
   return {
     ...row,
     badges: badgesOf(row, t),
-    quantityText: t({ key: 'sheet.quantityWeight', values }),
+    weightText: t({ key: 'sheet.pounds', values: { value: carriedWeight([row]) } }),
     costText,
     equipLabel,
     attuneLabel: attuneLabel(row, t),

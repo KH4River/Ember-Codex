@@ -116,6 +116,7 @@ export interface CastChoice {
   cast: SpellCast;
   level: number;
   damageType: string | null;
+  metamagic?: SheetMetamagicContent | null;
 }
 
 /** What the cast question opens on: the wanted level while it has a slot. */
@@ -143,17 +144,15 @@ export function castLevelFor(castLevels: number[], wanted: number): number {
   return castLevels[0] ?? wanted;
 }
 
+/** `asksFirst`, or a Metamagic option to pick: for the view whose one cast
+ *  question offers them. */
+export function asksBeforeCast(cast: SpellCast): boolean {
+  return asksFirst(cast) || (cast.action.metamagics?.length ?? 0) > 0;
+}
+
 /** Whether casting has a question to ask before the dice. */
 export function asksFirst(cast: SpellCast): boolean {
   return cast.needsSlot || (cast.spell.damageTypeChoices?.length ?? 0) > 0;
-}
-
-/** A spell that attacks rolls only the attack when cast, so its damage is its
- *  own roll, at the level the row is listed at. Null for any other spell. */
-export function attackDamage(cast: SpellCast, level: number): PlayStep | null {
-  const play = spellStep(cast.action, cast.spell.level, level, null);
-  if (play === null || play.step.kind !== 'attack' || play.step.damage.length === 0) return null;
-  return play;
 }
 
 export interface SpellRoll {
@@ -163,6 +162,25 @@ export interface SpellRoll {
 }
 
 type Casting = SheetDerived['spellcasting'];
+
+export interface CastingLine {
+  key: string;
+  name: string;
+  ability: string;
+  saveDc: string;
+  attack: string;
+}
+
+/** What each casting class casts with. */
+export function castingLines(casting: Casting, t: Translate): CastingLine[] {
+  return casting.map((row) => ({
+    key: row.class,
+    name: row.className,
+    ability: abilityShortLabel(row.ability, row.ability, t),
+    saveDc: t({ key: 'sheet.saveDc', values: { dc: row.saveDc } }),
+    attack: t({ key: 'sheet.attack', values: { bonus: signed(row.attackBonus) } }),
+  }));
+}
 
 export function spellSource(sheet: SheetData, spell: SheetSpellContent, t: Translate): string {
   if (spell.granted) return t({ key: 'sheet.group.granted' });
@@ -283,6 +301,22 @@ export function healAgain(roll: SpellRoll): PlayStep {
   return { action: { ...roll.cast, costs: [] }, step: roll.step, effects: [] };
 }
 
+/** A roll a spell row offers beside its cast: damage on its own, or healing
+ *  rolled again. */
+export type SpellExtra = { text: string; damage: SpellRoll } | { text: string; again: PlayStep };
+
+export function spellExtras(cells: SpellCells, t: Translate): SpellExtra[] {
+  const extras: SpellExtra[] = [];
+  const { damage, separate, heal } = cells;
+  if (damage !== null) extras.push({ text: damage.text, damage });
+  if (separate !== null) {
+    const text = t({ key: 'sheet.spell.passThrough', values: { dice: separate.text } });
+    extras.push({ text, damage: separate });
+  }
+  if (heal !== null) extras.push({ text: heal.text, again: healAgain(heal) });
+  return extras;
+}
+
 /** A spell's free-cast uses, when its action spends a resource. The count is a
  *  tracker: casting at zero is still allowed. */
 export function spellUses(sheet: SheetData, spell: SheetSpellContent): string | null {
@@ -341,6 +375,40 @@ export function spellCells(
     ritual,
     blocked: !canAct(sheet) || spent,
   };
+}
+
+export interface MetamagicOption {
+  option: SheetMetamagicContent;
+  /** The pool has the points it costs. */
+  affordable: boolean;
+}
+
+export function metamagicOptions(sheet: SheetData, action: ActionDetail): MetamagicOption[] {
+  return (action.metamagics ?? []).map((option) => ({
+    option,
+    affordable: canPay(sheet, option),
+  }));
+}
+
+/** A pool with no known maximum pays anything. */
+function canPay(sheet: SheetData, option: SheetMetamagicContent): boolean {
+  const pool = sheet.resources.find((entry) => entry.ref === option.resource);
+  if (pool === undefined) return true;
+  const max = resourceMax(sheet, pool);
+  if (max === null) return true;
+  return max - pool.spent >= option.cost;
+}
+
+/** Each pool the options spend, with what is left in it. */
+export function metamagicPools(sheet: SheetData, action: ActionDetail): string[] {
+  const spent = new Set((action.metamagics ?? []).map((option) => option.resource));
+  const texts: string[] = [];
+  for (const pool of sheet.resources) {
+    if (!spent.has(pool.ref)) continue;
+    const max = resourceMax(sheet, pool);
+    if (max !== null) texts.push(`${pool.name} ${usesText(max, pool.spent)}`);
+  }
+  return texts;
 }
 
 /** The points and the log row of a Metamagic option. The option never changes

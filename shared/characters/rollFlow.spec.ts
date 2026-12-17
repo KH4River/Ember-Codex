@@ -93,6 +93,75 @@ const expectPrompt = <K extends Prompt['kind']>(prompt: Prompt | null, kind: K) 
   return prompt as Extract<Prompt, { kind: K }>;
 };
 
+/** A spell with a Metamagic option and the points to pay for it. */
+const empowered = () => {
+  const { cast } = damagingConcentration();
+  const attack = step({ kind: 'attack', proficiency: 'spell' });
+  const option = {
+    ref: 'test/quick',
+    name: 'Quickened',
+    description: null,
+    cost: 2,
+    resource: 'test/sorcery',
+  };
+  const points = { ref: 'test/sorcery', name: 'Sorcery Points', spent: 0, maxOverride: 5 };
+  return {
+    play: { action: { ...cast, steps: [attack] }, step: attack, effects: [] },
+    option,
+    resources: [points as never],
+  };
+};
+
+describe('a cast with Metamagic', () => {
+  it('spends the option once the dice are thrown', async () => {
+    const { play, option, resources } = empowered();
+    const { flow, store } = await opened({ resources });
+
+    flow.castWith(play, option);
+    expect(store.state().sheet?.resources[0].spent).toBe(0);
+    expectPrompt(flow.pending(), 'mode').choose('normal');
+
+    expect(store.state().sheet?.resources[0].spent).toBe(2);
+  });
+
+  it('spends nothing when the cast is cancelled', async () => {
+    const { play, option, resources } = empowered();
+    const { flow, store } = await opened({ resources });
+
+    flow.castWith(play, option);
+    flow.cancel();
+
+    expect(store.state().sheet?.resources[0].spent).toBe(0);
+  });
+
+  it('casts with no option picked', async () => {
+    const { play, resources } = empowered();
+    const { flow, store } = await opened({ resources });
+
+    flow.castWith(play, null);
+    expectPrompt(flow.pending(), 'mode').choose('normal');
+
+    expect(store.state().sheet?.resources[0].spent).toBe(0);
+  });
+});
+
+describe('spellExtra', () => {
+  it('rolls damage on its own and healing again without spending', async () => {
+    const { cast } = damagingConcentration();
+    const heal = step({ kind: 'heal', dice: '2d8', damage: [] });
+    const blow = step({ damage: [{ dice: '1d6', type: 'fire' }] });
+    const { flow, store } = await opened();
+
+    flow.spellExtra({ text: '1d6', damage: { cast, step: blow, text: '1d6' } });
+    expectPrompt(flow.pending(), 'result');
+    flow.cancel();
+    flow.spellExtra({ text: 'Heal', again: { action: { ...cast, costs: [] }, step: heal, effects: [] } });
+
+    expectPrompt(flow.pending(), 'result');
+    expect(store.state().sheet?.spellSlots).toEqual([]);
+  });
+});
+
 describe('rollFlow', () => {
   it('asks about concentration, then the target, then the dice, then shows the roll', async () => {
     const { flow, store } = await opened({ concentration: concentrating('Bless') });

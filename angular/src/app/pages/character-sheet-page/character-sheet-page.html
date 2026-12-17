@@ -540,19 +540,17 @@
           <span class="badge">{{ sheet()?.spells?.length }}</span>
         }
       </div>
-      @if (derived(); as computed) {
-        @if (computed.spellcasting.length > 0) {
-          <div class="casting-strip">
-            @for (casting of computed.spellcasting; track casting.class) {
-              <div class="casting-inline">
-                <strong>{{ casting.className }}</strong>
-                <span class="tag-ability">{{ abilityShort(casting.ability) }}</span>
-                <span class="pill">{{ locale.t({ key: 'sheet.saveDc', values: { dc: casting.saveDc } }) }}</span>
-                <span class="pill">{{ locale.t({ key: 'sheet.attack', values: { bonus: signed(casting.attackBonus) } }) }}</span>
-              </div>
-            }
-          </div>
-        }
+      @if (castingLines().length > 0) {
+        <div class="casting-strip">
+          @for (casting of castingLines(); track casting.key) {
+            <div class="casting-inline">
+              <strong>{{ casting.name }}</strong>
+              <span class="tag-ability">{{ casting.ability }}</span>
+              <span class="pill">{{ casting.saveDc }}</span>
+              <span class="pill">{{ casting.attack }}</span>
+            </div>
+          }
+        </div>
       }
       @if ((sheet()?.spells?.length ?? 0) > 0) {
         <div class="action-filters" role="group">
@@ -673,12 +671,14 @@
         <h2 class="card-title">{{ locale.t({ key: 'sheet.metamagic.castWith' }) }}</h2>
         <p class="hint">{{ picker.spell.name }}</p>
         <ul class="metamagic-list">
-          @for (option of metamagicsFor(picker.spell); track option.ref) {
+          @for (entry of metamagicsFor(picker.spell); track entry.option.ref) {
+            @let option = entry.option;
             <li>
               <button
                 type="button"
                 class="metamagic-choice"
                 [class.active]="picker.ref === option.ref"
+                [class.unaffordable]="!entry.affordable"
                 [attr.aria-pressed]="picker.ref === option.ref"
                 (click)="chooseMetamagic(option.ref)"
               >
@@ -703,7 +703,12 @@
           }
         </ul>
         <div class="actions">
-          <button matButton="filled" type="button" (click)="castChosenMetamagic()">
+          <button
+            matButton="filled"
+            type="button"
+            [disabled]="!pickedMetamagic()?.affordable"
+            (click)="castChosenMetamagic()"
+          >
             {{ locale.t({ key: 'sheet.cast' }) }}
           </button>
           <button mat-button type="button" (click)="closeMetamagicCast()">
@@ -1241,34 +1246,14 @@
                           }
                         </td>
                         <td class="damage-cell" [attr.data-label]="locale.t({ key: 'sheet.column.damage' })">
-                          @if (cells.damage; as damage) {
+                          @for (extra of spellExtras(cells); track $index) {
                             <button
                               type="button"
                               class="roll-box"
                               [disabled]="isDown()"
-                              (click)="rollSpellDamage(row.spell, row.level)"
+                              (click)="flow().spellExtra(extra)"
                             >
-                              {{ damage.text }}
-                            </button>
-                          }
-                          @if (cells.separate; as apart) {
-                            <button
-                              type="button"
-                              class="roll-box"
-                              [disabled]="isDown()"
-                              (click)="rollSeparateDamage(row.spell, row.level)"
-                            >
-                              {{ locale.t({ key: 'sheet.spell.passThrough', values: { dice: apart.text } }) }}
-                            </button>
-                          }
-                          @if (cells.heal; as healing) {
-                            <button
-                              type="button"
-                              class="roll-box"
-                              [disabled]="isDown()"
-                              (click)="rollSpellHeal(row.spell, row.level)"
-                            >
-                              {{ healing.text }}
+                              {{ extra.text }}
                             </button>
                           }
                         </td>
@@ -1362,7 +1347,7 @@
                     [value]="row.quantity"
                     (change)="setQuantity(row, $any($event.target))"
                   />
-                  <span class="inventory-meta">{{ locale.t({ key: 'sheet.pounds', values: { value: weightOf(row) } }) }}</span>
+                  <span class="inventory-meta">{{ row.weightText }}</span>
                   <button mat-button type="button" class="equip" (click)="toggleEquipped(row)">
                     {{ row.equipLabel }}
                   </button>

@@ -15,9 +15,11 @@ import { spellInfo, type SheetInfo } from '../../../shared/characters/sheetInfo'
 import type { RollFlow } from '../../../shared/characters/rollFlow';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import {
-  attackDamage,
+  castingLines,
   spellCells,
+  spellExtras,
   spellList,
+  type CastingLine,
   type SpellListRow,
   type SpellSection,
 } from '../../../shared/characters/sheetSpells';
@@ -55,6 +57,9 @@ export function SpellsView(props: Props) {
       {down && (
         <Text style={[styles.down, { color: palette.muted }]}>{t('mobile.downNotice')}</Text>
       )}
+      {castingLines(casting, translate).map((line) => (
+        <Casting key={line.key} line={line} />
+      ))}
       {props.sheet.spells.length === 0 && (
         <Text style={{ color: palette.muted }}>{t('sheet.noSpell')}</Text>
       )}
@@ -78,6 +83,20 @@ export function SpellsView(props: Props) {
           </Dropdown>
         );
       })}
+    </View>
+  );
+}
+
+/** What a casting class casts with. */
+function Casting({ line }: { line: CastingLine }) {
+  const { palette } = useAppearance();
+  return (
+    <View style={[styles.casting, { backgroundColor: palette.card, borderColor: palette.line }]}>
+      <Text style={[styles.castingName, { color: palette.muted }]}>
+        {join(line.name, line.ability)}
+      </Text>
+      <Text style={[styles.name, { color: palette.text }]}>{line.saveDc}</Text>
+      <Text style={[styles.name, { color: palette.text }]}>{line.attack}</Text>
     </View>
   );
 }
@@ -165,17 +184,17 @@ function SpellRow({
   const { ritual } = cells;
   let hit: string | null = null;
   if (cells.hit !== null) hit = `${t('sheet.column.hit')} ${cells.hit}`;
+  let uses: string | null = null;
+  if (cells.uses !== null) uses = t('mobile.freeUses', { uses: cells.uses });
   const line = join(
     spell.castingTime,
     spell.range,
     hit,
     spell.duration,
     spell.components,
+    uses,
     ...cells.tags
   );
-  // Only a spell that attacks rolls its damage apart from its cast.
-  let damage = null;
-  if (cast !== null && attackDamage(cast, level) !== null) damage = cells.damage;
   return (
     <View style={[styles.row, { borderColor: palette.line }]}>
       <Pressable
@@ -187,15 +206,20 @@ function SpellRow({
         <Text style={[styles.sub, { color: palette.muted }]}>{line}</Text>
       </Pressable>
       <View style={styles.buttons}>
-        {damage !== null && (
-          <Button
-            tone="outlined"
-            text={damage.text}
-            label={`${t('sheet.column.damage')}: ${spell.name} ${damage.text}`}
-            disabled={down}
-            onPress={() => flow.damageRoll(damage.cast, damage.step)}
-          />
-        )}
+        {spellExtras(cells, translate).map((extra, index) => {
+          let tone: 'outlined' | 'heal' = 'outlined';
+          if ('again' in extra) tone = 'heal';
+          return (
+            <Button
+              key={index}
+              tone={tone}
+              text={extra.text}
+              label={`${spell.name}: ${extra.text}`}
+              disabled={down}
+              onPress={() => flow.spellExtra(extra)}
+            />
+          );
+        })}
         {cast !== null && (
           <Button
             tone="tonal"
@@ -232,6 +256,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
   },
+  casting: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  castingName: { flex: 1, fontSize: 12 },
   pactName: { flex: 1, fontSize: 16, fontWeight: '500' },
   slots: {
     flexShrink: 1,

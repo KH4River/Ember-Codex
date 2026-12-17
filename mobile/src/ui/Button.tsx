@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { useAppearance } from './appearance';
 
 /** A pill button: filled for the action a sheet is asking for, tonal for a row's
- *  own roll, outlined for an equal choice, text for the way out. */
+ *  own roll, outlined for an equal choice, heal for healing, text for the way
+ *  out. */
 export function Button({
   text,
   label,
@@ -13,7 +14,7 @@ export function Button({
 }: {
   text: string;
   label?: string;
-  tone?: 'filled' | 'tonal' | 'outlined' | 'text';
+  tone?: 'filled' | 'tonal' | 'outlined' | 'heal' | 'text';
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -22,6 +23,7 @@ export function Button({
     filled: { background: palette.primary, border: palette.primary, ink: palette.onPrimary },
     tonal: { background: palette.selected, border: palette.selected, ink: palette.onSelected },
     outlined: { background: 'transparent', border: palette.line, ink: palette.primary },
+    heal: { background: 'transparent', border: palette.heal, ink: palette.heal },
     text: { background: 'transparent', border: 'transparent', ink: palette.primary },
   };
   const face = faces[tone];

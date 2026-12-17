@@ -533,7 +533,8 @@ describe('CharacterSheetPage', () => {
     );
 
     expect(component.spellRow(wall, 1).separate?.text).toBe('5d6');
-    component.rollSeparateDamage(wall, 1);
+    const extras = component.spellExtras(component.spellRow(wall, 1));
+    component.flow().spellExtra(extras[extras.length - 1]);
 
     expect(component.rollDisplay()?.total).toBe(5);
     expect(component.sheet()?.spellSlots).toEqual([]);
@@ -567,7 +568,7 @@ describe('CharacterSheetPage', () => {
     );
 
     expect(component.spellRow(cure, 1).heal?.text).toBe('Heal: 2d8+3');
-    component.rollSpellHeal(cure, 1);
+    component.flow().spellExtra(component.spellExtras(component.spellRow(cure, 1))[0]);
 
     expect(component.rollDisplay()?.total).toBe(5);
     expect(component.sheet()?.spellSlots).toEqual([]);
@@ -2129,7 +2130,7 @@ describe('CharacterSheetPage', () => {
     );
     await hurt(5);
 
-    component.rollSpellHeal(cure, 1);
+    component.flow().spellExtra(component.spellExtras(component.spellRow(cure, 1))[0]);
     component.confirmTarget(true);
 
     expect(component.sheet()?.character.hp.current).toBe(7);

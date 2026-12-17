@@ -190,14 +190,16 @@ import {
   type SubtitlePart,
 } from '@/characters/sheetActions';
 import {
-  healAgain,
+  castingLines,
+  metamagicOptions,
   noSlots,
   spellCells,
-  spendMetamagic,
+  spellExtras,
+  type MetamagicOption,
   type CastChoice,
   type SpellCast,
   type SpellCells,
-  type SpellRoll,
+  type SpellExtra,
 } from '@/characters/sheetSpells';
 import { AppMenu } from '@/components/app-menu/app-menu';
 
@@ -589,6 +591,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (sheet === null) return [];
     return spellRows(sheet, spell);
   }
+
+  readonly castingLines = computed(() =>
+    castingLines(this.derived()?.spellcasting ?? [], this.t),
+  );
 
   readonly derived = computed(() => {
     const sheet = this.sheet();
@@ -987,22 +993,20 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
    *  effect or damage it produces. Every effect step it declares starts in the
    *  same press, so a concentration spell that also deals damage still opens
    *  its window. The slot cost rides the primary step and is spent once. */
-  castSpell(spell: SheetSpellContent, level: number, after?: () => void): void {
+  castSpell(
+    spell: SheetSpellContent,
+    level: number,
+    option: SheetMetamagicContent | null = null,
+  ): void {
     const action = this.spellActionFor(spell);
     if (action === null) return;
     const play = spellStep(action, spell.level, level, this.selectedDamageTypeFor(action));
     if (play === null) return;
-    this.flow().start(play, after);
+    this.flow().castWith(play, option);
   }
 
   castRitual(play: PlayStep): void {
     this.flow().start(play);
-  }
-
-  /** The damage half of a spell, rolled from its EFFECT cell. */
-  rollSpellDamage(spell: SheetSpellContent, level: number): void {
-    const roll = this.spellRow(spell, level).damage;
-    if (roll !== null) this.rollDamage(roll.cast, roll.step);
   }
 
   /** Everything a spell row prints and rolls at the level it is listed at. */
@@ -1018,15 +1022,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.castSpell(spell, level);
   }
 
-  rollSeparateDamage(spell: SheetSpellContent, level: number): void {
-    const roll = this.spellRow(spell, level).separate;
-    if (roll !== null) this.rollDamage(roll.cast, roll.step);
-  }
-
-  rollSpellHeal(spell: SheetSpellContent, level: number): void {
-    const roll = this.spellRow(spell, level).heal;
-    // The row rolls again without casting, so nothing is spent.
-    if (roll !== null) this.flow().start(healAgain(roll));
+  /** The rolls of the EFFECT cell. */
+  spellExtras(cells: SpellCells): SpellExtra[] {
+    return spellExtras(cells, this.t);
   }
 
   spellNotes(spell: SheetSpellContent): string {
@@ -1038,14 +1036,18 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   /** The Metamagic options the character knows, for a spell's cast picker. */
-  metamagicsFor(spell: SheetSpellContent): SheetMetamagicContent[] {
-    return this.spellActionFor(spell)?.metamagics ?? [];
+  metamagicsFor(spell: SheetSpellContent): MetamagicOption[] {
+    const sheet = this.sheet();
+    const action = this.spellActionFor(spell);
+    if (sheet === null || action === null) return [];
+    return metamagicOptions(sheet, action);
   }
 
   openMetamagicCast(spell: SheetSpellContent, level: number): void {
-    const first = this.metamagicsFor(spell)[0];
+    const options = this.metamagicsFor(spell);
+    const first = options.find((entry) => entry.affordable) ?? options[0];
     if (first === undefined) return;
-    this.metamagicCast.set({ spell, level, ref: first.ref, explain: false });
+    this.metamagicCast.set({ spell, level, ref: first.option.ref, explain: false });
   }
 
   closeMetamagicCast(): void {
@@ -1061,26 +1063,22 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     });
   }
 
-  pickedMetamagic(): SheetMetamagicContent | null {
+  pickedMetamagic(): MetamagicOption | null {
     const picker = this.metamagicCast();
     if (picker === null) return null;
-    return this.metamagicsFor(picker.spell).find((option) => option.ref === picker.ref) ?? null;
+    const options = this.metamagicsFor(picker.spell);
+    return options.find((entry) => entry.option.ref === picker.ref) ?? null;
   }
 
   metamagicSections(option: SheetMetamagicContent): ProseSection[] {
     return proseSections(option.description);
   }
 
-  /** Cast the spell from its own data, then record the option's use. The
-   *  option never changes the spell: the points are the only system effect. */
   castChosenMetamagic(): void {
     const picker = this.metamagicCast();
-    if (picker === null) return;
-    const option = this.pickedMetamagic();
-    if (option === null) return;
-    this.castSpell(picker.spell, picker.level, () =>
-      this.update((past) => spendMetamagic(past, option, this.t, Date.now)),
-    );
+    const picked = this.pickedMetamagic();
+    if (picker === null || picked === null || !picked.affordable) return;
+    this.castSpell(picker.spell, picker.level, picked.option);
     this.closeMetamagicCast();
   }
 
@@ -1119,10 +1117,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   coinName(kind: CoinKind): string {
     return this.locale.t({ key: `coins.${kind}` });
-  }
-
-  weightOf(row: InventoryRow): number {
-    return carriedWeight([row]);
   }
 
   chooseCoin(kind: CoinKind): void {
@@ -1327,7 +1321,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   runRestAction(action: ActionDetail): void {
-    if (this.restActionUsed(action)) return;
     this.update((sheet) => runRestAction(sheet, action));
   }
 

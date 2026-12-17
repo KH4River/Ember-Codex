@@ -5,6 +5,7 @@ import { textInfo, type SheetInfo } from '../../../shared/characters/sheetInfo';
 import {
   inventoryEntries,
   removeItem,
+  setQuantity,
   toggleAttuned,
   toggleEquipped,
   type InventoryEntry,
@@ -17,7 +18,7 @@ import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
 import { BottomSheet } from '../ui/Sheet';
-import { Line } from './parts';
+import { Line, Stepper } from './parts';
 import { useOneOpen } from './useOneOpen';
 
 interface Props {
@@ -32,7 +33,9 @@ export function InventoryView(props: Props) {
   const { palette, t, translate } = useAppearance();
   const group = useOneOpen('equipped');
   const [leaving, setLeaving] = useState<InventoryEntry | null>(null);
+  const [counting, setCounting] = useState<InventoryEntry['ref'] | null>(null);
   const entries = inventoryEntries(props.sheet, translate);
+  const counted = entries.find((entry) => entry.ref === counting);
   const worn = entries.filter((entry) => entry.equipped);
   const carried = entries.filter((entry) => !entry.equipped);
   return (
@@ -52,17 +55,30 @@ export function InventoryView(props: Props) {
       {worn.length > 0 && (
         <Dropdown title={t('sheet.equipped')} count={worn.length} {...group('equipped')}>
           {worn.map((entry) => (
-            <Item key={entry.ref} {...props} entry={entry} askToRemove={setLeaving} />
+            <Item
+              key={entry.ref}
+              {...props}
+              entry={entry}
+              askToRemove={setLeaving}
+              count={setCounting}
+            />
           ))}
         </Dropdown>
       )}
       {carried.length > 0 && (
         <Dropdown title={t('mobile.carried')} count={carried.length} {...group('carried')}>
           {carried.map((entry) => (
-            <Item key={entry.ref} {...props} entry={entry} askToRemove={setLeaving} />
+            <Item
+              key={entry.ref}
+              {...props}
+              entry={entry}
+              askToRemove={setLeaving}
+              count={setCounting}
+            />
           ))}
         </Dropdown>
       )}
+      <Quantity store={props.store} entry={counted} close={() => setCounting(null)} />
       <Removal store={props.store} entry={leaving} close={() => setLeaving(null)} />
     </View>
   );
@@ -116,14 +132,56 @@ function Removal({
   );
 }
 
+function Quantity({
+  store,
+  entry,
+  close,
+}: {
+  store: SheetStore;
+  entry: InventoryEntry | undefined;
+  close: () => void;
+}) {
+  const { palette, t } = useAppearance();
+
+  function change(ref: InventoryEntry['ref'], quantity: number) {
+    store.update((past) => setQuantity(past, ref, String(quantity)));
+  }
+
+  return (
+    <BottomSheet visible={entry !== undefined} onClose={close}>
+      {entry !== undefined && (
+        <>
+          <Text accessibilityRole="header" style={[styles.question, { color: palette.text }]}>
+            {entry.name}
+          </Text>
+          <View style={styles.stepper}>
+            <Stepper
+              value={entry.quantity}
+              min={1}
+              max={Number.MAX_SAFE_INTEGER}
+              change={(next) => change(entry.ref, next)}
+            />
+          </View>
+          <Button text={t('sheet.close')} onPress={close} />
+        </>
+      )}
+    </BottomSheet>
+  );
+}
+
 function Item({
   store,
   showInfo,
   entry,
   askToRemove,
-}: Props & { entry: InventoryEntry; askToRemove: (entry: InventoryEntry) => void }) {
+  count,
+}: Props & {
+  entry: InventoryEntry;
+  askToRemove: (entry: InventoryEntry) => void;
+  count: (ref: InventoryEntry['ref']) => void;
+}) {
   const { t } = useAppearance();
-  const detail = [entry.quantityText, entry.costText, ...entry.badges.map((badge) => badge.label)]
+  const detail = [entry.weightText, entry.costText, ...entry.badges.map((badge) => badge.label)]
     .filter((part) => part !== null)
     .join(' · ');
   return (
@@ -132,6 +190,12 @@ function Item({
       detail={detail}
       press={() => showInfo(textInfo(entry.name, entry.description))}
     >
+      <Button
+        tone="outlined"
+        text={`× ${entry.quantity}`}
+        label={`${t('sheet.quantity')}: ${entry.name} ${entry.quantity}`}
+        onPress={() => count(entry.ref)}
+      />
       <Button
         tone="tonal"
         text={entry.equipLabel}
@@ -160,5 +224,6 @@ const styles = StyleSheet.create({
   label: { fontSize: 12 },
   value: { fontSize: 18, fontWeight: '500', fontVariant: ['tabular-nums'] },
   question: { fontSize: 16 },
+  stepper: { alignItems: 'center' },
   answers: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
 });

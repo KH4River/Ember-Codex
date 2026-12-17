@@ -202,6 +202,11 @@ describe('rest actions', () => {
     expect(restActionUsed(next, restore)).toBe(true);
   });
 
+  it('runs a used feature no second time', () => {
+    const next = runRestAction(withAction(), restore);
+    expect(runRestAction(next, restore)).toBe(next);
+  });
+
   it('is available again after the rest it names', () => {
     const next = runRestAction(withAction(), restore);
     expect(restActionUsed(next, restore)).toBe(true);

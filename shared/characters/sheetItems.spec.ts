@@ -57,9 +57,7 @@ describe('carried items', () => {
   it('words each row and its buttons', () => {
     const [entry] = inventoryEntries(carrying(true), t);
     expect(entry.badges.map((badge) => badge.kind)).toEqual(['magic', 'equipped']);
-    expect(entry.quantityText).toBe(
-      t({ key: 'sheet.quantityWeight', values: { quantity: 3, weight: 1 } })
-    );
+    expect(entry.weightText).toBe(t({ key: 'sheet.pounds', values: { value: 3 } }));
     expect(entry.costText).toBeNull();
     expect(entry.equipLabel).toBe(t({ key: 'sheet.unequip' }));
     expect(entry.attuneLabel).toBeNull();

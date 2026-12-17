@@ -12,13 +12,13 @@ export function TextSheet({ info, close }: { info: SheetInfo; close: () => void 
       <Text accessibilityRole="header" style={[styles.name, { color: palette.text }]}>
         {info.name}
       </Text>
-      <Body info={info} />
+      <TextBody info={info} />
       <Button text={t('sheet.close')} onPress={close} />
     </>
   );
 }
 
-function Body({ info }: { info: SheetInfo }) {
+export function TextBody({ info }: { info: SheetInfo }) {
   const { palette, t } = useAppearance();
   if (info.sections.length === 0) {
     return (

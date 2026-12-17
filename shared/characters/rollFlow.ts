@@ -52,8 +52,20 @@ import { skillLabel } from '../i18n/vocabulary';
 import type { AbilityCode } from '../models/ContentPack';
 import type { AdvantagePreference, RollKind } from '../models/Advantage';
 import type { CharacterRollLogEntry } from '../models/Character';
-import type { ActionDetail, ActionStep, SheetData, SkillSummary } from '../models/Sheet';
-import { choicePlay, defaultDamageType, type CastChoice } from './sheetSpells';
+import type {
+  ActionDetail,
+  ActionStep,
+  SheetData,
+  SheetMetamagicContent,
+  SkillSummary,
+} from '../models/Sheet';
+import {
+  choicePlay,
+  defaultDamageType,
+  spendMetamagic,
+  type CastChoice,
+  type SpellExtra,
+} from './sheetSpells';
 import type { SheetStore } from './sheetStore';
 
 /** The one thing a roll is waiting for. Nothing is spent or saved until the
@@ -342,14 +354,49 @@ export function rollFlow(
     settle();
   }
 
+  /** The option never changes the spell; its points are spent once it is cast. */
+  function castWith(play: PlayStep, option: SheetMetamagicContent | null): void {
+    if (option === null) {
+      start(play);
+      return;
+    }
+    start(play, () => store.update((past) => spendMetamagic(past, option, env.t, env.now)));
+  }
+
+  /** Damage on its own: the hit was decided by an earlier roll. */
+  function damageRoll(action: ActionDetail, step: ActionStep): void {
+    if (idle() === null) return;
+    const cast = castAt(action, step, null, damageType(action.ref));
+    const run: Throw = (sheet, _mode, spent, rollEnv) => {
+      const outcome = damageOutcome(sheet, cast.action, cast.step, spent, rollEnv);
+      const commit = (past: SheetData): SheetData => ({
+        ...past,
+        rollLog: appendLogs(past.rollLog, outcome.entries, rollEnv.now),
+      });
+      return { card: outcome.display, commit, spent: outcome.spent };
+    };
+    throwDice(run, 'normal', null);
+    settle();
+  }
+
   return {
     start,
+    castWith,
+    damageRoll,
+    /** A roll a spell row offers beside its cast; neither spends the slot. */
+    spellExtra(extra: SpellExtra): void {
+      if ('again' in extra) {
+        start(extra.again);
+        return;
+      }
+      damageRoll(extra.damage.cast, extra.damage.step);
+    },
     /** The answer to a cast question: its type is kept and the spell thrown. */
     cast(choice: CastChoice): void {
       const { damageType: type } = choice;
       if (type !== null) damageTypes.set(choice.cast.action.ref, type);
       const play = choicePlay(choice);
-      if (play !== null) start(play);
+      if (play !== null) castWith(play, choice.metamagic ?? null);
     },
     initiative(): void {
       const sheet = idle();
@@ -448,21 +495,6 @@ export function rollFlow(
     damageType,
     chooseDamageType(ref: string, type: string): void {
       damageTypes.set(ref, type);
-    },
-    /** Damage on its own: the hit was decided by an earlier roll. */
-    damageRoll(action: ActionDetail, step: ActionStep): void {
-      if (idle() === null) return;
-      const cast = castAt(action, step, null, damageType(action.ref));
-      const run: Throw = (sheet, _mode, spent, rollEnv) => {
-        const outcome = damageOutcome(sheet, cast.action, cast.step, spent, rollEnv);
-        const commit = (past: SheetData): SheetData => ({
-          ...past,
-          rollLog: appendLogs(past.rollLog, outcome.entries, rollEnv.now),
-        });
-        return { card: outcome.display, commit, spent: outcome.spent };
-      };
-      throwDice(run, 'normal', null);
-      settle();
     },
     /** Only a reroll throws a d20, so only a reroll can ask how many. */
     reaction(action: ActionDetail): void {

@@ -632,6 +632,10 @@
   border-color: var(--mat-sys-primary);
 }
 
+.metamagic-choice.unaffordable {
+  opacity: 0.6;
+}
+
 .attack-sub {
   display: block;
   max-width: 100%;

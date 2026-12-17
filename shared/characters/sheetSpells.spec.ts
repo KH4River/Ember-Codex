@@ -12,8 +12,12 @@ import type {
 } from '../models/Sheet';
 import { action, damagingConcentration, sheetWith, spell, step } from '../testing/sheet-fixture';
 import {
+  asksBeforeCast,
   asksFirst,
-  attackDamage,
+  castingLines,
+  metamagicOptions,
+  metamagicPools,
+  spellExtras,
   castChoice,
   castLevelFor,
   choicePlay,
@@ -167,31 +171,6 @@ describe('asksFirst', () => {
     expect(asksFirst(spellCastFor(sheet, sheet.actions[0])!)).toBe(false);
     expect(asksFirst(spellCastFor(sheet, sheet.actions[1])!)).toBe(true);
     expect(asksFirst(spellCastFor(chosen, chosen.actions[0])!)).toBe(true);
-  });
-});
-
-describe('attackDamage', () => {
-  const ray = known('ray', 1);
-  const aimed = {
-    ...cast(ray, 'spellcasting'),
-    steps: [step({ damage: [{ dice: '4d6', type: 'radiant' }] })],
-    scaling: [
-      { level: 2, damage: [{ dice: '5d6', type: 'radiant' as const }], heal: null, note: null },
-    ],
-  };
-
-  it('rolls the dice of the level the row is listed at', () => {
-    const sheet = caster({ spells: [ray], actions: [aimed] });
-
-    const play = attackDamage(spellCastFor(sheet, aimed)!, 2);
-
-    expect(play?.step.damage[0].dice).toBe('5d6');
-  });
-
-  it('leaves a spell without an attack to its cast', () => {
-    const sheet = caster();
-
-    expect(attackDamage(spellCastFor(sheet, sheet.actions[1])!, 1)).toBeNull();
   });
 });
 
@@ -366,6 +345,76 @@ describe('spendMetamagic', () => {
 
     expect(next.resources[0].spent).toBe(0);
     expect(next.rollLog).toHaveLength(1);
+  });
+});
+
+describe('asksBeforeCast', () => {
+  it('also asks a plain cantrip cast by someone with Metamagic', () => {
+    const sheet = caster();
+    const plain = spellCastFor(sheet, sheet.actions[0])!;
+    const known = { ...plain.action, metamagics: [{ ref: 'test/quick' } as SheetMetamagicContent] };
+
+    expect(asksBeforeCast(plain)).toBe(false);
+    expect(asksBeforeCast({ ...plain, action: known })).toBe(true);
+  });
+});
+
+describe('spellExtras', () => {
+  const roll = (text: string) => ({ cast: action(), step: step(), text });
+  const cells = spellCells(caster(), [], bolt, 1, () => null, english);
+
+  it('offers damage, pass-through damage and healing again, those the spell has', () => {
+    const extras = spellExtras(
+      { ...cells, damage: roll('1d6'), separate: roll('2d6'), heal: roll('Heal: 1d8') },
+      english
+    );
+
+    expect(extras.map((extra) => extra.text)).toEqual(['1d6', 'Pass through: 2d6', 'Heal: 1d8']);
+    expect(extras.map((extra) => 'again' in extra)).toEqual([false, false, true]);
+  });
+
+  it('offers none for a spell that only casts', () => {
+    expect(spellExtras(cells, english)).toEqual([]);
+  });
+});
+
+describe('castingLines', () => {
+  it('words the ability, save DC and attack of each casting class', () => {
+    const [line] = castingLines(
+      [{ class: 'test/mage', className: 'Mage', ability: 'CHA', saveDc: 15, attackBonus: 7 }],
+      english
+    );
+
+    expect(line).toEqual({
+      key: 'test/mage',
+      name: 'Mage',
+      ability: 'CHA',
+      saveDc: 'Save DC 15',
+      attack: 'Attack +7',
+    });
+  });
+});
+
+describe('metamagic', () => {
+  const option = (ref: string, cost: number, resource: string | null) =>
+    ({ ref, name: ref, description: null, cost, resource }) as SheetMetamagicContent;
+  const cheap = option('test/cheap', 1, 'test/sorcery');
+  const dear = option('test/dear', 3, 'test/sorcery');
+  const free = option('test/free', 3, null);
+  const sheet = sheetWith({ resources: [{ ...pool('test/sorcery', 5), spent: 3 }] });
+  const known = action({ metamagics: [cheap, dear, free] });
+
+  it('says which options the points left can pay', () => {
+    expect(metamagicOptions(sheet, known)).toEqual([
+      { option: cheap, affordable: true },
+      { option: dear, affordable: false },
+      { option: free, affordable: true },
+    ]);
+    expect(metamagicOptions(sheet, action())).toEqual([]);
+  });
+
+  it('names each pool the options spend once, with what is left', () => {
+    expect(metamagicPools(sheet, known)).toEqual(['test/sorcery 2/5']);
   });
 });
 
