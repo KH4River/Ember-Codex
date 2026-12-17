@@ -148,7 +148,7 @@ function Categories({
             style={[styles.chip, face]}
             onPress={() => choose(group.type)}
           >
-            <Text style={{ color: ink }}>{group.label}</Text>
+            <Text style={[styles.chipText, { color: ink }]}>{group.label}</Text>
           </Pressable>
         );
       })}
@@ -188,15 +188,17 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 8 },
   title: { flex: 1, fontSize: 20 },
   field: { minHeight: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 16 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   chip: {
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    flexGrow: 1,
+    paddingHorizontal: 8,
     borderWidth: 1,
     borderRadius: 999,
   },
+  chipText: { fontSize: 13 },
   list: { paddingHorizontal: 16 },
   group: { fontSize: 16, fontWeight: '500', paddingVertical: 8 },
   line: {
