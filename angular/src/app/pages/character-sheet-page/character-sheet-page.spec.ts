@@ -166,37 +166,71 @@ describe('CharacterSheetPage', () => {
     fixture.detectChanges();
   };
 
-  it('shows one view at a time and each view holds its own cards', async () => {
+  it('shows one view at a time beside cards that stay put', async () => {
     open();
     await seed(sheetWith());
     fixture.detectChanges();
+    const always = ['Saving throws', 'Skills', 'Passives', 'Roll log', 'Conditions'];
 
     show('overview');
-    expect(cards()).toEqual(
-      expect.arrayContaining(['Abilities', 'Passives', 'Roll log', 'Conditions', 'Active effects']),
-    );
-    expect(cards()).not.toContain('Turn');
+    expect(cards()).toEqual(expect.arrayContaining(always));
+    expect(cards()).toContain('Advantage');
 
     show('actions');
-    expect(cards()).toEqual(['Actions']);
-    expect(cards()).not.toContain('Abilities');
-    expect(cards()).not.toContain('Concentration');
+    expect(cards()).toEqual(expect.arrayContaining([...always, 'Actions']));
+    expect(cards()).not.toContain('Advantage');
 
     // This character has no spellcasting class, so the view falls back to the
     // overview instead of opening an empty Spells tab.
     show('spells');
-    expect(cards()).toContain('Abilities');
+    expect(cards()).toContain('Advantage');
     expect(cards()).not.toContain('Spells');
 
     show('inventory');
     expect(cards()).toContain('Inventory');
-    expect(cards()).not.toContain('Spells');
 
     show('features');
     expect(cards()).toEqual(
       expect.arrayContaining(['Features', 'Proficiencies', 'Identity', 'Experience']),
     );
     expect(cards()).not.toContain('Inventory');
+  });
+
+  it('keeps the six scores and their modifiers in the header', async () => {
+    open();
+    await seed(sheetWith());
+    fixture.detectChanges();
+    const header = (fixture.nativeElement as HTMLElement).querySelector('.sheet-header')!;
+    const roll = vi.spyOn(component, 'rollAbilityCheck');
+
+    const scores = header.querySelectorAll<HTMLButtonElement>('.ability');
+    expect(scores).toHaveLength(6);
+    scores[0].click();
+
+    expect(roll).toHaveBeenCalledWith('STR');
+    expect(Array.from(scores, (score) => score.querySelector('.vital-label')!.textContent)).toEqual([
+      'STR',
+      'DEX',
+      'CON',
+      'INT',
+      'WIS',
+      'CHA',
+    ]);
+  });
+
+  it('reads full text in the pane when the window is wide', async () => {
+    open();
+    await seed(sheetWith());
+    component.wide.set(true);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.reader')!.textContent).toContain('Select a name');
+
+    component.conditionInfo.set({ name: 'Prone', body: 'Lying down.', sections: [] });
+    fixture.detectChanges();
+
+    expect(element.querySelector('.reader')!.textContent).toContain('Lying down.');
+    expect(element.querySelector('.info-layer')).toBeNull();
   });
 
   it('leaves the manual overrides to the edit page, not the sheet', async () => {
@@ -2748,7 +2782,9 @@ describe('CharacterSheetPage', () => {
     );
     show('spells');
 
-    expect(cards()).toEqual(['Spells']);
+    const middle = (fixture.nativeElement as HTMLElement).querySelector('.pane-mid')!;
+    expect(Array.from(middle.querySelectorAll('.card-title'), (title) => title.textContent?.trim()))
+      .toEqual(['Spells']);
 
     const strip = (fixture.nativeElement as HTMLElement).querySelector('.casting-strip');
     expect(strip?.textContent).toContain('Mage');

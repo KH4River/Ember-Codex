@@ -193,6 +193,21 @@
             </div>
           </div>
         }
+        <div class="ability-grid">
+          @for (group of scoreGroups(); track group.ability) {
+            <button
+              type="button"
+              class="stat ability"
+              [attr.aria-label]="locale.t({ key: 'sheet.rollCheck', values: { ability: group.name } })"
+              [attr.title]="group.name"
+              (click)="rollAbilityCheck(group.ability)"
+            >
+              <span class="vital-label">{{ abilityShort(group.ability) }}</span>
+              <strong class="ability-score-value">{{ group.score }}</strong>
+              <span class="ability-mod">{{ signed(group.modifier) }}</span>
+            </button>
+          }
+        </div>
         <button
           type="button"
           class="stat stat-action"
@@ -216,13 +231,13 @@
           </div>
         }
         @if (extraSpeedText() !== '') {
-          <div class="stat">
+          <div class="stat stat-text">
             <span class="vital-label">{{ locale.t({ key: 'sheet.speeds' }) }}</span>
             <strong class="stat-value">{{ extraSpeedText() }}</strong>
           </div>
         }
         @if (senseText() !== '') {
-          <div class="stat">
+          <div class="stat stat-text">
             <span class="vital-label">{{ locale.t({ key: 'sheet.senses' }) }}</span>
             <strong class="stat-value">{{ senseText() }}</strong>
           </div>
@@ -327,6 +342,187 @@
       </section>
     }
 
+  </header>
+
+  <div class="sheet-body">
+  <aside class="pane pane-left" [attr.aria-label]="locale.t({ key: 'sheet.trackers' })">
+    @if (sheet(); as data) {
+      <section class="rail-card rail-turn">
+        <h2 class="rail-title">{{ locale.t({ key: 'sheet.turn' }) }}</h2>
+        <strong class="rail-value">{{ data.combat.turn }}</strong>
+        <div class="rail-actions">
+          <button matButton="filled" type="button" (click)="endTurn()">
+            {{ locale.t({ key: 'sheet.endTurn' }) }}
+          </button>
+          <button type="button" class="reset-turn" (click)="resetTurns()">
+            {{ locale.t({ key: 'sheet.resetTurn' }) }}
+          </button>
+        </div>
+      </section>
+
+      @if (data.concentration; as concentration) {
+        <section class="rail-card rail-concentration">
+          <h2 class="rail-title">{{ locale.t({ key: 'sheet.concentration' }) }}</h2>
+          <strong class="rail-name">{{ concentration.name }}</strong>
+          @if (concentrationTrack(); as track) {
+            @if (track.left !== null) {
+              <span class="pill">{{ track.left }}</span>
+            }
+            @if (track.marks.length > 0) {
+              <span class="round-marks" aria-hidden="true">
+                @for (mark of track.marks; track $index) {
+                  <span class="round-mark" [class.spent]="mark.spent"></span>
+                }
+              </span>
+            }
+          }
+          @if (concentration.note !== null) {
+            <p class="hint">{{ concentration.note }}</p>
+          }
+          <button matButton="outlined" type="button" (click)="endConcentration()">
+            {{ locale.t({ key: 'sheet.endConcentration' }) }}
+          </button>
+        </section>
+      }
+    }
+
+      @if (sheet(); as data) {
+        <div class="state-grid">
+          <section class="card">
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.conditions' }) }}</h2>
+            @if (data.conditions.length === 0) {
+              <p class="empty">{{ locale.t({ key: 'sheet.noCondition' }) }}</p>
+            } @else {
+              <ul class="tag-list">
+                @for (condition of data.conditions; track condition.condition) {
+                  <li class="tag">
+                    <button
+                      type="button"
+                      class="condition-name"
+                      (click)="showCondition(condition.condition)"
+                    >
+                      {{ conditionName(condition.condition) }}
+                    </button>
+                    <span class="tag-note">{{ conditionTiming(condition) }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h2 class="card-title">{{ locale.t({ key: 'sheet.activeEffects' }) }}</h2>
+              @if (data.activeEffects.length > 0) {
+                <span class="badge">{{ data.activeEffects.length }}</span>
+              }
+            </div>
+            @if (data.activeEffects.length === 0) {
+              <p class="empty">{{ locale.t({ key: 'sheet.noActiveEffect' }) }}</p>
+            } @else {
+              <ul class="effect-list">
+                @for (effect of data.activeEffects; track effect.id) {
+                  <li class="effect">
+                    <div class="effect-head">
+                      <strong>{{ effect.name }}</strong>
+                      @if (effect.concentration) {
+                        <span class="badge">{{ locale.t({ key: 'sheet.concentration' }) }}</span>
+                      }
+                    </div>
+                    <span class="hint">{{ effectTiming(effect) }}</span>
+                    @if (activeEffectSummary(effect) !== '') {
+                      <p class="hint">{{ activeEffectSummary(effect) }}</p>
+                    }
+                    @if (effect.note !== null) {
+                      <p class="hint">{{ effect.note }}</p>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        </div>
+      }
+
+      @if (sheet()) {
+        <section class="card saves-card">
+          <h2 class="card-title">{{ locale.t({ key: 'sheet.savingThrows' }) }}</h2>
+          <div class="save-grid">
+            @for (group of scoreGroups(); track group.ability) {
+              <button
+                type="button"
+                class="ability-save"
+                [class.proficient]="group.proficient"
+                [attr.aria-label]="locale.t({ key: 'sheet.rollSave', values: { ability: group.name } })"
+                (click)="rollSavingThrow(group.ability)"
+              >
+                <span
+                  class="prof-dot"
+                  [class.filled]="group.proficient"
+                  [attr.title]="locale.t({ key: 'sheet.proficientHint' })"
+                  aria-hidden="true"
+                ></span>
+                <span class="tag-ability">{{ abilityShort(group.ability) }}</span>
+                <strong class="ability-save-value">{{ signed(group.save) }}</strong>
+              </button>
+            }
+          </div>
+        </section>
+
+        <section class="card skills-card">
+          <h2 class="card-title">{{ locale.t({ key: 'sheet.skills' }) }}</h2>
+          @for (group of scoreGroups(); track group.ability) {
+            @if (group.skills.length > 0) {
+              <h3 class="group-title">{{ group.name }}</h3>
+              <ul class="ability-skills">
+                @for (skill of group.skills; track skill.ref) {
+                  <li class="skill" [class.proficient]="skill.proficient">
+                    <button
+                      type="button"
+                      class="skill-roll"
+                      [attr.aria-label]="locale.t({ key: 'sheet.rollSkill', values: { skill: skill.label } })"
+                      (click)="rollSkill(skill)"
+                    >
+                      <span class="skill-name">{{ skill.label }}</span>
+                      <strong class="skill-value">{{ signed(skill.modifier) }}</strong>
+                      <span class="skill-tags">
+                        <span
+                          class="prof-dot"
+                          [class.filled]="skill.proficient"
+                          [class.expertise]="skill.expertise"
+                          [attr.title]="skill.proficiencyHint"
+                          aria-hidden="true"
+                        ></span>
+                      </span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          }
+        </section>
+      }
+
+      @if (derived()) {
+        <section class="card">
+          <h2 class="card-title">{{ locale.t({ key: 'sheet.passives' }) }}</h2>
+          @if (passiveRows().length === 0) {
+            <p class="empty">{{ locale.t({ key: 'sheet.noPassive' }) }}</p>
+          } @else {
+            <ul class="passive-list">
+              @for (passive of passiveRows(); track passive.ref) {
+                <li class="passive-row" [class.spotlight]="passive.spotlight">
+                  <strong class="passive-value">{{ passive.value }}</strong>
+                  <span class="passive-name">{{ passive.name }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      }
+  </aside>
+
+  <main class="pane pane-mid">
     <nav class="view-switch" [attr.aria-label]="locale.t({ key: 'sheet.views' })">
       @for (tab of views(); track tab.view) {
         <button
@@ -387,7 +583,7 @@
         </div>
       }
     }
-  </header>
+
 
   @if (rollDisplay(); as rolled) {
     <div class="roll-layer" [class.rolling]="rolling()" (click)="clearRoll()">
@@ -461,26 +657,11 @@
     </div>
   }
 
-  @if (conditionInfo(); as info) {
+  @if (!wide() && conditionInfo(); as info) {
     <div class="info-layer" (click)="closeCondition()">
       <div class="card info-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
         <h2 class="card-title">{{ info.name }}</h2>
-        @if (info.sections.length > 0) {
-          <div class="prose">
-            @for (section of info.sections; track $index) {
-              <div class="prose-section">
-                @if (section.label !== null) {
-                  <span class="prose-label">{{ section.label }}</span>
-                }
-                <p>{{ section.body }}</p>
-              </div>
-            }
-          </div>
-        } @else if (info.body !== '') {
-          <p>{{ info.body }}</p>
-        } @else {
-          <p class="hint">{{ locale.t({ key: 'sheet.noText' }) }}</p>
-        }
+        <ng-container *ngTemplateOutlet="infoText; context: { $implicit: info }" />
         <div class="actions">
           <button mat-button type="button" (click)="closeCondition()">
             {{ locale.t({ key: 'sheet.close' }) }}
@@ -729,184 +910,6 @@
   @if (sheet(); as data) {
     @if (derived(); as computed) {
       @if (activeView() === 'overview' || (activeView() === 'spells' && !canCast())) {
-        <section class="card abilities-card">
-          <h2 class="card-title">{{ locale.t({ key: 'sheet.abilities' }) }}</h2>
-          <div class="ability-grid">
-            @for (group of abilityGroups(); track group.ability) {
-                <article class="ability">
-                  <header class="ability-head">
-                    <span class="ability-name">{{ group.name }}</span>
-                    <span class="tag-ability">{{ abilityShort(group.ability) }}</span>
-                  </header>
-                  <button
-                    type="button"
-                    class="ability-check"
-                    [attr.aria-label]="locale.t({ key: 'sheet.rollCheck', values: { ability: group.name } })"
-                    (click)="rollAbilityCheck(group.ability)"
-                  >
-                    <strong class="ability-score-value">{{ group.score }}</strong>
-                    <span class="ability-mod">{{ signed(group.modifier) }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="ability-save"
-                    [class.proficient]="group.proficient"
-                    [attr.aria-label]="locale.t({ key: 'sheet.rollSave', values: { ability: group.name } })"
-                    (click)="rollSavingThrow(group.ability)"
-                  >
-                    <span class="tag-ability">{{ locale.t({ key: 'sheet.save' }) }}</span>
-                    <strong class="ability-save-value">{{ signed(group.save) }}</strong>
-                    <span
-                      class="prof-dot"
-                      [class.filled]="group.proficient"
-                      [attr.title]="locale.t({ key: 'sheet.proficientHint' })"
-                      aria-hidden="true"
-                    ></span>
-                  </button>
-                  <ul class="ability-skills">
-                    @for (skill of group.skills; track skill.ref) {
-                      <li class="skill" [class.proficient]="skill.proficient">
-                        <button
-                          type="button"
-                          class="skill-roll"
-                          [attr.aria-label]="locale.t({ key: 'sheet.rollSkill', values: { skill: skill.label } })"
-                          (click)="rollSkill(skill)"
-                        >
-                          <span class="skill-name">{{ skill.label }}</span>
-                          <strong class="skill-value">{{ signed(skill.modifier) }}</strong>
-                          <span class="skill-tags">
-                            <span
-                              class="prof-dot"
-                              [class.filled]="skill.proficient"
-                              [class.expertise]="skill.expertise"
-                              [attr.title]="skill.proficiencyHint"
-                              aria-hidden="true"
-                            ></span>
-                          </span>
-                        </button>
-                      </li>
-                    }
-                  </ul>
-                </article>
-            }
-          </div>
-        </section>
-
-
-        <div class="split-grid">
-        <section class="card">
-          <h2 class="card-title">{{ locale.t({ key: 'sheet.passives' }) }}</h2>
-          @if (passiveRows().length === 0) {
-            <p class="empty">{{ locale.t({ key: 'sheet.noPassive' }) }}</p>
-          } @else {
-            <ul class="passive-list">
-              @for (passive of passiveRows(); track passive.ref) {
-                <li class="passive-row" [class.spotlight]="passive.spotlight">
-                  <strong class="passive-value">{{ passive.value }}</strong>
-                  <span class="passive-name">{{ passive.name }}</span>
-                </li>
-              }
-            </ul>
-          }
-        </section>
-
-        <section class="card">
-          <div class="card-head">
-            <h2 class="card-title">{{ locale.t({ key: 'sheet.rollLog' }) }}</h2>
-            <div class="card-head-actions">
-              @if (recentLog().length > 0) {
-                <span class="badge">{{ recentLog().length }}</span>
-              }
-              <button
-                matButton="text"
-                type="button"
-                class="log-clear"
-                [disabled]="recentLog().length === 0"
-                (click)="clearLog()"
-              >
-                {{ locale.t({ key: 'sheet.clearLog' }) }}
-              </button>
-            </div>
-          </div>
-          @if (recentLog().length === 0) {
-            <p class="empty">{{ locale.t({ key: 'sheet.noRoll' }) }}</p>
-          } @else {
-            <ol class="log">
-              @for (entry of recentLog(); track $index) {
-                <li class="log-entry">
-                  <span class="log-time">{{ logTime(entry) }}</span>
-                  <span class="log-label">{{ logLabel(entry) }}</span>
-                  @if (entry.total !== null) {
-                    <strong class="log-total">{{ entry.total }}</strong>
-                  }
-                  @if (logDetail(entry); as detail) {
-                    <span class="log-detail">{{ detail }}</span>
-                  }
-                </li>
-              }
-            </ol>
-          }
-        </section>
-        </div>
-      }
-
-      @if (activeView() === 'overview') {
-        <div class="state-grid">
-          <section class="card">
-            <h2 class="card-title">{{ locale.t({ key: 'sheet.conditions' }) }}</h2>
-            @if (data.conditions.length === 0) {
-              <p class="empty">{{ locale.t({ key: 'sheet.noCondition' }) }}</p>
-            } @else {
-              <ul class="tag-list">
-                @for (condition of data.conditions; track condition.condition) {
-                  <li class="tag">
-                    <button
-                      type="button"
-                      class="condition-name"
-                      (click)="showCondition(condition.condition)"
-                    >
-                      {{ conditionName(condition.condition) }}
-                    </button>
-                    <span class="tag-note">{{ conditionTiming(condition) }}</span>
-                  </li>
-                }
-              </ul>
-            }
-          </section>
-
-          <section class="card">
-            <div class="card-head">
-              <h2 class="card-title">{{ locale.t({ key: 'sheet.activeEffects' }) }}</h2>
-              @if (data.activeEffects.length > 0) {
-                <span class="badge">{{ data.activeEffects.length }}</span>
-              }
-            </div>
-            @if (data.activeEffects.length === 0) {
-              <p class="empty">{{ locale.t({ key: 'sheet.noActiveEffect' }) }}</p>
-            } @else {
-              <ul class="effect-list">
-                @for (effect of data.activeEffects; track effect.id) {
-                  <li class="effect">
-                    <div class="effect-head">
-                      <strong>{{ effect.name }}</strong>
-                      @if (effect.concentration) {
-                        <span class="badge">{{ locale.t({ key: 'sheet.concentration' }) }}</span>
-                      }
-                    </div>
-                    <span class="hint">{{ effectTiming(effect) }}</span>
-                    @if (activeEffectSummary(effect) !== '') {
-                      <p class="hint">{{ activeEffectSummary(effect) }}</p>
-                    }
-                    @if (effect.note !== null) {
-                      <p class="hint">{{ effect.note }}</p>
-                    }
-                  </li>
-                }
-              </ul>
-            }
-          </section>
-        </div>
-
         <section class="card">
           <h2 class="card-title">{{ locale.t({ key: 'advantage.title' }) }}</h2>
           <div class="state-grid">
@@ -956,6 +959,13 @@
               <h3 class="group-title">{{ locale.t({ key: section.label }) }}</h3>
               <div class="table-scroll">
               <table class="action-table">
+              <colgroup>
+                <col class="attack-col-name" />
+                <col class="attack-col-range" />
+                <col class="attack-col-hit" />
+                <col class="attack-col-damage" />
+                <col class="attack-col-use" />
+              </colgroup>
               <thead>
                 <tr>
                   <th scope="col">{{ locale.t({ key: 'sheet.column.attack' }) }}</th>
@@ -1429,47 +1439,84 @@
       }
     }
   }
-  </div>
+  </main>
 
-  <aside class="sheet-rail" [attr.aria-label]="locale.t({ key: 'sheet.trackers' })">
-    @if (sheet(); as data) {
-      <section class="rail-card rail-turn">
-        <h2 class="rail-title">{{ locale.t({ key: 'sheet.turn' }) }}</h2>
-        <strong class="rail-value">{{ data.combat.turn }}</strong>
-        <div class="rail-actions">
-          <button matButton="filled" type="button" (click)="endTurn()">
-            {{ locale.t({ key: 'sheet.endTurn' }) }}
-          </button>
-          <button type="button" class="reset-turn" (click)="resetTurns()">
-            {{ locale.t({ key: 'sheet.resetTurn' }) }}
-          </button>
-        </div>
-      </section>
-
-      @if (data.concentration; as concentration) {
-        <section class="rail-card rail-concentration">
-          <h2 class="rail-title">{{ locale.t({ key: 'sheet.concentration' }) }}</h2>
-          <strong class="rail-name">{{ concentration.name }}</strong>
-          @if (concentrationTrack(); as track) {
-            @if (track.left !== null) {
-              <span class="pill">{{ track.left }}</span>
-            }
-            @if (track.marks.length > 0) {
-              <span class="round-marks" aria-hidden="true">
-                @for (mark of track.marks; track $index) {
-                  <span class="round-mark" [class.spent]="mark.spent"></span>
-                }
-              </span>
-            }
+  <aside class="pane pane-right" [attr.aria-label]="locale.t({ key: 'sheet.reader' })">
+      @if (wide()) {
+        <section class="card reader" aria-live="polite">
+          @if (conditionInfo(); as info) {
+            <h2 class="card-title">{{ info.name }}</h2>
+            <ng-container *ngTemplateOutlet="infoText; context: { $implicit: info }" />
+            <div class="actions">
+              <button mat-button type="button" (click)="closeCondition()">
+                {{ locale.t({ key: 'sheet.close' }) }}
+              </button>
+            </div>
+          } @else {
+            <p class="hint">{{ locale.t({ key: 'sheet.readerHint' }) }}</p>
           }
-          @if (concentration.note !== null) {
-            <p class="hint">{{ concentration.note }}</p>
-          }
-          <button matButton="outlined" type="button" (click)="endConcentration()">
-            {{ locale.t({ key: 'sheet.endConcentration' }) }}
-          </button>
         </section>
       }
+    @if (derived()) {
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.rollLog' }) }}</h2>
+            <div class="card-head-actions">
+              @if (recentLog().length > 0) {
+                <span class="badge">{{ recentLog().length }}</span>
+              }
+              <button
+                matButton="text"
+                type="button"
+                class="log-clear"
+                [disabled]="recentLog().length === 0"
+                (click)="clearLog()"
+              >
+                {{ locale.t({ key: 'sheet.clearLog' }) }}
+              </button>
+            </div>
+          </div>
+          @if (recentLog().length === 0) {
+            <p class="empty">{{ locale.t({ key: 'sheet.noRoll' }) }}</p>
+          } @else {
+            <ol class="log">
+              @for (entry of recentLog(); track $index) {
+                <li class="log-entry">
+                  <span class="log-time">{{ logTime(entry) }}</span>
+                  <span class="log-label">{{ logLabel(entry) }}</span>
+                  @if (entry.total !== null) {
+                    <strong class="log-total">{{ entry.total }}</strong>
+                  }
+                  @if (logDetail(entry); as detail) {
+                    <span class="log-detail">{{ detail }}</span>
+                  }
+                </li>
+              }
+            </ol>
+          }
+        </section>
     }
   </aside>
+  </div>
+  </div>
+
 </div>
+
+<ng-template #infoText let-info>
+  @if (info.sections.length > 0) {
+          <div class="prose">
+            @for (section of info.sections; track $index) {
+              <div class="prose-section">
+                @if (section.label !== null) {
+                  <span class="prose-label">{{ section.label }}</span>
+                }
+                <p>{{ section.body }}</p>
+              </div>
+            }
+          </div>
+        } @else if (info.body !== '') {
+          <p>{{ info.body }}</p>
+        } @else {
+          <p class="hint">{{ locale.t({ key: 'sheet.noText' }) }}</p>
+        }
+</ng-template>

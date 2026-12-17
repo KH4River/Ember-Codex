@@ -1,37 +1,52 @@
-/* The trackers sit in the page's side gutter, fixed and out of flow. The
-   shell keeps the same centred width; the rail never pushes it aside. */
 .sheet-shell {
-  --rail-width: 10rem;
-  --rail-gap: 0.75rem;
-  width: min(
-    var(--page-width),
-    calc(
-      100% - 2 * max(
-        var(--page-gutter),
-        calc(var(--rail-width) + 2 * var(--rail-gap))
-      )
-    )
-  );
+  display: flex;
+  width: calc(100% - 2 * var(--gap-md));
+  height: 100dvh;
+  flex-direction: column;
+  padding-block: 0 var(--gap-sm);
 }
 
 .sheet {
   display: flex;
+  min-height: 0;
+  flex: 1;
   flex-direction: column;
   gap: var(--gap-md);
-  padding-block-end: 2rem;
 }
 
-.sheet-rail {
-  position: fixed;
-  top: 32px;
-  right: var(--rail-gap);
-  z-index: 16;
+.sheet-body {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: clamp(300px, 23vw, 380px) minmax(0, 1fr) clamp(300px, 24vw, 400px);
+  gap: var(--gap-md);
+}
+
+.pane {
   display: flex;
-  width: var(--rail-width);
-  max-height: calc(100vh - 48px);
+  min-width: 0;
+  min-height: 0;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--gap-md);
   overflow-y: auto;
+}
+
+.pane > * {
+  flex: none;
+}
+
+.save-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.skills-card .group-title {
+  margin-block: 0.9rem 0.3rem;
+}
+
+.skills-card .skill-roll {
+  padding-block: 0.3rem;
 }
 
 .rail-card {
@@ -82,18 +97,12 @@
   gap: var(--gap-md);
 }
 
-/* The header stays at the top and carries the view switch, so the section a player is reading never
-   scrolls away. */
 .sheet-header {
-  position: sticky;
-  top: 0;
-  z-index: 15;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  padding-block: 1rem 0.85rem;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
   border-block-end: 1px solid var(--line);
-  background: var(--mat-sys-surface);
 }
 
 .sheet-head {
@@ -180,7 +189,9 @@
   flex-direction: row;
   align-items: stretch;
   gap: 0.9rem;
-  min-width: 26rem;
+  min-width: 18rem;
+  flex-direction: column;
+  gap: 0.35rem;
   padding: 0.5rem 0.9rem;
   text-align: start;
 }
@@ -211,7 +222,6 @@
 
 .hp-buttons {
   display: flex;
-  flex-direction: column;
   justify-content: center;
   gap: 0.25rem;
 }
@@ -1124,48 +1134,20 @@ button.roll-box:focus-visible {
 /* ---- Abilities, spellcasting and skills ---- */
 
 .ability-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem;
-}
-
-.ability {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-}
-
-.ability-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.35rem;
-}
-
-.ability-name {
-  font: var(--mat-sys-title-small);
-}
-
-/* The score and its modifier are the roll button: a check is one click. */
-.ability-check {
-  display: flex;
-  align-items: baseline;
+  flex: 1 1 auto;
+  justify-content: center;
   gap: 0.4rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
+}
+
+.stat.ability {
+  min-width: 4.5rem;
+  padding-inline: 0.5rem;
   cursor: pointer;
 }
 
-.ability-check:hover .ability-score-value,
-.ability-check:focus-visible .ability-score-value {
+.stat.ability:hover .ability-score-value,
+.stat.ability:focus-visible .ability-score-value {
   color: var(--mat-sys-primary);
 }
 
@@ -1182,14 +1164,13 @@ button.roll-box:focus-visible {
 
 .ability-save {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.4rem;
-  width: 100%;
-  padding: 0.2rem 0.25rem;
-  border: 0;
-  border-block: 1px solid var(--line);
-  background: none;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
   color: inherit;
   font: inherit;
   text-align: start;
@@ -1197,6 +1178,7 @@ button.roll-box:focus-visible {
 }
 
 .ability-save.proficient {
+  border-color: var(--mat-sys-primary);
   color: var(--mat-sys-primary);
 }
 
@@ -1490,59 +1472,37 @@ button.roll-box:focus-visible {
   color: var(--muted);
 }
 
-@media (max-width: 1100px) {
-  /* The gutter is too narrow for a rail: the trackers become a bar along the
-     bottom, where a phone can reach them, and the sheet keeps the page width. */
+/* Without room for the reading pane the sheet is one scrolling page. */
+@media (max-width: 1359.98px) {
   .sheet-shell {
-    width: min(var(--page-width), calc(100% - 2 * var(--page-gutter)));
-    padding-block-end: 6rem;
+    height: auto;
   }
 
-  .sheet-rail {
-    top: auto;
-    right: var(--rail-gap);
-    bottom: var(--rail-gap);
-    left: var(--rail-gap);
-    width: auto;
-    max-height: none;
-    flex-direction: row;
-    flex-wrap: wrap;
-    overflow-x: auto;
+  .sheet-body {
+    grid-template-columns: 300px minmax(0, 1fr);
   }
 
-  /* One compact strip: the number and its buttons on one line, the
-     concentration's name and countdown on the next. */
-  .rail-card {
-    flex: 1 1 8rem;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
-    padding: 0.35rem 0.55rem;
-    border-radius: 999px;
-    gap: 0.2rem 0.5rem;
+  .pane {
+    overflow: visible;
   }
 
-  .rail-title {
-    font: var(--mat-sys-label-small);
+  .pane-right {
+    grid-column: 1 / -1;
   }
 
-  .rail-value {
-    font: var(--mat-sys-title-large);
+  .ability-grid {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+@media (max-width: 1100px) {
+  .sheet-body {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .rail-actions {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    margin-inline-start: 0.25rem;
-  }
-
-  /* The countdown is the pill; the marks would make the bar too tall. */
-  .rail-concentration .round-marks {
-    display: none;
+  .pane-mid {
+    order: -1;
   }
 }
 
@@ -1577,11 +1537,6 @@ button.roll-box:focus-visible {
 
   .stat-value {
     font: var(--mat-sys-headline-small);
-  }
-
-  /* Three scores across stays readable at tablet width; a score is two digits. */
-  .ability-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   /* A wide table becomes one card per row instead of a sideways scroll:
@@ -1645,25 +1600,12 @@ button.roll-box:focus-visible {
 }
 
 @media (max-width: 640px) {
-  /* Two scores across leaves room for the skill names and their dots; three
-     squeezed every row until the labels ran off the card. */
   /* Use more of the phone width: a narrower page gutter and a slimmer card
      leave room for the two score columns and their skill names. */
   .sheet-shell {
     --page-gutter: 0.5rem;
   }
 
-  .abilities-card {
-    padding-inline: 0.6rem;
-  }
-
-  .ability-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.4rem;
-  }
-
-  /* Two cards leave a narrow name column; wrap rather than clip, and break a
-     long single word instead of ending it in an ellipsis. */
   .skill-name {
     overflow-wrap: anywhere;
     font: var(--mat-sys-body-small);
@@ -1679,12 +1621,118 @@ button.roll-box:focus-visible {
     flex-wrap: wrap;
   }
 
-  .ability {
-    padding: 0.5rem 0.4rem;
-  }
-
   .portrait {
     width: 56px;
     height: 56px;
   }
+}
+
+/* A tight header: every number on one row at the usual desktop width. */
+.vitals-strip .stat {
+  min-width: 4.75rem;
+  padding-inline: 0.5rem;
+}
+
+.vitals-strip .stat-hp {
+  min-width: 17rem;
+}
+
+.vitals-strip .stat.ability {
+  min-width: 3.75rem;
+}
+
+.stat-hp .hp-value {
+  font: var(--mat-sys-headline-medium);
+}
+
+.stat-text {
+  max-width: 11rem;
+}
+
+.stat-text .stat-value {
+  font: var(--mat-sys-title-small);
+}
+
+.pane-left .card {
+  padding: 0.75rem 0.9rem;
+}
+
+.pane-left .rail-card {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: start;
+}
+
+.pane-left .rail-value {
+  font: var(--mat-sys-title-large);
+}
+
+.pane-left .rail-actions {
+  flex-direction: row;
+  align-items: center;
+}
+
+.action-table:not(.spell-table) {
+  table-layout: fixed;
+}
+
+.attack-col-name {
+  width: 32%;
+}
+
+.attack-col-range {
+  width: 16%;
+}
+
+.attack-col-hit {
+  width: 17%;
+}
+
+.attack-col-damage {
+  width: 23%;
+}
+
+.attack-col-use {
+  width: 12%;
+}
+
+.action-table .roll-box {
+  min-width: 3.75rem;
+  height: 2rem;
+}
+
+@media (min-width: 901px) {
+  .action-table:not(.spell-table) .attack-cell {
+    display: table-cell;
+  }
+}
+
+/* The middle pane is narrower than the old page: give the roll boxes room and
+   let long notes end in an ellipsis. */
+.action-table.spell-table .spell-col-name {
+  width: 31%;
+}
+
+.action-table.spell-table :is(.spell-col-time, .spell-col-range) {
+  width: 11%;
+}
+
+.action-table.spell-table .spell-col-hit {
+  width: 13%;
+}
+
+.action-table.spell-table .spell-col-damage {
+  width: 14%;
+}
+
+.action-table.spell-table .spell-col-notes {
+  width: 20%;
+}
+
+.action-table.spell-table td {
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

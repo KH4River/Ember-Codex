@@ -1,4 +1,5 @@
 import {
+  DestroyRef,
   Component,
   ElementRef,
   OnDestroy,
@@ -11,6 +12,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -86,6 +88,7 @@ import {
   type InventoryRow,
   type SpellRow,
 } from '@/characters/sheetViews';
+import { ABILITY_CODES } from '@/models/Character';
 import {
   canLevelUp,
   experienceText,
@@ -260,7 +263,7 @@ function viewOf(value: string | null): SheetView {
 
 @Component({
   selector: 'app-character-sheet-page',
-  imports: [AppMenu, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
+  imports: [AppMenu, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
   templateUrl: './character-sheet-page.html',
   styleUrl: './character-sheet-page.scss',
 })
@@ -323,6 +326,9 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   readonly hitDice = signal(0);
   /** A condition's, a spell's or a pool's name opens the text behind it. */
   readonly conditionInfo = signal<SheetInfo | null>(null);
+  /** Wide enough for the reading pane; narrower windows open the text as a card. */
+  private readonly wideQuery = window.matchMedia?.('(min-width: 1360px)');
+  readonly wide = signal(this.wideQuery?.matches ?? false);
   readonly deathSavePips = [1, 2, 3];
   /** A character with no spellcasting class, cantrip or spell has no spell
    *  list to open, so the tab is not offered. */
@@ -614,6 +620,14 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (derived === null) return [];
     return passiveRows(derived, this.t);
   });
+
+  /** The wide sheet lists the scores as they are written on paper; the shared
+   *  order pairs them for the phone's two columns. */
+  readonly scoreGroups = computed(() =>
+    [...this.abilityGroups()].sort(
+      (left, right) => ABILITY_CODES.indexOf(left.ability) - ABILITY_CODES.indexOf(right.ability),
+    ),
+  );
 
   readonly abilityGroups = computed(() => {
     const sheet = this.sheet();
@@ -1143,6 +1157,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   constructor() {
+    const follow = (event: MediaQueryListEvent): void => this.wide.set(event.matches);
+    this.wideQuery?.addEventListener('change', follow);
+    inject(DestroyRef).onDestroy(() => this.wideQuery?.removeEventListener('change', follow));
+
     watch(() => this.rollConfirm()?.nativeElement.focus());
     watch(() => this.targetConfirm()?.nativeElement.focus());
     watch(() => this.replaceConfirm()?.nativeElement.focus());
