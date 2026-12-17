@@ -12,10 +12,12 @@ import type {
   SheetEffect,
   SheetEffectRollModifier,
 } from '../models/Sheet';
+import type { AbilityCode } from '../models/ContentPack';
 import type { Translate } from '../packs/diagnostics';
 import { mitigationFlat, rerollBonus, spellCastAt } from './actions';
 import type { RollMode } from './advantage';
 import {
+  abilityModifier,
   resolveDeathSave,
   resourceMax as termsMax,
   rollD20,
@@ -23,7 +25,13 @@ import {
   type RandomSource,
   type ResourceContext,
 } from './combat';
-import { criticalThreshold, liveEffects, signed, type EffectRollBonus } from './derive';
+import {
+  criticalThreshold,
+  effectiveAbilityScore,
+  liveEffects,
+  signed,
+  type EffectRollBonus,
+} from './derive';
 import {
   d20Dice,
   d20Formula,
@@ -42,6 +50,7 @@ import {
   attackModifier,
   attackScopes,
   isModeNote,
+  proficiencyBonus,
   rollBonus,
   rollContext,
   rollScopes,
@@ -232,9 +241,10 @@ function checkOutcome(
   const character = sheet.character;
   const effects = liveEffects(sheet);
   const context = rollContext(character, effects, false);
-  const fired = rollBonus(effects, rollScopes('check'), step.ability, context, spent);
+  const scopes = rollScopes('check', step.skill != null);
+  const fired = rollBonus(effects, scopes, step.ability, context, spent);
   let base = step.bonus;
-  if (step.ability !== null) base = saveModifier(character, step.ability, effects);
+  if (step.ability !== null) base = checkModifier(character, step, step.ability, effects);
   const roll = rollD20(base + fired.bonus.modifier, mode, env.random);
   const riders = rollEffectDice(fired.bonus.dice, env);
   const detail = rollDetail(roll, fired.bonus, riders, effects, false, env.t);
@@ -254,6 +264,21 @@ function checkOutcome(
     display: rollCard(message, d20Dice(roll), total, env),
     spent: fired.spent,
   };
+}
+
+/** An ability check adds proficiency only from the skill it uses, never from
+ *  the saving throw of its ability. */
+function checkModifier(
+  character: SheetData['character'],
+  step: ActionStep,
+  ability: AbilityCode,
+  effects: readonly SheetEffect[],
+): number {
+  const pick = character.skills.find((entry) => entry.skill === step.skill);
+  let modifier = abilityModifier(effectiveAbilityScore(character, ability, effects));
+  if (pick?.proficient || pick?.expertise) modifier += proficiencyBonus(character);
+  if (pick?.expertise) modifier += proficiencyBonus(character);
+  return modifier;
 }
 
 /** A save is the target's to roll: only what has to be beaten is written. */

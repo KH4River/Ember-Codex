@@ -1981,6 +1981,8 @@ async function readActions(
     bonus_class_owner: string | null;
     note: string | null;
     text: string | null;
+    skill_slug: string | null;
+    skill_owner: string | null;
   }>(
     `SELECT st.id, st.action_id, st.step_no, st.kind, ab.code AS ability,
             st.proficient, st.bonus, st.label, st.dc,
@@ -1996,8 +1998,10 @@ async function readActions(
             bo.kind AS bonus_kind, bo.amount AS bonus_amount,
             bao.code AS bonus_ability, bc.slug AS bonus_class_slug,
             bco.slug AS bonus_class_owner,
-            st.note, st.text
+            st.note, st.text, sk.slug AS skill_slug, sko.slug AS skill_owner
        FROM ability_action_step st
+       LEFT JOIN skill sk ON sk.id = st.skill_id
+       LEFT JOIN source sko ON sko.id = sk.source_id
        LEFT JOIN ability ab ON ab.id = st.ability_id
        LEFT JOIN ability ama ON ama.id = st.amount_ability_id
        LEFT JOIN class amc ON amc.id = st.amount_class_id
@@ -2216,6 +2220,8 @@ async function readActions(
                 ? null
                 : reference(step.resource_owner, step.resource_slug),
             amount: step.amount,
+            skill:
+              step.skill_slug === null ? null : reference(step.skill_owner, step.skill_slug),
             amountKind: step.amount_kind,
             amountAbility: step.amount_ability,
             amountClass:

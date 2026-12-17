@@ -458,3 +458,31 @@ describe('purity', () => {
     expect(source).not.toMatch(/Math\.random|Date\.now|new Date/);
   });
 });
+
+describe('the bonus a check row rolls', () => {
+  const athletics = { skill: 'test/athletics', proficient: true, expertise: false };
+  const trainedIn = (expertise: boolean) => ({
+    ...sheet().character,
+    skills: [{ ...athletics, expertise }],
+  });
+  const total = (overrides: Partial<SheetData>, skill: string | null): number => {
+    const check = step({ kind: 'check', ability: 'STR', skill });
+    return rollsFor(sheet(overrides), strike, check, 'normal', none, envWith()).entries[0].total!;
+  };
+
+  it('takes no proficiency from the saving throw of its ability', () => {
+    const trained = sheet().character;
+    const character = {
+      ...trained,
+      abilities: [{ ability: 'STR' as const, base: 10, proficient: true }],
+    };
+
+    expect(total({ character }, null)).toBe(11);
+  });
+
+  it('adds proficiency from the skill it names, and twice with expertise', () => {
+    expect(total({ character: trainedIn(false) }, 'test/athletics')).toBe(14);
+    expect(total({ character: trainedIn(true) }, 'test/athletics')).toBe(17);
+    expect(total({ character: trainedIn(false) }, null)).toBe(11);
+  });
+});
