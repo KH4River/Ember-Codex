@@ -74,22 +74,6 @@
   font: var(--mat-sys-body-large);
 }
 
-.action-bar {
-  position: sticky;
-  bottom: 0.75rem;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-}
-
 .ready {
   color: var(--mat-sys-primary);
 }
@@ -98,9 +82,109 @@
   color: var(--mat-sys-error);
 }
 
-@media (max-width: 640px) {
-  .action-bar {
-    bottom: 0;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
+.level-up {
+  --page-width: 1600px;
+}
+
+.level-up [hidden] {
+  display: none;
+}
+
+.builder {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--gap-md);
+}
+
+.step-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--gap-md);
+}
+
+.next {
+  align-self: flex-end;
+}
+
+.steps,
+.changes {
+  position: sticky;
+  top: var(--gap-md);
+  max-height: calc(100dvh - 2 * var(--gap-md));
+  overflow-y: auto;
+}
+
+.steps {
+  --side-width: 220px;
+}
+
+.changes {
+  --side-width: 320px;
+}
+
+.step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.step-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: var(--mat-sys-title-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.step-list button:hover {
+  background: var(--surface-raised);
+}
+
+.step-list button.current {
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.step-number {
+  min-width: 1.2rem;
+  text-align: center;
+}
+
+.changes-full,
+.change-rows,
+.review-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.change-rows dt {
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.change-rows dd {
+  margin: 0;
+}
+
+@media (max-width: 960px) {
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps,
+  .changes {
+    position: static;
+    width: auto;
   }
 }

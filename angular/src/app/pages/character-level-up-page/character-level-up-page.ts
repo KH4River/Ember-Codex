@@ -11,12 +11,13 @@ import { CharacterCreatorSpells } from '@/components/character-creator-spells/ch
 import type { MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
 import { AppMenu } from '@/components/app-menu/app-menu';
+import { SidePanel } from '@/components/side-panel/side-panel';
 
 /** One route, one review: the page shows what the next class level opens. The
  *  choices and the write belong to the shared store. */
 @Component({
   selector: 'app-character-level-up-page',
-  imports: [AppMenu, MatButtonModule, RouterLink, CharacterCreatorGrants, CharacterCreatorSpells],
+  imports: [AppMenu, SidePanel, MatButtonModule, RouterLink, CharacterCreatorGrants, CharacterCreatorSpells],
   templateUrl: './character-level-up-page.html',
   styleUrl: './character-level-up-page.scss',
 })
@@ -68,6 +69,40 @@ export class CharacterLevelUpPage implements OnInit {
     }
     return [failure.message ?? this.locale.t({ key: 'error.characterOperation' })];
   });
+
+  /** The sections this level opens, in the order they are answered. */
+  readonly steps = computed(() => {
+    const view = this.view();
+    if (view === null) return [];
+    const all = [
+      { id: 'class', label: 'levelUp.classSection', shown: true },
+      { id: 'hp', label: 'levelUp.hp', shown: true },
+      { id: 'subclass', label: 'levelUp.subclass', shown: !!view.plan.subclass },
+      { id: 'features', label: 'levelUp.newFeatures', shown: view.featureNames.length > 0 },
+      { id: 'grants', label: 'creation.grants.title', shown: !!view.grantClass },
+      { id: 'spells', label: 'sheet.spells', shown: view.showSpells },
+    ] as const;
+    return all.filter((step) => step.shown);
+  });
+  private readonly picked = signal('class');
+  /** Null while the review is on screen; the class step if the picked one went away. */
+  readonly section = computed(() => {
+    if (this.reviewing()) return null;
+    const found = this.steps().find(({ id }) => id === this.picked());
+    return found?.id ?? 'class';
+  });
+  readonly isLastStep = computed(() => this.steps().at(-1)?.id === this.section());
+
+  open(id: string): void {
+    if (this.reviewing()) this.store().back();
+    this.picked.set(id);
+  }
+
+  next(): void {
+    const steps = this.steps();
+    const index = steps.findIndex(({ id }) => id === this.section());
+    this.open(steps[index + 1].id);
+  }
 
   ngOnInit(): void {
     void this.reload();

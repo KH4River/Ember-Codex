@@ -182,6 +182,19 @@ describe('CharacterLevelUpPage', () => {
     weapons: [{ ref: 'test/longsword', name: 'Longsword' }],
   } as unknown as ClassOptions;
 
+  it('shows one section at a time and lists what changes', async () => {
+    await open(soldier, armoury);
+    const visible = () => root().querySelectorAll('.step-body > section:not([hidden])');
+    expect(visible()).toHaveLength(1);
+    expect(root().querySelectorAll('.change-rows > div').length).toBeGreaterThan(0);
+
+    component.next();
+    await fixture.whenStable();
+
+    expect(component.section()).toBe('hp');
+    expect(visible()).toHaveLength(1);
+  });
+
   it('offers the two shapes of an ability score increase', async () => {
     await open(soldier, armoury);
 

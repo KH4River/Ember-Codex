@@ -1001,6 +1001,8 @@ export const EN = {
   'creation.tab.abilities': '4. Abilities',
   'creation.tab.equipment': '5. Equipment',
   'creation.tab.details': '6. Details',
+  'levelUp.next': 'Next',
+  'levelUp.changes': 'What changes',
   'panel.show': 'Show {name}',
   'panel.hide': 'Hide {name}',
   'creation.steps': 'Steps',
