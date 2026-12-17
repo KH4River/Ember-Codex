@@ -88,6 +88,7 @@ import {
   type InventoryRow,
   type SpellRow,
 } from '@/characters/sheetViews';
+import { movedIndex, viewForKey } from '@/characters/sheetKeys';
 import { ABILITY_CODES } from '@/models/Character';
 import {
   canLevelUp,
@@ -263,6 +264,7 @@ function viewOf(value: string | null): SheetView {
 
 @Component({
   selector: 'app-character-sheet-page',
+  host: { '(document:keydown)': 'onKey($event)' },
   imports: [AppMenu, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
   templateUrl: './character-sheet-page.html',
   styleUrl: './character-sheet-page.scss',
@@ -325,6 +327,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   readonly restPrompt = signal<'short' | 'long' | null>(null);
   readonly hitDice = signal(0);
   /** A condition's, a spell's or a pool's name opens the text behind it. */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly conditionInfo = signal<SheetInfo | null>(null);
   /** Wide enough for the reading pane; narrower windows open the text as a card. */
   private readonly wideQuery = window.matchMedia?.('(min-width: 1360px)');
@@ -709,6 +712,47 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** The signal, not the DOM, holds the choice, so every roll and spend keeps
    *  working after the cards are rebuilt for another view. */
+  /** Keys for the sheet itself; anything being typed in or asked keeps its own. */
+  onKey(event: KeyboardEvent): void {
+    const target = event.target as Element;
+    const modified = event.ctrlKey || event.altKey || event.metaKey;
+    if (modified || target.closest('input, textarea, mat-select, [role="dialog"]')) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      this.closeCondition();
+      return;
+    }
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      this.moveRow(event, event.key);
+      return;
+    }
+    const view = viewForKey(
+      event.key,
+      this.views().map((tab) => tab.view),
+    );
+    if (view) {
+      this.selectView(view);
+    }
+  }
+
+  /** Focuses the next row's main button, so Enter presses it. */
+  private moveRow(event: KeyboardEvent, key: 'ArrowUp' | 'ArrowDown'): void {
+    const host = this.host.nativeElement as HTMLElement;
+    const rows = Array.from(host.querySelectorAll('.pane-mid .action-row'));
+    const current = rows.findIndex((row) => row.contains(document.activeElement));
+    const row = rows[movedIndex(current, key, rows.length)];
+    if (!row) {
+      return;
+    }
+    event.preventDefault();
+    const button =
+      row.querySelector<HTMLElement>('.cast-chip') ??
+      row.querySelector<HTMLElement>('.roll-box') ??
+      row.querySelector<HTMLElement>('button');
+    button?.focus();
+  }
+
   selectView(view: SheetView): void {
     if (this.activeView() === view) return;
     this.activeView.set(view);

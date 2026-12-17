@@ -196,6 +196,37 @@ describe('CharacterSheetPage', () => {
     expect(cards()).not.toContain('Inventory');
   });
 
+  it('drives the views and rows from the keyboard', async () => {
+    open();
+    const steps = [step()];
+    await seed(
+      sheetWith({ actions: [action({ steps }), action({ ref: 'test/second', key: 'second', steps })] }),
+    );
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(element);
+    const press = (key: string): void => {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true }),
+      );
+      fixture.detectChanges();
+    };
+
+    press('2');
+    expect(component.activeView()).toBe('actions');
+
+    const rows = element.querySelectorAll('.pane-mid .action-row');
+    press('ArrowDown');
+    expect(rows[0].contains(document.activeElement)).toBe(true);
+    press('ArrowDown');
+    expect(rows[1].contains(document.activeElement)).toBe(true);
+
+    component.conditionInfo.set({ name: 'Prone', body: 'Lying down.', sections: [] });
+    press('Escape');
+    expect(component.conditionInfo()).toBeNull();
+    element.remove();
+  });
+
   it('keeps the six scores and their modifiers in the header', async () => {
     open();
     await seed(sheetWith());
