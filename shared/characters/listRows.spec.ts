@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CharacterSummary } from '../models/Character';
-import { characterFileName, classText, matching } from './listRows';
+import { characterFileName, classText, matching, previewStats } from './listRows';
+import { sheetWith } from '../testing/sheet-fixture';
 
 const character = (
   name: string,
@@ -52,5 +53,16 @@ describe('the characters list', () => {
     expect(characterFileName('Brom.2')).toBe('Brom.2.json');
     expect(characterFileName('日本')).toBe('character.json');
     expect(characterFileName('')).toBe('character.json');
+  });
+});
+
+describe('previewStats', () => {
+  it('reads armour class and hit points off the sheet', () => {
+    const sheet = sheetWith();
+    expect(previewStats(sheet)).toEqual({
+      armourClass: 10,
+      hp: sheet.character.hp.current,
+      maxHp: sheet.character.hp.max,
+    });
   });
 });

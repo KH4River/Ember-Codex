@@ -1,11 +1,12 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 
 import { CharacterListService } from '@/characters/character-list.service';
 import { lineText, noticeText } from '@/characters/characterList';
 import type { MessageRef } from '@/i18n/messages';
-import { classText, matching } from '@/characters/listRows';
+import { classText, matching, previewStats } from '@/characters/listRows';
+import { CharactersService } from '@/characters/characters.service';
 import type { CharacterSummary } from '@/models/Character';
 import { LocaleService } from '@/locale/locale.service';
 import { AppMenu } from '@/components/app-menu/app-menu';
@@ -46,6 +47,17 @@ export class CharacterListPage {
     () => this.shown().find(({ uuid }) => uuid === this.picked()) ?? this.shown()[0] ?? null,
   );
 
+  private readonly sheets = inject(CharactersService);
+  readonly stats = signal<ReturnType<typeof previewStats> | null>(null);
+  private readonly selectedUuid = computed(() => this.selected()?.uuid ?? null);
+
+  private async readStats(uuid: string, stale: () => boolean): Promise<void> {
+    const sheet = await this.sheets.loadSheet(uuid);
+    if (sheet !== null && !stale()) {
+      this.stats.set(previewStats(sheet));
+    }
+  }
+
   select(character: CharacterSummary): void {
     this.picked.set(character.uuid);
   }
@@ -53,6 +65,15 @@ export class CharacterListPage {
   constructor() {
     inject(DestroyRef).onDestroy(this.list.subscribe(() => this.state.set(this.list.state())));
     void this.list.load();
+    effect((onCleanup) => {
+      const uuid = this.selectedUuid();
+      let stale = false;
+      onCleanup(() => (stale = true));
+      this.stats.set(null);
+      if (uuid !== null) {
+        void this.readStats(uuid, () => stale);
+      }
+    });
   }
 
   importPicked(): Promise<void> {

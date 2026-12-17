@@ -23,6 +23,7 @@ const restored: BundleRestoreResult = { status: 'ok', report };
 function setup() {
   const database = {
     listCharacters: vi.fn<() => Promise<[]>>(async () => []),
+    loadSheet: vi.fn(async () => null),
     exportBundle: vi.fn(async () => '{}'),
     restoreBundle: vi.fn(async (): Promise<BundleRestoreResult> => restored),
   };

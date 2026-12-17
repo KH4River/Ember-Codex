@@ -1,4 +1,6 @@
 import type { CharacterSummary } from '../models/Character';
+import type { SheetData } from '../models/Sheet';
+import { deriveSheet } from './derive';
 
 export function classText({ classes }: CharacterSummary): string {
   if (classes.length === 1) {
@@ -31,4 +33,13 @@ export function matching(characters: CharacterSummary[], query: string): Charact
       folded(value).includes(wanted)
     )
   );
+}
+
+/** The two numbers a preview shows beyond what the list row already knows. */
+export function previewStats(sheet: SheetData) {
+  return {
+    armourClass: deriveSheet(sheet).armourClass,
+    hp: sheet.character.hp.current,
+    maxHp: sheet.character.hp.max,
+  };
 }

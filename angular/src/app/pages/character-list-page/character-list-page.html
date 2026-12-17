@@ -107,6 +107,18 @@
             <h2 class="preview-name">{{ character.name }}</h2>
             <p>{{ classText(character) }}</p>
             <p class="muted">{{ character.species }} · {{ character.background }}</p>
+            @if (stats(); as numbers) {
+              <dl class="preview-stats">
+                <div class="preview-stat">
+                  <dt>{{ locale.t({ key: 'sheet.ac' }) }}</dt>
+                  <dd>{{ numbers.armourClass }}</dd>
+                </div>
+                <div class="preview-stat">
+                  <dt>{{ locale.t({ key: 'sheet.hp' }) }}</dt>
+                  <dd>{{ numbers.hp }} / {{ numbers.maxHp }}</dd>
+                </div>
+              </dl>
+            }
             <div class="actions">
               <a matButton="filled" [routerLink]="['/characters', character.uuid, 'sheet']">
                 {{ locale.t({ key: 'list.sheet' }) }}

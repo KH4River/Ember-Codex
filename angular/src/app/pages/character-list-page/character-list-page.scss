@@ -130,3 +130,32 @@
 .characters > .empty-state {
   margin-block-end: var(--gap-md);
 }
+
+.preview-stats {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.preview-stat {
+  display: flex;
+  width: 5.75rem;
+  height: 5.75rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.preview-stat dt {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  text-transform: uppercase;
+}
+
+.preview-stat dd {
+  margin: 0;
+  font: var(--mat-sys-title-large);
+}
