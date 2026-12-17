@@ -9,94 +9,83 @@
     <app-menu />
   </header>
 
-  <section class="card settings-card">
-    <h2 class="card-title">{{ locale.t({ key: 'settings.language' }) }}</h2>
+  <div class="split">
+    <nav class="categories">
+      @for (entry of categories; track entry.id) {
+        <button type="button" [class.current]="category() === entry.id" (click)="category.set(entry.id)">
+          {{ locale.t({ key: entry.label }) }}
+        </button>
+      }
+    </nav>
 
-    <mat-form-field subscriptSizing="dynamic">
-      <mat-label>{{ locale.t({ key: 'settings.languageField' }) }}</mat-label>
-      <mat-select
-        [value]="locale.locale()"
-        (selectionChange)="selectLocale($event.value)"
-      >
-        <mat-option value="en">{{ locale.t({ key: 'locale.en' }) }}</mat-option>
-        <mat-option value="es">{{ locale.t({ key: 'locale.es' }) }}</mat-option>
-      </mat-select>
-    </mat-form-field>
+    <section class="card settings-card" [hidden]="category() !== 'appearance'">
+      <h2 class="card-title">{{ locale.t({ key: 'settings.appearance' }) }}</h2>
 
-    <p class="muted">
-      {{ locale.t({ key: 'settings.languageHint' }) }}
-    </p>
-  </section>
-
-  <section class="card settings-card settings-card--appearance">
-    <h2 class="card-title">{{ locale.t({ key: 'settings.appearance' }) }}</h2>
-
-    <div class="appearance-grid">
-      <div class="appearance-item">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-label>{{ locale.t({ key: 'settings.themeField' }) }}</mat-label>
-          <mat-select [value]="theme.accent()" (selectionChange)="selectAccent($event.value)">
-            <mat-option value="ember">{{ locale.t({ key: 'theme.ember' }) }}</mat-option>
-            <mat-option value="rose">{{ locale.t({ key: 'theme.rose' }) }}</mat-option>
-            <mat-option value="pastel-rose">{{ locale.t({ key: 'theme.pastelRose' }) }}</mat-option>
-            <mat-option value="arcane">{{ locale.t({ key: 'theme.arcane' }) }}</mat-option>
-            <mat-option value="pastel-arcane">{{ locale.t({ key: 'theme.pastelArcane' }) }}</mat-option>
-            <mat-option value="grove">{{ locale.t({ key: 'theme.grove' }) }}</mat-option>
-            <mat-option value="pastel-grove">{{ locale.t({ key: 'theme.pastelGrove' }) }}</mat-option>
-            <mat-option value="storm">{{ locale.t({ key: 'theme.storm' }) }}</mat-option>
-            <mat-option value="pastel-storm">{{ locale.t({ key: 'theme.pastelStorm' }) }}</mat-option>
-            <mat-option value="dawn">{{ locale.t({ key: 'theme.dawn' }) }}</mat-option>
-            <mat-option value="pastel-dawn">{{ locale.t({ key: 'theme.pastelDawn' }) }}</mat-option>
-            <mat-option value="tome">{{ locale.t({ key: 'theme.tome' }) }}</mat-option>
-            <mat-option value="pastel-tome">{{ locale.t({ key: 'theme.pastelTome' }) }}</mat-option>
-            <mat-option value="blood-moon">{{ locale.t({ key: 'theme.bloodMoon' }) }}</mat-option>
-            <mat-option value="basic">{{ locale.t({ key: 'theme.basic' }) }}</mat-option>
-            <mat-option value="high-contrast">{{ locale.t({ key: 'theme.highContrast' }) }}</mat-option>
-          </mat-select>
-        </mat-form-field>
-        <p class="hint">{{ locale.t({ key: 'settings.themeHint' }) }}</p>
+      <h3>{{ locale.t({ key: 'settings.themeField' }) }}</h3>
+      <div class="swatches">
+        @for (entry of themes; track entry.accent) {
+          <button
+            type="button"
+            class="swatch"
+            [class.current]="theme.accent() === entry.accent"
+            [attr.aria-pressed]="theme.accent() === entry.accent"
+            (click)="selectAccent(entry.accent)"
+          >
+            <span class="dot" [style.background]="entry.colour"></span>
+            {{ locale.t({ key: entry.label }) }}
+          </button>
+        }
       </div>
+      <p class="hint">{{ locale.t({ key: 'settings.themeHint' }) }}</p>
 
-      <div class="appearance-item">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-label>{{ locale.t({ key: 'settings.schemeField' }) }}</mat-label>
-          <mat-select [value]="theme.scheme()" (selectionChange)="selectScheme($event.value)">
-            <mat-option value="dark">{{ locale.t({ key: 'scheme.dark' }) }}</mat-option>
-            <mat-option value="light">{{ locale.t({ key: 'scheme.light' }) }}</mat-option>
-            <mat-option value="system">{{ locale.t({ key: 'scheme.system' }) }}</mat-option>
-          </mat-select>
-        </mat-form-field>
-        <p class="hint">{{ locale.t({ key: 'settings.modeHint' }) }}</p>
-      </div>
-    </div>
-  </section>
+      <h3>{{ locale.t({ key: 'settings.schemeField' }) }}</h3>
+      <mat-button-toggle-group [value]="theme.scheme()" (change)="selectScheme($event.value)">
+        @for (scheme of schemes; track scheme) {
+          <mat-button-toggle [value]="scheme">
+            {{ schemeLabel(scheme) }}
+          </mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+      <p class="hint">{{ locale.t({ key: 'settings.modeHint' }) }}</p>
+    </section>
 
-  <section class="card settings-card settings-card--appearance">
-    <h2 class="card-title">{{ locale.t({ key: 'advantage.title' }) }}</h2>
-    <p class="muted">{{ locale.t({ key: 'advantage.hint' }) }}</p>
+    <section class="card settings-card" [hidden]="category() !== 'language'">
+      <h2 class="card-title">{{ locale.t({ key: 'settings.language' }) }}</h2>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ locale.t({ key: 'settings.languageField' }) }}</mat-label>
+        <mat-select [value]="locale.locale()" (selectionChange)="selectLocale($event.value)">
+          <mat-option value="en">{{ locale.t({ key: 'locale.en' }) }}</mat-option>
+          <mat-option value="es">{{ locale.t({ key: 'locale.es' }) }}</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <p class="muted">{{ locale.t({ key: 'settings.languageHint' }) }}</p>
+    </section>
 
-    <div class="appearance-grid">
+    <section class="card settings-card" [hidden]="category() !== 'advantage'">
+      <h2 class="card-title">{{ locale.t({ key: 'advantage.title' }) }}</h2>
+      <p class="muted">{{ locale.t({ key: 'advantage.hint' }) }}</p>
       @for (kind of rollKinds; track kind) {
-        <div class="appearance-item">
-          <mat-form-field subscriptSizing="dynamic">
-            <mat-label>{{ kindLabel(kind) }}</mat-label>
-            <mat-select
-              [value]="defaultFor(kind)"
-              (selectionChange)="selectPreference(kind, $event.value)"
-            >
-              @for (preference of preferences; track preference) {
-                <mat-option [value]="preference">{{ preferenceLabel(preference) }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
+        <div class="habit">
+          <span>{{ kindLabel(kind) }}</span>
+          <mat-button-toggle-group
+            [value]="defaultFor(kind)"
+            [attr.aria-label]="kindLabel(kind)"
+            (change)="selectPreference(kind, $event.value)"
+          >
+            @for (preference of preferences; track preference) {
+              <mat-button-toggle [value]="preference">
+                {{ preferenceLabel(preference) }}
+              </mat-button-toggle>
+            }
+          </mat-button-toggle-group>
         </div>
       }
-    </div>
-  </section>
+    </section>
+  </div>
 
-  <section class="card settings-card">
-    <h2 class="card-title">{{ locale.t({ key: 'settings.credits' }) }}</h2>
+  <footer class="credits">
+    <h2>{{ locale.t({ key: 'settings.credits' }) }}</h2>
     <p class="muted">{{ locale.t({ key: 'settings.creditsSrd' }) }}</p>
     <p class="muted">{{ locale.t({ key: 'settings.creditsTranslation' }) }}</p>
-  </section>
+  </footer>
 </div>
