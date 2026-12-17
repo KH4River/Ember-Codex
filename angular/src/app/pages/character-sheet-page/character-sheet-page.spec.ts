@@ -14,6 +14,7 @@ import {
   spell,
   step,
 } from '@/testing/sheet-fixture';
+import { featureText } from '@/characters/sheetInfo';
 import type { CharacterRollLogEntry } from '@/models/Character';
 import type {
   ActionStep,
@@ -1386,7 +1387,7 @@ describe('CharacterSheetPage', () => {
     expect((component.sheet()?.rollLog ?? []).length).toBeGreaterThan(1);
   });
 
-  it('collapses a feature and reads its prose as labelled sections', async () => {
+  it('reads a feature in the pane beside the list', async () => {
     open();
     await seed(
       sheetWith({
@@ -1399,18 +1400,15 @@ describe('CharacterSheetPage', () => {
     );
     show('features');
     const element = fixture.nativeElement as HTMLElement;
-    const head = element.querySelector<HTMLButtonElement>('.feature-head');
-    expect(head).not.toBeNull();
+    const head = element.querySelector<HTMLButtonElement>('.feature-head')!;
     expect(element.querySelector('.feature .prose')).toBeNull();
 
-    head?.click();
+    head.click();
     fixture.detectChanges();
 
-    expect(head?.getAttribute('aria-expanded')).toBe('true');
-    expect(element.querySelectorAll('.feature .prose-section')).toHaveLength(2);
-    expect(element.querySelector('.feature .prose-label')?.textContent).toContain(
-      'At Higher Levels',
-    );
+    expect(component.conditionInfo()?.name).toBe(head.querySelector('strong')?.textContent);
+    expect(component.conditionInfo()?.sections).toHaveLength(2);
+    expect(component.conditionInfo()?.sections[1].label).toContain('At Higher Levels');
   });
 
   it('equips from the sheet, so the armour class reads the saved rows', async () => {
@@ -1595,12 +1593,12 @@ describe('CharacterSheetPage', () => {
     expect(component.featureCount()).toBe(1);
     const parent = component.featureGroups()[0].rows[0];
     expect(parent.ref).toBe('test/metamagic');
-    expect(component.featureText(parent).map((text) => text.title)).toEqual([
+    expect(featureText(component.sheet()!, parent).map((text) => text.title)).toEqual([
       'Careful',
       'Distant',
     ]);
     expect(component.chosenOptionNames(parent)).toBe('Careful · Distant');
-    expect(component.featureText(component.sheet()!.features[1])[0].title).toBeNull();
+    expect(featureText(component.sheet()!, component.sheet()!.features[1])[0].title).toBeNull();
   });
 
   it('shows the identity fields the player filled in and the XP mode', async () => {

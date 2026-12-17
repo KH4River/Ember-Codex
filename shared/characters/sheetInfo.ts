@@ -48,6 +48,15 @@ export function featureText(sheet: SheetData, feature: SheetFeatureContent): Fea
   }));
 }
 
+/** The reading view of a feature: an option's name heads its own sections. */
+export function featureInfo(sheet: SheetData, feature: SheetFeatureContent): SheetInfo {
+  const sections = featureText(sheet, feature).flatMap((part) => {
+    if (part.title === null) return part.sections;
+    return [{ label: part.title, body: '' }, ...part.sections];
+  });
+  return { name: feature.name, body: feature.description ?? '', sections };
+}
+
 /** The chosen options and Metamagics, for the row scanned before expanding. */
 export function chosenOptionNames(sheet: SheetData, feature: SheetFeatureContent): string {
   const names = chosenOptions(sheet, feature)?.map((option) => option.name) ?? [];

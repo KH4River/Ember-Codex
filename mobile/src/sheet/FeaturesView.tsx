@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import {
   chosenOptionNames,
-  featureText,
+  featureInfo,
   type SheetInfo,
 } from '../../../shared/characters/sheetInfo';
 import {
@@ -12,7 +12,7 @@ import {
 } from '../../../shared/characters/sheetProfile';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import { featureGroups } from '../../../shared/characters/sheetViews';
-import type { SheetData, SheetFeatureContent } from '../../../shared/models/Sheet';
+import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Dropdown } from '../ui/Dropdown';
 import { Line } from './parts';
@@ -35,14 +35,6 @@ export function FeaturesView({
   const training = trainingRows(sheet, translate);
   const identity = identityRows(sheet, translate);
 
-  function show(feature: SheetFeatureContent) {
-    const sections = featureText(sheet, feature).flatMap((part) => {
-      if (part.title === null) return part.sections;
-      return [{ label: part.title, body: '' }, ...part.sections];
-    });
-    showInfo({ name: feature.name, body: feature.description ?? '', sections });
-  }
-
   return (
     <View style={styles.list}>
       <Uses sheet={sheet} store={store} />
@@ -61,7 +53,7 @@ export function FeaturesView({
               key={feature.ref}
               name={feature.name}
               detail={chosenOptionNames(sheet, feature)}
-              press={() => show(feature)}
+              press={() => showInfo(featureInfo(sheet, feature))}
             />
           ))}
         </Dropdown>

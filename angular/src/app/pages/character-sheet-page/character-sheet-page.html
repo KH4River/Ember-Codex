@@ -1397,49 +1397,15 @@
                 <ul class="feature-list">
                   @for (feature of group.rows; track feature.ref) {
                     <li class="feature">
-                      <button
-                        type="button"
-                        class="feature-head"
-                        [attr.aria-expanded]="isFeatureExpanded(feature)"
-                        (click)="toggleFeature(feature)"
-                      >
+                      <button type="button" class="feature-head" (click)="showFeature(feature)">
                         <strong>{{ feature.name }}</strong>
-                        @if (feature.level !== null) {
-                          <span class="badge">{{ locale.t({ key: 'sheet.level', values: { level: feature.level } }) }}</span>
-                        }
                         @if (chosenOptionNames(feature); as names) {
                           <span class="feature-options">{{ names }}</span>
                         }
-                        <span class="expand" aria-hidden="true">
-                          {{ isFeatureExpanded(feature) ? '−' : '+' }}
-                        </span>
+                        @if (feature.level !== null) {
+                          <span class="badge">{{ locale.t({ key: 'sheet.level', values: { level: feature.level } }) }}</span>
+                        }
                       </button>
-                      @if (isFeatureExpanded(feature)) {
-                        <div class="prose">
-                          @for (text of featureText(feature); track $index) {
-                            @if (text.title !== null) {
-                              <div class="prose-section">
-                                <span class="prose-label">{{ text.title }}</span>
-                                @for (section of text.sections; track $index) {
-                                  @if (section.label !== null) {
-                                    <span class="prose-label">{{ section.label }}</span>
-                                  }
-                                  <p>{{ section.body }}</p>
-                                }
-                              </div>
-                            } @else {
-                              @for (section of text.sections; track $index) {
-                                <div class="prose-section">
-                                  @if (section.label !== null) {
-                                    <span class="prose-label">{{ section.label }}</span>
-                                  }
-                                  <p>{{ section.body }}</p>
-                                </div>
-                              }
-                            }
-                          }
-                        </div>
-                      }
                     </li>
                   }
                 </ul>
@@ -1448,54 +1414,56 @@
           }
         </section>
 
-        <section class="card">
-          <h2 class="card-title">{{ locale.t({ key: 'sheet.proficiencies' }) }}</h2>
-          @if (trainingRows().length === 0) {
-            <p class="empty">{{ locale.t({ key: 'sheet.noTraining' }) }}</p>
-          } @else {
-            @for (group of trainingRows(); track group.label) {
-              <h3 class="group-title">{{ group.label }}</h3>
-              <ul class="tag-list">
-                @for (value of group.values; track value) {
-                  <li class="tag">
-                    <span class="tag-name">{{ value }}</span>
-                  </li>
-                }
-              </ul>
-            }
-          }
-          @if (untrainedArmour().length > 0) {
-            <p class="hint" role="status">
-              {{ locale.t({ key: 'sheet.untrainedArmour' }) }}
-            </p>
-          }
-        </section>
-
-        <section class="card">
-          <h2 class="card-title">{{ locale.t({ key: 'sheet.identity' }) }}</h2>
-          @if (identityRows().length === 0) {
-            <p class="empty">{{ locale.t({ key: 'sheet.noIdentity' }) }}</p>
-          } @else {
-            <dl class="identity-list">
-              @for (row of identityRows(); track row.label) {
-                <div class="identity-row">
-                  <dt>{{ row.label }}</dt>
-                  <dd>{{ row.value }}</dd>
-                </div>
+        <div class="profile-grid">
+          <section class="card">
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.proficiencies' }) }}</h2>
+            @if (trainingRows().length === 0) {
+              <p class="empty">{{ locale.t({ key: 'sheet.noTraining' }) }}</p>
+            } @else {
+              @for (group of trainingRows(); track group.label) {
+                <h3 class="group-title">{{ group.label }}</h3>
+                <ul class="tag-list">
+                  @for (value of group.values; track value) {
+                    <li class="tag">
+                      <span class="tag-name">{{ value }}</span>
+                    </li>
+                  }
+                </ul>
               }
-            </dl>
-          }
-        </section>
-
-        <section class="card">
-          <h2 class="card-title">{{ locale.t({ key: 'sheet.experience' }) }}</h2>
-          <div class="tag-list">
-            <span class="pill">{{ experienceText() }}</span>
-            @for (entry of data.classes; track entry.ref) {
-              <span class="pill">{{ entry.name }} {{ entry.level }}</span>
             }
-          </div>
-        </section>
+            @if (untrainedArmour().length > 0) {
+              <p class="hint" role="status">
+                {{ locale.t({ key: 'sheet.untrainedArmour' }) }}
+              </p>
+            }
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.identity' }) }}</h2>
+            @if (identityRows().length === 0) {
+              <p class="empty">{{ locale.t({ key: 'sheet.noIdentity' }) }}</p>
+            } @else {
+              <dl class="identity-list">
+                @for (row of identityRows(); track row.label) {
+                  <div class="identity-row">
+                    <dt>{{ row.label }}</dt>
+                    <dd>{{ row.value }}</dd>
+                  </div>
+                }
+              </dl>
+            }
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">{{ locale.t({ key: 'sheet.experience' }) }}</h2>
+            <div class="tag-list">
+              <span class="pill">{{ experienceText() }}</span>
+              @for (entry of data.classes; track entry.ref) {
+                <span class="pill">{{ entry.name }} {{ entry.level }}</span>
+              }
+            </div>
+          </section>
+        </div>
       }
     }
   }

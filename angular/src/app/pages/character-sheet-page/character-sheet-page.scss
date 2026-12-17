@@ -768,30 +768,32 @@ button.roll-box:focus-visible {
 
 .feature-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
   width: 100%;
-  padding: 0;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
   border: 0;
   background: none;
   color: inherit;
-  font: inherit;
+  font: var(--mat-sys-body-medium);
   text-align: start;
   cursor: pointer;
 }
 
-.feature-head .expand {
+.feature-head .feature-options {
+  color: var(--muted);
+}
+
+.feature-head .badge {
   margin-inline-start: auto;
 }
 
-.feature-head .feature-options {
-  color: var(--muted);
-  font: var(--mat-sys-body-small);
-}
-
-.feature .prose {
-  margin-block-start: 0.4rem;
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--gap-md);
 }
 
 .identity-list {

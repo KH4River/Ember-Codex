@@ -99,10 +99,9 @@ import {
 import {
   chosenOptionNames,
   conditionInfo,
-  featureText,
+  featureInfo,
   spellInfo,
   textInfo,
-  type FeatureText,
   type SheetInfo,
 } from '@/characters/sheetInfo';
 import { COIN_KINDS, coinsOf, gainCoins, spendCoins } from '@/characters/coins';
@@ -348,8 +347,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     viewOf(this.route.snapshot.queryParamMap.get('view')),
   );
   readonly settingsOpen = signal(false);
-  /** One feature's rules text is open at a time, like a spell row. */
-  readonly expandedFeature = signal<string | null>(null);
 
   /** A spell pressed in Actions that has a level or a type to choose. */
   readonly castQuestion = signal<CastChoice | null>(null);
@@ -1067,24 +1064,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return join(spell.duration, spell.components);
   }
 
-  featureText(feature: SheetFeatureContent): FeatureText[] {
-    const sheet = this.sheet();
-    if (sheet === null) return [];
-    return featureText(sheet, feature);
-  }
-
-  toggleFeature(feature: SheetFeatureContent): void {
-    if (this.expandedFeature() === feature.ref) {
-      this.expandedFeature.set(null);
-      return;
-    }
-    this.expandedFeature.set(feature.ref);
-  }
-
-  isFeatureExpanded(feature: SheetFeatureContent): boolean {
-    return this.expandedFeature() === feature.ref;
-  }
-
   spellRowKey(spell: SheetSpellContent): string {
     return spellRowKey(spell);
   }
@@ -1204,6 +1183,13 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     }
     this.update((past) => spendCoins(past, this.coinKind(), count) ?? past);
     this.coinAmount.set('');
+  }
+
+  showFeature(feature: SheetFeatureContent): void {
+    const sheet = this.sheet();
+    if (sheet !== null) {
+      this.conditionInfo.set(featureInfo(sheet, feature));
+    }
   }
 
   showItem(row: InventoryRow): void {

@@ -2,7 +2,7 @@ import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { SheetData } from '../models/Sheet';
 import { feature, sheetWith, spell } from '../testing/sheet-fixture';
-import { chosenOptionNames, conditionInfo, featureText, spellInfo, textInfo } from './sheetInfo';
+import { chosenOptionNames, conditionInfo, featureInfo, featureText, spellInfo, textInfo } from './sheetInfo';
 
 const t = (message: MessageRef): string => translate(EN, message);
 
@@ -50,6 +50,19 @@ describe('spellInfo', () => {
   it('keeps the labelled sections', () => {
     const info = spellInfo(spell({ description: 'Text.\n\nAt Higher Levels. More.' }));
     expect(info.sections.map((section) => section.label)).toEqual([null, 'At Higher Levels']);
+  });
+});
+
+describe('featureInfo', () => {
+  it('reads the chosen option under its own title', () => {
+    expect(featureInfo(picked(), style)).toEqual({
+      name: 'Style',
+      body: 'Pick one.',
+      sections: [
+        { label: 'Careful', body: '' },
+        { label: 'Saving Throws', body: 'Some creatures succeed.' },
+      ],
+    });
   });
 });
 
