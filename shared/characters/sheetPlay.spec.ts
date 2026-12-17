@@ -216,3 +216,33 @@ describe('useOverride', () => {
     expect(useOverride(sheet, action(), env)).toBe(sheet);
   });
 });
+
+describe('using a saving throw row', () => {
+  const save = step({ kind: 'save', ability: 'DEX', dc: 15 });
+  const burn = step({ kind: 'damage', damage: [{ dice: '2d6', type: 'fire' }], dice: '2d6' });
+  const pool = { ref: 'test/breath', spent: 0, maxOverride: 3, terms: [] } as never;
+
+  const used = (overrides: Partial<ActionDetail>) => {
+    const row = action({ ref: 'breath', steps: [save, burn], ...overrides });
+    const sheet = sheetWith({ actions: [row], resources: [pool] });
+    const result = resolveStep(sheet, primaryStep(row)!, 'normal', unspent, env);
+    return result!.commit(sheet);
+  };
+
+  it('logs the DC, rolls nothing and spends what the row costs', () => {
+    const after = used({
+      costs: [{ kind: 'resource', resource: 'test/breath', amount: 1 } as never],
+    });
+
+    expect(after.resources[0].spent).toBe(1);
+    expect(after.rollLog).toHaveLength(1);
+    expect(after.rollLog[0]).toMatchObject({ total: null });
+    expect(after.rollLog[0].detail).toContain('15');
+  });
+
+  it('spends what a spend step of the row names', () => {
+    const spend = step({ kind: 'spend', resource: 'test/breath', amount: 1 });
+
+    expect(used({ steps: [save, burn, spend] }).resources[0].spent).toBe(1);
+  });
+});

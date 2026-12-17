@@ -41,10 +41,10 @@ export function rowButtons(sheet: SheetData, action: ActionDetail): RowButtons {
   const hit = hitBonus(sheet, action);
   const dc = saveDc(action);
   const damage = action.steps.filter((step) => step.damage.length > 0);
-  // A DC is only printed for a row, so it is not a way in. A check is the
-  // character's own roll, so damage beside it is not enough.
-  const checks = action.steps.some((step) => step.kind === 'check');
-  const rolls = hit !== null || (damage.length > 0 && !checks);
+  // Damage beside a saving throw or a check does not use the row: the DC still
+  // has to be spent for, and the check is the character's own roll.
+  const owed = action.steps.some((step) => step.kind === 'save' || step.kind === 'check');
+  const rolls = hit !== null || (damage.length > 0 && !owed);
   const cast = askingCast(sheet, action);
   return { hit, dc, damage, use: buttonUse(sheet, action, rolls, cast), cast };
 }
