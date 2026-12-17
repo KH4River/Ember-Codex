@@ -7,6 +7,7 @@ import { defaultPreference } from '@/characters/rollDefaults';
 import { AdvantageService } from '@/data/advantage.service';
 import type { MessageKey } from '@/i18n/en';
 import type { Locale } from '@/i18n/messages';
+import { ACCENT_COLOURS, ACCENT_LABELS } from '@/i18n/themeLabels';
 import {
   ADVANTAGE_PREFERENCES,
   ROLL_KINDS,
@@ -19,26 +20,6 @@ import { LocaleService } from '@/locale/locale.service';
 import { ThemePreferenceService } from '@/theme/theme-preference.service';
 import { ThemeService } from '@/theme/theme.service';
 import { AppMenu } from '@/components/app-menu/app-menu';
-
-/** Each theme's name and the colour that stands for it in the picker. */
-const THEMES: Record<Accent, { label: MessageKey; colour: string }> = {
-  ember: { label: 'theme.ember', colour: '#c2502f' },
-  rose: { label: 'theme.rose', colour: '#ba005c' },
-  'pastel-rose': { label: 'theme.pastelRose', colour: '#ffb7ce' },
-  arcane: { label: 'theme.arcane', colour: '#7d00fa' },
-  'pastel-arcane': { label: 'theme.pastelArcane', colour: '#e4c1f9' },
-  grove: { label: 'theme.grove', colour: '#026e00' },
-  'pastel-grove': { label: 'theme.pastelGrove', colour: '#d0e8b5' },
-  storm: { label: 'theme.storm', colour: '#006a6a' },
-  'pastel-storm': { label: 'theme.pastelStorm', colour: '#c3e4f7' },
-  dawn: { label: 'theme.dawn', colour: '#9f7300' },
-  'pastel-dawn': { label: 'theme.pastelDawn', colour: '#fff1b5' },
-  tome: { label: 'theme.tome', colour: '#735545' },
-  'pastel-tome': { label: 'theme.pastelTome', colour: '#f5e6d3' },
-  'blood-moon': { label: 'theme.bloodMoon', colour: '#9b2f3c' },
-  basic: { label: 'theme.basic', colour: '#8a8a8a' },
-  'high-contrast': { label: 'theme.highContrast', colour: '#000000' },
-};
 
 const CATEGORIES = [
   { id: 'appearance', label: 'settings.appearance' },
@@ -65,9 +46,10 @@ export class SettingsPage {
   protected readonly preferences = ADVANTAGE_PREFERENCES;
   protected readonly categories = CATEGORIES;
   readonly category = signal<(typeof CATEGORIES)[number]['id']>('appearance');
-  protected readonly themes = (Object.keys(THEMES) as Accent[]).map((accent) => ({
+  protected readonly themes = (Object.keys(ACCENT_LABELS) as Accent[]).map((accent) => ({
     accent,
-    ...THEMES[accent],
+    label: ACCENT_LABELS[accent],
+    colour: ACCENT_COLOURS[accent],
   }));
   protected readonly schemes = ['dark', 'light', 'system'] as const;
 
