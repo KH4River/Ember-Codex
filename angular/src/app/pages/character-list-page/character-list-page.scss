@@ -126,3 +126,7 @@
     position: static;
   }
 }
+
+.characters > .empty-state {
+  margin-block-end: var(--gap-md);
+}

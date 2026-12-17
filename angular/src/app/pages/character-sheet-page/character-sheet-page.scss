@@ -135,183 +135,6 @@
   gap: 0.5rem;
 }
 
-/* ---- Overview ---- */
-
-.vital-label {
-  color: var(--muted);
-  font: var(--mat-sys-label-medium);
-}
-
-.vital-note {
-  color: var(--muted);
-  font: var(--mat-sys-label-small);
-}
-
-/* ---- Sticky vitals: the numbers a player reads before anything else ---- */
-
-.vitals-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.1rem;
-  min-width: 6.5rem;
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  color: inherit;
-  font: inherit;
-  text-align: center;
-}
-
-.stat-value {
-  font: var(--mat-sys-headline-medium);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
-/* Hit points take two columns of the strip: the controls that change the pool
-   and the three numbers it is read as. */
-.stat-hp {
-  align-items: stretch;
-  min-width: 18rem;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.5rem 0.9rem;
-  text-align: start;
-}
-
-/* Bloodied paints the whole health block, not just its badge: the pool's
-   surface, border and numbers carry the state against any theme accent. */
-.stat-hp.bloodied {
-  border-color: var(--mat-sys-error);
-  background: var(--mat-sys-error-container);
-  color: var(--mat-sys-on-error-container);
-}
-
-.stat-hp.bloodied .vital-label,
-.stat-hp.bloodied .hp-sep {
-  color: var(--mat-sys-on-error-container);
-  opacity: 0.8;
-}
-
-.stat-hp.bloodied .hp-caption {
-  color: var(--mat-sys-on-error-container);
-}
-
-.stat-hp.bloodied .hp-value,
-.stat-hp.bloodied .hp-temp,
-.stat-hp.bloodied .hp-amount {
-  color: var(--mat-sys-on-error-container);
-}
-
-.hp-buttons {
-  display: flex;
-  justify-content: center;
-  gap: 0.25rem;
-}
-
-.hp-button,
-.hp-amount {
-  width: 5.5rem;
-  padding: 0.25rem 0.4rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: none;
-  font: var(--mat-sys-label-large);
-  letter-spacing: 0.04em;
-  text-align: center;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.hp-button.heal {
-  color: var(--heal);
-}
-
-.hp-button.damage {
-  color: var(--damage);
-}
-
-.hp-button:hover,
-.hp-button:focus-visible {
-  border-color: currentColor;
-}
-
-.hp-amount {
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-title-small);
-  cursor: text;
-}
-
-.hp-numbers {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.15rem;
-}
-
-.hp-head,
-.hp-values {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(3.6rem, 1fr));
-  align-items: center;
-  justify-items: center;
-  gap: 0.4rem;
-}
-
-.hp-value {
-  font: var(--mat-sys-display-small);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.hp-max {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
-}
-
-.hp-sep {
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.8em;
-  font-weight: 300;
-  line-height: 1;
-  opacity: 0.8;
-}
-
-.hp-temp {
-  width: 3.6rem;
-  padding: 0.1rem 0.2rem;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-display-small);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.hp-caption {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  color: var(--muted);
-  font: var(--mat-sys-label-large);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
 /* One mark per round: a minute of concentration is ten marks. */
 .round-marks {
   display: inline-flex;
@@ -367,42 +190,6 @@
 .use-pip.used {
   border-color: var(--mat-sys-primary);
   background: var(--mat-sys-primary);
-}
-
-/* Bloodied is a filled error badge so it stays legible on a themed surface
-   and on the error-tinted health block. */
-.hp-status {
-  border: 1px solid var(--mat-sys-on-error);
-  background: var(--mat-sys-error);
-  color: var(--mat-sys-on-error);
-  font-weight: 600;
-}
-
-.stat .vital-label {
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-/* Armour class is the number a player is asked for most, so it leads the row
-   and carries the accent. */
-.stat-ac {
-  border-color: var(--mat-sys-primary);
-  box-shadow: inset 0 0 0 1px var(--mat-sys-primary);
-}
-
-.stat-ac .stat-value {
-  color: var(--mat-sys-primary);
-  font: var(--mat-sys-display-small);
-  line-height: 1;
-}
-
-.stat-action {
-  cursor: pointer;
-}
-
-.stat-action:hover .stat-value,
-.stat-action:focus-visible .stat-value {
-  color: var(--mat-sys-primary);
 }
 
 /* ---- View switch ---- */
@@ -490,43 +277,6 @@
 
 .roll-modes {
   margin-block: 0.5rem;
-}
-
-.death-saves {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  margin-block-start: 1rem;
-  padding-block-start: 0.75rem;
-  border-block-start: 1px solid var(--line);
-}
-
-.death-saves .card-head {
-  align-items: center;
-}
-
-.death-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.pips {
-  display: inline-flex;
-  gap: 0.25rem;
-}
-
-.pip {
-  width: 0.7rem;
-  height: 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-}
-
-.pip.filled {
-  border-color: var(--mat-sys-primary);
-  background: var(--mat-sys-primary);
 }
 
 /* A passive score is a number the DM asks for by name, so the row is edged and
@@ -1131,37 +881,6 @@ button.roll-box:focus-visible {
   font: var(--mat-sys-label-small);
 }
 
-/* ---- Abilities, spellcasting and skills ---- */
-
-.ability-grid {
-  display: flex;
-  flex: 1 1 auto;
-  justify-content: center;
-  gap: 0.4rem;
-}
-
-.stat.ability {
-  min-width: 4.5rem;
-  padding-inline: 0.5rem;
-  cursor: pointer;
-}
-
-.stat.ability:hover .ability-score-value,
-.stat.ability:focus-visible .ability-score-value {
-  color: var(--mat-sys-primary);
-}
-
-.ability-score-value {
-  font: var(--mat-sys-headline-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.ability-mod {
-  color: var(--mat-sys-primary);
-  font: var(--mat-sys-title-medium);
-  font-variant-numeric: tabular-nums;
-}
-
 .ability-save {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1489,11 +1208,6 @@ button.roll-box:focus-visible {
   .pane-right {
     grid-column: 1 / -1;
   }
-
-  .ability-grid {
-    flex-basis: 100%;
-    order: 1;
-  }
 }
 
 @media (max-width: 1100px) {
@@ -1512,31 +1226,6 @@ button.roll-box:focus-visible {
   .sheet-header {
     position: static;
     padding-block: 0.9rem 0.7rem;
-  }
-
-  /* Hit points take the full row, then AC, initiative and proficiency share
-     equal tiles instead of wrapping into a ragged column. */
-  .vitals-strip {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
-    margin-block-start: 0.75rem;
-  }
-
-  .stat {
-    min-width: 0;
-    padding: 0.35rem 0.5rem;
-  }
-
-  .stat-hp {
-    grid-column: 1 / -1;
-    order: -1;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .stat-value {
-    font: var(--mat-sys-headline-small);
   }
 
   /* A wide table becomes one card per row instead of a sideways scroll:
@@ -1622,32 +1311,6 @@ button.roll-box:focus-visible {
     width: 56px;
     height: 56px;
   }
-}
-
-/* A tight header: every number on one row at the usual desktop width. */
-.vitals-strip .stat {
-  min-width: 4.75rem;
-  padding-inline: 0.5rem;
-}
-
-.vitals-strip .stat-hp {
-  min-width: 17rem;
-}
-
-.vitals-strip .stat.ability {
-  min-width: 3.75rem;
-}
-
-.stat-hp .hp-value {
-  font: var(--mat-sys-headline-medium);
-}
-
-.stat-text {
-  max-width: 11rem;
-}
-
-.stat-text .stat-value {
-  font: var(--mat-sys-title-small);
 }
 
 .pane-left .card {

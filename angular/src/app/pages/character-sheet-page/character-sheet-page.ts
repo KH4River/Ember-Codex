@@ -267,7 +267,7 @@ function viewOf(value: string | null): SheetView {
   host: { '(document:keydown)': 'onKey($event)' },
   imports: [AppMenu, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
   templateUrl: './character-sheet-page.html',
-  styleUrl: './character-sheet-page.scss',
+  styleUrls: ['./character-sheet-page.scss', './sheet-header.scss'],
 })
 export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly characters = inject(CharactersService);
