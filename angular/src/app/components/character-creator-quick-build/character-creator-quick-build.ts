@@ -4,6 +4,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 
 import { canQuickBuild, type QuickBuildChoice } from '@/characters/quickBuild';
+import { ListSearch } from '@/components/list-search/list-search';
 import { LocaleService } from '@/locale/locale.service';
 import type { ClassChoice, SpeciesChoice } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
@@ -12,7 +13,7 @@ import type { Ref } from '@/models/ContentPack';
  *  state, so the player can review and change every step before saving. */
 @Component({
   selector: 'app-character-creator-quick-build',
-  imports: [MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, ListSearch],
   templateUrl: './character-creator-quick-build.html',
   styleUrl: './character-creator-quick-build.scss',
 })

@@ -5,6 +5,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
 import { classRowView, readClassLevel } from '@/characters/creationClass';
+import { ListSearch } from '@/components/list-search/list-search';
 import { LocaleService } from '@/locale/locale.service';
 import type { ClassChoice } from '@/models/Character';
 
@@ -12,7 +13,7 @@ import type { ClassChoice } from '@/models/Character';
  *  cannot offer a class or subclass the database does not have. */
 @Component({
   selector: 'app-character-creator-class-selector',
-  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, ListSearch],
   templateUrl: './character-creator-class-selector.html',
   styleUrl: './character-creator-class-selector.scss',
 })

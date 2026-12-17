@@ -23,6 +23,7 @@ import {
   type LevelUpStep,
   type LevelUpView,
 } from '../../../shared/characters/levelUpView';
+import { matchesName } from '../../../shared/characters/listRows';
 import type { Locale } from '../../../shared/i18n/messages';
 import { GrantsPicker } from '../creation/GrantsPicker';
 import { SpellPicker } from '../creation/SpellPicker';
@@ -34,6 +35,7 @@ import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
 import { LoadingBar } from '../ui/LoadingBar';
 import { OptionRow, PickField } from '../ui/Pick';
+import { SearchField } from '../ui/SearchField';
 
 export function LevelUp({
   uuid,
@@ -198,6 +200,7 @@ function Editing({ store, state, view }: EditingProps) {
         <PickField
           label={t('levelUp.classSection')}
           value={state.choices.classRef}
+          searchable
           options={view.classes.map((entry) => ({ value: entry.ref, label: entry.label }))}
           choose={store.chooseClass}
         />
@@ -285,24 +288,27 @@ function HitPoints({ store, state, view }: EditingProps) {
 
 function Subclass({ store, state, view }: EditingProps) {
   const { palette, t } = useAppearance();
+  const [query, setQuery] = useState('');
   const plan = view.plan.subclass;
   if (plan === null) {
     return null;
   }
   const picked = state.choices.subclassRef;
+  const shown = plan.choices.filter((choice) => matchesName(choice.name, query));
   return (
     <View accessibilityRole="radiogroup">
       <Text style={{ color: palette.muted }}>
         {t('levelUp.subclassOpens', { class: view.plan.className, level: plan.unlockLevel })}
       </Text>
-      {!plan.required && (
+      <SearchField value={query} change={setQuery} />
+      {!plan.required && matchesName(t('levelUp.noSubclass'), query) && (
         <OptionRow
           label={t('levelUp.noSubclass')}
           selected={picked === null}
           onPress={() => store.chooseSubclass('')}
         />
       )}
-      {plan.choices.map((choice) => (
+      {shown.map((choice) => (
         <OptionRow
           key={choice.ref}
           label={choice.name}

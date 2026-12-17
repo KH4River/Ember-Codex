@@ -42,17 +42,20 @@
   @for (group of groups(); track group.label) {
     <fieldset class="pick">
       <legend>{{ locale.t({ key: group.label }) }}</legend>
+      <app-list-search #search />
       <div class="pick-grid">
         @for (entry of group.entries; track entry.ref) {
-          <button
-            type="button"
-            class="pick-card"
-            [class.picked]="group.picked === entry.ref"
-            [attr.aria-pressed]="group.picked === entry.ref"
-            (click)="group.pick(entry.ref)"
-          >
-            {{ entry.name }}
-          </button>
+          @if (search.matches(entry.name)) {
+            <button
+              type="button"
+              class="pick-card"
+              [class.picked]="group.picked === entry.ref"
+              [attr.aria-pressed]="group.picked === entry.ref"
+              (click)="group.pick(entry.ref)"
+            >
+              {{ entry.name }}
+            </button>
+          }
         }
       </div>
     </fieldset>

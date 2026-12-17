@@ -253,6 +253,35 @@ describe('CharacterLevelUpPage', () => {
     expect(saved.spells.map((row) => row.spell)).toEqual(['test/Aid', 'test/Bane', 'test/Calm']);
   });
 
+  it('searches the subclasses and saves the one chosen', async () => {
+    const champion = {
+      ref: 'test/champion',
+      name: 'Champion',
+      unlockLevel: 2,
+      features: [],
+    } as unknown as ClassChoice['subclasses'][number];
+    await open(
+      { ...fighter, subclasses: [champion, { ...champion, ref: 'test/thief', name: 'Thief' }] },
+      options,
+    );
+    root().querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+    await fixture.whenStable();
+    const field = document.querySelector<HTMLInputElement>('app-list-search input')!;
+    field.value = 'PION';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    const shown = [...document.querySelectorAll<HTMLElement>('mat-option')].filter(
+      (option) => !option.hidden,
+    );
+    expect(shown.map((option) => option.textContent?.trim())).toEqual(['Champion']);
+
+    shown[0].click();
+    await fixture.whenStable();
+    const saved = await confirmed();
+
+    expect(saved.classes[0].subclass).toBe('test/champion');
+  });
+
   it('locks a spell the character already has', async () => {
     await open(seer, prayers, praying());
 

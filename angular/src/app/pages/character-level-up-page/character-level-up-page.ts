@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 
 import { CharactersService } from '@/characters/characters.service';
@@ -16,6 +18,7 @@ import {
   shownSection,
   type LevelUpStepId,
 } from '@/characters/levelUpView';
+import { ListSearch } from '@/components/list-search/list-search';
 import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
 import { CharacterCreatorSpells } from '@/components/character-creator-spells/character-creator-spells';
 import type { MessageRef } from '@/i18n/messages';
@@ -27,7 +30,17 @@ import { SidePanel } from '@/components/side-panel/side-panel';
  *  choices and the write belong to the shared store. */
 @Component({
   selector: 'app-character-level-up-page',
-  imports: [AppMenu, SidePanel, MatButtonModule, RouterLink, CharacterCreatorGrants, CharacterCreatorSpells],
+  imports: [
+    AppMenu,
+    SidePanel,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    RouterLink,
+    CharacterCreatorGrants,
+    CharacterCreatorSpells,
+    ListSearch,
+  ],
   templateUrl: './character-level-up-page.html',
   styleUrl: './character-level-up-page.scss',
 })

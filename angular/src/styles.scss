@@ -823,3 +823,9 @@ a {
 *:hover {
   scrollbar-color: var(--line) transparent;
 }
+
+// Options a list search filters out stay in the DOM, so the select keeps its
+// chosen one; Material's own display would otherwise override `hidden`.
+.mat-mdc-option[hidden] {
+  display: none;
+}

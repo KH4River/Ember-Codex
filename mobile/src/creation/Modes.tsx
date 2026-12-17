@@ -112,6 +112,7 @@ export function QuickBuild({
       <PickField
         label={t('creation.quick.class')}
         value={choice.classRef}
+        searchable
         options={[
           { value: '', label: t('mobile.choose') },
           ...state.classes.map((entry) => ({ value: entry.ref, label: entry.name })),
@@ -121,6 +122,7 @@ export function QuickBuild({
       <PickField
         label={t('creation.quick.species')}
         value={choice.speciesRef}
+        searchable
         options={[
           { value: '', label: t('mobile.choose') },
           ...state.origins.species.map((entry) => ({ value: entry.ref, label: entry.name })),

@@ -84,17 +84,20 @@
       <section class="card" [hidden]="section() !== 'class'" [attr.aria-label]="locale.t({ key: 'levelUp.class' })">
         <h2>{{ locale.t({ key: 'levelUp.classSection' }) }}</h2>
         @if (ctx.character.classes.length > 1) {
-          <label class="field">
-            <span>{{ locale.t({ key: 'levelUp.class' }) }}</span>
-            <select
+          <mat-form-field class="field" subscriptSizing="dynamic">
+            <mat-label>{{ locale.t({ key: 'levelUp.class' }) }}</mat-label>
+            <mat-select
               [value]="picked.classRef"
-              (change)="store().chooseClass($any($event.target).value)"
+              (selectionChange)="store().chooseClass($event.value)"
             >
+              <app-list-search #classSearch />
               @for (entry of shown.classes; track entry.ref) {
-                <option [value]="entry.ref">{{ entry.label }}</option>
+                <mat-option [value]="entry.ref" [hidden]="!classSearch.matches(entry.label)">
+                  {{ entry.label }}
+                </mat-option>
               }
-            </select>
-          </label>
+            </mat-select>
+          </mat-form-field>
         } @else {
           <p class="muted">{{ levelPlan.className }} {{ levelPlan.fromLevel }}</p>
         }
@@ -136,24 +139,35 @@
               })
             }}
           </p>
-          <label class="field">
-            <span>{{ locale.t({ key: 'levelUp.subclass' }) }}</span>
-            <select
+          <mat-form-field class="field" subscriptSizing="dynamic">
+            <mat-label>{{ locale.t({ key: 'levelUp.subclass' }) }}</mat-label>
+            <mat-select
               [value]="picked.subclassRef ?? ''"
-              (change)="store().chooseSubclass($any($event.target).value)"
+              (selectionChange)="store().chooseSubclass($event.value)"
             >
-              <option value="">
-                @if (subclassPlan.required) {
+              <app-list-search #subclassSearch />
+              @if (subclassPlan.required) {
+                <mat-option
+                  value=""
+                  [hidden]="!subclassSearch.matches(locale.t({ key: 'levelUp.chooseSubclass' }))"
+                >
                   {{ locale.t({ key: 'levelUp.chooseSubclass' }) }}
-                } @else {
+                </mat-option>
+              } @else {
+                <mat-option
+                  value=""
+                  [hidden]="!subclassSearch.matches(locale.t({ key: 'levelUp.noSubclass' }))"
+                >
                   {{ locale.t({ key: 'levelUp.noSubclass' }) }}
-                }
-              </option>
-              @for (choice of subclassPlan.choices; track choice.ref) {
-                <option [value]="choice.ref">{{ choice.name }}</option>
+                </mat-option>
               }
-            </select>
-          </label>
+              @for (choice of subclassPlan.choices; track choice.ref) {
+                <mat-option [value]="choice.ref" [hidden]="!subclassSearch.matches(choice.name)">
+                  {{ choice.name }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
           @if (shown.subclassMissing) {
             <p class="warning" role="alert">
               {{ locale.t({ key: 'levelUp.subclassRequired' }) }}

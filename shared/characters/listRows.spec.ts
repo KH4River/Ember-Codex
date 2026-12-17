@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CharacterSummary } from '../models/Character';
-import { characterFileName, classText, matching, previewStats, previewStatsOf } from './listRows';
+import { characterFileName, classText, matching, matchesName, previewStats, previewStatsOf } from './listRows';
 import { sheetWith } from '../testing/sheet-fixture';
 
 const character = (
@@ -85,3 +85,16 @@ describe('the preview numbers of a list', () => {
   });
 });
 
+describe('matchesName', () => {
+  it('finds the query anywhere in the name, ignoring case and accents', () => {
+    expect(matchesName('Dragonborn', 'GO')).toBe(true);
+    expect(matchesName('Bárbaro', 'barb')).toBe(true);
+    expect(matchesName('Barbaro', 'bár')).toBe(true);
+    expect(matchesName('Goliath', ' lia ')).toBe(true);
+    expect(matchesName('Elf', 'go')).toBe(false);
+  });
+
+  it('keeps every name while nothing is typed', () => {
+    expect(matchesName('Elf', '')).toBe(true);
+  });
+});

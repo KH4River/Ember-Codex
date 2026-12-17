@@ -97,6 +97,18 @@ describe('CharacterCreatorQuickBuild', () => {
     });
   });
 
+  it('narrows the cards to the names searched for', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    const field = root.querySelector<HTMLInputElement>('app-list-search input')!;
+
+    field.value = 'zz';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    expect(root.querySelectorAll('.pick-card')).toHaveLength(1);
+  });
+
   it('shows the substitutions the generator made', async () => {
     const fixture = await create();
     fixture.componentRef.setInput('notes', ['Chose the background "Wayfarer".']);

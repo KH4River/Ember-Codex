@@ -1456,6 +1456,7 @@ export const ES = {
     'Conservar ambos escribe un uuid nuevo; el personaje guardado queda como está.',
   'list.sheet': 'Hoja',
   'list.search': 'Buscar personajes',
+  'list.searchNames': 'Buscar…',
   'list.export': 'Exportar',
   'list.remove': 'Eliminar',
   'list.confirmRemove': '¿Eliminar {name}?',

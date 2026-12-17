@@ -68,6 +68,7 @@ export function ClassStep({ store, state }: StepProps) {
         <PickField
           label={t('creation.firstClass')}
           value={t('mobile.choose')}
+          searchable
           options={state.classes.map((entry) => ({ value: entry.ref, label: entry.name }))}
           choose={(ref) => store.edit(chooseFirstClass(ref))}
         />
@@ -104,6 +105,7 @@ function ClassCard({
       <PickField
         label={t('creation.class.label')}
         value={entry.class}
+        searchable
         options={availableClasses(state, character, index).map((choice) => ({
           value: choice.ref,
           label: choice.name,
@@ -119,10 +121,12 @@ function ClassCard({
         <PickField
           label={t('creation.class.subclass')}
           value={entry.subclass ?? ''}
+          searchable
           options={[
             { value: '', label: t('creation.class.noSubclass') },
             ...row.subclasses.map((subclass) => ({
               value: subclass.ref,
+              name: subclass.name,
               label: t('creation.class.subclassOption', {
                 name: subclass.name,
                 level: subclass.unlockLevel,

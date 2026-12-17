@@ -8,6 +8,7 @@ import {
   speciesView,
   type SpeciesSelection,
 } from '@/characters/creationSpecies';
+import { ListSearch } from '@/components/list-search/list-search';
 import { LocaleService } from '@/locale/locale.service';
 import type { SpeciesSize } from '@/models/ContentPack';
 import type { SpeciesChoice, SpeciesDetail } from '@/models/Character';
@@ -17,7 +18,7 @@ import type { SpeciesChoice, SpeciesDetail } from '@/models/Character';
  *  the traits, languages and granted spells never load with the page. */
 @Component({
   selector: 'app-character-creator-species',
-  imports: [MatFormFieldModule, MatSelectModule],
+  imports: [MatFormFieldModule, MatSelectModule, ListSearch],
   templateUrl: './character-creator-species.html',
   styleUrl: './character-creator-species.scss',
 })

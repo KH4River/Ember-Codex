@@ -1449,6 +1449,7 @@ export const EN = {
     'Keeping both writes a new uuid; the stored character stays as it is.',
   'list.sheet': 'Sheet',
   'list.search': 'Search characters',
+  'list.searchNames': 'Search…',
   'list.export': 'Export',
   'list.remove': 'Remove',
   'list.confirmRemove': 'Remove {name}?',

@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { matchesName } from '../../../shared/characters/listRows';
 import { useAppearance } from './appearance';
 import { Icon } from './Icon';
+import { SearchField } from './SearchField';
 import { BottomSheet } from './Sheet';
 
 export interface PickOption {
   value: string;
   label: string;
+  /** What a search matches, where the label says more than the name. */
+  name?: string;
   disabled?: boolean;
   /** A line under the label saying what the choice does. */
   hint?: string;
@@ -57,15 +61,25 @@ export function PickField({
   value,
   options,
   choose,
+  searchable = false,
 }: {
   label: string;
   value: string;
   options: PickOption[];
   choose: (value: string) => void;
+  /** For lists long enough to need a search above them. */
+  searchable?: boolean;
 }) {
   const { palette } = useAppearance();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const chosen = options.find((option) => option.value === value);
+  const shown = options.filter((option) => matchesName(option.name ?? option.label, query));
+
+  function close() {
+    setOpen(false);
+    setQuery('');
+  }
   return (
     <>
       <Pressable
@@ -79,9 +93,10 @@ export function PickField({
         </View>
         <Icon name="expand_more" color={palette.muted} />
       </Pressable>
-      <BottomSheet visible={open} onClose={() => setOpen(false)}>
+      <BottomSheet visible={open} onClose={close}>
         <Text style={[styles.caption, { color: palette.muted }]}>{label}</Text>
-        {options.map((option) => (
+        {searchable && <SearchField value={query} change={setQuery} />}
+        {shown.map((option) => (
           <OptionRow
             key={option.value}
             label={option.label}
@@ -89,7 +104,7 @@ export function PickField({
             selected={option.value === value}
             disabled={option.disabled}
             onPress={() => {
-              setOpen(false);
+              close();
               choose(option.value);
             }}
           />

@@ -90,6 +90,7 @@ function Species({ store, state }: StepProps) {
       <PickField
         label={t('creation.species.label')}
         value={character.species}
+        searchable
         options={origins.species.map((entry) => ({ value: entry.ref, label: entry.name }))}
         choose={choose}
       />

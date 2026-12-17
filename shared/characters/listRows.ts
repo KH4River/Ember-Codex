@@ -27,11 +27,15 @@ export function characterFileName(name: string): string {
   return `${safe}.json`;
 }
 
+/** Whether a search for `query` keeps `name`: anywhere in it, ignoring case and accents. */
+export function matchesName(name: string, query: string): boolean {
+  return folded(name).includes(folded(query.trim()));
+}
+
 export function matching(characters: CharacterSummary[], query: string): CharacterSummary[] {
-  const wanted = folded(query.trim());
   return characters.filter((character) =>
     [character.name, classText(character), character.species].some((value) =>
-      folded(value).includes(wanted)
+      matchesName(value, query)
     )
   );
 }
