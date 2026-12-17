@@ -5,6 +5,7 @@
       <span aria-hidden="true">/</span>
       <span>{{ crumbLabel() }}</span>
     </nav>
+    <app-menu class="head-menu" />
     @if (showSteps()) {
       <app-character-creator-summary
         [baseData]="baseData()"

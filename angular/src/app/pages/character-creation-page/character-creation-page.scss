@@ -172,3 +172,13 @@
     border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
 }
+
+.creation-head {
+  position: relative;
+}
+
+.head-menu {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}

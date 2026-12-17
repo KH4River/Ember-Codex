@@ -23,12 +23,12 @@
 
 .sheet-rail {
   position: fixed;
-  top: 96px;
+  top: 32px;
   right: var(--rail-gap);
   z-index: 16;
   display: flex;
   width: var(--rail-width);
-  max-height: calc(100vh - 112px);
+  max-height: calc(100vh - 48px);
   flex-direction: column;
   gap: 0.75rem;
   overflow-y: auto;
@@ -82,12 +82,11 @@
   gap: var(--gap-md);
 }
 
-/* The navbar is sticky at top: 0 with z-index 20; this header parks below it
-   and carries the view switch, so the section a player is reading never
+/* The header stays at the top and carries the view switch, so the section a player is reading never
    scrolls away. */
 .sheet-header {
   position: sticky;
-  top: 64px;
+  top: 0;
   z-index: 15;
   display: flex;
   flex-direction: column;

@@ -3,10 +3,11 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 
 import { LocaleService } from '@/locale/locale.service';
+import { AppMenu } from '@/components/app-menu/app-menu';
 
 @Component({
   selector: 'app-homepage',
-  imports: [RouterLink, MatButtonModule],
+  imports: [AppMenu, RouterLink, MatButtonModule],
   templateUrl: './homepage.html',
   styleUrl: './homepage.scss',
 })

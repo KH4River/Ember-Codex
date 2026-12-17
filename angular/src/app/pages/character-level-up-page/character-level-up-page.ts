@@ -10,12 +10,13 @@ import { CharacterCreatorGrants } from '@/components/character-creator-grants/ch
 import { CharacterCreatorSpells } from '@/components/character-creator-spells/character-creator-spells';
 import type { MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
+import { AppMenu } from '@/components/app-menu/app-menu';
 
 /** One route, one review: the page shows what the next class level opens. The
  *  choices and the write belong to the shared store. */
 @Component({
   selector: 'app-character-level-up-page',
-  imports: [MatButtonModule, RouterLink, CharacterCreatorGrants, CharacterCreatorSpells],
+  imports: [AppMenu, MatButtonModule, RouterLink, CharacterCreatorGrants, CharacterCreatorSpells],
   templateUrl: './character-level-up-page.html',
   styleUrl: './character-level-up-page.scss',
 })

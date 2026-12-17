@@ -7,13 +7,14 @@ import { lineText, noticeText } from '@/characters/characterList';
 import type { MessageRef } from '@/i18n/messages';
 import type { CharacterSummary } from '@/models/Character';
 import { LocaleService } from '@/locale/locale.service';
+import { AppMenu } from '@/components/app-menu/app-menu';
 
 /** The characters stored on this device. Import asks replace or keep-both by
  *  uuid, never by name; export writes one file per character and one bundle for
  *  the whole device. */
 @Component({
   selector: 'app-character-list-page',
-  imports: [MatButtonModule, RouterLink],
+  imports: [AppMenu, MatButtonModule, RouterLink],
   templateUrl: './character-list-page.html',
   styleUrl: './character-list-page.scss',
 })

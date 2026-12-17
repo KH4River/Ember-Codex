@@ -4,13 +4,12 @@ import { MatIconRegistry } from '@angular/material/icon';
 
 import { BootScreen } from './boot/boot-screen';
 import { BootService } from './boot/boot.service';
-import { Navbar } from './components/navbar/navbar';
 import { LanguageService } from './locale/language.service';
 import { ThemePreferenceService } from './theme/theme-preference.service';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, Navbar, BootScreen],
+  imports: [RouterOutlet, BootScreen],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })

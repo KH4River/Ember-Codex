@@ -16,13 +16,14 @@ import { LanguageService } from '@/locale/language.service';
 import { LocaleService } from '@/locale/locale.service';
 import { ThemePreferenceService } from '@/theme/theme-preference.service';
 import { ThemeService } from '@/theme/theme.service';
+import { AppMenu } from '@/components/app-menu/app-menu';
 
 /** Device-level preferences. Today that is the interface language, the page
  *  brightness and the accent; the page is the place later settings join
  *  instead of crowding the navbar. */
 @Component({
   selector: 'app-settings-page',
-  imports: [MatFormFieldModule, MatSelectModule],
+  imports: [AppMenu, MatFormFieldModule, MatSelectModule],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
 })

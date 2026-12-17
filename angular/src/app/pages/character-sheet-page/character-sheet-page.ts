@@ -199,6 +199,7 @@ import {
   type SpellCast,
   type SpellRoll,
 } from '@/characters/sheetSpells';
+import { AppMenu } from '@/components/app-menu/app-menu';
 
 /** The local sheet. It rolls what the content declares and tracks the state a
  *  player would otherwise keep on paper; it never decides whether an attack
@@ -259,7 +260,7 @@ function viewOf(value: string | null): SheetView {
 
 @Component({
   selector: 'app-character-sheet-page',
-  imports: [MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
+  imports: [AppMenu, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
   templateUrl: './character-sheet-page.html',
   styleUrl: './character-sheet-page.scss',
 })

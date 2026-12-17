@@ -67,10 +67,11 @@ import {
   type SubclassChoice,
 } from '@/models/Character';
 import type { AbilityCode, Ref } from '@/models/ContentPack';
+import { AppMenu } from '@/components/app-menu/app-menu';
 
 @Component({
   selector: 'app-character-creation-page',
-  imports: [
+  imports: [AppMenu, 
     MatTabsModule,
     CharacterCreatorRules,
     CharacterCreatorSummary,

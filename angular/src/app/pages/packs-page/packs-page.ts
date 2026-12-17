@@ -9,11 +9,12 @@ import type { ImportCount } from '@/packs/importPack';
 import { PacksService } from '@/packs/packs.service';
 import { countLine, packsNoticeText, suggestedKey } from '@/packs/packsStore';
 import { LocaleService } from '@/locale/locale.service';
+import { AppMenu } from '@/components/app-menu/app-menu';
 
 /** The installed packs: import one or a translation of one, export, remove. */
 @Component({
   selector: 'app-packs-page',
-  imports: [MatButtonModule, MatProgressBarModule],
+  imports: [AppMenu, MatButtonModule, MatProgressBarModule],
   templateUrl: './packs-page.html',
   styleUrl: './packs-page.scss',
 })

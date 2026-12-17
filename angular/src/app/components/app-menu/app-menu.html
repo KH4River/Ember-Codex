@@ -1,0 +1,29 @@
+<button
+  type="button"
+  class="dots"
+  [attr.aria-label]="locale.t({ key: 'nav.menu' })"
+  [attr.aria-expanded]="isOpen()"
+  (click)="toggle()"
+>
+  <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
+</button>
+
+@if (isOpen()) {
+  <nav class="panel" [attr.aria-label]="locale.t({ key: 'nav.menu' })">
+    @for (destination of destinations; track destination.id) {
+      <a
+        class="tile"
+        [routerLink]="routes[destination.id].path"
+        [fragment]="routes[destination.id].fragment"
+        queryParamsHandling="preserve"
+        routerLinkActive="current"
+        ariaCurrentWhenActive="page"
+        [routerLinkActiveOptions]="matching"
+        (click)="close()"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">{{ destination.icon }}</span>
+        <span>{{ locale.t({ key: destination.label }) }}</span>
+      </a>
+    }
+  </nav>
+}

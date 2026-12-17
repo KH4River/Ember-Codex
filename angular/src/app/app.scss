@@ -1,8 +1,8 @@
 :host {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: 1fr;
   // Without an explicit column the single auto column takes its widest item's
-  // max-content, and a long navbar then stretches every page past the phone.
+  // max-content, and a long row then stretches every page past a narrow window.
   grid-template-columns: minmax(0, 1fr);
   min-height: 100dvh;
 }
