@@ -1,4 +1,7 @@
 ﻿<form class="item-form" (submit)="save(); $event.preventDefault()">
+  @if (inDialog) {
+    <h2 class="card-title">{{ locale.t({ key: 'homebrew.newItem' }) }}</h2>
+  }
   <p class="hint">{{ locale.t({ key: 'homebrew.itemForm.hint' }) }}</p>
 
   <label class="toggle full-toggle">

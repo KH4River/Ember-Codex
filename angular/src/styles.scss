@@ -803,3 +803,13 @@ a {
   opacity: 0.4;
   pointer-events: none;
 }
+
+/* A dialog stands off the page: its own surface, edge and breathing room. */
+.mat-mdc-dialog-container .mat-mdc-dialog-surface {
+  box-sizing: border-box;
+  max-height: 90vh;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
