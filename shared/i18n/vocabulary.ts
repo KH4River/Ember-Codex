@@ -1,4 +1,5 @@
 import type { MessageKey } from './en';
+import type { SpellSchool } from '../models/ContentPack';
 import { EN } from './en';
 import { translate, type MessageRef } from './messages';
 
@@ -178,4 +179,19 @@ export function languageLabel(ref: string, fallback: string, t: Translate): stri
 
 export function conditionLabel(ref: string, fallback: string, t: Translate): string {
   return label(CONDITION_NAMES, ref, fallback, t);
+}
+
+const SCHOOL_LABELS: Record<SpellSchool, MessageKey> = {
+  abjuration: 'school.abjuration',
+  conjuration: 'school.conjuration',
+  divination: 'school.divination',
+  enchantment: 'school.enchantment',
+  evocation: 'school.evocation',
+  illusion: 'school.illusion',
+  necromancy: 'school.necromancy',
+  transmutation: 'school.transmutation',
+};
+
+export function schoolLabel(school: SpellSchool, t: Translate): string {
+  return t({ key: SCHOOL_LABELS[school] });
 }

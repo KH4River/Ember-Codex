@@ -6,6 +6,7 @@ import type { SheetData } from '../models/Sheet';
 import { sheetWith } from '../testing/sheet-fixture';
 import {
   canLevelUp,
+  canLevelUpAt,
   experienceText,
   identityRows,
   levelAndClass,
@@ -80,5 +81,11 @@ describe('levels', () => {
     expect(levelAndClass(classed(['Wizard', 3]), t)).toBe('Level 3 Wizard');
     expect(levelAndClass(classed(['Wizard', 3], ['Cleric', 1]), t)).toBe('Wizard 3 / Cleric 1');
     expect(levelAndClass(classed(), t)).toBe('Level 0');
+  });
+});
+
+describe('canLevelUpAt', () => {
+  it('needs a level to gain', () => {
+    expect([0, 1, 19, 20].map(canLevelUpAt)).toEqual([false, true, true, false]);
   });
 });

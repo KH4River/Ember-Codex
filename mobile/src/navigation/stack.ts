@@ -1,6 +1,6 @@
 export type Place =
   | { name: 'hub' | 'characters' | 'library' | 'items' | 'settings' | 'measure' }
-  | { name: 'sheet'; uuid: string };
+  | { name: 'sheet' | 'levelUp'; uuid: string };
 
 export function open(visited: Place[], place: Place): Place[] {
   if (place.name === 'hub') {
@@ -19,9 +19,14 @@ export function back(visited: Place[]): Place[] {
   return visited.slice(0, -1);
 }
 
+/** Goes to a place in the current one's stead, so back does not return here. */
+export function replace(visited: Place[], place: Place): Place[] {
+  return open(back(visited), place);
+}
+
 function samePlace(left: Place | undefined, right: Place): boolean {
-  if (left?.name === 'sheet' && right.name === 'sheet') {
-    return left.uuid === right.uuid;
+  if (left !== undefined && 'uuid' in left && 'uuid' in right) {
+    return left.name === right.name && left.uuid === right.uuid;
   }
   return left?.name === right.name;
 }

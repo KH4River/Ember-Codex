@@ -14,6 +14,7 @@ import {
   previewStatsOf,
   type previewStats,
 } from '../../../shared/characters/listRows';
+import { canLevelUpAt } from '../../../shared/characters/sheetProfile';
 import { database } from '../data/opSqlite';
 import { jsonFiles } from '../platform/jsonFiles';
 import { useAppearance } from '../ui/appearance';
@@ -23,9 +24,11 @@ import { BottomSheet } from '../ui/Sheet';
 
 export function Characters({
   open,
+  levelUp,
   adopt,
 }: {
   open: (uuid: string) => void;
+  levelUp: (uuid: string) => void;
   /** Takes up the settings a restored backup carried. */
   adopt: () => Promise<void>;
 }) {
@@ -37,6 +40,7 @@ export function Characters({
   const state = useSyncExternalStore(list.subscribe, list.state);
   const { characters, confirmingRemoval, pendingImport, busy } = state;
   const [query, setQuery] = useState('');
+  const [menu, setMenu] = useState<CharacterSummary | null>(null);
 
   useEffect(() => {
     list.load();
@@ -98,16 +102,15 @@ export function Characters({
         keyExtractor={(character) => character.uuid}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => (
-          <Row
-            character={item}
-            numbers={stats?.get(item.uuid)}
-            open={open}
-            askToRemove={list.askToRemove}
-            exportIt={list.exportCharacter}
-          />
+          <Row character={item} numbers={stats?.get(item.uuid)} open={open} openMenu={setMenu} />
         )}
         ListEmptyComponent={loaded && <Empty stored={loaded.length} query={query.trim()} />}
       />
+      <BottomSheet visible={menu !== null} onClose={() => setMenu(null)}>
+        {menu !== null && (
+          <RowMenu character={menu} list={list} levelUp={levelUp} close={() => setMenu(null)} />
+        )}
+      </BottomSheet>
       <BottomSheet visible={confirmingRemoval !== null} onClose={list.cancelRemoval}>
         {confirmingRemoval !== null && (
           <>
@@ -141,6 +144,47 @@ export function Characters({
         )}
       </BottomSheet>
     </View>
+  );
+}
+
+/** What can be done with one character, from its row. */
+function RowMenu({
+  character,
+  list,
+  levelUp,
+  close,
+}: {
+  character: CharacterSummary;
+  list: CharacterList;
+  levelUp: (uuid: string) => void;
+  close: () => void;
+}) {
+  const { palette, t } = useAppearance();
+  function run(action: () => void) {
+    close();
+    action();
+  }
+  return (
+    <>
+      <Text style={[styles.question, { color: palette.text }]}>{character.name}</Text>
+      {canLevelUpAt(character.level) && (
+        <Button
+          tone="outlined"
+          text={t('sheet.levelUp')}
+          onPress={() => run(() => levelUp(character.uuid))}
+        />
+      )}
+      <Button
+        tone="outlined"
+        text={t('list.export')}
+        onPress={() => run(() => list.exportCharacter(character))}
+      />
+      <Button
+        tone="outlined"
+        text={t('list.remove')}
+        onPress={() => run(() => list.askToRemove(character))}
+      />
+    </>
   );
 }
 
@@ -206,14 +250,12 @@ function Row({
   character,
   numbers,
   open,
-  askToRemove,
-  exportIt,
+  openMenu,
 }: {
   character: CharacterSummary;
   numbers: ReturnType<typeof previewStats> | undefined;
   open: (uuid: string) => void;
-  askToRemove: (character: CharacterSummary) => void;
-  exportIt: (character: CharacterSummary) => void;
+  openMenu: (character: CharacterSummary) => void;
 }) {
   const { palette, t } = useAppearance();
   const line = [
@@ -241,19 +283,11 @@ function Row({
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${t('list.export')} ${character.name}`}
+        accessibilityLabel={`${t('mobile.menu')} ${character.name}`}
         style={styles.more}
-        onPress={() => exportIt(character)}
+        onPress={() => openMenu(character)}
       >
-        <Icon name="ios_share" color={palette.muted} />
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('sheet.removeItem', { name: character.name })}
-        style={styles.more}
-        onPress={() => askToRemove(character)}
-      >
-        <Icon name="delete" color={palette.muted} />
+        <Icon name="more_vert" color={palette.muted} />
       </Pressable>
     </Pressable>
   );

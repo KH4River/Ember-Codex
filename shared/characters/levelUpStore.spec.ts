@@ -5,7 +5,7 @@ import { translate, type MessageRef } from '../i18n/messages';
 import type { Character, ClassChoice, ClassOptions } from '../models/Character';
 import { grantSlotsFor, pickAsiChoice, pickAsiMode } from './creationGrants';
 import { emptyCharacter } from './emptyCharacter';
-import { createLevelUpStore, type LevelUpApi } from './levelUpStore';
+import { createLevelUpStore, levelUpProblems, type LevelUpApi } from './levelUpStore';
 
 const t = (message: MessageRef): string => translate(EN, message);
 
@@ -209,5 +209,28 @@ describe('replacing the feat chosen at level up', () => {
 
     expect(next.grantPicks.map((pick) => pick.feat)).toEqual([null]);
     expect(next.asiBonuses.map((entry) => entry.bonus)).toEqual([2]);
+  });
+});
+
+describe('levelUpStore steps and failures', () => {
+  it('opens a step and leaves the review', async () => {
+    const { store } = await opened();
+    store.review();
+
+    store.open('hp');
+
+    expect(store.state().picked).toBe('hp');
+    expect(store.state().reviewing).toBe(false);
+  });
+
+  it('words each failure', () => {
+    expect(levelUpProblems(null, 'one', t)).toEqual([]);
+    expect(levelUpProblems({ kind: 'missing' }, 'one', t)).toEqual([
+      'No character with uuid "one" is stored.',
+    ]);
+    expect(levelUpProblems({ kind: 'error', message: 'locked' }, 'one', t)).toEqual(['locked']);
+    expect(levelUpProblems({ kind: 'error', message: null }, 'one', t)).toEqual([
+      t({ key: 'error.characterOperation' }),
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { back, open, type Place } from './stack';
+import { back, open, replace, type Place } from './stack';
 
 const hub: Place = { name: 'hub' };
 const characters: Place = { name: 'characters' };
@@ -34,5 +34,17 @@ describe('the screens visited', () => {
 
   it('has nowhere to go back to from the hub', () => {
     expect(back([hub])).toEqual([hub]);
+  });
+});
+
+describe('leaving a finished screen', () => {
+  const levelUp: Place = { name: 'levelUp', uuid: 'one' };
+
+  it('returns to the sheet it came from', () => {
+    expect(replace([hub, sheet, levelUp], sheet)).toEqual([hub, sheet]);
+  });
+
+  it('puts the sheet in its place when it came from the list', () => {
+    expect(replace([hub, characters, levelUp], sheet)).toEqual([hub, characters, sheet]);
   });
 });

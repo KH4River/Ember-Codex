@@ -14,6 +14,7 @@ import {
   pickWeapon,
   takenByOtherBonus,
   type GrantInputs,
+  asiAbilityLabel,
 } from './creationGrants';
 
 const t = (message: MessageRef): string => translate(EN, message);
@@ -106,5 +107,13 @@ describe('creationGrants', () => {
       item: 'pack/sword',
     });
     expect(pickFeat(after(feat), slot, '').grantPicks).toEqual([]);
+  });
+});
+
+describe('asiAbilityLabel', () => {
+  it('names the first and second ability', () => {
+    const say = (message: { key: string }) => message.key;
+    expect(asiAbilityLabel(0, say)).toBe('creation.grants.firstAbility');
+    expect(asiAbilityLabel(1, say)).toBe('creation.grants.secondAbility');
   });
 });

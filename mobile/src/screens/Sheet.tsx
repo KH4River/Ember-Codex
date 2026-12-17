@@ -11,6 +11,7 @@ import {
 
 import { canAct } from '../../../shared/characters/sheetHp';
 import { spellStep } from '../../../shared/characters/sheetPlay';
+import { canLevelUp } from '../../../shared/characters/sheetProfile';
 import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import { database } from '../data/opSqlite';
 import { ActionsView } from '../sheet/ActionsView';
@@ -36,7 +37,7 @@ import { OverviewView } from '../sheet/OverviewView';
 import { RestSheet } from '../sheet/RestSheet';
 import { CoinSheet } from '../sheet/CoinSheet';
 import type { RollPreferences } from '../../../shared/models/Advantage';
-import { BottomStrip } from '../ui/BottomStrip';
+import { BottomStrip, type Tile } from '../ui/BottomStrip';
 import { LoadingBar } from '../ui/LoadingBar';
 import { BottomSheet } from '../ui/Sheet';
 import { useReducedMotion } from '../ui/useReducedMotion';
@@ -137,16 +138,24 @@ function Loaded({
   }
   views.push('features', 'overview', 'inventory');
   const { t } = useAppearance();
+  const tiles: Tile[] = [];
   // At 0 hit points there is no resting.
-  let own;
   if (canAct(sheet)) {
-    own = {
-      title: t('mobile.thisCharacter'),
-      tiles: [
-        { label: t('sheet.shortRest'), icon: 'bedtime', run: () => setPrompt({ rest: 'short' }) },
-        { label: t('sheet.longRest'), icon: 'hotel', run: () => setPrompt({ rest: 'long' }) },
-      ],
-    };
+    tiles.push(
+      { label: t('sheet.shortRest'), icon: 'bedtime', run: () => setPrompt({ rest: 'short' }) },
+      { label: t('sheet.longRest'), icon: 'hotel', run: () => setPrompt({ rest: 'long' }) }
+    );
+  }
+  if (canLevelUp(sheet)) {
+    tiles.push({
+      label: t('sheet.levelUp'),
+      icon: 'upgrade',
+      run: () => go({ name: 'levelUp', uuid }),
+    });
+  }
+  let own;
+  if (tiles.length > 0) {
+    own = { title: t('mobile.thisCharacter'), tiles };
   }
 
   function choose(view: ViewName) {

@@ -4,8 +4,18 @@ import { Router, RouterLink } from '@angular/router';
 
 import { CharactersService } from '@/characters/characters.service';
 import { totalLevel } from '@/characters/creationSources';
-import { createLevelUpStore, type LevelUpState } from '@/characters/levelUpStore';
-import { levelUpView } from '@/characters/levelUpView';
+import {
+  createLevelUpStore,
+  levelUpProblems,
+  type LevelUpState,
+} from '@/characters/levelUpStore';
+import {
+  levelUpSteps,
+  levelUpView,
+  nextSection,
+  shownSection,
+  type LevelUpStepId,
+} from '@/characters/levelUpView';
 import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
 import { CharacterCreatorSpells } from '@/components/character-creator-spells/character-creator-spells';
 import type { MessageRef } from '@/i18n/messages';
@@ -56,52 +66,27 @@ export class CharacterLevelUpPage implements OnInit {
     return totalLevel(context.character);
   });
 
-  readonly problems = computed<string[]>(() => {
-    const failure = this.state()?.failure ?? null;
-    if (failure === null) return [];
-    if (failure.kind === 'missing') {
-      return [
-        this.locale.t({
-          key: 'levelUp.problem.missingCharacter',
-          values: { uuid: this.uuid() },
-        }),
-      ];
-    }
-    return [failure.message ?? this.locale.t({ key: 'error.characterOperation' })];
-  });
+  readonly problems = computed(() =>
+    levelUpProblems(this.state()?.failure ?? null, this.uuid(), this.t)
+  );
 
-  /** The sections this level opens, in the order they are answered. */
   readonly steps = computed(() => {
     const view = this.view();
     if (view === null) return [];
-    const all = [
-      { id: 'class', label: 'levelUp.classSection', shown: true },
-      { id: 'hp', label: 'levelUp.hp', shown: true },
-      { id: 'subclass', label: 'levelUp.subclass', shown: !!view.plan.subclass },
-      { id: 'features', label: 'levelUp.newFeatures', shown: view.featureNames.length > 0 },
-      { id: 'grants', label: 'creation.grants.title', shown: !!view.grantClass },
-      { id: 'spells', label: 'sheet.spells', shown: view.showSpells },
-    ] as const;
-    return all.filter((step) => step.shown);
+    return levelUpSteps(view);
   });
-  private readonly picked = signal('class');
-  /** Null while the review is on screen; the class step if the picked one went away. */
-  readonly section = computed(() => {
-    if (this.reviewing()) return null;
-    const found = this.steps().find(({ id }) => id === this.picked());
-    return found?.id ?? 'class';
-  });
+  readonly section = computed(() =>
+    shownSection(this.steps(), this.state()?.picked ?? null, this.reviewing())
+  );
   readonly isLastStep = computed(() => this.steps().at(-1)?.id === this.section());
 
-  open(id: string): void {
-    if (this.reviewing()) this.store().back();
-    this.picked.set(id);
+  open(id: LevelUpStepId): void {
+    this.store().open(id);
   }
 
   next(): void {
-    const steps = this.steps();
-    const index = steps.findIndex(({ id }) => id === this.section());
-    this.open(steps[index + 1].id);
+    const id = nextSection(this.steps(), this.section());
+    if (id !== null) this.open(id);
   }
 
   ngOnInit(): void {

@@ -93,6 +93,12 @@ export function kindFeats(inputs: GrantInputs, kind: string): FeatChoice[] {
   );
 }
 
+/** Names the two selects of a +1/+1 pair. */
+export function asiAbilityLabel(index: number, t: Translate): string {
+  if (index === 0) return t({ key: 'creation.grants.firstAbility' });
+  return t({ key: 'creation.grants.secondAbility' });
+}
+
 /** The other select in a +1/+1 pair cannot take the same ability. */
 export function takenByOtherBonus(row: GrantRow, index: number, ability: AbilityCode): boolean {
   return row.bonuses.some((entry, at) => at !== index && entry.ability === ability);

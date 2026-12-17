@@ -5,8 +5,13 @@ import { translate, type MessageRef } from '../i18n/messages';
 import type { Character, ClassChoice, ClassOptions } from '../models/Character';
 import { emptyCharacter } from './emptyCharacter';
 import {
+  levelUpSections,
   levelUpSelection,
+  levelUpSteps,
   levelUpView,
+  nextSection,
+  openDropdown,
+  shownSection,
   type LevelUpChoices,
   type LevelUpContext,
 } from './levelUpView';
@@ -169,5 +174,59 @@ describe('levelUpView', () => {
 
   it('has no view when the class content is not installed', () => {
     expect(levelUpView({ ...contextFor(character()), classes: [] }, fresh, t)).toBeNull();
+  });
+});
+
+describe('the steps of a level', () => {
+  const view = levelUpView(contextFor(character()), fresh, t)!;
+  const withSubclass = {
+    ...fighter,
+    subclasses: [{ ref: 'test/champion', name: 'Champion', unlockLevel: 3, spells: [] }],
+  } as unknown as ClassChoice;
+  const subclassView = levelUpView(contextFor(character(), withSubclass), fresh, t)!;
+
+  it('lists only what the level opens', () => {
+    expect(levelUpSteps(view).map((step) => step.id)).toEqual([
+      'class',
+      'hp',
+      'features',
+      'grants',
+    ]);
+  });
+
+  it('shows the picked step, the class step otherwise and nothing in review', () => {
+    const steps = levelUpSteps(view);
+    expect(shownSection(steps, 'hp', false)).toBe('hp');
+    expect(shownSection(steps, 'spells', false)).toBe('class');
+    expect(shownSection(steps, null, false)).toBe('class');
+    expect(shownSection(steps, 'hp', true)).toBeNull();
+  });
+
+  it('walks forward and stops at the last step', () => {
+    const steps = levelUpSteps(view);
+    expect(nextSection(steps, 'class')).toBe('hp');
+    expect(nextSection(steps, 'grants')).toBeNull();
+    expect(nextSection(steps, null)).toBeNull();
+  });
+
+  it('puts a required subclass first and opens it', () => {
+    expect(levelUpSections(subclassView).map((step) => step.id)).toEqual([
+      'subclass',
+      'hp',
+      'features',
+      'grants',
+    ]);
+    expect(openDropdown(subclassView, null)).toBe('subclass');
+    expect(openDropdown(subclassView, 'hp')).toBe('hp');
+    expect(levelUpSections(view).map((step) => step.id)).toEqual(['hp', 'features', 'grants']);
+    expect(openDropdown(view, null)).toBeNull();
+  });
+
+  it('counts the choices still to make', () => {
+    expect(view.openChoices).toBe(2);
+  });
+
+  it('says which step each review line came from', () => {
+    expect(view.reviewRows.map((row) => row.step)).toEqual(['class', 'hp', 'grants', 'grants']);
   });
 });

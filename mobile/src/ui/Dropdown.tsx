@@ -7,14 +7,17 @@ import { Icon } from './Icon';
 /** A titled group with its count. Which one is open is the caller's to keep. */
 export function Dropdown({
   title,
-  count,
+  count = 0,
+  note,
   open,
   toggle,
   aside,
   children,
 }: {
   title: string;
-  count: number;
+  count?: number;
+  /** Words in the closed row where a bare count says too little. */
+  note?: string;
   open: boolean;
   toggle: () => void;
   /** Controls of its own in the closed row, beside the title. */
@@ -37,6 +40,9 @@ export function Dropdown({
         >
           <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
           {count > 0 && <Text style={[styles.count, { color: palette.muted }]}>{count}</Text>}
+          {note !== undefined && (
+            <Text style={[styles.count, { color: palette.muted }]}>{note}</Text>
+          )}
         </Pressable>
         {aside}
         <Pressable

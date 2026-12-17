@@ -8,6 +8,7 @@ import {
   levelUpView,
   type LevelUpChoices,
   type LevelUpContext,
+  type LevelUpStepId,
   type LevelUpView,
 } from './levelUpView';
 import type { SheetFailure } from './sheetStore';
@@ -25,6 +26,8 @@ export interface LevelUpState {
   context: LevelUpContext | null;
   choices: LevelUpChoices;
   reviewing: boolean;
+  /** The step the player last opened. */
+  picked: LevelUpStepId | null;
   busy: boolean;
   failure: SheetFailure | null;
 }
@@ -37,6 +40,7 @@ export function createLevelUpStore(api: LevelUpApi, uuid: string, t: Translate) 
     context: null,
     choices: emptyChoices(),
     reviewing: false,
+    picked: null,
     busy: false,
     failure: null,
   };
@@ -131,6 +135,7 @@ export function createLevelUpStore(api: LevelUpApi, uuid: string, t: Translate) 
       if (view()?.ready === true) set({ reviewing: true });
     },
     back: () => set({ reviewing: false }),
+    open: (picked: LevelUpStepId) => set({ picked, reviewing: false }),
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {
@@ -138,6 +143,18 @@ export function createLevelUpStore(api: LevelUpApi, uuid: string, t: Translate) 
       };
     },
   };
+}
+
+export function levelUpProblems(
+  failure: SheetFailure | null,
+  uuid: string,
+  t: Translate
+): string[] {
+  if (failure === null) return [];
+  if (failure.kind === 'missing') {
+    return [t({ key: 'levelUp.problem.missingCharacter', values: { uuid } })];
+  }
+  return [failure.message ?? t({ key: 'error.characterOperation' })];
 }
 
 async function readContext(api: LevelUpApi, uuid: string): Promise<LevelUpContext | null> {

@@ -17,10 +17,11 @@ import { switchLanguage } from '../shared/i18n/switchLanguage';
 import type { ImportProgress } from '../shared/packs/importPack';
 import { database } from './src/data/opSqlite';
 import { MeasureScreen } from './src/dev/MeasureScreen';
-import { back, open, type Place } from './src/navigation/stack';
+import { back, open, replace, type Place } from './src/navigation/stack';
 import { Characters } from './src/screens/Characters';
 import { Hub } from './src/screens/Hub';
 import { Items } from './src/screens/Items';
+import { LevelUp } from './src/screens/LevelUp';
 import { Library } from './src/screens/Library';
 import { Settings, type SettingsChange } from './src/screens/Settings';
 import { Sheet } from './src/screens/Sheet';
@@ -189,7 +190,18 @@ function Screens({
     return () => listener.remove();
   }, [visited]);
 
-  // The sheet draws its own strip, with its views in it.
+  // The sheet and the level-up draw their own strips, with controls in them.
+  if (current.name === 'levelUp') {
+    return (
+      <LevelUp
+        key={current.uuid}
+        uuid={current.uuid}
+        go={go}
+        leave={() => setVisited(back)}
+        saved={(uuid) => setVisited((past) => replace(past, { name: 'sheet', uuid }))}
+      />
+    );
+  }
   if (current.name === 'sheet') {
     return <Sheet key={current.uuid} uuid={current.uuid} go={go} />;
   }
@@ -219,7 +231,13 @@ function Content({
   bootSeconds: number;
 }) {
   if (screen === 'characters') {
-    return <Characters open={(uuid) => go({ name: 'sheet', uuid })} adopt={adopt} />;
+    return (
+      <Characters
+        open={(uuid) => go({ name: 'sheet', uuid })}
+        levelUp={(uuid) => go({ name: 'levelUp', uuid })}
+        adopt={adopt}
+      />
+    );
   }
   if (screen === 'library') {
     return <Library />;

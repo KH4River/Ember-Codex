@@ -1,3 +1,4 @@
+import type { MessageKey } from '../i18n/en';
 import { abilityShortLabel } from '../i18n/vocabulary';
 import {
   type Character,
@@ -36,6 +37,20 @@ export interface LevelUpChoices {
   spells: SpellSelection;
 }
 
+export type LevelUpStepId = 'class' | 'hp' | 'subclass' | 'features' | 'grants' | 'spells';
+
+export interface LevelUpStep {
+  id: LevelUpStepId;
+  label: MessageKey;
+}
+
+export interface LevelUpRow {
+  label: string;
+  value: string;
+  /** Where the answer behind this line is changed. */
+  step: LevelUpStepId;
+}
+
 export interface LevelUpView {
   plan: LevelUpPlan;
   classes: { ref: Ref; label: string }[];
@@ -54,7 +69,9 @@ export interface LevelUpView {
   keptSpells: Ref[];
   spellsHint: string | null;
   spellExtra: boolean;
-  reviewRows: { label: string; value: string }[];
+  reviewRows: LevelUpRow[];
+  /** Grant picks and the increase this level still asks for. */
+  openChoices: number;
   ready: boolean;
 }
 
@@ -74,8 +91,10 @@ export function levelUpView(
   const spellExtra =
     (selection.cantrips?.length ?? 0) > plan.cantrips.gained ||
     (selection.preparedSpells?.length ?? 0) > plan.prepared.gained;
+  const openChoices = openSlots + openIncreaseCount(plan, selection.asi ?? null);
   return {
     plan,
+    openChoices,
     classes: classLabels(context),
     classLine: `${plan.className} ${plan.fromLevel} → ${plan.toLevel}`,
     hpGain,
@@ -99,6 +118,61 @@ export function levelUpView(
       !spellExtra &&
       openSlots === 0,
   };
+}
+
+/** The sections this level opens, in the order they are answered. */
+export function levelUpSteps(view: LevelUpView): LevelUpStep[] {
+  const all: (LevelUpStep & { shown: boolean })[] = [
+    { id: 'class', label: 'levelUp.classSection', shown: true },
+    { id: 'hp', label: 'levelUp.hp', shown: true },
+    { id: 'subclass', label: 'levelUp.subclass', shown: !!view.plan.subclass },
+    { id: 'features', label: 'levelUp.newFeatures', shown: view.featureNames.length > 0 },
+    { id: 'grants', label: 'creation.grants.title', shown: !!view.grantClass },
+    { id: 'spells', label: 'sheet.spells', shown: view.showSpells },
+  ];
+  return all.filter((step) => step.shown).map(({ id, label }) => ({ id, label }));
+}
+
+/** Null while the review is on screen; the class step if the picked one went away. */
+export function shownSection(
+  steps: readonly LevelUpStep[],
+  picked: LevelUpStepId | null,
+  reviewing: boolean
+): LevelUpStepId | null {
+  if (reviewing) return null;
+  return steps.find((step) => step.id === picked)?.id ?? 'class';
+}
+
+/** Null at the last step. */
+export function nextSection(
+  steps: readonly LevelUpStep[],
+  section: LevelUpStepId | null
+): LevelUpStepId | null {
+  if (section === null) return null;
+  const index = steps.findIndex((step) => step.id === section);
+  return steps[index + 1]?.id ?? null;
+}
+
+/** The steps as a stack of groups under the class choice. A subclass the level
+ *  requires comes first. */
+export function levelUpSections(view: LevelUpView): LevelUpStep[] {
+  const sections = levelUpSteps(view).filter((step) => step.id !== 'class');
+  if (view.plan.subclass?.required !== true) return sections;
+  return [
+    ...sections.filter((step) => step.id === 'subclass'),
+    ...sections.filter((step) => step.id !== 'subclass'),
+  ];
+}
+
+/** The group to show open: the picked one, or a required subclass before
+ *  anything was picked. */
+export function openDropdown(
+  view: LevelUpView,
+  picked: LevelUpStepId | null
+): LevelUpStepId | null {
+  if (picked !== null) return picked;
+  if (view.plan.subclass?.required === true) return 'subclass';
+  return null;
 }
 
 export function levelUpSelection(
@@ -197,6 +271,11 @@ function openSlotCount(plan: LevelUpPlan, grants: GrantSelection): number {
   }).length;
 }
 
+function openIncreaseCount(plan: LevelUpPlan, asi: AsiOrFeatChoice | null): number {
+  if (plan.asi.required && asi === null) return 1;
+  return 0;
+}
+
 function openSlotsText(count: number, t: Translate): string | null {
   if (count === 0) return null;
   return t({ key: 'levelUp.openSlots', values: { count } });
@@ -227,24 +306,27 @@ function reviewRows(
   hpGain: number,
   chosen: SubclassChoice | null,
   t: Translate
-): { label: string; value: string }[] {
-  const rows = [
+): LevelUpRow[] {
+  const rows: LevelUpRow[] = [
     {
       label: t({ key: 'levelUp.class' }),
       value: `${plan.className} ${plan.fromLevel} → ${plan.toLevel}`,
+      step: 'class',
     },
-    { label: t({ key: 'levelUp.hp' }), value: `+${hpGain}` },
+    { label: t({ key: 'levelUp.hp' }), value: `+${hpGain}`, step: 'hp' },
   ];
   if (choices.subclassRef !== null) {
     rows.push({
       label: t({ key: 'levelUp.subclass' }),
       value: chosen?.name ?? choices.subclassRef,
+      step: 'subclass',
     });
   }
   for (const slot of plan.grantSlots) {
     rows.push({
       label: grantKindLabel(slot.kind, t),
       value: pickText(plan, choices.grants, slot, asi, t) ?? t({ key: 'levelUp.slotOpen' }),
+      step: 'grants',
     });
   }
   return rows;

@@ -13,7 +13,7 @@ import {
   togglePrepared,
   type SpellStepInputs,
 } from '@/characters/creationSpells';
-import type { StepResult } from '@/characters/creationStep';
+import { applyStep, type StepResult } from '@/characters/creationStep';
 import { proseSections, type ProseSection } from '@/characters/prose';
 import type { SpellSelection } from '@/characters/spells';
 import type { MessageRef } from '@/i18n/messages';
@@ -92,12 +92,10 @@ export class CharacterCreatorSpells {
   }
 
   private apply(result: StepResult<SpellSelection>): void {
-    if (result === null) return;
-    if ('warning' in result) {
-      this.warning.set(result.warning);
-      return;
-    }
-    this.warning.set(null);
-    this.spellsChanged.emit(result.change);
+    applyStep(
+      result,
+      (warning) => this.warning.set(warning),
+      (change) => this.spellsChanged.emit(change)
+    );
   }
 }

@@ -65,7 +65,11 @@ export function trainingRows(sheet: SheetData, t: Translate): LabelledList[] {
 }
 
 export function canLevelUp(sheet: SheetData): boolean {
-  const level = totalLevel(sheet);
+  return canLevelUpAt(totalLevel(sheet));
+}
+
+/** The same answer for a list row, which holds only the total level. */
+export function canLevelUpAt(level: number): boolean {
   return level > 0 && level < 20;
 }
 

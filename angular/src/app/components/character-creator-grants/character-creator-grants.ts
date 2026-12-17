@@ -2,6 +2,7 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 
 import {
   ASI_CHOICE,
+  asiAbilityLabel,
   asiFeatRef,
   grantRows,
   grantSlotsFor,
@@ -71,10 +72,7 @@ export class CharacterCreatorGrants {
   }
 
   abilityLabel(index: number): string {
-    if (index === 0) {
-      return this.locale.t({ key: 'creation.grants.firstAbility' });
-    }
-    return this.locale.t({ key: 'creation.grants.secondAbility' });
+    return asiAbilityLabel(index, (message) => this.locale.t(message));
   }
 
   asiFeatRef(): string | null {
