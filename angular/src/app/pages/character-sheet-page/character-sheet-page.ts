@@ -210,7 +210,7 @@ import { AppMenu } from '@/components/app-menu/app-menu';
  *  hits or whether a reaction is legal. */
 /** The sheet is one page with one section on screen; the URL names the
  *  section so a reload or the Edit link lands on the same one. */
-export type SheetView = 'overview' | 'actions' | 'spells' | 'inventory' | 'features';
+export type SheetView = 'actions' | 'spells' | 'inventory' | 'features';
 
 interface ViewTab {
   view: SheetView;
@@ -218,14 +218,13 @@ interface ViewTab {
 }
 
 const VIEW_TABS: ViewTab[] = [
-  { view: 'overview', label: 'sheet.tab.overview' },
   { view: 'actions', label: 'sheet.tab.actions' },
   { view: 'spells', label: 'sheet.tab.spells' },
   { view: 'inventory', label: 'sheet.tab.inventory' },
   { view: 'features', label: 'sheet.tab.features' },
 ];
 
-const DEFAULT_VIEW: SheetView = 'overview';
+const DEFAULT_VIEW: SheetView = 'actions';
 
 /** The tumble a roll takes before it settles: 20 ticks of 50 ms, one second. */
 const DESKTOP_SUBTITLE: readonly SubtitlePart[] = ['source', 'activation', 'override', 'attacks'];
@@ -347,6 +346,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   readonly activeView = signal<SheetView>(
     viewOf(this.route.snapshot.queryParamMap.get('view')),
   );
+  readonly settingsOpen = signal(false);
   /** One feature's rules text is open at a time, like a spell row. */
   readonly expandedFeature = signal<string | null>(null);
 
@@ -385,6 +385,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (state === null || state.sheet === null) return [];
     return rollPreferenceRows(state.sheet, state.defaults, this.t);
   });
+  private readonly settingsClose = viewChild('settingsClose', { read: ElementRef<HTMLElement> });
   private readonly rollConfirm = viewChild('rollConfirm', {
     read: ElementRef<HTMLElement>,
   });
@@ -1206,6 +1207,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     inject(DestroyRef).onDestroy(() => this.wideQuery?.removeEventListener('change', follow));
 
     watch(() => this.rollConfirm()?.nativeElement.focus());
+    watch(() => this.settingsClose()?.nativeElement.focus());
     watch(() => this.targetConfirm()?.nativeElement.focus());
     watch(() => this.replaceConfirm()?.nativeElement.focus());
     watch(() => this.saveConfirm()?.nativeElement.focus());

@@ -112,6 +112,14 @@
             {{ locale.t({ key: 'sheet.levelUp' }) }}
           </a>
         }
+        <button
+          matButton="outlined"
+          type="button"
+          class="character-settings"
+          (click)="settingsOpen.set(true)"
+        >
+          {{ locale.t({ key: 'sheet.characterSettings' }) }}
+        </button>
         <a
           matButton="outlined"
           [routerLink]="['/character', uuid()]"
@@ -773,6 +781,47 @@
     </div>
   }
 
+  @if (settingsOpen()) {
+    <div class="info-layer" (click)="settingsOpen.set(false)" (keydown.escape)="settingsOpen.set(false)">
+      <div
+        class="card info-card prompt"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="locale.t({ key: 'sheet.characterSettings' })"
+        (click)="$event.stopPropagation()"
+      >
+        <p class="hint">{{ locale.t({ key: 'sheet.characterSettings' }) }}</p>
+        <h2 class="card-title">{{ locale.t({ key: 'advantage.title' }) }}</h2>
+        <div class="state-grid">
+          @for (row of rollPreferenceRows(); track row.kind) {
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>{{ row.label }}</mat-label>
+              <mat-select
+                [value]="row.value"
+                (selectionChange)="setRollPreference(row.kind, $event.value)"
+              >
+                @for (option of row.options; track option.value) {
+                  <mat-option [value]="option.value">{{ option.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+        </div>
+        <div class="actions">
+          <button
+            #settingsClose
+            matButton="filled"
+            type="button"
+            class="settings-close"
+            (click)="settingsOpen.set(false)"
+          >
+            {{ locale.t({ key: 'sheet.close' }) }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
   @if (pendingTarget(); as cast) {
     <div class="info-layer" (click)="cancelTarget()" (keydown.escape)="cancelTarget()">
       <div
@@ -909,28 +958,7 @@
 
   @if (sheet(); as data) {
     @if (derived(); as computed) {
-      @if (activeView() === 'overview' || (activeView() === 'spells' && !canCast())) {
-        <section class="card">
-          <h2 class="card-title">{{ locale.t({ key: 'advantage.title' }) }}</h2>
-          <div class="state-grid">
-            @for (row of rollPreferenceRows(); track row.kind) {
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-label>{{ row.label }}</mat-label>
-                <mat-select
-                  [value]="row.value"
-                  (selectionChange)="setRollPreference(row.kind, $event.value)"
-                >
-                  @for (option of row.options; track option.value) {
-                    <mat-option [value]="option.value">{{ option.label }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-            }
-          </div>
-        </section>
-      }
-
-      @if (activeView() === 'actions') {
+      @if (activeView() === 'actions' || (activeView() === 'spells' && !canCast())) {
         <section class="card">
           <div class="card-head">
             <h2 class="card-title">{{ locale.t({ key: 'sheet.tab.actions' }) }}</h2>

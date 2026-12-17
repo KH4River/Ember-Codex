@@ -160,11 +160,31 @@ describe('CharacterSheetPage', () => {
     ).map((title) => (title.textContent ?? '').trim());
 
   const show = (
-    view: 'overview' | 'actions' | 'spells' | 'inventory' | 'features',
+    view: 'actions' | 'spells' | 'inventory' | 'features',
   ): void => {
     component.activeView.set(view);
     fixture.detectChanges();
   };
+
+  it('keeps the advantage choices behind character settings, not in a tab', async () => {
+    open();
+    await seed(sheetWith());
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(page.querySelectorAll('.view-tab')).map((tab) => tab.textContent?.trim());
+
+    expect(tabs).not.toContain('Overview');
+    expect(component.activeView()).toBe('actions');
+    expect(cards()).not.toContain('Advantage');
+
+    page.querySelector<HTMLElement>('.character-settings')!.click();
+    fixture.detectChanges();
+    expect(cards()).toContain('Advantage');
+
+    page.querySelector<HTMLElement>('.settings-close')!.click();
+    fixture.detectChanges();
+    expect(cards()).not.toContain('Advantage');
+  });
 
   it('shows one view at a time beside cards that stay put', async () => {
     open();
@@ -172,18 +192,14 @@ describe('CharacterSheetPage', () => {
     fixture.detectChanges();
     const always = ['Saving throws', 'Skills', 'Passives', 'Roll log', 'Conditions'];
 
-    show('overview');
-    expect(cards()).toEqual(expect.arrayContaining(always));
-    expect(cards()).toContain('Advantage');
-
     show('actions');
     expect(cards()).toEqual(expect.arrayContaining([...always, 'Actions']));
     expect(cards()).not.toContain('Advantage');
 
     // This character has no spellcasting class, so the view falls back to the
-    // overview instead of opening an empty Spells tab.
+    // actions instead of opening an empty Spells tab.
     show('spells');
-    expect(cards()).toContain('Advantage');
+    expect(cards()).toContain('Actions');
     expect(cards()).not.toContain('Spells');
 
     show('inventory');
@@ -213,6 +229,7 @@ describe('CharacterSheetPage', () => {
     };
 
     press('2');
+    press('1');
     expect(component.activeView()).toBe('actions');
 
     const rows = element.querySelectorAll('.pane-mid .action-row');
@@ -267,7 +284,7 @@ describe('CharacterSheetPage', () => {
   it('leaves the manual overrides to the edit page, not the sheet', async () => {
     open();
     await seed(sheetWith());
-    show('overview');
+    show('features');
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).not.toContain('Manual overrides');
@@ -381,9 +398,9 @@ describe('CharacterSheetPage', () => {
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
     document.documentElement.scrollTop = 500;
 
-    component.selectView('actions');
+    component.selectView('inventory');
     fixture.detectChanges();
-    expect(component.activeView()).toBe('actions');
+    expect(component.activeView()).toBe('inventory');
     expect(document.documentElement.scrollTop).toBe(0);
 
     component.damageAmount.set(3);
@@ -1791,7 +1808,7 @@ describe('CharacterSheetPage', () => {
       'WIS',
     ]);
 
-    show('overview');
+    show('features');
     const grids = (fixture.nativeElement as HTMLElement).querySelectorAll('.ability-grid');
     expect(grids).toHaveLength(1);
     expect(grids[0].querySelectorAll('.ability')).toHaveLength(6);
@@ -2215,7 +2232,7 @@ describe('CharacterSheetPage', () => {
         },
       }),
     );
-    show('overview');
+    show('features');
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('.death-saves')).not.toBeNull();
 
@@ -2273,7 +2290,7 @@ describe('CharacterSheetPage', () => {
         },
       }),
     );
-    show('overview');
+    show('features');
 
     const element = fixture.nativeElement as HTMLElement;
     const roll = element.querySelector<HTMLButtonElement>('.death-saves .actions button');
@@ -2305,7 +2322,7 @@ describe('CharacterSheetPage', () => {
         },
       }),
     );
-    show('overview');
+    show('features');
 
     const element = fixture.nativeElement as HTMLElement;
     const roll = element.querySelector<HTMLButtonElement>('.death-saves .actions button');
@@ -2659,7 +2676,7 @@ describe('CharacterSheetPage', () => {
         ],
       }),
     );
-    show('overview');
+    show('features');
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Speeds');
@@ -2854,7 +2871,7 @@ describe('CharacterSheetPage', () => {
       expect.arrayContaining(['Herramientas de ladrón', 'Élfico']),
     );
 
-    show('overview');
+    show('features');
     const skillNames = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('.skill-name'),
     ).map((entry) => (entry.textContent ?? '').trim());
@@ -3160,7 +3177,7 @@ describe('CharacterSheetPage', () => {
     await seed(sheetWith({ spells: [orb], actions: [row] }));
     show('spells');
     component.setDamageType(orb, 'fire');
-    show('overview');
+    show('features');
     show('spells');
 
     const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(

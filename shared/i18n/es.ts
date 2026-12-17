@@ -368,6 +368,7 @@ export const ES = {
   'theme.highContrast': 'Alto contraste',
   'sheet.levelUp': 'Subir de nivel',
   'sheet.edit': 'Editar',
+  'sheet.characterSettings': 'Ajustes del personaje',
   'sheet.manual': 'manual',
   'sheet.damage': 'Daño',
   'sheet.heal': 'Curación',

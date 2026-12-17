@@ -368,6 +368,7 @@ export const EN = {
   'theme.highContrast': 'High contrast',
   'sheet.levelUp': 'Level up',
   'sheet.edit': 'Edit',
+  'sheet.characterSettings': 'Character settings',
   'sheet.manual': 'manual',
   'sheet.damage': 'Damage',
   'sheet.heal': 'Heal',
