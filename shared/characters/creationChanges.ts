@@ -133,7 +133,9 @@ export function setClassLevel(index: number, level: number): CreationEdit {
 }
 
 export function setGrants(selection: GrantSelection): CreationEdit {
-  return (character, context) => recalculateHp({ ...character, ...selection }, context);
+  // A feat that left its slot takes what it brought, so everything syncs.
+  return (character, context) =>
+    recalculateHp(syncAll({ ...character, ...selection }, context), context);
 }
 
 export function setSpells(selection: SpellSelection): CreationEdit {
@@ -147,13 +149,13 @@ export function setBackgroundAsi(backgroundAsi: CharacterBackgroundAsi[]): Creat
 
 /** The background step owns only the background's feat. */
 export function setOriginFeats(rows: CharacterOriginFeat[]): CreationEdit {
-  return (character) => ({
-    ...character,
-    originFeats: [
+  return (character, context) => {
+    const originFeats = [
       ...character.originFeats.filter((entry) => entry.origin !== 'background'),
       ...rows,
-    ],
-  });
+    ];
+    return syncAll({ ...character, originFeats }, context);
+  };
 }
 
 export function setFeatureChoices(featureChoices: CharacterFeatureChoice[]): CreationEdit {

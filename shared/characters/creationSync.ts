@@ -44,15 +44,15 @@ export function syncAll(character: Character, sources: CreationSources): Charact
   const contentReady =
     sources.classes.length > 0 &&
     (character.species === '' || sources.speciesDetail?.ref === character.species);
-  let choices = character.featureChoices;
+  // Grants go before the picks: a feat in a slot that closed opens nothing.
+  let next = withSyncedGrants(character, sources);
   if (contentReady) {
-    choices = syncFeatureChoices(choices, featureScopes(sources, character)).choices;
+    const scopes = featureScopes(sources, next);
+    next = { ...next, featureChoices: syncFeatureChoices(next.featureChoices, scopes).choices };
   }
-  let next: Character = { ...character, featureChoices: choices };
   next = withClassSavingThrows(next, sources);
   next = withSyncedProficiencies(next, sources);
   next = withSyncedSpells(next, sources);
-  next = withSyncedGrants(next, sources);
   return projectChoices(next, character.featureChoices, sources);
 }
 
