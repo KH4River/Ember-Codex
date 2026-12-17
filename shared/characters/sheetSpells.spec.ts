@@ -299,7 +299,7 @@ describe('spell row texts', () => {
     const cure = casting([step({ kind: 'heal', dice: '2d8', damageBonus: 3 })]);
     const ward = casting([step({ kind: 'heal', dice: '2d4 + 4', temporary: true })]);
 
-    expect(spellHeal(cure.sheet, cure.wall, 1, english)?.text).toBe('Heal: 2d8+3');
+    expect(spellHeal(cure.sheet, cure.wall, 1, english)?.text).toBe('2d8+3');
     expect(spellHeal(ward.sheet, ward.wall, 1, english)?.text).toBe('Temp HP: 2d4 + 4');
   });
 
@@ -365,11 +365,11 @@ describe('spellExtras', () => {
 
   it('offers damage, pass-through damage and healing again, those the spell has', () => {
     const extras = spellExtras(
-      { ...cells, damage: roll('1d6'), separate: roll('2d6'), heal: roll('Heal: 1d8') },
+      { ...cells, damage: roll('1d6'), separate: roll('2d6'), heal: roll('1d8') },
       english
     );
 
-    expect(extras.map((extra) => extra.text)).toEqual(['1d6', 'Pass through: 2d6', 'Heal: 1d8']);
+    expect(extras.map((extra) => extra.text)).toEqual(['1d6', 'Pass through: 2d6', '1d8']);
     expect(extras.map((extra) => 'again' in extra)).toEqual([false, false, true]);
   });
 

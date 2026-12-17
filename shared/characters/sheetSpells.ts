@@ -291,9 +291,9 @@ export function spellHeal(
   const found = healStepAt(action, spell.level, level);
   if (found === null) return null;
   const dice = withDamageBonus(found.step.dice ?? '', found.step.damageBonus);
-  let key: 'sheet.spell.healing' | 'sheet.spell.tempHp' = 'sheet.spell.healing';
-  if (found.step.temporary) key = 'sheet.spell.tempHp';
-  return { ...found, text: t({ key, values: { dice } }) };
+  let text = dice;
+  if (found.step.temporary) text = t({ key: 'sheet.spell.tempHp', values: { dice } });
+  return { ...found, text };
 }
 
 /** The row's healing rolled again, spending nothing. */

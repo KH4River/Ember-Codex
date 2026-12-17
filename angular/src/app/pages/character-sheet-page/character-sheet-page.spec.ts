@@ -567,7 +567,7 @@ describe('CharacterSheetPage', () => {
       }),
     );
 
-    expect(component.spellRow(cure, 1).heal?.text).toBe('Heal: 2d8+3');
+    expect(component.spellRow(cure, 1).heal?.text).toBe('2d8+3');
     component.flow().spellExtra(component.spellExtras(component.spellRow(cure, 1))[0]);
 
     expect(component.rollDisplay()?.total).toBe(5);

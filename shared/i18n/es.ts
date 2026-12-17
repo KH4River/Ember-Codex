@@ -569,7 +569,6 @@ export const ES = {
   'sheet.column.notes': 'Notas',
   'sheet.spellLevelGroup': 'Nivel {level}',
   'sheet.spell.passThrough': 'Cruzar: {dice}',
-  'sheet.spell.healing': 'Curar: {dice}',
   'sheet.spell.tempHp': 'PG temp.: {dice}',
   'sheet.spell.regained': 'PG recuperados',
   'sheet.spellLevelShort': 'Niv {level}',
