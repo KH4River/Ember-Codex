@@ -500,11 +500,11 @@ async function writeClasses(
   characterId: number,
   resolved: ResolvedCharacter,
 ): Promise<void> {
-  for (const entry of resolved.classes) {
+  for (const [position, entry] of resolved.classes.entries()) {
     await port.run(
-      `INSERT INTO character_class (character_id, class_id, level, subclass_id)
-       VALUES (?, ?, ?, ?)`,
-      [characterId, entry.classId, entry.level, entry.subclassId],
+      `INSERT INTO character_class (character_id, class_id, level, subclass_id, position)
+       VALUES (?, ?, ?, ?, ?)`,
+      [characterId, entry.classId, entry.level, entry.subclassId, position],
     );
   }
 }
@@ -1159,7 +1159,7 @@ async function readClasses(port: DatabasePort, characterId: number): Promise<Cha
        LEFT JOIN subclass sub ON sub.id = cc.subclass_id
        LEFT JOIN source subo ON subo.id = sub.source_id
       WHERE cc.character_id = ?
-      ORDER BY co.slug, cl.slug`,
+      ORDER BY cc.position, co.slug, cl.slug`,
     [characterId],
   );
   return rows.map((row) => ({

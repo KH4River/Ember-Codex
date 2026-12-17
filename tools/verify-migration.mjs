@@ -445,6 +445,10 @@ for (const table of ['spell_damage', 'spell_scaling']) {
 expect('spell damage can name its own save',
   columnsOf('spell_damage').filter((name) => name === 'save_ability_id'), ['save_ability_id']);
 
+// 067 keeps the order the classes were taken: the first one is the starting class.
+expect('a class row records its place',
+  columnsOf('character_class').filter((name) => name === 'position'), ['position']);
+
 // ---- Generalised grant model ----
 ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'fighter', 'Fighter', 10, 'none')`, src);
 const fighter = idOf('class', 'fighter');
