@@ -1334,9 +1334,10 @@ export const EN = {
   'home.eyebrow': 'Offline character creator',
   'home.description':
     'Create a 2024 character. Everything stays on this device.',
-  'home.create': 'Create a character',
-  'home.saved': 'Saved characters',
-  'home.manage': 'Manage packs',
+  'home.play': 'Play',
+  'home.playHint': 'Open a saved character or make a new one.',
+  'home.create': 'Create',
+  'home.createHint': 'Write your own items and content.',
   'list.title': 'Characters',
   'list.subtitle':
     'The characters stored on this device. Open one to edit it, or move it to another database as a JSON file.',
@@ -1355,6 +1356,7 @@ export const EN = {
   'list.keepBothHint':
     'Keeping both writes a new uuid; the stored character stays as it is.',
   'list.sheet': 'Sheet',
+  'list.search': 'Search characters',
   'list.export': 'Export',
   'list.remove': 'Remove',
   'list.confirmRemove': 'Remove {name}?',

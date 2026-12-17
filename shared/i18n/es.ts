@@ -1339,9 +1339,10 @@ export const ES = {
   'home.eyebrow': 'Creador de personajes sin conexión',
   'home.description':
     'Crea un personaje de 2024. Todo se queda en este dispositivo.',
-  'home.create': 'Crear un personaje',
-  'home.saved': 'Personajes guardados',
-  'home.manage': 'Gestionar paquetes',
+  'home.play': 'Jugar',
+  'home.playHint': 'Abre un personaje guardado o crea uno nuevo.',
+  'home.create': 'Crear',
+  'home.createHint': 'Escribe tus propios objetos y contenido.',
   'list.title': 'Personajes',
   'list.subtitle':
     'Los personajes guardados en este dispositivo. Abre uno para editarlo o muévelo a otra base de datos como archivo JSON.',
@@ -1360,6 +1361,7 @@ export const ES = {
   'list.keepBothHint':
     'Conservar ambos escribe un uuid nuevo; el personaje guardado queda como está.',
   'list.sheet': 'Hoja',
+  'list.search': 'Buscar personajes',
   'list.export': 'Exportar',
   'list.remove': 'Eliminar',
   'list.confirmRemove': '¿Eliminar {name}?',

@@ -146,4 +146,33 @@ describe('CharacterListPage', () => {
     expect(page.textContent).toContain('locked');
     expect(page.querySelector('.empty-state')).toBeNull();
   });
+
+  it('previews the picked character and narrows the rows by search', async () => {
+    const { database } = setup();
+    const row = (uuid: string, name: string) => ({
+      uuid,
+      name,
+      level: 1,
+      classes: [{ name: 'Wizard', level: 1 }],
+      species: 'Elf',
+      background: 'Sage',
+    });
+    database.listCharacters.mockResolvedValue([row('a', 'Thia'), row('b', 'Bram')] as never);
+    const fixture = TestBed.createComponent(CharacterListPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    const preview = (): string => page.querySelector('.preview')!.textContent!;
+    expect(preview()).toContain('Thia');
+
+    page.querySelectorAll<HTMLButtonElement>('button.character')[1].click();
+    fixture.detectChanges();
+    expect(preview()).toContain('Bram');
+    expect(page.querySelector('.preview a')!.getAttribute('href')).toBe('/characters/b/sheet');
+
+    fixture.componentInstance.query.set('thi');
+    fixture.detectChanges();
+    expect(page.querySelectorAll('button.character')).toHaveLength(1);
+    expect(preview()).toContain('Thia');
+  });
 });

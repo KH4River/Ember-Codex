@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { CharacterListService } from '@/characters/character-list.service';
 import { lineText, noticeText } from '@/characters/characterList';
 import type { MessageRef } from '@/i18n/messages';
+import { classText, matching } from '@/characters/listRows';
 import type { CharacterSummary } from '@/models/Character';
 import { LocaleService } from '@/locale/locale.service';
 import { AppMenu } from '@/components/app-menu/app-menu';
@@ -35,6 +36,19 @@ export class CharacterListPage {
   readonly busy = computed(() => this.state().busy);
   readonly pendingImport = computed(() => this.state().pendingImport);
   readonly confirmingRemoval = computed(() => this.state().confirmingRemoval);
+
+  readonly classText = classText;
+  readonly query = signal('');
+  readonly shown = computed(() => matching(this.characters() ?? [], this.query()));
+  private readonly picked = signal<string | null>(null);
+  /** The previewed character: the picked one while the search still shows it. */
+  readonly selected = computed(
+    () => this.shown().find(({ uuid }) => uuid === this.picked()) ?? this.shown()[0] ?? null,
+  );
+
+  select(character: CharacterSummary): void {
+    this.picked.set(character.uuid);
+  }
 
   constructor() {
     inject(DestroyRef).onDestroy(this.list.subscribe(() => this.state.set(this.list.state())));

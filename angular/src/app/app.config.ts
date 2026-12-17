@@ -4,7 +4,12 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withHashLocation } from '@angular/router';
+import {
+  provideRouter,
+  withComponentInputBinding,
+  withHashLocation,
+  withInMemoryScrolling,
+} from '@angular/router';
 
 import { LocaleService } from './locale/locale.service';
 
@@ -24,6 +29,11 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => inject(LocaleService).ready()),
     // The packaged app loads index.html from disk with a relative base, so a
     // path URL cannot be reloaded; the hash keeps every route inside the shell.
-    provideRouter(routes, withComponentInputBinding(), withHashLocation()),
+    provideRouter(
+      routes,
+      withComponentInputBinding(),
+      withHashLocation(),
+      withInMemoryScrolling({ anchorScrolling: 'enabled' }),
+    ),
   ],
 };
