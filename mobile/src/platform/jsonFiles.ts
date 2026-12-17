@@ -1,17 +1,17 @@
+import { NativeModules } from 'react-native';
 import {
   errorCodes,
   isErrorWithCode,
   keepLocalCopy,
   pick,
-  saveDocuments,
   types,
 } from '@react-native-documents/picker';
 import { CachesDirectoryPath, readFile, writeFile } from '@dr.pogodin/react-native-fs';
 
 import type { JsonFilesApi, OpenedJson } from '../../../shared/api/JsonFilesApi';
 
-/** The system's file pickers. A file is read from, or written to, a copy in the
- *  cache, since the chosen place is only a content address. */
+/** The system's file picker for reading and share sheet for writing, each
+ *  through a copy in the cache. */
 export const jsonFiles: JsonFilesApi = {
   async openJson(): Promise<OpenedJson | null> {
     try {
@@ -31,21 +31,11 @@ export const jsonFiles: JsonFilesApi = {
     }
   },
 
+  /** A cache file handed to the system share sheet. */
   async saveJson(contents: string, suggestedName: string): Promise<boolean> {
     const path = `${CachesDirectoryPath}/${suggestedName}`;
     await writeFile(path, contents, 'utf8');
-    try {
-      const [saved] = await saveDocuments({
-        sourceUris: [`file://${encodeURI(path)}`],
-        fileName: suggestedName,
-        mimeType: 'application/json',
-      });
-      if (saved.error !== null) throw new Error(saved.error);
-      return true;
-    } catch (error) {
-      if (cancelled(error)) return false;
-      throw error;
-    }
+    return NativeModules.ShareFile.share(path, suggestedName);
   },
 };
 

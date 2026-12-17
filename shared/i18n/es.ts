@@ -343,6 +343,8 @@ export const ES = {
     'Contenido en español: Documento de referencia del sistema 5.2.1 (SRD 5.2.1), © Wizards of the Coast LLC, CC-BY-4.0, traducción oficial al español.',
   'settings.creditsTranslation':
     'Conversión a Markdown usada para el emparejamiento: github.com/alex3rq/dnd-srd-markdown-espanol (CC-BY-4.0).',
+  'settings.creditsFont':
+    'Iconos: Material Symbols de Google, con licencia Apache License 2.0.',
   'locale.en': 'English',
   'locale.es': 'Español',
   'scheme.dark': 'Negro',

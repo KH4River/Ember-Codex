@@ -37,6 +37,9 @@ export function Credits() {
       <View style={card}>
         <Text style={{ color: palette.text }}>{t('settings.creditsTranslation')}</Text>
       </View>
+      <View style={card}>
+        <Text style={{ color: palette.text }}>{t('settings.creditsFont')}</Text>
+      </View>
     </ScrollView>
   );
 }

@@ -163,8 +163,8 @@ export function createDatabaseApi(
       return exporting(exportBundle);
     },
 
-    async restoreBundle(contents, locale) {
-      return restoreBundle(await writer(), contents, locale);
+    async restoreBundle(contents, locale, onProgress) {
+      return restoreBundle(await writer(), contents, locale, onProgress);
     },
 
     async listOrigins() {
