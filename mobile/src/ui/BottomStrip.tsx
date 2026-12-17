@@ -10,7 +10,8 @@ import { BottomSheet } from './Sheet';
 const PLACES = [
   { screen: 'hub', label: 'mobile.hub', icon: 'home' },
   { screen: 'characters', label: 'nav.characters', icon: 'groups' },
-  { screen: 'library', label: 'packs.title', icon: 'library_books' },
+  { screen: 'library', label: 'nav.library', icon: 'library_books' },
+  { screen: 'items', label: 'homebrew.items', icon: 'construction' },
   { screen: 'settings', label: 'settings.title', icon: 'settings' },
 ] as const;
 

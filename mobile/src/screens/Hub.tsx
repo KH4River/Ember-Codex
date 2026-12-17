@@ -5,7 +5,8 @@ import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 
 const SMALL = [
-  { screen: 'library', label: 'packs.title', icon: 'library_books' },
+  { screen: 'library', label: 'nav.library', icon: 'library_books' },
+  { screen: 'items', label: 'homebrew.items', icon: 'construction' },
   { screen: 'settings', label: 'settings.title', icon: 'settings' },
 ] as const;
 

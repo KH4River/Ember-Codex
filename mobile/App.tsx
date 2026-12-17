@@ -20,6 +20,7 @@ import { MeasureScreen } from './src/dev/MeasureScreen';
 import { back, open, type Place } from './src/navigation/stack';
 import { Characters } from './src/screens/Characters';
 import { Hub } from './src/screens/Hub';
+import { Items } from './src/screens/Items';
 import { Library } from './src/screens/Library';
 import { Settings, type SettingsChange } from './src/screens/Settings';
 import { Sheet } from './src/screens/Sheet';
@@ -197,8 +198,7 @@ function Screens({
     <>
       <View style={styles.content}>
         {current.name === 'settings' && <Settings settings={settings} change={change} />}
-        {current.name === 'library' && <Library />}
-        {current.name !== 'settings' && current.name !== 'library' && (
+        {current.name !== 'settings' && (
           <Content screen={current.name} go={go} bootSeconds={bootSeconds} adopt={adopt} />
         )}
       </View>
@@ -213,13 +213,19 @@ function Content({
   bootSeconds,
   adopt,
 }: {
-  screen: 'hub' | 'characters' | 'measure';
+  screen: 'hub' | 'characters' | 'library' | 'items' | 'measure';
   adopt: () => Promise<void>;
   go: (place: Place) => void;
   bootSeconds: number;
 }) {
   if (screen === 'characters') {
     return <Characters open={(uuid) => go({ name: 'sheet', uuid })} adopt={adopt} />;
+  }
+  if (screen === 'library') {
+    return <Library />;
+  }
+  if (screen === 'items') {
+    return <Items />;
   }
   if (screen === 'measure') {
     // The measurement screen is a throwaway drawn in the platform's own colours.
