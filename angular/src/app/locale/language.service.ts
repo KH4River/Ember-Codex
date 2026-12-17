@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 
 import type { Locale } from '@/i18n/messages';
+import { switchLanguage } from '@/i18n/switchLanguage';
 import { DatabaseService } from '@/shell/database.service';
 
 import { LocaleService } from './locale.service';
@@ -36,10 +37,7 @@ export class LanguageService {
   async switchTo(locale: Locale): Promise<void> {
     try {
       await this.ui.setLocale(locale);
-      await this.database.setUiLocale(locale);
-      // The bundled SRD follows the interface language; the first switch in a
-      // session re-imports the pack, later ones are a row read.
-      await this.database.applyContentLanguage(locale);
+      await switchLanguage(this.database, locale);
     } catch (error) {
       // A catalogue that will not load leaves the current language; a failed
       // mirror leaves the interface switched. Both are logged, not shown.
