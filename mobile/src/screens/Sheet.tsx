@@ -34,6 +34,7 @@ import { FeaturesView } from '../sheet/FeaturesView';
 import { InventoryView } from '../sheet/InventoryView';
 import { OverviewView } from '../sheet/OverviewView';
 import { RestSheet } from '../sheet/RestSheet';
+import { CoinSheet } from '../sheet/CoinSheet';
 import type { RollPreferences } from '../../../shared/models/Advantage';
 import { BottomStrip } from '../ui/BottomStrip';
 import { LoadingBar } from '../ui/LoadingBar';
@@ -95,6 +96,7 @@ function useSheet(uuid: string) {
 type Prompt =
   | 'hp'
   | 'status'
+  | 'coins'
   | { rest: 'short' | 'long' }
   | SheetInfo
   | { cast: SpellCast; level: number }
@@ -221,7 +223,12 @@ function Loaded({
                 <OverviewView sheet={sheet} store={store} flow={flow} defaults={defaults} />
               )}
               {view === 'inventory' && (
-                <InventoryView sheet={sheet} store={store} showInfo={setPrompt} />
+                <InventoryView
+                  sheet={sheet}
+                  store={store}
+                  showInfo={setPrompt}
+                  openCoins={() => setPrompt('coins')}
+                />
               )}
             </ScrollView>
           ))}
@@ -234,6 +241,9 @@ function Loaded({
         {rolling !== null && <PromptSheet prompt={rolling} cancel={flow.cancel} />}
         {rolling === null && prompt === 'hp' && <HpSheet store={store} flow={flow} close={close} />}
         {rolling === null && prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
+        {rolling === null && prompt === 'coins' && (
+          <CoinSheet sheet={sheet} store={store} close={close} />
+        )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'rest' in prompt && (
           <RestSheet rest={prompt.rest} sheet={sheet} flow={flow} close={close} />
         )}

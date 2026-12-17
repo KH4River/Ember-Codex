@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { textInfo, type SheetInfo } from '../../../shared/characters/sheetInfo';
 import {
@@ -21,6 +21,7 @@ interface Props {
   sheet: SheetData;
   store: SheetStore;
   showInfo: (info: SheetInfo) => void;
+  openCoins: () => void;
 }
 
 /** What the character has on and what it carries. */
@@ -37,7 +38,11 @@ export function InventoryView(props: Props) {
           label={t('mobile.carriedWeight')}
           value={t('sheet.pounds', { value: carriedWeight(entries) })}
         />
-        <Tile label={t('mobile.coins')} value={coinText(props.sheet.character.goldCp, translate)} />
+        <Tile
+          label={t('mobile.coins')}
+          value={coinText(props.sheet.character.goldCp, translate)}
+          press={props.openCoins}
+        />
       </View>
       {entries.length === 0 && <Text style={{ color: palette.muted }}>{t('mobile.noItems')}</Text>}
       {worn.length > 0 && (
@@ -58,13 +63,18 @@ export function InventoryView(props: Props) {
   );
 }
 
-function Tile({ label, value }: { label: string; value: string }) {
+function Tile({ label, value, press }: { label: string; value: string; press?: () => void }) {
   const { palette } = useAppearance();
   return (
-    <View style={[styles.tile, { backgroundColor: palette.raised, borderColor: palette.line }]}>
+    <Pressable
+      accessibilityRole={press && 'button'}
+      disabled={press === undefined}
+      style={[styles.tile, { backgroundColor: palette.raised, borderColor: palette.line }]}
+      onPress={press}
+    >
       <Text style={[styles.label, { color: palette.muted }]}>{label}</Text>
       <Text style={[styles.value, { color: palette.text }]}>{value}</Text>
-    </View>
+    </Pressable>
   );
 }
 

@@ -1,3 +1,5 @@
+import { COIN_KINDS } from '../../characters/coins';
+import type { CoinKind, Coins } from '../../models/Character';
 import type { AdvantagePreference, RollKind, RollPreferences } from '../../models/Advantage';
 import type { DatabasePort } from '../DatabasePort';
 import type {
@@ -205,6 +207,7 @@ export async function writeCharacterRoot(
     character.identity.bonds,
     character.identity.flaws,
     character.goldCp,
+    ...COIN_KINDS.map((kind) => character.coins?.[kind] ?? 0),
   ];
 
   if (existingId !== undefined) {
@@ -216,6 +219,7 @@ export async function writeCharacterRoot(
               inspiration = ?, short_rest_count = ?, long_rest_count = ?,
               alignment = ?, appearance = ?, backstory = ?, personality_traits = ?,
               ideals = ?, bonds = ?, flaws = ?, gold_cp = ?,
+              coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
         WHERE id = ?`,
       [...values, existingId],
@@ -229,8 +233,9 @@ export async function writeCharacterRoot(
         species_id, variant_id, background_id,
         experience_points, hp_max, hp_current, hp_temp,
         inspiration, short_rest_count, long_rest_count,
-        alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
+        coin_pp, coin_gp, coin_ep, coin_sp, coin_cp)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [character.uuid, ...values],
   );
   const created = await findCharacterId(port, character.uuid);
@@ -774,6 +779,11 @@ interface CharacterRootRow {
   bonds: string | null;
   flaws: string | null;
   gold_cp: number;
+  coin_pp: number;
+  coin_gp: number;
+  coin_ep: number;
+  coin_sp: number;
+  coin_cp: number;
 }
 
 export async function loadCharacter(
@@ -785,7 +795,8 @@ export async function loadCharacter(
             species_id, variant_id, background_id, experience_points,
             hp_max, hp_current, hp_temp, inspiration,
             short_rest_count, long_rest_count,
-            alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp
+            alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
+            coin_pp, coin_gp, coin_ep, coin_sp, coin_cp
        FROM player_character WHERE uuid = ?`,
     [uuid],
   );
@@ -830,6 +841,7 @@ export async function loadCharacter(
     cantrips: await readCantrips(port, id),
     items: await readItems(port, id),
     goldCp: root.gold_cp,
+    ...readCoins(root),
     startingOptions: await readStartingOptions(port, id),
     purchases: await readPurchases(port, id),
     conditions: await readConditions(port, id),
@@ -1582,4 +1594,11 @@ async function readSpellSlotSpends(
     shortRestGeneration: row.short_rest_generation,
     longRestGeneration: row.long_rest_generation,
   }));
+}
+
+/** Nothing for a character whose coins were never counted. */
+function readCoins(root: Record<`coin_${CoinKind}`, number>): { coins?: Coins } {
+  if (COIN_KINDS.every((kind) => root[`coin_${kind}`] === 0)) return {};
+  const coins = Object.fromEntries(COIN_KINDS.map((kind) => [kind, root[`coin_${kind}`]]));
+  return { coins: coins as Coins };
 }

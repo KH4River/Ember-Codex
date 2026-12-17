@@ -97,6 +97,7 @@ export interface ResolvedCharacter {
   cantrips: { spellId: number; classId: number }[];
   items: { itemId: number; quantity: number; equipped: boolean; attuned: boolean }[];
   goldCp: number;
+  coins?: Character['coins'];
   startingOptions: { optionId: number }[];
   purchases: { itemId: number; quantity: number; costCp: number }[];
   conditions: { conditionId: number; remainingRounds: number | null; severity: number }[];
@@ -313,6 +314,7 @@ async function resolveAll(
     cantrips: await cantrips(resolver, character),
     items: await items(resolver, character),
     goldCp: character.goldCp,
+    coins: character.coins,
     startingOptions: await startingOptions(resolver, character),
     purchases: await purchases(resolver, character),
     conditions: await conditions(resolver, character),

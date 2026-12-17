@@ -119,6 +119,8 @@ function combatSave(overrides: Partial<SheetCombatSave> = {}): SheetCombatSave {
     inspiration: true,
     rests: { short: 2, long: 1 },
     items: [],
+    goldCp: 250,
+    coins: { pp: 0, gp: 2, ep: 1, sp: 0, cp: 0 },
     resources: [],
     activeEffects: [],
     concentration: null,
@@ -189,6 +191,14 @@ describe('sheet repository', () => {
 
   afterEach(async () => {
     await port.close();
+  });
+
+  it('stores the coins with the rest of the sheet', async () => {
+    await saveCharacter(port, characterFixture);
+    await saveCombatState(port, characterFixture.uuid, combatSave());
+    const sheet = await loadSheet(port, characterFixture.uuid);
+    expect(sheet?.character.goldCp).toBe(250);
+    expect(sheet?.character.coins).toEqual({ pp: 0, gp: 2, ep: 1, sp: 0, cp: 0 });
   });
 
   it('reads the combined casting pool at the class level reached', async () => {

@@ -842,6 +842,8 @@ export interface SheetCombatSave {
   rests: Character['rests'];
   /** The carried rows, replaced as a set: the sheet's AC reads them. */
   items: Character['items'];
+  goldCp: number;
+  coins?: Character['coins'];
   resources: CharacterResource[];
   activeEffects: ActiveEffect[];
   concentration: ConcentrationState | null;
