@@ -31,6 +31,7 @@ import {
   spellTags,
   spellUses,
   spendMetamagic,
+  ritualPlay,
 } from './sheetSpells';
 
 const english = (message: MessageRef): string => translate(EN, message);
@@ -364,5 +365,33 @@ describe('spendMetamagic', () => {
 
     expect(next.resources[0].spent).toBe(0);
     expect(next.rollLog).toHaveLength(1);
+  });
+});
+
+describe('ritualPlay', () => {
+  const rite = { ...bolt, ritual: true };
+  const paid = (entry: SheetSpellContent): SheetData =>
+    caster({
+      spells: [entry],
+      actions: [
+        {
+          ...cast(entry, 'spellcasting'),
+          steps: [step({ kind: 'note' })],
+          costs: [{ kind: 'spell_slot', level: 1, amount: 1 } as never],
+        },
+      ],
+    });
+  const ritualOf = (sheet: SheetData) => ritualPlay(spellCastFor(sheet, sheet.actions[0])!);
+
+  it('casts a ritual spell and spends nothing', () => {
+    expect(ritualOf(paid(rite))?.action.costs).toEqual([]);
+  });
+
+  it('is not offered without the Ritual tag', () => {
+    expect(ritualOf(paid(bolt))).toBeNull();
+  });
+
+  it('is not offered when casting costs nothing anyway', () => {
+    expect(ritualOf(caster({ spells: [rite], actions: [cast(rite, 'spellcasting')] }))).toBeNull();
   });
 });

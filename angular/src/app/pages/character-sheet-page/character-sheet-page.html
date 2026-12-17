@@ -1134,6 +1134,16 @@
                           >
                             {{ locale.t({ key: 'sheet.cast' }) }}
                           </button>
+                          @if (cells.ritual; as ritual) {
+                            <button
+                              type="button"
+                              class="filter-chip ritual-chip"
+                              [disabled]="isDown()"
+                              (click)="castRitual(ritual)"
+                            >
+                              {{ locale.t({ key: 'sheet.ritual' }) }}
+                            </button>
+                          }
                           @if (metamagicsFor(row.spell).length > 0) {
                             <button
                               type="button"

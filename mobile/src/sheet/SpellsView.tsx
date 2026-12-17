@@ -17,11 +17,13 @@ import type { SheetStore } from '../../../shared/characters/sheetStore';
 import {
   attackDamage,
   noSlots,
+  ritualPlay,
   spellList,
   spellTags,
   type SpellListRow,
   type SpellSection,
 } from '../../../shared/characters/sheetSpells';
+import type { PlayStep } from '../../../shared/characters/sheetPlay';
 
 /** The open level of each character's list, kept until the app closes. */
 const openLevels = new Map<string, number | null>();
@@ -161,7 +163,11 @@ function SpellRow({
   const parts = [spell.castingTime, ...spellTags(spell, translate)];
   if (empty) parts.push(t('mobile.noSlots'));
   let damage = null;
-  if (cast !== null) damage = attackDamage(cast, level);
+  let ritual: PlayStep | null = null;
+  if (cast !== null) {
+    damage = attackDamage(cast, level);
+    ritual = ritualPlay(cast);
+  }
   return (
     <View style={[styles.row, { borderColor: palette.line }]}>
       <Pressable
@@ -189,6 +195,15 @@ function SpellRow({
             label={t('mobile.castNamed', { name: spell.name })}
             disabled={down || empty}
             onPress={() => openCast(cast, level)}
+          />
+        )}
+        {ritual !== null && (
+          <Button
+            tone="outlined"
+            text={t('sheet.ritual')}
+            label={`${t('sheet.ritual')}: ${spell.name}`}
+            disabled={down}
+            onPress={() => flow.start(ritual)}
           />
         )}
       </View>

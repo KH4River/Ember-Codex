@@ -1051,6 +1051,60 @@ describe('CharacterSheetPage', () => {
     ).toBe(1);
   });
 
+  it('casts a ritual spell without a slot, even with every slot spent', async () => {
+    open();
+    const cost = {
+      kind: 'spell_slot' as const,
+      label: text('Slot 1'),
+      resource: null,
+      level: 1,
+      amount: 1,
+      pool: 'spellcasting' as const,
+    };
+    await seed(
+      sheetWith({
+        spells: [
+          spell({ ref: 'test/alarm', name: 'Alarm', level: 1, classRef: 'test/mage', ritual: true }),
+        ],
+        actions: [
+          action({
+            ref: 'spell:test/alarm:test/mage',
+            name: text('Alarm'),
+            source: 'spell',
+            group: 'magic',
+            ownerKind: 'spell',
+            owner: 'test/alarm',
+            slotLevel: 1,
+            slotPool: 'spellcasting',
+            costs: [cost],
+            steps: [step({ kind: 'note', label: text('Ward') })],
+          }),
+        ],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 1 }],
+        spellSlots: [
+          {
+            pool: 'spellcasting',
+            slotLevel: 1,
+            spent: 1,
+            shortRestGeneration: 0,
+            longRestGeneration: 0,
+          },
+        ],
+      }),
+    );
+    show('spells');
+
+    const element = fixture.nativeElement as HTMLElement;
+    const button = element.querySelector<HTMLButtonElement>('.ritual-chip');
+    expect(button?.disabled).toBe(false);
+
+    button?.click();
+    fixture.detectChanges();
+
+    expect(component.sheet()?.spellSlots[0].spent).toBe(1);
+    expect(component.sheet()?.rollLog).toHaveLength(1);
+  });
+
   it('keeps the chosen damage type on the Actions damage button, and names it', async () => {
     open();
     const hit = step({ damage: [{ dice: '3d8', type: 'acid' }] });
