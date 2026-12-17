@@ -17,6 +17,7 @@ import {
   setClass,
   setClassLevel,
   setFeatureChoices,
+  setGrants,
   setOriginFeats,
   type CreationEdit,
 } from './creationChanges';
@@ -495,5 +496,169 @@ describe('hit points', () => {
     const start = { ...of(fighter), hp: { max: 7, current: 3, temp: 0 } };
     const next = run(start, context([fighter], { isNew: false }), setClassLevel(0, 5));
     expect(next.hp).toEqual(start.hp);
+  });
+});
+
+describe('replacing a feat takes everything it brought', () => {
+  const content = {
+    ...emptyContent(),
+    feats: [
+      {
+        ref: 'test/skilled',
+        name: 'Skilled',
+        description: '',
+        choices: [
+          choiceOf('skill', 'skill'),
+          choiceOf('tool', 'tool'),
+          choiceOf('language', 'language'),
+          choiceOf('invocation', 'invocation'),
+          choiceOf('feat', 'origin_feat'),
+        ],
+      },
+    ],
+    backgrounds: [
+      { ref: 'test/soldier', features: [], skills: [], tools: [], toolChoice: null },
+      { ref: 'test/sage', features: [], skills: [], tools: [], toolChoice: null },
+    ],
+  } as unknown as CreationContext['content'];
+  const improving = {
+    ...fighter,
+    grantSlots: [{ level: 4, kind: 'asi_or_feat', opens: 1 }],
+  } as ClassChoice;
+  const sources = context([fighter, improving, wizard], { content });
+  const picks = (
+    [
+      ['skill', { skill: 'test/history' }],
+      ['tool', { tool: 'test/lute' }],
+      ['language', { language: 'test/elvish' }],
+      ['invocation', { invocation: 'test/blast' }],
+      ['feat', { feat: 'test/tough' }],
+    ] as const
+  ).map(([choiceKey, payload]) => ({ feature: 'test/skilled', choiceKey, pickNo: 1, payload }));
+  const slot = {
+    class: improving.ref,
+    level: 4,
+    kind: 'asi_or_feat',
+    pickNo: 1,
+    feat: 'test/skilled',
+    item: null,
+  };
+
+  function expectNothingLeft(next: Character): void {
+    expect(next.featureChoices).toEqual([]);
+    expect(next.skills).toEqual([]);
+    expect(next.tools).toEqual([]);
+    expect(next.languages).toEqual([]);
+    expect(next.invocations).toEqual([]);
+    expect(next.originFeats.map((entry) => entry.feat)).not.toContain('test/tough');
+  }
+
+  function withPicks(start: Character): Character {
+    const next = run(start, sources, setFeatureChoices(picks));
+    expect(next.skills).toHaveLength(1);
+    expect(next.tools).toHaveLength(1);
+    expect(next.languages).toHaveLength(1);
+    expect(next.invocations).toHaveLength(1);
+    expect(next.originFeats.map((entry) => entry.feat)).toContain('test/tough');
+    return next;
+  }
+
+  const fromBackground = () =>
+    withPicks(
+      character({
+        background: 'test/soldier',
+        originFeats: [{ feat: 'test/skilled', origin: 'background' }],
+      })
+    );
+  const fromSlot = () =>
+    withPicks({
+      ...character(),
+      classes: [{ class: improving.ref, level: 4, subclass: null }],
+      grantPicks: [slot],
+    } as Character);
+
+  it('when the background step picks another feat', () => {
+    const next = run(
+      fromBackground(),
+      sources,
+      setOriginFeats([{ feat: 'test/alert', origin: 'background' }])
+    );
+    expectNothingLeft(next);
+    expect(next.originFeats).toEqual([{ feat: 'test/alert', origin: 'background' }]);
+  });
+
+  it('when the background changes', () => {
+    expectNothingLeft(run(fromBackground(), sources, setBackground('test/sage')));
+  });
+
+  it('when the slot takes another feat', () => {
+    const next = run(
+      fromSlot(),
+      sources,
+      setGrants({ grantPicks: [{ ...slot, feat: 'test/alert' }], asiBonuses: [] } as never)
+    );
+    expectNothingLeft(next);
+  });
+
+  it('when the level drops below the slot', () => {
+    expectNothingLeft(run(fromSlot(), sources, setClassLevel(0, 3)));
+  });
+
+  it('when the class goes', () => {
+    expectNothingLeft(run(fromSlot(), sources, removeClass(0)));
+  });
+
+  it('when the class changes', () => {
+    expectNothingLeft(run(fromSlot(), sources, setClass(0, wizard.ref)));
+  });
+});
+
+describe('the starting package of a class that stops being first', () => {
+  const kit = (ref: string, owner: string, ownerKind: string, item: string, gold: number) => ({
+    ref,
+    name: ref,
+    owner,
+    ownerKind,
+    entries: [
+      { entryNo: 1, kind: 'item', item, quantity: 1, moneyCp: null, from: [] },
+      { entryNo: 2, kind: 'money', item: null, quantity: null, moneyCp: gold, from: [] },
+    ],
+  });
+  const content = {
+    ...emptyContent(),
+    startingEquipment: [
+      kit('test/fighter-a', fighter.ref, 'class', 'test/sword', 500),
+      kit('test/soldier-a', 'test/soldier', 'background', 'test/sack', 300),
+    ],
+  } as unknown as CreationContext['content'];
+  const sources = context([fighter, wizard, rogue], { content });
+  const carried = (item: string) => ({ item, quantity: 1, equipped: false, attuned: false });
+  const start = () => ({
+    ...of(fighter, rogue),
+    background: 'test/soldier',
+    items: [carried('test/sword'), carried('test/sack'), carried('test/own')],
+    goldCp: 800,
+    startingOptions: ['test/fighter-a', 'test/soldier-a'],
+  });
+
+  function expectKitGone(next: Character): void {
+    expect(next.items.map((entry) => entry.item)).toEqual(['test/sack', 'test/own']);
+    expect(next.goldCp).toBe(300);
+    expect(next.startingOptions).toEqual(['test/soldier-a']);
+  }
+
+  it('leaves with its gold when the class changes', () => {
+    expectKitGone(run(start(), sources, setClass(0, wizard.ref)));
+  });
+
+  it('leaves when the first class is removed', () => {
+    expectKitGone(run(start(), sources, removeClass(0)));
+  });
+
+  it('stays when a later class goes', () => {
+    const next = run(start(), sources, removeClass(1));
+
+    expect(next.items).toEqual(start().items);
+    expect(next.goldCp).toBe(800);
   });
 });

@@ -84,6 +84,21 @@ describe('ability score methods', () => {
       'ability scores no higher than 20',
     ]);
   });
+
+  it('rejects an ability score improvement that carries a score above 20', () => {
+    const capped: Character = {
+      ...characterFixture,
+      abilities: characterFixture.abilities.map((entry) =>
+        entry.ability === 'STR' ? { ...entry, base: 19 } : entry,
+      ),
+      backgroundAsi: [],
+      asiBonuses: [{ class: 'test/fighter', level: 4, pickNo: 1, ability: 'STR', bonus: 2 }],
+    };
+
+    expect(abilityScoreProblems(capped, 'manual')).toEqual([
+      'ability scores no higher than 20',
+    ]);
+  });
 });
 
 /** A source that returns the given die faces in order, so a roll is a known

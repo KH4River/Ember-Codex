@@ -505,11 +505,11 @@ async function writeClasses(
   characterId: number,
   resolved: ResolvedCharacter,
 ): Promise<void> {
-  for (const entry of resolved.classes) {
+  for (const [position, entry] of resolved.classes.entries()) {
     await port.run(
-      `INSERT INTO character_class (character_id, class_id, level, subclass_id)
-       VALUES (?, ?, ?, ?)`,
-      [characterId, entry.classId, entry.level, entry.subclassId],
+      `INSERT INTO character_class (character_id, class_id, level, subclass_id, position)
+       VALUES (?, ?, ?, ?, ?)`,
+      [characterId, entry.classId, entry.level, entry.subclassId, position],
     );
   }
 }
@@ -980,6 +980,7 @@ async function readFeatureChoices(
     invocation_owner: string | null;
     value_text: string | null;
     ability_bonus: number | null;
+    ability_max: number | null;
   }>(
     `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
             c.choice_key, c.pick_no,
@@ -991,7 +992,7 @@ async function readFeatureChoices(
             ab.code AS ability_code,
             of.slug AS option_feature_slug, ofo.slug AS option_feature_owner,
             inv.slug AS invocation_slug, invo.slug AS invocation_owner,
-            c.value_text, fc.ability_bonus
+            c.value_text, fc.ability_bonus, fc.ability_max
        FROM character_feature_choice c
        JOIN feature f ON f.id = c.feature_id
        LEFT JOIN source fo ON fo.id = f.source_id
@@ -1038,6 +1039,7 @@ async function readFeatureChoices(
     invocation_owner: string | null;
     value_text: string | null;
     ability_bonus: number | null;
+    ability_max: number | null;
   }>(
     `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
             c.choice_key, c.pick_no,
@@ -1049,7 +1051,7 @@ async function readFeatureChoices(
             ab.code AS ability_code,
             of.slug AS option_feature_slug, ofo.slug AS option_feature_owner,
             inv.slug AS invocation_slug, invo.slug AS invocation_owner,
-            c.value_text, fc.ability_bonus
+            c.value_text, fc.ability_bonus, fc.ability_max
        FROM character_feat_choice c
        JOIN feat f ON f.id = c.feat_id
        LEFT JOIN source fo ON fo.id = f.source_id
@@ -1080,6 +1082,7 @@ async function readFeatureChoices(
     pickNo: row.pick_no,
     payload: readChoicePayload(row),
     ...(row.ability_bonus === null ? {} : { bonus: row.ability_bonus }),
+    ...(row.ability_max === null ? {} : { bonusMax: row.ability_max }),
   }));
 }
 
@@ -1171,7 +1174,7 @@ async function readClasses(port: DatabasePort, characterId: number): Promise<Cha
        LEFT JOIN subclass sub ON sub.id = cc.subclass_id
        LEFT JOIN source subo ON subo.id = sub.source_id
       WHERE cc.character_id = ?
-      ORDER BY co.slug, cl.slug`,
+      ORDER BY cc.position, co.slug, cl.slug`,
     [characterId],
   );
   return rows.map((row) => ({

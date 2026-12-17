@@ -342,6 +342,8 @@ export interface ActionStep {
   concentration: boolean;
   resource: Ref | null;
   amount: number | null;
+  /** The skill a `check` step names, whose training the roll adds. */
+  skill?: Ref | null;
   /** A `regain` step's term, when it is not a constant. */
   amountKind?: PackStepAmountKind | null;
   amountAbility?: AbilityCode | null;

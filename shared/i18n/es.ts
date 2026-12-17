@@ -843,6 +843,8 @@ export const ES = {
   'problem.levelUp.featNotLegal': '"{feat}" no es una dote válida en {where}',
   'problem.levelUp.asiShape':
     'aumenta una característica en 2 o dos características en 1 en {where}',
+  'problem.levelUp.asiCap':
+    'una característica no puede aumentar por encima de {max} en {where}',
   'problem.levelUp.asiDistinct':
     'usa una característica distinta para cada bonificador en {where}',
   'problem.levelUp.masteryWeapon':

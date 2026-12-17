@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { Character, ClassChoice, ClassOptions } from '../models/Character';
+import { grantSlotsFor, pickAsiChoice, pickAsiMode } from './creationGrants';
 import { emptyCharacter } from './emptyCharacter';
 import { createLevelUpStore, type LevelUpApi } from './levelUpStore';
 
@@ -150,5 +151,63 @@ describe('levelUpStore', () => {
     store.review();
 
     expect(store.state().reviewing).toBe(false);
+  });
+});
+
+describe('replacing the feat chosen at level up', () => {
+  const improving = {
+    ...fighter,
+    grantSlots: [{ level: 2, kind: 'asi_or_feat', opens: 1 }],
+  } as unknown as ClassChoice;
+  const [slot] = grantSlotsFor(improving, 2);
+
+  async function levelled() {
+    const api = fakeApi();
+    api.listClasses.mockResolvedValue([improving, rogue]);
+    const alert = { ref: 'test/alert', name: 'Alert', category: 'general', prerequisites: [] };
+    api.listClassOptions.mockResolvedValue({
+      feats: [alert],
+      spells: [],
+      weapons: [],
+      invocations: [],
+    } as unknown as ClassOptions);
+    const { store } = await opened(api);
+    const inputs = () => ({
+      classChoice: improving,
+      level: 2,
+      picks: store.state().choices.grants.grantPicks,
+      asiBonuses: store.state().choices.grants.asiBonuses,
+      options: { feats: [], spells: [], weapons: [], invocations: [] } as ClassOptions,
+    });
+    const saved = async () => {
+      store.review();
+      await store.confirm();
+      return api.save.mock.calls[0][0];
+    };
+    return { store, inputs, saved };
+  }
+
+  it('takes the increase back when a feat replaces it', async () => {
+    const { store, inputs, saved } = await levelled();
+    store.setGrants(pickAsiMode(inputs(), slot, 'plus-two'));
+    store.setGrants(pickAsiChoice(inputs(), slot, 'test/alert'));
+    store.setHpRoll('6');
+
+    const next = await saved();
+
+    expect(next.grantPicks.map((pick) => pick.feat)).toEqual(['test/alert']);
+    expect(next.asiBonuses).toEqual([]);
+  });
+
+  it('takes the feat back when the increase replaces it', async () => {
+    const { store, inputs, saved } = await levelled();
+    store.setGrants(pickAsiChoice(inputs(), slot, 'test/alert'));
+    store.setGrants(pickAsiMode(inputs(), slot, 'plus-two'));
+    store.setHpRoll('6');
+
+    const next = await saved();
+
+    expect(next.grantPicks.map((pick) => pick.feat)).toEqual([null]);
+    expect(next.asiBonuses.map((entry) => entry.bonus)).toEqual([2]);
   });
 });

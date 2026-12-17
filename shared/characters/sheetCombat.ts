@@ -259,6 +259,13 @@ export function applyCost(sheet: SheetData, cost: ActionCost): SheetData {
   return sheet;
 }
 
+function withPoolStep(sheet: SheetData, step: ActionStep): SheetData {
+  if (step.kind !== 'spend' && step.kind !== 'regain') return sheet;
+  if (step.resource === null) return sheet;
+  const amount = step.amount ?? 1;
+  return adjustResource(sheet, step.resource, step.kind === 'spend' ? amount : -amount);
+}
+
 /** A roll also spends the action's costs and starts the effect its step
  *  declares; a spell cast also starts the effects its other steps declare.
  *  The app warns (the log says what happened) but never blocks. */
@@ -274,10 +281,7 @@ export function applyAction(
 ): SheetData {
   let next: SheetData = { ...sheet, rollLog: appendLogs(sheet.rollLog, entries, now) };
   for (const cost of action.costs) next = applyCost(next, cost);
-  if ((step.kind === 'spend' || step.kind === 'regain') && step.resource !== null) {
-    const amount = step.amount ?? 1;
-    next = adjustResource(next, step.resource, step.kind === 'spend' ? amount : -amount);
-  }
+  for (const each of [step, ...effects]) next = withPoolStep(next, each);
   if (step.kind === 'attack' && action.ammunition !== undefined && action.ammunition !== null) {
     next = spendAmmunition(next, action.ammunition);
   }

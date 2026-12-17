@@ -841,6 +841,7 @@ export const EN = {
   'problem.levelUp.asiRequired': 'choose an ability score improvement or a feat at {where}',
   'problem.levelUp.featNotLegal': '"{feat}" is not a legal feat at {where}',
   'problem.levelUp.asiShape': 'increase one ability by 2 or two abilities by 1 at {where}',
+  'problem.levelUp.asiCap': 'an ability score cannot be increased above {max} at {where}',
   'problem.levelUp.asiDistinct': 'use a different ability for each bonus at {where}',
   'problem.levelUp.masteryWeapon': 'choose a {class} mastery weapon instead of "{item}"',
   'problem.levelUp.grantNotLegal':

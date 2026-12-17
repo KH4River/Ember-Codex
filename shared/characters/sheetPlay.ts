@@ -67,7 +67,8 @@ export function primaryStep(action: ActionDetail): PlayStep | null {
     action.steps.find((entry) => entry.kind === 'save' || entry.kind === 'check') ??
     action.steps[0];
   if (step === undefined) return null;
-  return { action, step, effects: [] };
+  const effects = action.steps.filter((entry) => entry.kind === 'spend' && entry !== step);
+  return { action, step, effects };
 }
 
 export function asksOnSelf(play: PlayStep): boolean {

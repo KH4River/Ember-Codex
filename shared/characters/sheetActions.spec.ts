@@ -82,7 +82,7 @@ describe('rowButtons', () => {
     });
   });
 
-  it('offers Use on a row with only a DC, and none beside damage', () => {
+  it('offers Use on a saving throw or a check, with or without damage', () => {
     const save = step({ kind: 'save', ability: 'DEX', dc: 15 });
     const burn = step({ kind: 'damage', damage: [{ dice: '2d6', type: 'fire' }] });
     const grab = step({ kind: 'check', ability: 'STR', dc: 12 });
@@ -93,7 +93,11 @@ describe('rowButtons', () => {
       use: 'primary',
     });
     expect(buttons(swing('grab', { steps: [grab] })).use).toBe('primary');
-    expect(buttons(swing('flame', { steps: [save, burn] })).use).toBeNull();
+    expect(buttons(swing('flame', { steps: [save, burn] }))).toMatchObject({
+      dc: { dc: 15, ability: 'DEX' },
+      damage: [burn],
+      use: 'primary',
+    });
   });
 
   it('gives a heal and an effect a Use button', () => {

@@ -167,6 +167,7 @@ import {
 } from '@/characters/sheetRest';
 import {
   spellStep,
+  type PlayStep,
 } from '@/characters/sheetPlay';
 import {
   appendLogs,
@@ -191,6 +192,7 @@ import {
   healAgain,
   noSlotAt,
   noSlots,
+  ritualPlay,
   spellCastFor,
   spellDamage,
   spellHeal,
@@ -238,6 +240,8 @@ interface SpellCells {
   damage: SpellRoll | null;
   separate: SpellRoll | null;
   heal: SpellRoll | null;
+  /** Casting it as a ritual, which needs no slot. */
+  ritual: PlayStep | null;
   /** The row cannot be cast now. */
   blocked: boolean;
 }
@@ -250,6 +254,7 @@ const NO_CELLS: SpellCells = {
   damage: null,
   separate: null,
   heal: null,
+  ritual: null,
   blocked: true,
 };
 
@@ -1012,6 +1017,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.flow().start(play, after);
   }
 
+  castRitual(play: PlayStep): void {
+    this.flow().start(play);
+  }
+
   /** The damage half of a spell, rolled from its EFFECT cell. */
   rollSpellDamage(spell: SheetSpellContent, level: number): void {
     const roll = this.spellRow(spell, level).damage;
@@ -1031,6 +1040,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       cast = spellCastFor(sheet, action);
     }
     const spent = cast !== null && noSlotAt(cast, level);
+    let ritual: PlayStep | null = null;
+    if (cast !== null) ritual = ritualPlay(cast, level);
     const tags = spellTags(spell, this.t);
     if (spent) tags.push(this.locale.t({ key: 'mobile.noSlots' }));
     return {
@@ -1041,6 +1052,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
       damage: spellDamage(sheet, spell, level, damageType, this.t),
       separate: spellSeparate(sheet, casting, spell, level, damageType, this.t),
       heal: spellHeal(sheet, spell, level, this.t),
+      ritual,
       blocked: this.isDown() || spent,
     };
   }
