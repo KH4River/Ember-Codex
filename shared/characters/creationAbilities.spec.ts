@@ -5,6 +5,9 @@ import { translate, type MessageRef } from '../i18n/messages';
 import { ABILITY_CODES, type CharacterAbility } from '../models/Character';
 import {
   abilityCards,
+  abilityNames,
+  methodChange,
+  standardOptions,
   manualScore,
   pointBuyStep,
   pointBuyTally,
@@ -87,5 +90,30 @@ describe('creationAbilities', () => {
       canLower: true,
     });
     expect(dex.modifier).toBe('+0');
+  });
+});
+
+describe('the method and its choices', () => {
+  it('changes the method and the scores that no longer fit', () => {
+    expect(methodChange(array, 'standard', 'standard')).toBeNull();
+    expect(methodChange(array, 'standard', 'manual')).toEqual({
+      method: 'manual',
+      abilities: null,
+    });
+    expect(bases(methodChange(allTens, 'manual', 'point-buy')?.abilities ?? null)).toBeUndefined();
+    expect(bases(methodChange(spentOut, 'manual', 'standard')?.abilities ?? null)).toEqual([
+      15, 14, 13, 12, 10, 8,
+    ]);
+  });
+
+  it('names who holds each standard value', () => {
+    const options = standardOptions(array, 'STR', t);
+
+    expect(options[0]).toEqual({ value: '15', label: '15' });
+    expect(options[1]).toEqual({ value: '14', label: '14 (DEX)' });
+  });
+
+  it('maps the stored ability names by code', () => {
+    expect(abilityNames([{ code: 'STR', name: 'Strength' }])).toEqual({ STR: 'Strength' });
   });
 });

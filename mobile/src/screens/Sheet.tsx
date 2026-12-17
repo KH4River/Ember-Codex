@@ -146,6 +146,7 @@ function Loaded({
       { label: t('sheet.longRest'), icon: 'hotel', run: () => setPrompt({ rest: 'long' }) }
     );
   }
+  tiles.push({ label: t('sheet.edit'), icon: 'edit', run: () => go({ name: 'edit', uuid }) });
   if (canLevelUp(sheet)) {
     tiles.push({
       label: t('sheet.levelUp'),
@@ -153,10 +154,7 @@ function Loaded({
       run: () => go({ name: 'levelUp', uuid }),
     });
   }
-  let own;
-  if (tiles.length > 0) {
-    own = { title: t('mobile.thisCharacter'), tiles };
-  }
+  const own = { title: t('mobile.thisCharacter'), tiles };
 
   function choose(view: ViewName) {
     setOpen(view);

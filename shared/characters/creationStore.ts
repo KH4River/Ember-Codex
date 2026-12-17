@@ -1,13 +1,21 @@
 import type { DatabaseApi } from '../api/DatabaseApi';
 import type {
+  AbilityMethod,
   Character,
   CharacterCreationRules,
   ClassOptions,
   PremadeChoice,
   SpeciesDetail,
 } from '../models/Character';
+import type { Ref } from '../models/ContentPack';
 import type { RandomSource } from './abilityScores';
-import { setBaseData, type CreationEdit } from './creationChanges';
+import { methodChange } from './creationAbilities';
+import {
+  addCreatedItem,
+  setAbilities,
+  setBaseData,
+  type CreationEdit,
+} from './creationChanges';
 import { parseDraft, type CharacterDraft, type DraftStorage } from './creationDraft';
 import { missingRequirements } from './creationRequirements';
 import { initialRules, rulesOf, withRules } from './creationRules';
@@ -45,6 +53,8 @@ export interface CreationState extends CreationSheet {
   mode: CreationMode | null;
   /** Quick build and premade reveal the steps once they produce a character. */
   hasGenerated: boolean;
+  /** A generated character's form is open again. */
+  rebuilding: boolean;
   offeredDraft: CharacterDraft | null;
   contentLoading: boolean;
   problems: readonly string[];
@@ -74,6 +84,7 @@ export function createCreationStore(
     premades: [],
     mode: null,
     hasGenerated: false,
+    rebuilding: false,
     offeredDraft: null,
     contentLoading: true,
     problems: [],
@@ -214,6 +225,17 @@ export function createCreationStore(
     change(withEquipmentRule(state.character, rules));
   }
 
+  function patchRules(patch: Partial<CharacterCreationRules>): void {
+    setRules({ ...state.rules, ...patch });
+  }
+
+  function setAbilityMethod(method: AbilityMethod): void {
+    const next = methodChange(state.character.abilities, state.rules.abilityMethod, method);
+    if (next === null) return;
+    patchRules({ abilityMethod: next.method });
+    if (next.abilities !== null) edit(setAbilities(next.abilities));
+  }
+
   async function loadContent(): Promise<void> {
     try {
       const [origins, classes, content, premades] = await Promise.all([
@@ -306,6 +328,7 @@ export function createCreationStore(
     choice: QuickBuildChoice,
     random: RandomSource | undefined
   ): Promise<void> {
+    set({ rebuilding: false });
     if (state.busy) return;
     const needs = quickBuildNeeds(state.character.name, choice, t);
     if (needs.length > 0) {
@@ -380,11 +403,21 @@ export function createCreationStore(
     }
   }
 
+  /** The player wrote an item. The content read is refreshed because the list
+   *  is drawn from it, not from the character. */
+  function addItem(ref: Ref): void {
+    edit(addCreatedItem(ref));
+    void refreshContent();
+  }
+
   return {
     isNew,
     load,
     edit,
     setRules,
+    patchRules,
+    setAbilityMethod,
+    addCreatedItem: addItem,
     resumeDraft,
     discardDraft,
     usePremade,
@@ -394,7 +427,8 @@ export function createCreationStore(
     flush: writeDraft,
     chooseMode: (mode: CreationMode) => set({ mode }),
     /** Hides the steps until the next mode produces a character. */
-    changeMode: () => set({ mode: null, hasGenerated: false }),
+    changeMode: () => set({ mode: null, hasGenerated: false, rebuilding: false }),
+    toggleRebuild: () => set({ rebuilding: !state.rebuilding }),
     quickBuild: (choice: QuickBuildChoice) => generate(choice, undefined),
     randomize: (choice: QuickBuildChoice) => generate(choice, Math.random),
     subscribe(listener: () => void): () => void {

@@ -19,6 +19,7 @@ import { database } from './src/data/opSqlite';
 import { MeasureScreen } from './src/dev/MeasureScreen';
 import { back, open, replace, type Place } from './src/navigation/stack';
 import { Characters } from './src/screens/Characters';
+import { Creation } from './src/screens/Creation';
 import { Hub } from './src/screens/Hub';
 import { Items } from './src/screens/Items';
 import { LevelUp } from './src/screens/LevelUp';
@@ -28,6 +29,7 @@ import { Sheet } from './src/screens/Sheet';
 import { THEMES, type Palette } from './src/theme/themes.generated';
 import { appearance, AppearanceContext, useAppearance } from './src/ui/appearance';
 import { BottomStrip } from './src/ui/BottomStrip';
+import { Button } from './src/ui/Button';
 
 /** What the screens use until the stored settings are read. */
 const FIRST: AppSettings = { uiLocale: 'en', uiScheme: DEFAULT_SCHEME, uiAccent: DEFAULT_ACCENT };
@@ -175,6 +177,7 @@ function Screens({
   change: SettingsChange;
   adopt: () => Promise<void>;
 }) {
+  const { t } = useAppearance();
   const [visited, setVisited] = useState<Place[]>([{ name: 'hub' }]);
   const current = visited[visited.length - 1];
   const go = useCallback((place: Place) => setVisited((past) => open(past, place)), []);
@@ -190,7 +193,23 @@ function Screens({
     return () => listener.remove();
   }, [visited]);
 
-  // The sheet and the level-up draw their own strips, with controls in them.
+  // Creation, the sheet and the level-up draw their own strips, with controls in them.
+  if (current.name === 'create' || current.name === 'edit') {
+    let uuid: string | null = null;
+    if (current.name === 'edit') {
+      uuid = current.uuid;
+    }
+    return (
+      <Creation
+        key={uuid ?? 'new'}
+        uuid={uuid}
+        place={current}
+        go={go}
+        leave={() => setVisited(back)}
+        saved={(written) => setVisited((past) => replace(past, { name: 'sheet', uuid: written }))}
+      />
+    );
+  }
   if (current.name === 'levelUp') {
     return (
       <LevelUp
@@ -214,7 +233,15 @@ function Screens({
           <Content screen={current.name} go={go} bootSeconds={bootSeconds} adopt={adopt} />
         )}
       </View>
-      <BottomStrip current={current} go={go} />
+      <BottomStrip current={current} go={go}>
+        {current.name === 'characters' && (
+          <Button
+            tone="filled"
+            text={t('creation.crumb.new')}
+            onPress={() => go({ name: 'create' })}
+          />
+        )}
+      </BottomStrip>
     </>
   );
 }
@@ -235,6 +262,7 @@ function Content({
       <Characters
         open={(uuid) => go({ name: 'sheet', uuid })}
         levelUp={(uuid) => go({ name: 'levelUp', uuid })}
+        edit={(uuid) => go({ name: 'edit', uuid })}
         adopt={adopt}
       />
     );

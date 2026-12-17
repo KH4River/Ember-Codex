@@ -4,11 +4,14 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
 import {
+  applyBonus,
   bonusView,
+  chosenOriginFeat,
   chooseDistribution,
   givePlusTwo,
   originFeatRows,
   toggleBonus,
+  type BonusMemory,
   type BonusResult,
   type BonusState,
   type Distribution,
@@ -58,7 +61,7 @@ export class CharacterCreatorBackground {
   backgroundAsiChanged = output<CharacterBackgroundAsi[]>();
   originFeatsChanged = output<CharacterOriginFeat[]>();
 
-  private readonly preferredDistribution = signal<Distribution | null>(null);
+  private readonly memory = signal<BonusMemory>({ chosen: null, warning: null });
   protected readonly locale = inject(LocaleService);
   private readonly t: Translate = (message) => this.locale.t(message);
   /** The three grants name rules vocabulary, so the catalogue speaks for the
@@ -75,13 +78,13 @@ export class CharacterCreatorBackground {
     return languageLabelFn(choice.ref, choice.name, this.t);
   }
 
-  readonly warning = signal<string | null>(null);
+  readonly warning = computed(() => this.memory().warning);
 
   private readonly bonusState = computed<BonusState>(() => ({
     abilities: this.abilities(),
     backgroundAbilities: this.backgroundAbilities(),
     asi: this.backgroundAsi(),
-    chosen: this.preferredDistribution(),
+    chosen: this.memory().chosen,
   }));
 
   readonly bonuses = computed(() => bonusView(this.bonusState(), this.t));
@@ -115,7 +118,7 @@ export class CharacterCreatorBackground {
   }
 
   originFeat(): string | null {
-    return this.originFeats()[0]?.feat ?? null;
+    return chosenOriginFeat(this.originFeats());
   }
 
   /** The chosen Origin feat, with the rules text the pack read alongside it. */
@@ -137,13 +140,8 @@ export class CharacterCreatorBackground {
   }
 
   private apply(result: BonusResult): void {
-    if (result === null) return;
-    if ('warning' in result) {
-      this.warning.set(result.warning);
-      return;
-    }
-    this.warning.set(null);
-    if (result.chosen !== null) this.preferredDistribution.set(result.chosen);
-    if (result.asi !== null) this.backgroundAsiChanged.emit(result.asi);
+    const next = applyBonus(this.memory(), result);
+    this.memory.set(next.memory);
+    if (next.asi !== null) this.backgroundAsiChanged.emit(next.asi);
   }
 }

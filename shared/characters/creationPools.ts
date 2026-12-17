@@ -12,6 +12,7 @@ import {
   featuresForClass,
   spellOptionsFor,
   subclassChoiceFor,
+  totalLevel,
   type CreationSources,
   type Translate,
 } from './creationSources';
@@ -19,6 +20,10 @@ import { featureChoiceProjections } from './featureChoices';
 import { classPrereqText } from './multiclass';
 import { originFeatPool } from './originFeats';
 import { buildSpellPlan, spellbookPicks, type SpellPlan } from './spells';
+
+export function canAddClass(sources: CreationSources, character: Character): boolean {
+  return character.classes.length < sources.classes.length && totalLevel(character) < 20;
+}
 
 /** The classes a row may offer: every class no other row has chosen. */
 export function availableClasses(

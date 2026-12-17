@@ -71,7 +71,7 @@
           {{ locale.t({ key: 'creation.changeMode' }) }}
         </button>
         @if (hasResult()) {
-          <button mat-button type="button" class="build-again" (click)="rebuilding.set(!rebuilding())">
+          <button mat-button type="button" class="build-again" (click)="toggleRebuild()">
             {{ locale.t({ key: 'creation.buildAgain' }) }}
           </button>
         }

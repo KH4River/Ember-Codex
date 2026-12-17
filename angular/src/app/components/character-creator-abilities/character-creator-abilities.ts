@@ -9,12 +9,13 @@ import {
 import {
   ABILITY_METHODS,
   abilityCards,
+  abilityNames,
   manualScore,
+  methodChange,
   modifierText,
   pointBuyStep,
   pointBuyTally,
   rolledScores,
-  scoresForMethod,
   standardScore,
 } from '@/characters/creationAbilities';
 import { effectiveAbilityScoreFor } from '@/characters/derive';
@@ -116,9 +117,10 @@ export class CharacterCreatorAbilities {
   }
 
   setMethod(method: AbilityMethod): void {
-    if (method === this.method()) return;
-    this.methodChanged.emit(method);
-    this.emit(scoresForMethod(this.abilities(), method));
+    const change = methodChange(this.abilities(), this.method(), method);
+    if (change === null) return;
+    this.methodChanged.emit(change.method);
+    this.emit(change.abilities);
   }
 
   /** Manual and rolled scores are the same entry: the player types what the
@@ -146,9 +148,7 @@ export class CharacterCreatorAbilities {
   private async load(): Promise<void> {
     try {
       const abilities = await this.abilitiesService.list();
-      const names: Record<string, string> = {};
-      for (const ability of abilities) names[ability.code] = ability.name;
-      this.names.set(names);
+      this.names.set(abilityNames(abilities));
     } catch (cause) {
       this.error.set(
         cause instanceof Error

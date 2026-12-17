@@ -157,7 +157,8 @@ describe('CharacterCreationPage', () => {
     expect(element.querySelector('app-character-creator-quick-build')).not.toBeNull();
 
     const store = component.store();
-    vi.spyOn(store, 'state').mockReturnValue({ ...store.state(), hasGenerated: true });
+    const live = store.state;
+    vi.spyOn(store, 'state').mockImplementation(() => ({ ...live(), hasGenerated: true }));
     (component as unknown as { changes: { set(n: number): void } }).changes.set(-1);
     fixture.detectChanges();
     expect(element.querySelector('app-character-creator-quick-build')).toBeNull();

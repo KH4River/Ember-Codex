@@ -27,6 +27,15 @@ export function setBaseData(data: CharacterBaseData): CreationEdit {
   });
 }
 
+export function setName(name: string): CreationEdit {
+  return (character, context) =>
+    setBaseData({
+      name,
+      imgSrc: character.image.src ?? '',
+      imgAltText: character.image.altText ?? '',
+    })(character, context);
+}
+
 export function setAbilities(abilities: CharacterAbility[]): CreationEdit {
   return (character, context) => recalculateHp({ ...character, abilities }, context);
 }

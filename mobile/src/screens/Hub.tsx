@@ -26,6 +26,15 @@ export function Hub({ go }: { go: (place: Place) => void }) {
         <Text style={[styles.doorTitle, { color: palette.text }]}>{t('mobile.play')}</Text>
         <Text style={[styles.hint, { color: palette.muted }]}>{t('mobile.playHint')}</Text>
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        style={[styles.door, { backgroundColor: palette.card, borderColor: palette.line }]}
+        onPress={() => go({ name: 'create' })}
+      >
+        <Icon name="person_add" color={palette.primary} size={48} />
+        <Text style={[styles.doorTitle, { color: palette.text }]}>{t('mobile.create')}</Text>
+        <Text style={[styles.hint, { color: palette.muted }]}>{t('mobile.createHint')}</Text>
+      </Pressable>
       <View style={styles.smalls}>
         {SMALL.map(({ screen, label, icon }) => (
           <Pressable

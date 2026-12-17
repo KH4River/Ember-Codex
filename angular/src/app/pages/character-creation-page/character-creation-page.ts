@@ -22,6 +22,7 @@ import { CharactersService } from '@/characters/characters.service';
 import { LocaleService } from '../../locale/locale.service';
 import { CharacterDraftService } from '@/characters/character-draft.service';
 import * as changes from '@/characters/creationChanges';
+import { CREATION_TABS, creationScreen } from '@/characters/creationSteps';
 import type { CreationEdit, EquipmentState } from '@/characters/creationChanges';
 import { missingRequirements, softFindings } from '@/characters/creationRequirements';
 import * as pools from '@/characters/creationPools';
@@ -70,17 +71,6 @@ import type { AbilityCode, Ref } from '@/models/ContentPack';
 import { AppMenu } from '@/components/app-menu/app-menu';
 import { SidePanel } from '@/components/side-panel/side-panel';
 
-/** The tabs, in order, as the step list names them. */
-const STEPS = [
-  'creation.tab.rules',
-  'creation.tab.class',
-  'creation.tab.background',
-  'creation.tab.species',
-  'creation.tab.abilities',
-  'creation.tab.equipment',
-  'creation.tab.details',
-] as const;
-
 @Component({
   selector: 'app-character-creation-page',
   imports: [
@@ -117,7 +107,7 @@ export class CharacterCreationPage {
   readonly uuid = input<string>();
 
   /** One store per character; it holds everything the steps draw. */
-  readonly steps = STEPS;
+  readonly steps = CREATION_TABS;
   readonly step = signal(0);
   readonly store = computed(() =>
     createCreationStore(this.characters, this.drafts, this.uuid() ?? null, (message) =>
@@ -165,14 +155,12 @@ export class CharacterCreationPage {
 
   readonly derivedHp = computed(() => derivedHp(this.state()));
 
-  readonly backgroundAbilities = computed<AbilityCode[]>(() => {
-    const background = this.character().background;
-    const detail = this.content().backgrounds.find((entry) => entry.ref === background);
-    return detail?.abilities ?? [];
-  });
-
   readonly backgroundDetail = computed(() =>
-    this.content().backgrounds.find((entry) => entry.ref === this.character().background),
+    reads.backgroundDetail(this.state(), this.character()),
+  );
+
+  readonly backgroundAbilities = computed<AbilityCode[]>(
+    () => this.backgroundDetail()?.abilities ?? [],
   );
 
   readonly backgroundSkills = computed(() => this.backgroundDetail()?.skills ?? []);
@@ -198,15 +186,11 @@ export class CharacterCreationPage {
   );
 
   readonly backgroundOriginFeatRefs = computed(() =>
-    this.character()
-      .originFeats.filter((entry) => entry.origin === 'background')
-      .map((entry) => entry.feat),
+    reads.originFeatRefs(this.character(), 'background'),
   );
 
   readonly speciesOriginFeatRefs = computed(() =>
-    this.character()
-      .originFeats.filter((entry) => entry.origin === 'species')
-      .map((entry) => entry.feat),
+    reads.originFeatRefs(this.character(), 'species'),
   );
 
   readonly subclassChoices = computed(() =>
@@ -228,34 +212,18 @@ export class CharacterCreationPage {
     pools.ownedProficiencies(this.state(), this.character()),
   );
 
-  readonly canAddClass = computed(
-    () =>
-      this.character().classes.length < this.classes().length &&
-      this.totalLevel() < 20,
-  );
+  readonly canAddClass = computed(() => pools.canAddClass(this.state(), this.character()));
 
   readonly hasContent = computed(() => hasContent(this.state()));
 
   /** The edit route has a stored character and skips the starting-point step. */
-  readonly isNew = computed(() => {
-    const uuid = this.uuid();
-    return uuid === undefined || uuid === '';
-  });
+  readonly isNew = computed(() => this.store().isNew);
 
-  readonly choosingMode = computed(
-    () => this.isNew() && this.mode() === null,
-  );
-
-  /** Step by step shows the tabs at once; the generated modes open them only
-   *  after a character exists. */
-  readonly showSteps = computed(
-    () => !this.isNew() || this.mode() === 'step-by-step' || this.state().hasGenerated,
-  );
-
-  /** A generated mode has made its character, so the steps are what is worked on. */
-  readonly hasResult = computed(() => this.mode() !== 'step-by-step' && this.state().hasGenerated);
-  readonly rebuilding = signal(false);
-  readonly showsForm = computed(() => !this.hasResult() || this.rebuilding());
+  private readonly screen = computed(() => creationScreen(this.isNew(), this.state()));
+  readonly choosingMode = computed(() => this.screen().choosingMode);
+  readonly showSteps = computed(() => this.screen().showSteps);
+  readonly hasResult = computed(() => this.screen().hasResult);
+  readonly showsForm = computed(() => this.screen().showsForm);
 
   readonly crumbLabel = computed(() =>
     this.locale.t({
@@ -367,7 +335,7 @@ export class CharacterCreationPage {
   }
 
   updateName(name: string): void {
-    this.updateBaseData({ ...this.baseData(), name });
+    this.edit(changes.setName(name));
   }
 
   updateRules(rules: CharacterCreationRules): void {
@@ -379,8 +347,11 @@ export class CharacterCreationPage {
   }
 
   changeMode(): void {
-    this.rebuilding.set(false);
     this.store().changeMode();
+  }
+
+  toggleRebuild(): void {
+    this.store().toggleRebuild();
   }
 
   resumeDraft(): void {
@@ -392,17 +363,14 @@ export class CharacterCreationPage {
   }
 
   quickBuild(choice: QuickBuildChoice): Promise<void> {
-    this.rebuilding.set(false);
     return this.store().quickBuild(choice);
   }
 
   randomize(choice: QuickBuildChoice): Promise<void> {
-    this.rebuilding.set(false);
     return this.store().randomize(choice);
   }
 
   usePremade(premade: PremadeChoice): Promise<void> {
-    this.rebuilding.set(false);
     return this.store().usePremade(premade);
   }
 
@@ -411,7 +379,7 @@ export class CharacterCreationPage {
   }
 
   updateAbilityMethod(abilityMethod: AbilityMethod): void {
-    this.updateRules({ ...this.creationRules(), abilityMethod });
+    this.store().patchRules({ abilityMethod });
   }
 
   updateSpecies(selection: SpeciesSelection): void {
@@ -480,14 +448,11 @@ export class CharacterCreationPage {
   }
 
   updateCustomEquipment(allowCustomEquipment: boolean): void {
-    this.updateRules({ ...this.creationRules(), allowCustomEquipment });
+    this.store().patchRules({ allowCustomEquipment });
   }
 
-  /** The player wrote an item in the equipment step. The content read is
-   *  refreshed because the list is drawn from it, not from the character. */
   protected addCreatedItem(ref: Ref): void {
-    this.edit(changes.addCreatedItem(ref));
-    void this.store().refreshContent();
+    this.store().addCreatedItem(ref);
   }
 
   updateLanguages(languages: CharacterLanguage[]): void {

@@ -330,3 +330,46 @@ describe('generating and saving', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('what a press does', () => {
+  it('rebuilds a generated character and closes the form on build', async () => {
+    const { store } = await opened();
+    store.chooseMode('quick-build');
+    store.toggleRebuild();
+    expect(store.state().rebuilding).toBe(true);
+
+    await store.quickBuild({ classRef: 'test/fighter', speciesRef: 'test/human' });
+
+    expect(store.state().rebuilding).toBe(false);
+  });
+
+  it('patches one rule and leaves the rest', async () => {
+    const { store } = await opened();
+
+    store.patchRules({ hpType: 'rolled' });
+
+    expect(store.state().rules).toEqual({ ...initialRules(), hpType: 'rolled' });
+    expect(store.state().character.rules.allowCustomEquipment).toBe(false);
+  });
+
+  it('sets the method and its scores together', async () => {
+    const { store } = await opened();
+
+    store.setAbilityMethod('standard');
+
+    expect(store.state().rules.abilityMethod).toBe('standard');
+    expect(store.state().character.abilities.map((entry) => entry.base)).toEqual([
+      15, 14, 13, 12, 10, 8,
+    ]);
+  });
+
+  it('reads the content again after an item is written', async () => {
+    const listCreationContent = vi.fn(async () => content);
+    const { store } = await opened({ api: { listCreationContent } });
+
+    store.addCreatedItem('my/rope');
+
+    expect(store.state().character.items.map((entry) => entry.item)).toContain('my/rope');
+    expect(listCreationContent).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1,6 +1,6 @@
 export type Place =
-  | { name: 'hub' | 'characters' | 'library' | 'items' | 'settings' | 'measure' }
-  | { name: 'sheet' | 'levelUp'; uuid: string };
+  | { name: 'hub' | 'characters' | 'library' | 'items' | 'settings' | 'measure' | 'create' }
+  | { name: 'sheet' | 'levelUp' | 'edit'; uuid: string };
 
 export function open(visited: Place[], place: Place): Place[] {
   if (place.name === 'hub') {

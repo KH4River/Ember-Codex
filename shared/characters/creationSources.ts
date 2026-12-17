@@ -1,4 +1,6 @@
 import type {
+  CharacterOriginFeat,
+  BackgroundDetail,
   Character,
   CharacterClass,
   ClassChoice,
@@ -61,6 +63,20 @@ export function subclassChoiceFor(
   return classChoiceFor(sources, entry.class)?.subclasses.find(
     (choice) => choice.ref === entry.subclass
   );
+}
+
+export function backgroundDetail(
+  sources: CreationSources,
+  character: Character
+): BackgroundDetail | undefined {
+  return sources.content.backgrounds.find((entry) => entry.ref === character.background);
+}
+
+export function originFeatRefs(
+  character: Character,
+  origin: CharacterOriginFeat['origin']
+): string[] {
+  return character.originFeats.filter((entry) => entry.origin === origin).map((entry) => entry.feat);
 }
 
 export function totalLevel(character: Character): number {

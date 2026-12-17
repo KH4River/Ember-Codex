@@ -9,16 +9,20 @@ export interface PickOption {
   value: string;
   label: string;
   disabled?: boolean;
+  /** A line under the label saying what the choice does. */
+  hint?: string;
 }
 
 /** One line of a single choice: the name and a radio mark. */
 export function OptionRow({
   label,
+  hint,
   selected,
   disabled = false,
   onPress,
 }: {
   label: string;
+  hint?: string;
   selected: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -38,7 +42,10 @@ export function OptionRow({
       style={[styles.option, disabled && styles.disabled]}
       onPress={onPress}
     >
-      <Text style={[styles.label, { color: palette.text }]}>{label}</Text>
+      <View style={styles.words}>
+        <Text style={[styles.text, { color: palette.text }]}>{label}</Text>
+        {hint !== undefined && <Text style={{ color: palette.muted }}>{hint}</Text>}
+      </View>
       <Icon name={mark} color={ink} />
     </Pressable>
   );
@@ -78,6 +85,7 @@ export function PickField({
           <OptionRow
             key={option.value}
             label={option.label}
+            hint={option.hint}
             selected={option.value === value}
             disabled={option.disabled}
             onPress={() => {
@@ -106,5 +114,6 @@ const styles = StyleSheet.create({
   caption: { fontSize: 12 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   label: { flex: 1, fontSize: 16 },
+  text: { fontSize: 16 },
   disabled: { opacity: 0.4 },
 });

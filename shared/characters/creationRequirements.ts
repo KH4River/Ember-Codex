@@ -40,30 +40,44 @@ export function missingRequirements(sheet: CreationSheet, t: Translate): string[
     ...basics(character, t),
     ...abilityScoreProblems(character, rules.abilityMethod, t),
     ...subclassProblems(sheet, t),
-    ...proficiencyProblems(
-      proficiencyPlanFor(sheet, character),
-      character,
-      featureChoiceProjections(character.featureChoices),
-      t
-    ),
-    ...grantPlanProblems(
-      buildGrantPlan(character.classes, sheet.classes),
-      character.grantPicks,
-      character.asiBonuses,
-      true,
-      t
-    ),
+    ...proficiencyFindings(sheet, t),
+    ...grantProblems(sheet, t),
     ...spellProblems(sheet, t),
-    ...multiclassRequirementProblems(
-      character.classes,
-      sheet.classes,
-      abilityScores(character),
-      rules.obeyMulticlassRequirements,
-      t
-    ),
+    ...multiclassProblems(sheet, t),
   ];
   if (rules.strictRules) problems.push(...softFindings(sheet, t));
   return problems;
+}
+
+export function proficiencyFindings(sheet: CreationSheet, t: Translate): string[] {
+  const { character } = sheet;
+  return proficiencyProblems(
+    proficiencyPlanFor(sheet, character),
+    character,
+    featureChoiceProjections(character.featureChoices),
+    t
+  );
+}
+
+export function grantProblems(sheet: CreationSheet, t: Translate): string[] {
+  const { character } = sheet;
+  return grantPlanProblems(
+    buildGrantPlan(character.classes, sheet.classes),
+    character.grantPicks,
+    character.asiBonuses,
+    true,
+    t
+  );
+}
+
+export function multiclassProblems(sheet: CreationSheet, t: Translate): string[] {
+  return multiclassRequirementProblems(
+    sheet.character.classes,
+    sheet.classes,
+    abilityScores(sheet.character),
+    sheet.rules.obeyMulticlassRequirements,
+    t
+  );
 }
 
 function basics(character: Character, t: Translate): string[] {
@@ -82,7 +96,7 @@ function basics(character: Character, t: Translate): string[] {
 }
 
 /** The 2024 shapes: +2/+1 on two different abilities, or +1/+1/+1 on three. */
-function legalBackgroundAsi(rows: readonly CharacterBackgroundAsi[]): boolean {
+export function legalBackgroundAsi(rows: readonly CharacterBackgroundAsi[]): boolean {
   const abilities = new Set(rows.map((row) => row.ability));
   if (abilities.size !== rows.length) return false;
   if (rows.length === 2) {
@@ -93,7 +107,7 @@ function legalBackgroundAsi(rows: readonly CharacterBackgroundAsi[]): boolean {
 }
 
 /** A class that has opened its subclass by this level requires one. */
-function subclassProblems(sheet: CreationSheet, t: Translate): string[] {
+export function subclassProblems(sheet: CreationSheet, t: Translate): string[] {
   return sheet.character.classes
     .filter((entry) => needsSubclass(sheet, entry))
     .map(() => t({ key: 'problem.missing.subclass' }));
@@ -106,7 +120,7 @@ function needsSubclass(sheet: CreationSheet, entry: CharacterClass): boolean {
   return entry.level >= unlock && entry.subclass === null;
 }
 
-function spellProblems(sheet: CreationSheet, t: Translate): string[] {
+export function spellProblems(sheet: CreationSheet, t: Translate): string[] {
   const { spells, cantrips } = sheet.character;
   const problems: string[] = [];
   for (const entry of sheet.character.classes) {

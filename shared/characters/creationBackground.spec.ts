@@ -4,7 +4,9 @@ import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import { ABILITY_CODES, type CharacterBackgroundAsi } from '../models/Character';
 import {
+  applyBonus,
   bonusView,
+  chosenOriginFeat,
   chooseDistribution,
   givePlusTwo,
   originFeatRows,
@@ -102,5 +104,28 @@ describe('creationBackground', () => {
   it('writes the background feat row, or none', () => {
     expect(originFeatRows('pack/alert')).toEqual([{ feat: 'pack/alert', origin: 'background' }]);
     expect(originFeatRows(null)).toEqual([]);
+  });
+});
+
+describe('applyBonus', () => {
+  const memory = { chosen: null, warning: 'old' };
+
+  it('keeps the picked shape and clears the warning', () => {
+    const result = applyBonus(memory, { asi: null, chosen: '1/1/1' });
+
+    expect(result).toEqual({ memory: { chosen: '1/1/1', warning: null }, asi: null });
+  });
+
+  it('shows a refusal and changes nothing', () => {
+    expect(applyBonus(memory, { warning: 'no' })).toEqual({
+      memory: { chosen: null, warning: 'no' },
+      asi: null,
+    });
+    expect(applyBonus(memory, null)).toEqual({ memory, asi: null });
+  });
+
+  it('reads the chosen origin feat', () => {
+    expect(chosenOriginFeat([{ feat: 'a/b', origin: 'background' }])).toBe('a/b');
+    expect(chosenOriginFeat([])).toBeNull();
   });
 });

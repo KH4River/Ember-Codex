@@ -25,10 +25,12 @@ import { BottomSheet } from '../ui/Sheet';
 export function Characters({
   open,
   levelUp,
+  edit,
   adopt,
 }: {
   open: (uuid: string) => void;
   levelUp: (uuid: string) => void;
+  edit: (uuid: string) => void;
   /** Takes up the settings a restored backup carried. */
   adopt: () => Promise<void>;
 }) {
@@ -108,7 +110,13 @@ export function Characters({
       />
       <BottomSheet visible={menu !== null} onClose={() => setMenu(null)}>
         {menu !== null && (
-          <RowMenu character={menu} list={list} levelUp={levelUp} close={() => setMenu(null)} />
+          <RowMenu
+            character={menu}
+            list={list}
+            edit={edit}
+            levelUp={levelUp}
+            close={() => setMenu(null)}
+          />
         )}
       </BottomSheet>
       <BottomSheet visible={confirmingRemoval !== null} onClose={list.cancelRemoval}>
@@ -151,11 +159,13 @@ export function Characters({
 function RowMenu({
   character,
   list,
+  edit,
   levelUp,
   close,
 }: {
   character: CharacterSummary;
   list: CharacterList;
+  edit: (uuid: string) => void;
   levelUp: (uuid: string) => void;
   close: () => void;
 }) {
@@ -167,6 +177,11 @@ function RowMenu({
   return (
     <>
       <Text style={[styles.question, { color: palette.text }]}>{character.name}</Text>
+      <Button
+        tone="outlined"
+        text={t('sheet.edit')}
+        onPress={() => run(() => edit(character.uuid))}
+      />
       {canLevelUpAt(character.level) && (
         <Button
           tone="outlined"

@@ -129,6 +129,41 @@ export function scoresForMethod(
   return null;
 }
 
+/** What picking a method changes, or null when it is already in use. */
+export function methodChange(
+  abilities: readonly CharacterAbility[],
+  current: AbilityMethod,
+  next: AbilityMethod
+): { method: AbilityMethod; abilities: CharacterAbility[] | null } | null {
+  if (current === next) return null;
+  return { method: next, abilities: scoresForMethod(abilities, next) };
+}
+
+/** The stored names by code, for the codes the catalogue does not name. */
+export function abilityNames(
+  rows: readonly { code: string; name: string }[]
+): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const row of rows) names[row.code] = row.name;
+  return names;
+}
+
+/** The standard values; one held by another ability names it. */
+export function standardOptions(
+  abilities: readonly CharacterAbility[],
+  ability: AbilityCode,
+  t: Translate
+): { value: string; label: string }[] {
+  return STANDARD_ARRAY.map((value) => {
+    const holder = abilities.find((entry) => entry.ability !== ability && entry.base === value);
+    let label = `${value}`;
+    if (holder !== undefined) {
+      label = `${value} (${abilityShortLabel(holder.ability, holder.ability, t)})`;
+    }
+    return { value: `${value}`, label };
+  });
+}
+
 /** All six as if each were 4d6 drop lowest. */
 export function rolledScores(
   abilities: readonly CharacterAbility[],

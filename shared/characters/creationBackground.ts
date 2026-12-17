@@ -115,6 +115,28 @@ export function givePlusTwo(state: BonusState, ability: AbilityCode, t: Translat
   return { asi, chosen: null };
 }
 
+/** What the bonus controls remember between presses. */
+export interface BonusMemory {
+  chosen: Distribution | null;
+  warning: string | null;
+}
+
+/** A refusal is shown; a change clears it and may carry new bonuses. */
+export function applyBonus(
+  memory: BonusMemory,
+  result: BonusResult
+): { memory: BonusMemory; asi: CharacterBackgroundAsi[] | null } {
+  if (result === null) return { memory, asi: null };
+  if ('warning' in result) {
+    return { memory: { ...memory, warning: result.warning }, asi: null };
+  }
+  return { memory: { chosen: result.chosen ?? memory.chosen, warning: null }, asi: result.asi };
+}
+
+export function chosenOriginFeat(originFeats: readonly CharacterOriginFeat[]): string | null {
+  return originFeats[0]?.feat ?? null;
+}
+
 export function originFeatRows(ref: string | null): CharacterOriginFeat[] {
   if (ref === null) return [];
   return [{ feat: ref, origin: 'background' }];
