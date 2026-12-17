@@ -771,6 +771,9 @@ describe('derived character values', () => {
       featureChoices: [choice],
     };
     expect(effectiveAbilityScore(capped, 'STR')).toBe(20);
+    expect(
+      effectiveAbilityScore({ ...capped, featureChoices: [{ ...choice, bonusMax: 30 }] }, 'STR'),
+    ).toBe(21);
   });
 });
 

@@ -968,6 +968,7 @@ async function readFeatureChoices(
     invocation_owner: string | null;
     value_text: string | null;
     ability_bonus: number | null;
+    ability_max: number | null;
   }>(
     `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
             c.choice_key, c.pick_no,
@@ -979,7 +980,7 @@ async function readFeatureChoices(
             ab.code AS ability_code,
             of.slug AS option_feature_slug, ofo.slug AS option_feature_owner,
             inv.slug AS invocation_slug, invo.slug AS invocation_owner,
-            c.value_text, fc.ability_bonus
+            c.value_text, fc.ability_bonus, fc.ability_max
        FROM character_feature_choice c
        JOIN feature f ON f.id = c.feature_id
        LEFT JOIN source fo ON fo.id = f.source_id
@@ -1026,6 +1027,7 @@ async function readFeatureChoices(
     invocation_owner: string | null;
     value_text: string | null;
     ability_bonus: number | null;
+    ability_max: number | null;
   }>(
     `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
             c.choice_key, c.pick_no,
@@ -1037,7 +1039,7 @@ async function readFeatureChoices(
             ab.code AS ability_code,
             of.slug AS option_feature_slug, ofo.slug AS option_feature_owner,
             inv.slug AS invocation_slug, invo.slug AS invocation_owner,
-            c.value_text, fc.ability_bonus
+            c.value_text, fc.ability_bonus, fc.ability_max
        FROM character_feat_choice c
        JOIN feat f ON f.id = c.feat_id
        LEFT JOIN source fo ON fo.id = f.source_id
@@ -1068,6 +1070,7 @@ async function readFeatureChoices(
     pickNo: row.pick_no,
     payload: readChoicePayload(row),
     ...(row.ability_bonus === null ? {} : { bonus: row.ability_bonus }),
+    ...(row.ability_max === null ? {} : { bonusMax: row.ability_max }),
   }));
 }
 

@@ -197,6 +197,7 @@ describe('saving and loading a character', () => {
     await port.exec(`
       INSERT INTO feat_choice (feat_id, choice_key, kind, choose, ability_bonus)
       VALUES ((SELECT id FROM feat WHERE slug = 'alert'), 'ability', 'ability', 1, 1);
+      UPDATE feat_choice SET ability_max = 30 WHERE choice_key = 'ability';
     `);
     const character: Character = {
       ...characterFixture,
@@ -221,6 +222,7 @@ describe('saving and loading a character', () => {
       choiceKey: 'ability',
       payload: { ability: 'DEX' },
       bonus: 1,
+      bonusMax: 30,
     });
     expect(await countRows('character_feat_choice')).toBe(1);
   });

@@ -170,6 +170,8 @@ export interface CharacterFeatureChoice {
   payload: CharacterFeatureChoicePayload;
   /** An `ability` pick's content bonus, read back from the choice. */
   bonus?: number;
+  /** How high that bonus may take the score, when the choice says. */
+  bonusMax?: number;
 }
 
 /** character_tool */

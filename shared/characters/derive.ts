@@ -5,6 +5,7 @@ import type {
   CharacterAbility,
   CharacterAsiBonus,
   CharacterBackgroundAsi,
+  CharacterFeatureChoice,
 } from '../models/Character';
 import { ABILITY_CODES } from '../models/Character';
 import type {
@@ -46,6 +47,24 @@ function bonusFor(
     .reduce((sum, entry) => sum + entry.bonus, 0);
 }
 
+/** A feat's chosen bonus stops at the choice's own maximum, 20 when it names
+ *  none, so the lower maximums are applied first. */
+function withChosenBonuses(
+  start: number,
+  picks: readonly CharacterFeatureChoice[],
+  ability: AbilityCode,
+): number {
+  const chosen = picks
+    .filter((pick) => 'ability' in pick.payload && pick.payload.ability === ability)
+    .map((pick) => ({ bonus: pick.bonus ?? 0, max: pick.bonusMax ?? 20 }))
+    .sort((left, right) => left.max - right.max);
+  let score = start;
+  for (const { bonus, max } of chosen) {
+    score = Math.max(score, Math.min(max, score + bonus));
+  }
+  return score;
+}
+
 /** The final score: the base, the background bonuses, every ASI bonus and the
  *  modifiers the character's own effects contribute. An effect's `amount` is
  *  a modifier delta, so it moves the score by twice that many points. */
@@ -61,10 +80,7 @@ export function effectiveAbilityScore(
     character.backgroundAsi,
     character.asiBonuses,
   );
-  const chosen = character.featureChoices
-    .filter((pick) => 'ability' in pick.payload && pick.payload.ability === ability)
-    .reduce((sum, pick) => sum + (pick.bonus ?? 0), 0);
-  if (chosen > 0) score = Math.min(20, score + chosen);
+  score = withChosenBonuses(score, character.featureChoices, ability);
   for (const effect of effects) {
     for (const modifier of effect.abilityModifiers) {
       if (modifier.ability !== ability) continue;

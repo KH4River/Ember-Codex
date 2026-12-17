@@ -149,6 +149,9 @@ export function toggleFeatureChoice(
   if (kind === 'ability' && choice.abilityBonus !== undefined && choice.abilityBonus !== null) {
     pick.bonus = choice.abilityBonus;
   }
+  if (kind === 'ability' && choice.abilityMax !== undefined && choice.abilityMax !== null) {
+    pick.bonusMax = choice.abilityMax;
+  }
   return [...inputs.choices, pick];
 }
 
