@@ -1,5 +1,5 @@
 export type Place =
-  | { name: 'hub' | 'characters' | 'settings' | 'measure' }
+  | { name: 'hub' | 'characters' | 'library' | 'settings' | 'measure' }
   | { name: 'sheet'; uuid: string };
 
 export function open(visited: Place[], place: Place): Place[] {

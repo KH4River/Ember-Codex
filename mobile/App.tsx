@@ -20,6 +20,7 @@ import { MeasureScreen } from './src/dev/MeasureScreen';
 import { back, open, type Place } from './src/navigation/stack';
 import { Characters } from './src/screens/Characters';
 import { Hub } from './src/screens/Hub';
+import { Library } from './src/screens/Library';
 import { Settings, type SettingsChange } from './src/screens/Settings';
 import { Sheet } from './src/screens/Sheet';
 import { THEMES, type Palette } from './src/theme/themes.generated';
@@ -196,7 +197,8 @@ function Screens({
     <>
       <View style={styles.content}>
         {current.name === 'settings' && <Settings settings={settings} change={change} />}
-        {current.name !== 'settings' && (
+        {current.name === 'library' && <Library />}
+        {current.name !== 'settings' && current.name !== 'library' && (
           <Content screen={current.name} go={go} bootSeconds={bootSeconds} adopt={adopt} />
         )}
       </View>
