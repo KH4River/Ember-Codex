@@ -1,7 +1,9 @@
 import { setDetails, setName } from '../../../shared/characters/creationChanges';
 import {
+  conditionRows,
   identityWith,
   languageRows,
+  toggleCondition,
   toggleLanguage,
 } from '../../../shared/characters/creationDetails';
 import type { MessageKey } from '../../../shared/i18n/en';
@@ -52,6 +54,7 @@ export function DetailsStep({ store, state }: StepProps) {
       <Dropdown title={t('mobile.skillsTools')} {...group('skills')}>
         <Proficiencies store={store} state={state} />
       </Dropdown>
+      <Conditions store={store} state={state} group={group('conditions')} />
     </>
   );
 }
@@ -108,6 +111,34 @@ function Languages({
           label={row.name}
           checked={row.checked}
           press={() => press(row.ref, !row.checked)}
+        />
+      ))}
+    </Dropdown>
+  );
+}
+
+function Conditions({
+  store,
+  state,
+  group,
+}: StepProps & { group: { open: boolean; toggle: () => void } }) {
+  const { t, translate } = useAppearance();
+  const { conditions } = state.character;
+  const rows = conditionRows(state.content.conditions, conditions, translate);
+  const chosen = rows.filter((row) => row.checked).map((row) => row.name);
+  return (
+    <Dropdown title={t('creation.details.conditions')} note={chosen.join(', ')} {...group}>
+      {rows.length === 0 && <Hint text={t('creation.details.noConditions')} />}
+      {rows.map((row) => (
+        <TickRow
+          key={row.ref}
+          label={row.name}
+          checked={row.checked}
+          press={() =>
+            store.edit(
+              setDetails({ conditions: toggleCondition(conditions, row.ref, !row.checked) })
+            )
+          }
         />
       ))}
     </Dropdown>
