@@ -22,10 +22,11 @@ export function Hub({ go }: { go: (place: Place) => void }) {
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        style={styles.measure}
-        onPress={() => go({ name: 'measure' })}
+        style={[styles.small, { backgroundColor: palette.card, borderColor: palette.line }]}
+        onPress={() => go({ name: 'settings' })}
       >
-        <Text style={{ color: palette.muted }}>Measure</Text>
+        <Icon name="settings" color={palette.primary} />
+        <Text style={{ color: palette.text }}>{t('settings.title')}</Text>
       </Pressable>
     </View>
   );
@@ -44,5 +45,12 @@ const styles = StyleSheet.create({
   },
   doorTitle: { fontSize: 24 },
   hint: { fontSize: 14 },
-  measure: { height: 48, alignItems: 'center', justifyContent: 'center' },
+  small: {
+    minHeight: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
 });

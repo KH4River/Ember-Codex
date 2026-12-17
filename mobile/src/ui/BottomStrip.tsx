@@ -10,6 +10,7 @@ import { BottomSheet } from './Sheet';
 const PLACES = [
   { screen: 'hub', label: 'mobile.hub', icon: 'home' },
   { screen: 'characters', label: 'nav.characters', icon: 'groups' },
+  { screen: 'settings', label: 'settings.title', icon: 'settings' },
 ] as const;
 
 export interface Tile {
