@@ -2,13 +2,6 @@
   padding-block-end: 1.5rem;
 }
 
-.creation-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-block-end: 1rem;
-}
-
 .breadcrumb {
   display: flex;
   align-items: center;
@@ -19,8 +12,6 @@
 
 .breadcrumb a {
   color: var(--muted);
-  min-height: 2rem;
-  padding-inline: 0.5rem;
 }
 
 .tabs-card {
@@ -135,16 +126,6 @@
   .creation .card {
     padding: 1rem;
   }
-}
-
-.creation-head {
-  position: relative;
-}
-
-.head-menu {
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
 }
 
 .creation {

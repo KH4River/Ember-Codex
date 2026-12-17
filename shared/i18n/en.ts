@@ -1022,6 +1022,7 @@ export const EN = {
   'creation.draft.resume': 'Resume',
   'creation.draft.discard': 'Discard',
   'creation.changeMode': 'Change build method',
+  'creation.buildAgain': 'Build again',
   'creation.tab.class': '1. Class & Levels',
   'creation.tab.background': '2. Background',
   'creation.tab.species': '3. Species',
@@ -1078,7 +1079,6 @@ export const EN = {
   'creation.premade.title': 'Premade characters',
   'creation.premade.body':
     'A content pack supplies the level-1 starting character: class, species and background. The app fills the rest, and every step stays editable before you save.',
-  'creation.premade.label': 'Premade',
   'creation.premade.use': 'Use premade',
   'creation.premade.none': 'No installed content pack supplies a premade.',
   'creation.summary.name': 'Character name',

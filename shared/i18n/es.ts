@@ -1026,6 +1026,7 @@ export const ES = {
   'creation.draft.resume': 'Reanudar',
   'creation.draft.discard': 'Descartar',
   'creation.changeMode': 'Cambiar método de creación',
+  'creation.buildAgain': 'Volver a generar',
   'creation.tab.class': '1. Clase y niveles',
   'creation.tab.background': '2. Trasfondo',
   'creation.tab.species': '3. Especie',
@@ -1082,7 +1083,6 @@ export const ES = {
   'creation.premade.title': 'Personajes prefabricados',
   'creation.premade.body':
     'Un paquete de contenido aporta el personaje inicial de nivel 1: clase, especie y trasfondo. La app rellena el resto, y todos los pasos siguen siendo editables antes de guardar.',
-  'creation.premade.label': 'Prefabricado',
   'creation.premade.use': 'Usar prefabricado',
   'creation.premade.none': 'Ningún paquete de contenido instalado aporta un prefabricado.',
   'creation.summary.name': 'Nombre del personaje',

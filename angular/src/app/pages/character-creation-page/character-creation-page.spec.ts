@@ -150,6 +150,23 @@ describe('CharacterCreationPage', () => {
     expect(component.showSteps()).toBe(false);
   });
 
+  it('puts the build form away once it has made a character', async () => {
+    const element = fixture.nativeElement as HTMLElement;
+    component.chooseMode('quick-build');
+    fixture.detectChanges();
+    expect(element.querySelector('app-character-creator-quick-build')).not.toBeNull();
+
+    const store = component.store();
+    vi.spyOn(store, 'state').mockReturnValue({ ...store.state(), hasGenerated: true });
+    (component as unknown as { changes: { set(n: number): void } }).changes.set(-1);
+    fixture.detectChanges();
+    expect(element.querySelector('app-character-creator-quick-build')).toBeNull();
+
+    element.querySelector<HTMLElement>('.build-again')!.click();
+    fixture.detectChanges();
+    expect(element.querySelector('app-character-creator-quick-build')).not.toBeNull();
+  });
+
   it('skips the choice when editing a stored character', async () => {
     fixture.componentRef.setInput('uuid', 'stored-character');
     await fixture.whenStable();

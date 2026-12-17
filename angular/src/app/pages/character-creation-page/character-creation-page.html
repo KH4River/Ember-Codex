@@ -1,11 +1,13 @@
 <div class="page creation">
-  <header class="card creation-head">
-    <nav class="breadcrumb" [attr.aria-label]="locale.t({ key: 'creation.breadcrumb' })">
-      <a mat-button routerLink="/characters">{{ locale.t({ key: 'creation.crumb.characters' }) }}</a>
-      <span aria-hidden="true">/</span>
-      <span>{{ crumbLabel() }}</span>
-    </nav>
-    <app-menu class="head-menu" />
+  <header class="page-header">
+    <div>
+      <nav class="breadcrumb" [attr.aria-label]="locale.t({ key: 'creation.breadcrumb' })">
+        <a routerLink="/characters">{{ locale.t({ key: 'creation.crumb.characters' }) }}</a>
+        <span aria-hidden="true">/</span>
+      </nav>
+      <h1 class="page-title">{{ crumbLabel() }}</h1>
+    </div>
+    <app-menu />
   </header>
 
   @if (!contentLoading() && !hasContent()) {
@@ -68,10 +70,15 @@
         <button mat-button type="button" (click)="changeMode()">
           {{ locale.t({ key: 'creation.changeMode' }) }}
         </button>
+        @if (hasResult()) {
+          <button mat-button type="button" class="build-again" (click)="rebuilding.set(!rebuilding())">
+            {{ locale.t({ key: 'creation.buildAgain' }) }}
+          </button>
+        }
       </div>
     }
 
-    @if (mode() === 'quick-build') {
+    @if (mode() === 'quick-build' && showsForm()) {
       <app-character-creator-quick-build
         [classes]="classes()"
         [species]="origins().species"
@@ -84,13 +91,19 @@
       />
     }
 
-    @if (mode() === 'premade') {
+    @if (mode() === 'premade' && showsForm()) {
       <app-character-creator-premade
         [premades]="premades()"
         [busy]="busy()"
         [notes]="quickBuildNotes()"
         (premadeRequested)="usePremade($event)"
       />
+    }
+
+    @if (!showsForm()) {
+      @for (note of quickBuildNotes(); track note) {
+        <p class="hint" role="status">{{ note }}</p>
+      }
     }
 
     @if (showSteps()) {

@@ -252,6 +252,11 @@ export class CharacterCreationPage {
     () => !this.isNew() || this.mode() === 'step-by-step' || this.state().hasGenerated,
   );
 
+  /** A generated mode has made its character, so the steps are what is worked on. */
+  readonly hasResult = computed(() => this.mode() !== 'step-by-step' && this.state().hasGenerated);
+  readonly rebuilding = signal(false);
+  readonly showsForm = computed(() => !this.hasResult() || this.rebuilding());
+
   readonly crumbLabel = computed(() =>
     this.locale.t({
       key: this.uuid() ? 'creation.crumb.edit' : 'creation.crumb.new',
@@ -374,6 +379,7 @@ export class CharacterCreationPage {
   }
 
   changeMode(): void {
+    this.rebuilding.set(false);
     this.store().changeMode();
   }
 
@@ -386,14 +392,17 @@ export class CharacterCreationPage {
   }
 
   quickBuild(choice: QuickBuildChoice): Promise<void> {
+    this.rebuilding.set(false);
     return this.store().quickBuild(choice);
   }
 
   randomize(choice: QuickBuildChoice): Promise<void> {
+    this.rebuilding.set(false);
     return this.store().randomize(choice);
   }
 
   usePremade(premade: PremadeChoice): Promise<void> {
+    this.rebuilding.set(false);
     return this.store().usePremade(premade);
   }
 

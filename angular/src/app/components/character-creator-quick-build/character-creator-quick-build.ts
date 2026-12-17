@@ -2,7 +2,6 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 
 import { canQuickBuild, type QuickBuildChoice } from '@/characters/quickBuild';
 import { LocaleService } from '@/locale/locale.service';
@@ -13,7 +12,7 @@ import type { Ref } from '@/models/ContentPack';
  *  state, so the player can review and change every step before saving. */
 @Component({
   selector: 'app-character-creator-quick-build',
-  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [MatButtonModule, MatFormFieldModule, MatInputModule],
   templateUrl: './character-creator-quick-build.html',
   styleUrl: './character-creator-quick-build.scss',
 })
@@ -34,6 +33,21 @@ export class CharacterCreatorQuickBuild {
   readonly selectedSpecies = signal('');
 
   readonly canBuild = computed(() => canQuickBuild(this.name(), this.choice()));
+
+  readonly groups = computed(() => [
+    {
+      label: 'creation.quick.class' as const,
+      entries: this.classes(),
+      picked: this.selectedClass(),
+      pick: (ref: Ref) => this.chooseClass(ref),
+    },
+    {
+      label: 'creation.quick.species' as const,
+      entries: this.species(),
+      picked: this.selectedSpecies(),
+      pick: (ref: Ref) => this.chooseSpecies(ref),
+    },
+  ]);
 
   updateName(value: string): void {
     this.nameChanged.emit(value);

@@ -32,28 +32,17 @@ describe('CharacterCreatorPremade', () => {
     return fixture;
   };
 
-  it('reports the chosen premade recipe', async () => {
-    const fixture = await create();
+  it('offers one card per premade and reports the one pressed', async () => {
+    const second = { ...premades[0], ref: 'my-homebrew/scout', name: 'Scout' };
+    const fixture = await create([...premades, second]);
     let emitted: PremadeChoice | undefined;
     fixture.componentInstance.premadeRequested.subscribe((value) => (emitted = value));
 
-    fixture.componentInstance.choosePremade('my-homebrew/roadwarden');
-    expect(fixture.componentInstance.canUsePremade()).toBe(true);
-    fixture.componentInstance.usePremade();
+    const cards = (fixture.nativeElement as HTMLElement).querySelectorAll('.choice-card');
+    expect(cards.length).toBe(2);
+    cards[1].querySelector('button')!.click();
 
-    expect(emitted).toEqual(premades[0]);
-  });
-
-  it('does not report a premade that is not installed', async () => {
-    const fixture = await create();
-    let emitted: PremadeChoice | undefined;
-    fixture.componentInstance.premadeRequested.subscribe((value) => (emitted = value));
-
-    fixture.componentInstance.choosePremade('my-homebrew/missing');
-    expect(fixture.componentInstance.canUsePremade()).toBe(false);
-    fixture.componentInstance.usePremade();
-
-    expect(emitted).toBeUndefined();
+    expect(emitted).toEqual(second);
   });
 
   it('explains when no premade is installed', async () => {
