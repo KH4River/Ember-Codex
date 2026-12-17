@@ -813,3 +813,13 @@ a {
   border-radius: var(--radius-md);
   background: var(--surface);
 }
+
+/* Scrollbars are thin and appear only under the pointer. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover {
+  scrollbar-color: var(--line) transparent;
+}

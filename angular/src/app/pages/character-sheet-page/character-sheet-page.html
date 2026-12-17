@@ -784,29 +784,30 @@
   @if (settingsOpen()) {
     <div class="info-layer" (click)="settingsOpen.set(false)" (keydown.escape)="settingsOpen.set(false)">
       <div
-        class="card info-card prompt"
+        class="card info-card prompt settings-card"
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="locale.t({ key: 'sheet.characterSettings' })"
         (click)="$event.stopPropagation()"
       >
-        <p class="hint">{{ locale.t({ key: 'sheet.characterSettings' }) }}</p>
-        <h2 class="card-title">{{ locale.t({ key: 'advantage.title' }) }}</h2>
-        <div class="state-grid">
-          @for (row of rollPreferenceRows(); track row.kind) {
-            <mat-form-field subscriptSizing="dynamic">
-              <mat-label>{{ row.label }}</mat-label>
-              <mat-select
-                [value]="row.value"
-                (selectionChange)="setRollPreference(row.kind, $event.value)"
-              >
-                @for (option of row.options; track option.value) {
-                  <mat-option [value]="option.value">{{ option.label }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-          }
-        </div>
+        <h2 class="card-title">
+          {{ locale.t({ key: 'sheet.characterSettings' }) }} · {{ locale.t({ key: 'advantage.title' }) }}
+        </h2>
+        @for (row of rollPreferenceRows(); track row.kind) {
+          <div class="preference">
+            <span>{{ row.label }}</span>
+            <mat-button-toggle-group
+              hideSingleSelectionIndicator
+              [attr.aria-label]="row.label"
+              [value]="row.value"
+              (change)="setRollPreference(row.kind, $event.value)"
+            >
+              @for (option of row.options; track option.value) {
+                <mat-button-toggle [value]="option.value">{{ option.label }}</mat-button-toggle>
+              }
+            </mat-button-toggle-group>
+          </div>
+        }
         <div class="actions">
           <button
             #settingsClose

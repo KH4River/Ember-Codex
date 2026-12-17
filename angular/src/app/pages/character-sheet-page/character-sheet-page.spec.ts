@@ -175,15 +175,15 @@ describe('CharacterSheetPage', () => {
 
     expect(tabs).not.toContain('Overview');
     expect(component.activeView()).toBe('actions');
-    expect(cards()).not.toContain('Advantage');
+    expect(cards().join()).not.toContain('Advantage');
 
     page.querySelector<HTMLElement>('.character-settings')!.click();
     fixture.detectChanges();
-    expect(cards()).toContain('Advantage');
+    expect(cards().join()).toContain('Advantage');
 
     page.querySelector<HTMLElement>('.settings-close')!.click();
     fixture.detectChanges();
-    expect(cards()).not.toContain('Advantage');
+    expect(cards().join()).not.toContain('Advantage');
   });
 
   it('shows one view at a time beside cards that stay put', async () => {

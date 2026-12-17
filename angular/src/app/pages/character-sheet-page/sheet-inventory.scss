@@ -114,3 +114,21 @@
 .attune {
   grid-column: 5;
 }
+
+/* One roll kind to a row, its choices in one line. */
+.info-card.settings-card {
+  width: min(52rem, 95vw);
+  max-width: 95vw;
+}
+
+.preference {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  margin-block-start: 0.5rem;
+}
+
+.preference mat-button-toggle {
+  flex: 1;
+}
