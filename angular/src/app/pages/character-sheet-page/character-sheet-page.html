@@ -1288,53 +1288,84 @@
 
       @if (activeView() === 'inventory') {
         <section class="card">
+          <div class="coin-row">
+            @for (kind of coinKinds; track kind) {
+              <button
+                type="button"
+                class="coin"
+                [class.chosen]="coinKind() === kind"
+                [attr.aria-pressed]="coinKind() === kind"
+                [attr.aria-label]="coinName(kind)"
+                [attr.title]="coinName(kind)"
+                (click)="chooseCoin(kind)"
+              >
+                <span class="coin-kind">{{ kind }}</span>
+                <strong>{{ purse()[kind] }}</strong>
+              </button>
+            }
+            <div class="coin-pay">
+              <input
+                type="number"
+                min="1"
+                class="coin-amount"
+                [attr.aria-label]="locale.t({ key: 'coins.amount' })"
+                [attr.placeholder]="locale.t({ key: 'coins.amount' })"
+                [value]="coinAmount()"
+                (input)="typeCoinAmount($any($event.target).value)"
+              />
+              <button matButton="outlined" type="button" class="coin-gain" [disabled]="coinCount() === null" (click)="gainCoin()">
+                {{ locale.t({ key: 'coins.gain' }) }}
+              </button>
+              <button matButton="filled" type="button" class="coin-spend" [disabled]="coinCount() === null" (click)="spendCoin()">
+                {{ locale.t({ key: 'coins.spend' }) }}
+              </button>
+            </div>
+          </div>
+          @if (shortOfCoins()) {
+            <p class="coin-short" role="alert">{{ locale.t({ key: 'coins.notEnough' }) }}</p>
+          }
+        </section>
+
+        <section class="card">
           <div class="card-head">
             <h2 class="card-title">{{ locale.t({ key: 'sheet.inventory' }) }}</h2>
             <span class="pill">{{ locale.t({ key: 'sheet.pounds', values: { value: carriedWeight() } }) }}</span>
-            <span class="pill">{{ coins() }}</span>
+            <button mat-button type="button" (click)="newItem()">
+              {{ locale.t({ key: 'homebrew.newItem' }) }}
+            </button>
           </div>
-          <button mat-button type="button" (click)="newItem()">
-            {{ locale.t({ key: 'homebrew.newItem' }) }}
-          </button>
           @if (inventoryRows().length === 0) {
             <p class="empty">{{ locale.t({ key: 'sheet.nothingCarried' }) }}</p>
           } @else {
             <ul class="inventory-list">
-              <li class="inventory">
-                <strong class="inventory-name">{{ locale.t({ key: 'sheet.currency' }) }}</strong>
-                <span class="inventory-meta">{{ coins() }}</span>
-              </li>
               @for (row of inventoryRows(); track row.ref) {
                 <li class="inventory">
-                  <strong class="inventory-name">{{ row.name }}</strong>
-                  @if (row.description) {
-                    <span class="muted">{{ row.description }}</span>
-                  }
-                  @for (badge of row.badges; track badge.kind) {
-                    <span class="badge" [class.magic]="badge.kind === 'magic'">{{ badge.label }}</span>
-                  }
-                  <span class="inventory-meta">{{ row.quantityText }}</span>
-                  @if (row.costText !== null) {
-                    <span class="inventory-meta">{{ row.costText }}</span>
-                  }
-                  <span class="actions">
-                    <button mat-button type="button" (click)="toggleEquipped(row)">
-                      {{ row.equipLabel }}
-                    </button>
-                    @if (row.attuneLabel !== null) {
-                      <button mat-button type="button" (click)="toggleAttuned(row)">
-                        {{ row.attuneLabel }}
-                      </button>
+                  <span class="inventory-what">
+                    <button type="button" class="inventory-name" (click)="showItem(row)">{{ row.name }}</button>
+                    @for (badge of row.badges; track badge.kind) {
+                      <span class="badge" [class.magic]="badge.kind === 'magic'">{{ badge.label }}</span>
                     }
-                    <input
-                      type="number"
-                      min="1"
-                      class="inventory-qty"
-                      [attr.aria-label]="locale.t({ key: 'sheet.quantity' })"
-                      [value]="row.quantity"
-                      (change)="setQuantity(row, $any($event.target))"
-                    />
+                    @if (row.costText !== null) {
+                      <span class="inventory-meta">{{ row.costText }}</span>
+                    }
                   </span>
+                  <input
+                    type="number"
+                    min="1"
+                    class="inventory-qty"
+                    [attr.aria-label]="locale.t({ key: 'sheet.quantity' })"
+                    [value]="row.quantity"
+                    (change)="setQuantity(row, $any($event.target))"
+                  />
+                  <span class="inventory-meta">{{ locale.t({ key: 'sheet.pounds', values: { value: weightOf(row) } }) }}</span>
+                  <button mat-button type="button" class="equip" (click)="toggleEquipped(row)">
+                    {{ row.equipLabel }}
+                  </button>
+                  @if (row.attuneLabel !== null) {
+                    <button mat-button type="button" class="attune" (click)="toggleAttuned(row)">
+                      {{ row.attuneLabel }}
+                    </button>
+                  }
                 </li>
               }
             </ul>

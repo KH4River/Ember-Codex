@@ -1478,6 +1478,41 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.character.items[0].quantity).toBe(4);
   });
 
+  it('holds the five coins, gains and spends one kind, and says when there is too little', async () => {
+    open();
+    const base = sheetWith();
+    await seed(sheetWith({ character: { ...base.character, goldCp: 200 } }));
+    show('inventory');
+    const element = fixture.nativeElement as HTMLElement;
+    const held = (): (string | undefined)[] =>
+      Array.from(element.querySelectorAll('.coin strong')).map((value) => value.textContent?.trim());
+    const press = (selector: string): void => {
+      element.querySelector<HTMLElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    const type = (value: string): void => {
+      const box = element.querySelector<HTMLInputElement>('.coin-amount')!;
+      box.value = value;
+      box.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    expect(held()).toEqual(['0', '2', '0', '0', '0']);
+    type('3');
+    press('.coin-gain');
+    expect(held()).toEqual(['0', '5', '0', '0', '0']);
+
+    type('9');
+    press('.coin-spend');
+    expect(element.querySelector('.coin-short')).not.toBeNull();
+    expect(component.sheet()?.character.goldCp).toBe(500);
+
+    type('1');
+    press('.coin-spend');
+    expect(held()).toEqual(['0', '4', '0', '0', '0']);
+    expect(element.querySelector('.coin-short')).toBeNull();
+  });
+
   it('groups features by owner, class before subclass before origin', async () => {
     open();
     await seed(
@@ -2210,8 +2245,7 @@ describe('CharacterSheetPage', () => {
 
     show('inventory');
     const element = fixture.nativeElement as HTMLElement;
-    // The first row is the currency line; the items start below it.
-    const rows = Array.from(element.querySelectorAll('.inventory')).slice(1);
+    const rows = Array.from(element.querySelectorAll('.inventory'));
     const attune = (index: number): boolean =>
       Array.from(rows[index].querySelectorAll('button')).some(
         (button) => (button.textContent ?? '').trim() === 'Attune',

@@ -47,7 +47,7 @@ export function CoinSheet({
           <Button
             key={each}
             tone={each === kind ? 'filled' : 'outlined'}
-            text={`${t(`mobile.coin.${each}`)}  ${coins[each]}`}
+            text={`${t(`coins.${each}`)}  ${coins[each]}`}
             onPress={() => {
               setKind(each);
               setShort(false);
@@ -56,8 +56,8 @@ export function CoinSheet({
         ))}
       </View>
       <TextInput
-        accessibilityLabel={t('mobile.amount')}
-        placeholder={t('mobile.amount')}
+        accessibilityLabel={t('coins.amount')}
+        placeholder={t('coins.amount')}
         placeholderTextColor={palette.muted}
         keyboardType="number-pad"
         maxLength={6}
@@ -70,13 +70,13 @@ export function CoinSheet({
       />
       {short && (
         <Text accessibilityRole="alert" style={{ color: palette.error }}>
-          {t('mobile.notEnoughCoins')}
+          {t('coins.notEnough')}
         </Text>
       )}
       <View style={styles.answers}>
         <Button text={t('sheet.cancel')} onPress={close} />
-        <Button tone="outlined" text={t('mobile.gain')} disabled={!valid} onPress={gain} />
-        <Button tone="filled" text={t('mobile.spend')} disabled={!valid} onPress={spend} />
+        <Button tone="outlined" text={t('coins.gain')} disabled={!valid} onPress={gain} />
+        <Button tone="filled" text={t('coins.spend')} disabled={!valid} onPress={spend} />
       </View>
     </>
   );

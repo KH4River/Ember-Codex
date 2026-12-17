@@ -1,0 +1,116 @@
+/* Five square coins, then what is paid or received of the chosen one. */
+.coin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.coin {
+  display: flex;
+  width: 4.5rem;
+  height: 4.5rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: inherit;
+  cursor: pointer;
+}
+
+.coin.chosen {
+  border-color: var(--mat-sys-primary);
+  box-shadow: inset 0 0 0 1px var(--mat-sys-primary);
+}
+
+.coin-kind {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  text-transform: uppercase;
+}
+
+.coin strong {
+  font: var(--mat-sys-title-large);
+  font-variant-numeric: tabular-nums;
+}
+
+.coin-pay {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.coin-amount,
+.inventory-qty {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
+
+.coin-amount {
+  width: 6rem;
+  padding: 0.4rem 0.5rem;
+  font: var(--mat-sys-body-medium);
+}
+
+.coin-short {
+  margin: 0.5rem 0 0;
+  color: var(--mat-sys-error);
+}
+
+.inventory-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Fixed columns keep every row's controls in one line down the list. */
+.inventory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4rem 4.5rem 7rem 7rem;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.inventory:last-child {
+  border-block-end: 0;
+}
+
+.inventory-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.inventory-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: var(--mat-sys-title-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.inventory-meta {
+  color: var(--muted);
+  font: var(--mat-sys-body-small);
+  white-space: nowrap;
+}
+
+.inventory-qty {
+  width: 100%;
+  padding: 0.3rem;
+  font: var(--mat-sys-body-small);
+}
+
+.attune {
+  grid-column: 5;
+}

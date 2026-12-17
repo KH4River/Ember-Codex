@@ -746,48 +746,11 @@ button.roll-box:focus-visible {
   white-space: pre-line;
 }
 
-.inventory-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
-/* One item is one row: the name leads and the controls sit at its end. */
-.inventory {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem 0.5rem;
-  padding: 0.3rem 0;
-  border-block-end: 1px solid var(--line);
-}
 
-.inventory:last-child {
-  border-block-end: 0;
-}
 
-.inventory-name {
-  margin-inline-end: auto;
-  font: var(--mat-sys-title-small);
-}
 
-.inventory-meta {
-  color: var(--muted);
-  font: var(--mat-sys-body-small);
-  white-space: nowrap;
-}
 
-.inventory-qty {
-  width: 3rem;
-  padding: 0.2rem 0.3rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-body-small);
-}
 
 .feature-list {
   display: flex;

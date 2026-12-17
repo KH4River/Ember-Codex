@@ -105,6 +105,8 @@ import {
   type FeatureText,
   type SheetInfo,
 } from '@/characters/sheetInfo';
+import { COIN_KINDS, coinsOf, gainCoins, spendCoins } from '@/characters/coins';
+import type { CoinKind } from '@/models/Character';
 import {
   addCreatedItem,
   inventoryEntries,
@@ -132,7 +134,6 @@ import {
   slotPipLabel,
   damageLabel,
   join,
-  coinText,
   optionalNumber,
   extraSpeedText,
   senseText,
@@ -266,7 +267,7 @@ function viewOf(value: string | null): SheetView {
   host: { '(document:keydown)': 'onKey($event)' },
   imports: [AppMenu, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
   templateUrl: './character-sheet-page.html',
-  styleUrls: ['./character-sheet-page.scss', './sheet-header.scss'],
+  styleUrls: ['./character-sheet-page.scss', './sheet-header.scss', './sheet-inventory.scss'],
 })
 export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly characters = inject(CharactersService);
@@ -477,7 +478,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   readonly carriedWeight = computed(() => carriedWeight(this.inventoryRows()));
 
-  readonly coins = computed(() => coinText(this.character()?.goldCp ?? 0, this.t));
+  readonly coinKinds = COIN_KINDS;
+  readonly coinKind = signal<CoinKind>('gp');
+  readonly coinAmount = signal('');
+  readonly shortOfCoins = signal(false);
+  readonly purse = computed(() => coinsOf(this.character() ?? { goldCp: 0 }));
+  /** What was typed, when it is a whole number above zero. */
+  readonly coinCount = computed(() => {
+    const count = Number(this.coinAmount());
+    if (!Number.isInteger(count) || count <= 0) return null;
+    return count;
+  });
 
   readonly trainingRows = computed(() => {
     const sheet = this.sheet();
@@ -1157,6 +1168,47 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   // ---- inventory ----
+
+  coinName(kind: CoinKind): string {
+    return this.locale.t({ key: `coins.${kind}` });
+  }
+
+  weightOf(row: InventoryRow): number {
+    return carriedWeight([row]);
+  }
+
+  chooseCoin(kind: CoinKind): void {
+    this.coinKind.set(kind);
+    this.shortOfCoins.set(false);
+  }
+
+  typeCoinAmount(value: string): void {
+    this.coinAmount.set(value);
+    this.shortOfCoins.set(false);
+  }
+
+  gainCoin(): void {
+    const count = this.coinCount();
+    if (count === null) return;
+    this.update((sheet) => gainCoins(sheet, this.coinKind(), count));
+    this.coinAmount.set('');
+  }
+
+  spendCoin(): void {
+    const sheet = this.sheet();
+    const count = this.coinCount();
+    if (sheet === null || count === null) return;
+    if (spendCoins(sheet, this.coinKind(), count) === null) {
+      this.shortOfCoins.set(true);
+      return;
+    }
+    this.update((past) => spendCoins(past, this.coinKind(), count) ?? past);
+    this.coinAmount.set('');
+  }
+
+  showItem(row: InventoryRow): void {
+    this.conditionInfo.set(textInfo(row.name, row.description));
+  }
 
   toggleEquipped(row: InventoryRow): void {
     this.update((sheet) => toggleEquipped(sheet, row.ref));
