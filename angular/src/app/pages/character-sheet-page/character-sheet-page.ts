@@ -972,7 +972,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     }
     const spent = cast !== null && noSlotAt(cast, level);
     let ritual: PlayStep | null = null;
-    if (cast !== null) ritual = ritualPlay(cast);
+    if (cast !== null) ritual = ritualPlay(cast, level);
     const tags = spellTags(spell, this.t);
     if (spent) tags.push(this.locale.t({ key: 'mobile.noSlots' }));
     return {

@@ -381,10 +381,16 @@ describe('ritualPlay', () => {
         },
       ],
     });
-  const ritualOf = (sheet: SheetData) => ritualPlay(spellCastFor(sheet, sheet.actions[0])!);
+  const ritualOf = (sheet: SheetData) => ritualPlay(spellCastFor(sheet, sheet.actions[0])!, rite.level);
 
   it('casts a ritual spell and spends nothing', () => {
     expect(ritualOf(paid(rite))?.action.costs).toEqual([]);
+  });
+
+  it('is not offered on a row that casts the spell with a higher slot', () => {
+    const sheet = paid(rite);
+
+    expect(ritualPlay(spellCastFor(sheet, sheet.actions[0])!, rite.level + 1)).toBeNull();
   });
 
   it('is not offered without the Ritual tag', () => {

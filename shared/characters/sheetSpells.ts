@@ -95,9 +95,11 @@ export function spellCastFor(sheet: SheetData, action: ActionDetail): SpellCast 
 }
 
 /** A ritual takes ten minutes longer and spends nothing. Null for a spell
- *  without the Ritual tag, or one that costs nothing to cast anyway. */
-export function ritualPlay(cast: SpellCast): PlayStep | null {
+ *  without the Ritual tag, one that costs nothing to cast anyway, or a row
+ *  that casts it with a higher slot, which a ritual has none of. */
+export function ritualPlay(cast: SpellCast, level: number): PlayStep | null {
   if (!cast.spell.ritual || cast.action.costs.length === 0) return null;
+  if (level !== cast.spell.level) return null;
   const type = cast.spell.damageTypeChoices?.[0] ?? null;
   const play = spellStep(cast.action, cast.spell.level, cast.spell.level, type);
   if (play === null) return null;

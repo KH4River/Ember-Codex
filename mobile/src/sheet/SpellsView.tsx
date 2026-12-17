@@ -166,7 +166,7 @@ function SpellRow({
   let ritual: PlayStep | null = null;
   if (cast !== null) {
     damage = attackDamage(cast, level);
-    ritual = ritualPlay(cast);
+    ritual = ritualPlay(cast, level);
   }
   return (
     <View style={[styles.row, { borderColor: palette.line }]}>
