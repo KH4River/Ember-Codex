@@ -7,11 +7,16 @@ import { classText, matching } from '../../../shared/characters/listRows';
 import { database } from '../data/opSqlite';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
+import { Button } from '../ui/Button';
+import { BottomSheet } from '../ui/Sheet';
 
 export function Characters({ open }: { open: (uuid: string) => void }) {
   const { palette, t } = useAppearance();
   const [list] = useState(() => createCharacterList(database.api));
-  const { characters, problems } = useSyncExternalStore(list.subscribe, list.state);
+  const { characters, problems, confirmingRemoval } = useSyncExternalStore(
+    list.subscribe,
+    list.state
+  );
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -63,9 +68,28 @@ export function Characters({ open }: { open: (uuid: string) => void }) {
         data={shown}
         keyExtractor={(character) => character.uuid}
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => <Row character={item} open={open} />}
+        renderItem={({ item }) => (
+          <Row character={item} open={open} askToRemove={list.askToRemove} />
+        )}
         ListEmptyComponent={loaded && <Empty stored={loaded.length} query={query.trim()} />}
       />
+      <BottomSheet visible={confirmingRemoval !== null} onClose={list.cancelRemoval}>
+        {confirmingRemoval !== null && (
+          <>
+            <Text style={[styles.question, { color: palette.text }]}>
+              {t('list.confirmRemove', { name: confirmingRemoval.name })}
+            </Text>
+            <View style={styles.answers}>
+              <Button text={t('sheet.cancel')} onPress={list.cancelRemoval} />
+              <Button
+                tone="filled"
+                text={t('list.remove')}
+                onPress={() => list.remove(confirmingRemoval)}
+              />
+            </View>
+          </>
+        )}
+      </BottomSheet>
     </View>
   );
 }
@@ -84,7 +108,15 @@ function Empty({ stored, query }: { stored: number; query: string }) {
   );
 }
 
-function Row({ character, open }: { character: CharacterSummary; open: (uuid: string) => void }) {
+function Row({
+  character,
+  open,
+  askToRemove,
+}: {
+  character: CharacterSummary;
+  open: (uuid: string) => void;
+  askToRemove: (character: CharacterSummary) => void;
+}) {
   const { palette, t } = useAppearance();
   const line = [
     t('list.level', { level: character.level }),
@@ -104,6 +136,14 @@ function Row({ character, open }: { character: CharacterSummary; open: (uuid: st
         </Text>
         <Text style={{ color: palette.muted }}>{line}</Text>
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('mobile.removeNamed', { name: character.name })}
+        style={styles.more}
+        onPress={() => askToRemove(character)}
+      >
+        <Icon name="delete" color={palette.muted} />
+      </Pressable>
     </Pressable>
   );
 }
@@ -148,6 +188,9 @@ const styles = StyleSheet.create({
   portrait: { width: 40, height: 40, borderRadius: 20, borderWidth: 2 },
   placeholder: { alignItems: 'center', justifyContent: 'center' },
   names: { flex: 1 },
+  more: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  question: { fontSize: 16 },
+  answers: { flexDirection: 'row', justifyContent: 'space-between' },
   name: { fontSize: 16, fontWeight: '500' },
   empty: { marginTop: 16, padding: 24, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12 },
   noMatch: { paddingVertical: 16 },
