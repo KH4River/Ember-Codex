@@ -5,6 +5,7 @@ import { translate, type MessageRef } from '../i18n/messages';
 import type { FeatureChoiceDetail, FeatureDetail } from '../models/Character';
 import {
   featureChoiceGroups,
+  openPickCount,
   toggleFeatureChoice,
   type ChoiceInputs,
 } from './creationFeatureChoices';
@@ -132,5 +133,16 @@ describe('creationFeatureChoices', () => {
       t({ key: 'creation.featureChoices.openPool' })
     );
     expect(groupOf(inputsFor(choice({ kind: 'tool' }))).emptyMessage).toBeNull();
+  });
+
+  it('counts the picks still to make', () => {
+    const inputs = inputsFor(choice({ choose: 2 }));
+    const picked = {
+      ...inputs,
+      choices: [{ feature: 'pack/f', choiceKey: 'k', pickNo: 1, payload: { skill: 'a' } }],
+    };
+
+    expect(openPickCount(inputs, t)).toBe(2);
+    expect(openPickCount(picked, t)).toBe(1);
   });
 });

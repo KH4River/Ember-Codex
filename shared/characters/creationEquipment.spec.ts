@@ -10,6 +10,7 @@ import type {
   StartingEquipmentEntry,
 } from '../models/Character';
 import {
+  applyEquipment,
   equipmentView,
   formatCopper,
   recordedPicks,
@@ -17,6 +18,7 @@ import {
   setAttuned,
   setEquipped,
   setItemQuantity,
+  stepItem,
   togglePackageChoice,
   type EquipmentInputs,
   type EquipmentResult,
@@ -200,5 +202,35 @@ describe('creationEquipment', () => {
       t({ key: 'creation.currency.gp', values: { amount: 2 } }),
       t({ key: 'creation.currency.cp', values: { amount: 250 } }),
     ]);
+  });
+
+  it('keeps the picks and the last refusal between presses', () => {
+    const memory = { picks: {}, warning: null };
+
+    const refused = applyEquipment(memory, { warning: 'no' });
+    expect(refused).toEqual({ memory: { picks: {}, warning: 'no' }, change: null });
+
+    const pressed = togglePackageChoice(reopened, 'pack/kit', 1, 'pack/axe', false, t);
+    const applied = applyEquipment(refused.memory, pressed);
+    expect(applied.memory).toEqual({ picks: { 'pack/kit#1': [] }, warning: null });
+    expect(applied.change).toEqual(changeOf(pressed));
+    expect(applyEquipment(refused.memory, null)).toEqual({ memory: refused.memory, change: null });
+  });
+
+  it('counts the carried copies where items are added by hand', () => {
+    const manual = { ...reopened, backgroundPackages: [], items: [carried('pack/rope', 2)] };
+    const rope = equipmentView(manual, '', t).items.find((row) => row.ref === 'pack/rope');
+
+    expect(rope?.quantity).toBe(2);
+    expect(changeOf(stepItem(manual, 'pack/rope', 1, t)).items).toEqual([
+      expect.objectContaining({ item: 'pack/rope', quantity: 3 }),
+    ]);
+    expect(changeOf(stepItem(manual, 'pack/sword', 1, t)).items).toHaveLength(2);
+  });
+
+  it('shows how many of each item are carried', () => {
+    const two = { ...reopened, items: [carried('pack/axe', 2)] };
+
+    expect(equipmentView(two, '', t).carried.map((row) => row.quantity)).toEqual([2]);
   });
 });

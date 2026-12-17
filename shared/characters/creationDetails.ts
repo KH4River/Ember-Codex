@@ -57,6 +57,13 @@ export function toolGroup(
   );
 }
 
+export function openProficiencyCount(groups: readonly ProficiencyGroup[]): number {
+  return groups.reduce((sum, { choice }) => {
+    if (choice === null) return sum;
+    return sum + Math.max(0, choice.choose - choice.actual);
+  }, 0);
+}
+
 export function languageRows(
   content: readonly ContentChoice[],
   languages: readonly CharacterLanguage[],

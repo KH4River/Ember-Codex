@@ -37,9 +37,9 @@ import {
   saveLabel,
   type CreationMode,
 } from '@/characters/creationSummary';
-import { proficiencyBonusFor } from '@/characters/derive';
 import { backgroundPackages, classPackages } from '@/characters/equipment';
 import type { FeatureScope } from '@/characters/featureChoices';
+import type { ChoiceInputs } from '@/characters/creationFeatureChoices';
 import type { GrantSelection } from '@/characters/grants';
 import type { SpeciesSelection } from '@/characters/creationSpecies';
 import type { QuickBuildChoice } from '@/characters/quickBuild';
@@ -64,7 +64,6 @@ import {
   type ClassOptions,
   type FeatureDetail,
   type PremadeChoice,
-  type SpellChoice,
   type SubclassChoice,
 } from '@/models/Character';
 import type { AbilityCode, Ref } from '@/models/ContentPack';
@@ -150,9 +149,6 @@ export class CharacterCreationPage {
 
   readonly totalLevel = computed(() => reads.totalLevel(this.character()));
 
-  /** A feat choice can count its picks by this. */
-  readonly proficiencyBonus = computed(() => proficiencyBonusFor(this.totalLevel()));
-
   readonly derivedHp = computed(() => derivedHp(this.state()));
 
   readonly backgroundDetail = computed(() =>
@@ -169,6 +165,18 @@ export class CharacterCreationPage {
 
   readonly backgroundFeatures = computed(() => this.backgroundDetail()?.features ?? []);
 
+  readonly featChoices = computed(() =>
+    pools.featFeatureChoices(this.state(), this.character()),
+  );
+
+  readonly speciesChoices = computed(() =>
+    pools.speciesFeatureChoices(this.state(), this.character()),
+  );
+
+  readonly backgroundChoices = computed(() =>
+    pools.backgroundFeatureChoices(this.state(), this.character()),
+  );
+
   readonly backgroundLanguages = computed(() => this.backgroundDetail()?.languages ?? []);
 
   /** The class packages belong to the first class; a second class grants no
@@ -183,14 +191,6 @@ export class CharacterCreationPage {
 
   readonly originFeatChoices = computed(() =>
     pools.offeredOriginFeats(this.state(), this.character()),
-  );
-
-  readonly backgroundOriginFeatRefs = computed(() =>
-    reads.originFeatRefs(this.character(), 'background'),
-  );
-
-  readonly speciesOriginFeatRefs = computed(() =>
-    reads.originFeatRefs(this.character(), 'species'),
   );
 
   readonly subclassChoices = computed(() =>
@@ -279,19 +279,14 @@ export class CharacterCreationPage {
     return reads.classChoiceFor(this.state(), ref);
   }
 
-  /** The class's features for the choice picker, child features included. */
-  featuresForClass(entry: CharacterClass): FeatureDetail[] {
-    return reads.featuresForClass(this.state(), this.character(), entry);
+  classChoices(entry: CharacterClass): ChoiceInputs {
+    return pools.classFeatureChoices(this.state(), this.character(), entry);
   }
 
   /** The class's own features for the text panel. An option the player chose is
    *  already named by the picker, so it is not printed twice. */
   classTextFor(entry: CharacterClass): FeatureDetail[] {
     return reads.classTextFor(this.state(), entry);
-  }
-
-  speciesFeatures(): FeatureDetail[] {
-    return pools.speciesFeatures(this.state(), this.character());
   }
 
   optionsFor(ref: string): ClassOptions {
@@ -314,16 +309,6 @@ export class CharacterCreationPage {
 
   spellOptionsFor(entry: CharacterClass): ClassOptions {
     return reads.spellOptionsFor(this.state(), entry);
-  }
-
-  featureSpellOptionsFor(entry: CharacterClass): SpellChoice[] {
-    return pools.featureSpellOptions(this.state(), this.character(), entry);
-  }
-
-  readonly allFeatureSpells = computed(() => pools.allClassSpells(this.state()));
-
-  maxSpellLevelFor(entry: CharacterClass): number {
-    return pools.maxSpellLevelFor(this.state(), entry);
   }
 
   bookSpellsFor(entry: CharacterClass): string[] {
@@ -465,10 +450,6 @@ export class CharacterCreationPage {
 
   updateConditions(conditions: CharacterCondition[]): void {
     this.edit(changes.setDetails({ conditions }));
-  }
-
-  protected featFeatures(): FeatureDetail[] {
-    return reads.featFeatures(this.state(), this.character());
   }
 
   subclassChoiceFor(entry: CharacterClass): SubclassChoice | undefined {

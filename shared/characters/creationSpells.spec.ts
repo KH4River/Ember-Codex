@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { ClassChoice, SpellChoice, SubclassChoice } from '../models/Character';
+import type { SpellSchool } from '../models/ContentPack';
 import {
+  spellSearch,
   spellStepView,
+  toggleSpell,
   toggleCantrip,
   togglePrepared,
   type SpellStepInputs,
@@ -121,5 +124,42 @@ describe('creationSpells', () => {
     expect(rowOf({ ...inputs, spells, kept }, 'pack/booked')?.disabled).toBe(true);
     const cantrips = spellStepView({ ...atCap, kept }).cantrips;
     expect(cantrips.find((row) => row.spell.ref === 'pack/a')?.disabled).toBe(true);
+  });
+
+  it('searches every level and dims what the class cannot take yet', () => {
+    const all = spellSearch(inputs, { query: '', levels: [], schools: [] });
+    const high = all.rows.find((row) => row.spell.ref === 'pack/high');
+
+    expect(all.rows).toHaveLength(6);
+    expect(all.levels).toEqual([0, 1, 9]);
+    expect(high?.disabled).toBe(true);
+    expect(all.rows.find((row) => row.spell.ref === 'pack/booked')?.disabled).toBe(false);
+  });
+
+  it('narrows a search by text, level and school together', () => {
+    const list = [
+      { ref: 'x/fire', name: 'Fire Bolt', level: 0, school: 'evocation' },
+      { ref: 'x/ball', name: 'Fireball', level: 3, school: 'evocation' },
+      { ref: 'x/fog', name: 'Fog Cloud', level: 1, school: 'conjuration' },
+    ] as SpellChoice[];
+    const from = { ...inputs, options: { ...inputs.options, spells: list } };
+    const names = (query: string, levels: number[], schools: SpellSchool[]) =>
+      spellSearch(from, { query, levels, schools }).rows.map((row) => row.spell.name);
+
+    expect(names(' fire ', [], [])).toEqual(['Fire Bolt', 'Fireball']);
+    expect(names('', [1, 3], ['evocation'])).toEqual(['Fireball']);
+    expect(spellSearch(from, { query: '', levels: [], schools: [] }).schools).toEqual([
+      'conjuration',
+      'evocation',
+    ]);
+  });
+
+  it('ticks a cantrip against the cantrips and any other spell against the prepared', () => {
+    expect(toggleSpell(inputs, spell('pack/a', 0), true, t)).toEqual(
+      toggleCantrip(inputs, 'pack/a', true, t)
+    );
+    expect(toggleSpell(inputs, spell('pack/booked', 1), true, t)).toEqual(
+      togglePrepared(inputs, 'pack/booked', true, t)
+    );
   });
 });

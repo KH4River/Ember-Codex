@@ -5,6 +5,10 @@ import { translate, type MessageRef } from '../i18n/messages';
 import type { Character, ClassChoice } from '../models/Character';
 import {
   availableClasses,
+  backgroundFeatureChoices,
+  classFeatureChoices,
+  featFeatureChoices,
+  speciesFeatureChoices,
   maxSpellLevelFor,
   offeredOriginFeats,
   prerequisiteHint,
@@ -86,5 +90,26 @@ describe('creationPools', () => {
 
     expect(offeredOriginFeats(sources, species).map((feat) => feat.ref)).toEqual(['pack/tough']);
     expect(offeredOriginFeats(sources, both)).toHaveLength(2);
+  });
+
+  it('keeps each origin from offering the other one its feat', () => {
+    const both = character({
+      originFeats: [
+        { feat: 'pack/alert', origin: 'species' },
+        { feat: 'pack/tough', origin: 'background' },
+      ],
+    });
+
+    expect(speciesFeatureChoices(sources, both).excludedFeats).toEqual(['pack/tough']);
+    expect(backgroundFeatureChoices(sources, both).excludedFeats).toEqual(['pack/alert']);
+    expect(featFeatureChoices(sources, both).excludedFeats).toEqual([]);
+  });
+
+  it('counts a class choice by the class level and a feat choice by the total', () => {
+    const two = character({ classes: [{ ...fighter, level: 3 }, wizard] });
+
+    expect(classFeatureChoices(sources, two, wizard).level).toBe(1);
+    expect(featFeatureChoices(sources, two).level).toBe(4);
+    expect(classFeatureChoices(sources, two, wizard).maxSpellLevel).toBe(1);
   });
 });

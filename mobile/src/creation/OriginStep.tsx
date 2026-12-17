@@ -17,10 +17,15 @@ import {
 import {
   setBackground,
   setBackgroundAsi,
+  setFeatureChoices,
   setOriginFeats,
   setSpecies,
 } from '../../../shared/characters/creationChanges';
-import { offeredOriginFeats } from '../../../shared/characters/creationPools';
+import {
+  backgroundFeatureChoices,
+  offeredOriginFeats,
+  speciesFeatureChoices,
+} from '../../../shared/characters/creationPools';
 import { backgroundDetail } from '../../../shared/characters/creationSources';
 import { chooseSpecies, sizeName, speciesView } from '../../../shared/characters/creationSpecies';
 import { languageLabel, skillLabel, toolLabel } from '../../../shared/i18n/vocabulary';
@@ -31,6 +36,7 @@ import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
 import { Icon } from '../ui/Icon';
 import { OptionRow, PickField } from '../ui/Pick';
+import { FeatureChoices } from './FeatureChoices';
 import { Heading, Hint, TwoWay } from './parts';
 import type { StepProps } from './useCreation';
 
@@ -105,6 +111,10 @@ function Species({ store, state }: StepProps) {
         <Hint text={t('creation.species.missing')} />
       )}
       {speciesDetail !== null && <Traits state={state} />}
+      <FeatureChoices
+        inputs={speciesFeatureChoices(state, character)}
+        change={(choices) => store.edit(setFeatureChoices(choices))}
+      />
     </View>
   );
 }
@@ -176,6 +186,10 @@ function Background(props: BackgroundProps) {
         lines={(detail?.tools ?? []).map((entry) => toolLabel(entry.ref, entry.name, translate))}
       />
       <Features title={t('creation.background.featuresTitle')} features={detail?.features ?? []} />
+      <FeatureChoices
+        inputs={backgroundFeatureChoices(state, character)}
+        change={(choices) => store.edit(setFeatureChoices(choices))}
+      />
       <Lines
         title={t('creation.background.languagesTitle')}
         lines={(detail?.languages ?? []).map((entry) =>

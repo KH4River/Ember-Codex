@@ -39,6 +39,12 @@ export type EquipmentResult =
   | { warning: string }
   | null;
 
+/** What the step remembers between presses. */
+export interface EquipmentMemory {
+  picks: PackagePicks;
+  warning: string | null;
+}
+
 export interface PackageRow {
   ref: Ref;
   name: string;
@@ -68,6 +74,7 @@ export interface ItemRow {
 export interface CarriedRow {
   ref: Ref;
   name: string;
+  quantity: number;
   equipped: boolean;
   attuned: boolean;
   attunable: boolean;
@@ -225,6 +232,30 @@ export function setItemQuantity(
   }
   if (added > 0) purchases.push({ item: ref, quantity: added, costCp: cost });
   return unchangedPicks(inputs, publish(inputs, inputs.startingOptions, purchases, recorded));
+}
+
+/** One more or one fewer of an item. */
+export function stepItem(
+  inputs: EquipmentInputs,
+  ref: Ref,
+  delta: number,
+  t: Translate
+): EquipmentResult {
+  const granted = packageSelection(selectedPackages(inputs), inputs.content, recordedPicks(inputs));
+  const quantity = shownQuantity(inputs, ref, quantityOf(granted.items, ref));
+  return setItemQuantity(inputs, ref, String(quantity + delta), t);
+}
+
+/** A refusal is shown; a change clears it and remembers its picks. */
+export function applyEquipment(
+  memory: EquipmentMemory,
+  result: EquipmentResult
+): { memory: EquipmentMemory; change: EquipmentState | null } {
+  if (result === null) return { memory, change: null };
+  if ('warning' in result) {
+    return { memory: { ...memory, warning: result.warning }, change: null };
+  }
+  return { memory: { picks: result.picks, warning: null }, change: result.change };
 }
 
 export function setEquipped(inputs: EquipmentInputs, ref: Ref, equipped: boolean): EquipmentResult {
@@ -393,9 +424,16 @@ function itemRows(
         name: item.name,
         price: priceLabel(item, t),
         floor,
-        quantity: floor + quantityOf(inputs.purchases, item.ref),
+        quantity: shownQuantity(inputs, item.ref, floor),
       };
     });
+}
+
+/** By hand, the carried copies; otherwise what the packages give and what was
+ *  bought. */
+function shownQuantity(inputs: EquipmentInputs, ref: Ref, floor: number): number {
+  if (isManual(inputs)) return quantityOf(inputs.items, ref);
+  return floor + quantityOf(inputs.purchases, ref);
 }
 
 function carriedRows(inputs: EquipmentInputs): CarriedRow[] {
@@ -404,6 +442,7 @@ function carriedRows(inputs: EquipmentInputs): CarriedRow[] {
     return {
       ref: item.item,
       name: detail?.name ?? item.item,
+      quantity: item.quantity,
       equipped: item.equipped,
       attuned: item.attuned,
       attunable: detail?.requiresAttunement === true,

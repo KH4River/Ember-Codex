@@ -76,6 +76,11 @@ export function grantRows(inputs: GrantInputs, t: Translate): GrantRow[] {
   });
 }
 
+/** Slots with nothing picked, and increases with no score chosen. */
+export function openGrantCount(rows: readonly GrantRow[]): number {
+  return rows.filter((row) => row.pick === null || (row.isAsi && row.bonuses.length === 0)).length;
+}
+
 /** The pack's own feat carrying the name of a feature the class gains at this
  *  level. Choosing it runs the increase rather than storing an inert feat. */
 export function asiFeatRef(inputs: GrantInputs): string | null {

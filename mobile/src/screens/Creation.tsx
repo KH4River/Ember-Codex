@@ -16,6 +16,9 @@ import {
 import { hasContent } from '../../../shared/characters/creationSummary';
 import { canQuickBuild, type QuickBuildChoice } from '../../../shared/characters/quickBuild';
 import { AbilitiesStep } from '../creation/AbilitiesStep';
+import { ClassStep } from '../creation/ClassStep';
+import { DetailsStep } from '../creation/DetailsStep';
+import { GearStep } from '../creation/GearStep';
 import { ModeChoice, Premades, QuickBuild } from '../creation/Modes';
 import { OriginStep } from '../creation/OriginStep';
 import { Hint } from '../creation/parts';
@@ -29,13 +32,15 @@ import { BottomStrip } from '../ui/BottomStrip';
 import { Button } from '../ui/Button';
 import { LoadingBar } from '../ui/LoadingBar';
 
-const STEP_BODIES: Record<CreationStepId, ComponentType<StepProps>> = {
+type BodyProps = StepProps & { go: (position: CreationPosition) => void };
+
+const STEP_BODIES: Record<CreationStepId, ComponentType<BodyProps>> = {
   rules: RulesStep,
-  class: Later,
+  class: ClassStep,
   origin: OriginStep,
   abilities: AbilitiesStep,
-  gear: Later,
-  details: Later,
+  gear: GearStep,
+  details: DetailsStep,
 };
 
 /** A new character, or the stored one with this uuid. */
@@ -207,7 +212,7 @@ function Steps({
   const { t } = useAppearance();
   if (position !== 'review') {
     const Body = STEP_BODIES[position];
-    return <Body store={store} state={state} />;
+    return <Body store={store} state={state} go={go} />;
   }
 
   function buildAgain() {
@@ -250,11 +255,6 @@ function Save({ store, state, saved }: StepProps & { saved: (uuid: string) => vo
       onPress={save}
     />
   );
-}
-
-function Later() {
-  const { t } = useAppearance();
-  return <Hint text={t('mobile.stepLater')} />;
 }
 
 const styles = StyleSheet.create({

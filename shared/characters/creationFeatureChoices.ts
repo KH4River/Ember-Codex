@@ -104,6 +104,13 @@ export function featureChoiceGroups(
     }));
 }
 
+/** The picks still to make across every choice. */
+export function openPickCount(inputs: ChoiceInputs, t: Translate): number {
+  return featureChoiceGroups(inputs, t)
+    .flatMap((entry) => entry.groups)
+    .reduce((sum, group) => sum + Math.max(0, group.expected - group.picked.length), 0);
+}
+
 /** A declared option list wins; an open pool is answered from content. */
 export function optionRows(
   inputs: ChoiceInputs,

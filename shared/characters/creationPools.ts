@@ -7,15 +7,20 @@ import type {
   SpellChoice,
 } from '../models/Character';
 import {
+  backgroundDetail,
   classChoiceFor,
+  featFeatures,
   featureScopes,
   featuresForClass,
+  originFeatRefs,
   spellOptionsFor,
   subclassChoiceFor,
   totalLevel,
   type CreationSources,
   type Translate,
 } from './creationSources';
+import type { ChoiceInputs } from './creationFeatureChoices';
+import { proficiencyBonusFor } from './derive';
 import { featureChoiceProjections } from './featureChoices';
 import { classPrereqText } from './multiclass';
 import { originFeatPool } from './originFeats';
@@ -139,6 +144,78 @@ export function ownedProficiencies(
     character.featureChoices,
     featureScopes(sources, character).map((scope) => scope.feature)
   );
+}
+
+/** What one class's feature choices are picked from. */
+export function classFeatureChoices(
+  sources: CreationSources,
+  character: Character,
+  entry: CharacterClass
+): ChoiceInputs {
+  return {
+    ...openChoices(sources, character),
+    features: featuresForClass(sources, character, entry),
+    level: entry.level,
+    spells: featureSpellOptions(sources, character, entry),
+    bookSpells: bookSpellsFor(sources, character, entry),
+    allSpells: allClassSpells(sources),
+    maxSpellLevel: maxSpellLevelFor(sources, entry),
+    invocations: sources.classOptions[entry.class]?.invocations ?? [],
+  };
+}
+
+export function featFeatureChoices(sources: CreationSources, character: Character): ChoiceInputs {
+  const spells = allClassSpells(sources);
+  return {
+    ...openChoices(sources, character),
+    features: featFeatures(sources, character),
+    spells,
+    allSpells: spells,
+  };
+}
+
+export function speciesFeatureChoices(
+  sources: CreationSources,
+  character: Character
+): ChoiceInputs {
+  return {
+    ...openChoices(sources, character),
+    features: speciesFeatures(sources, character),
+    excludedFeats: originFeatRefs(character, 'background'),
+  };
+}
+
+export function backgroundFeatureChoices(
+  sources: CreationSources,
+  character: Character
+): ChoiceInputs {
+  return {
+    ...openChoices(sources, character),
+    features: backgroundDetail(sources, character)?.features ?? [],
+    excludedFeats: originFeatRefs(character, 'species'),
+  };
+}
+
+/** What every scope shares: the total level and the installed pools. */
+function openChoices(sources: CreationSources, character: Character): ChoiceInputs {
+  const level = totalLevel(character);
+  return {
+    features: [],
+    level,
+    proficiencyBonus: proficiencyBonusFor(level),
+    choices: character.featureChoices,
+    proficientSkills: character.skills,
+    spells: [],
+    bookSpells: [],
+    allSpells: [],
+    maxSpellLevel: 9,
+    skills: sources.content.skills,
+    tools: sources.content.tools,
+    languages: sources.content.languages,
+    originFeats: sources.content.originFeats,
+    excludedFeats: [],
+    invocations: [],
+  };
 }
 
 function planFor(sources: CreationSources, entry: CharacterClass): SpellPlan | null {

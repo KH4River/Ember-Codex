@@ -37,31 +37,31 @@ export class CharacterCreatorFeatureChoices {
   /** Off where the rules text is already on screen beside the picks. */
   describe = input(true);
 
-  features = input.required<FeatureDetail[]>();
+  features = input.required<readonly FeatureDetail[]>();
   level = input.required<number>();
   /** The character's proficiency bonus, for a choice counted by it. */
   proficiencyBonus = input(2);
-  choices = input.required<CharacterFeatureChoice[]>();
-  proficientSkills = input<CharacterSkill[]>([]);
+  choices = input.required<readonly CharacterFeatureChoice[]>();
+  proficientSkills = input<readonly CharacterSkill[]>([]);
   /** The spells a `spell` or `spellbook` choice may name. The page filters
    *  them to this class level, because the pool is content, not prose. */
-  spells = input<SpellChoice[]>([]);
+  spells = input<readonly SpellChoice[]>([]);
   /** The refs in the character's book, for a choice whose pool is the book. */
   bookSpells = input<readonly string[]>([]);
   /** Every installed class's list, for a choice whose pool crosses classes. */
-  allSpells = input<SpellChoice[]>([]);
+  allSpells = input<readonly SpellChoice[]>([]);
   /** The class's own maximum spell level, the fallback when a choice names no
    *  band. */
   maxSpellLevel = input(9);
   /** The installed pools an open choice falls back to. */
-  skills = input<ContentChoice[]>([]);
-  tools = input<ContentChoice[]>([]);
-  languages = input<ContentChoice[]>([]);
-  originFeats = input<ContentChoice[]>([]);
+  skills = input<readonly ContentChoice[]>([]);
+  tools = input<readonly ContentChoice[]>([]);
+  languages = input<readonly ContentChoice[]>([]);
+  originFeats = input<readonly ContentChoice[]>([]);
   /** Origin feats another part of creation already granted. They stay in the
    *  list with a note so an old pick can be removed, but cannot be added. */
   excludedFeats = input<readonly string[]>([]);
-  invocations = input<ContentChoice[]>([]);
+  invocations = input<readonly ContentChoice[]>([]);
 
   choicesChanged = output<CharacterFeatureChoice[]>();
 

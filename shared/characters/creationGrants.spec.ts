@@ -7,6 +7,7 @@ import {
   ASI_CHOICE,
   asiFeatRef,
   grantRows,
+  openGrantCount,
   pickAsiAbility,
   pickAsiChoice,
   pickAsiMode,
@@ -115,5 +116,12 @@ describe('asiAbilityLabel', () => {
     const say = (message: { key: string }) => message.key;
     expect(asiAbilityLabel(0, say)).toBe('creation.grants.firstAbility');
     expect(asiAbilityLabel(1, say)).toBe('creation.grants.secondAbility');
+  });
+
+  it('counts an empty slot and an increase with no score as open', () => {
+    const slot = { key: 'k', isAsi: false, pick: null, bonuses: [] };
+    const rows = [slot, { ...slot, pick: {}, isAsi: true }, { ...slot, pick: {} }];
+
+    expect(openGrantCount(rows as unknown as Parameters<typeof openGrantCount>[0])).toBe(2);
   });
 });

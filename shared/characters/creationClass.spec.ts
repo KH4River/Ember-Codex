@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ClassChoice, FeatureDetail } from '../models/Character';
-import { classRowView, readClassLevel } from './creationClass';
+import { classRowView, keptFeature, readClassLevel } from './creationClass';
 
 const classes = [
   { ref: 'pack/fighter', subclasses: [{ ref: 'pack/champion', unlockLevel: 3 }] },
@@ -21,5 +21,14 @@ describe('creationClass', () => {
 
   it('reads a whole level from 1 to 20', () => {
     expect(['0', '1', '20', '21', '2.5'].map(readClassLevel)).toEqual([null, 1, 20, null, null]);
+  });
+
+  it('keeps the feature being read while the class still has it', () => {
+    const features = [{ ref: 'a' }, { ref: 'b' }] as FeatureDetail[];
+
+    expect(keptFeature(features, undefined)).toBe('a');
+    expect(keptFeature(features, 'b')).toBe('b');
+    expect(keptFeature(features, 'gone')).toBe('a');
+    expect(keptFeature([], 'b')).toBe('');
   });
 });

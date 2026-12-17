@@ -7,6 +7,7 @@ import {
   conditionRows,
   identityWith,
   languageRows,
+  openProficiencyCount,
   skillGroup,
   toggleCondition,
   toggleLanguage,
@@ -82,5 +83,12 @@ describe('creationDetails', () => {
 
     expect(identityWith(identity, 'ideals', '').ideals).toBeNull();
     expect(identityWith(identity, 'bonds', 'new').bonds).toBe('new');
+  });
+
+  it('counts the proficiencies still to choose', () => {
+    const group = { granted: [], other: [] };
+    const two = { ...group, choice: { choose: 2, actual: 1, rows: [] } };
+
+    expect(openProficiencyCount([two, { ...group, choice: null }, two])).toBe(2);
   });
 });

@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { useAppearance } from '../ui/appearance';
+import { Icon } from '../ui/Icon';
 
 export function Card({ children }: { children: ReactNode }) {
   const { palette } = useAppearance();
@@ -110,6 +111,96 @@ export function SwitchRow({
   );
 }
 
+/** A line that is ticked or not. Its rules text, when it has one, opens on
+ *  request; with no press it is only read. */
+export function TickRow({
+  label,
+  note = null,
+  text = null,
+  checked,
+  disabled = false,
+  press,
+}: {
+  label: string;
+  note?: string | null;
+  text?: string | null;
+  checked: boolean;
+  disabled?: boolean;
+  press?: () => void;
+}) {
+  const { palette, t } = useAppearance();
+  const [expanded, setExpanded] = useState(false);
+  let box = 'check_box_outline_blank';
+  let ink = palette.muted;
+  if (checked) {
+    box = 'check_box';
+    ink = palette.primary;
+  }
+  return (
+    <View>
+      <View style={styles.row}>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked, disabled }}
+          disabled={disabled || press === undefined}
+          style={[styles.tick, disabled && styles.disabled]}
+          onPress={press}
+        >
+          {press !== undefined && <Icon name={box} color={ink} />}
+          <View style={styles.label}>
+            <Text style={{ color: palette.text }}>{label}</Text>
+            {note !== null && <Hint text={note} />}
+          </View>
+        </Pressable>
+        {text !== null && text !== '' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded }}
+            accessibilityLabel={t('creation.grants.explain', { name: label })}
+            style={styles.more}
+            onPress={() => setExpanded(!expanded)}
+          >
+            <Icon name="info" color={palette.muted} />
+          </Pressable>
+        )}
+      </View>
+      {expanded && <Text style={{ color: palette.text }}>{text}</Text>}
+    </View>
+  );
+}
+
+export function TextField({
+  label,
+  value,
+  change,
+  multiline = false,
+}: {
+  label: string;
+  value: string;
+  change: (value: string) => void;
+  multiline?: boolean;
+}) {
+  const { palette } = useAppearance();
+  return (
+    <View>
+      <Hint text={label} />
+      <TextInput
+        accessibilityLabel={label}
+        style={[
+          styles.field,
+          multiline && styles.tall,
+          { borderColor: palette.line, color: palette.text },
+        ]}
+        multiline={multiline}
+        cursorColor={palette.primary}
+        selectionHandleColor={palette.primary}
+        value={value}
+        onChangeText={change}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { gap: 8, padding: 12, borderWidth: 1, borderRadius: 12 },
   heading: { fontSize: 16, fontWeight: '500' },
@@ -127,4 +218,8 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   label: { flex: 1, fontSize: 16 },
+  tick: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+  more: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  field: { minHeight: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 16 },
+  tall: { minHeight: 120, textAlignVertical: 'top' },
 });

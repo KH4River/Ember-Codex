@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 
+import { keptFeature } from '@/characters/creationClass';
 import { proseSections } from '@/characters/prose';
 import { LocaleService } from '@/locale/locale.service';
 import type { FeatureDetail } from '@/models/Character';
@@ -18,10 +19,7 @@ export class CharacterCreatorClassFeatures {
 
   private readonly picked = linkedSignal<FeatureDetail[], string>({
     source: this.features,
-    computation: (features, previous) => {
-      if (features.some((feature) => feature.ref === previous?.value)) return previous!.value;
-      return features[0]?.ref ?? '';
-    },
+    computation: (features, previous) => keptFeature(features, previous?.value),
   });
   protected readonly selected = computed(() =>
     this.features().find((feature) => feature.ref === this.picked()),

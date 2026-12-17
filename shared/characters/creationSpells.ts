@@ -7,6 +7,7 @@ import type {
   SpellChoice,
   SubclassChoice,
 } from '../models/Character';
+import type { SpellSchool } from '../models/ContentPack';
 import type { Translate } from './creationSources';
 import type { StepResult } from './creationStep';
 import { buildSpellPlan, type SpellPlan, type SpellSelection } from './spells';
@@ -44,46 +45,95 @@ export interface SpellStepView {
   preparedCount: number;
 }
 
+export interface SpellFilter {
+  query: string;
+  /** Empty means every level. */
+  levels: readonly number[];
+  /** Empty means every school. */
+  schools: readonly SpellSchool[];
+}
+
+export interface SpellSearchView {
+  /** The levels and schools the list holds, for the chips. */
+  levels: number[];
+  schools: SpellSchool[];
+  rows: SpellRow[];
+}
+
 export function spellStepView(inputs: SpellStepInputs): SpellStepView {
   const plan = planFor(inputs);
-  const cantripCount = ownCantrips(inputs).length;
-  const preparedCount = preparedCountOf(inputs);
+  const row = rowBuilder(inputs, plan);
   const prepared = inputs.options.spells.filter(
     (spell) => spell.level > 0 && spell.level <= plan.maxSpellLevel
   );
-  const levels = [...new Set(prepared.map((spell) => spell.level))].sort((a, b) => a - b);
-  const kept = new Set(inputs.kept);
-  const preparedRow = (spell: SpellChoice): SpellRow => {
-    const checked = isPrepared(inputs, spell.ref);
-    const notInBook = plan.spellbook && !inputs.bookSpells.includes(spell.ref);
-    return {
-      spell,
-      checked,
-      disabled:
-        kept.has(spell.ref) || (!checked && (preparedCount >= plan.preparedCap || notInBook)),
-      notInBook,
-    };
-  };
+  const levels = levelsOf(prepared);
   return {
     plan,
     granted: (inputs.subclass?.grantedSpells ?? []).filter(
       (spell) => spell.grantLevel === null || spell.grantLevel <= inputs.level
     ),
-    cantrips: inputs.options.spells
-      .filter((spell) => spell.level === 0)
-      .map((spell) => {
-        const checked = ownCantrips(inputs).some((entry) => entry.spell === spell.ref);
-        const disabled = kept.has(spell.ref) || (!checked && cantripCount >= plan.cantripCap);
-        return { spell, checked, disabled, notInBook: false };
-      }),
-    cantripCount,
+    cantrips: inputs.options.spells.filter((spell) => spell.level === 0).map(row),
+    cantripCount: ownCantrips(inputs).length,
     groups: levels.map((level) => ({
       level,
-      rows: prepared.filter((spell) => spell.level === level).map(preparedRow),
+      rows: prepared.filter((spell) => spell.level === level).map(row),
     })),
     book: prepared.filter((spell) => inputs.bookSpells.includes(spell.ref)),
-    preparedCount,
+    preparedCount: preparedCountOf(inputs),
   };
+}
+
+/** Every level of the list at once, narrowed by name, level and school. */
+export function spellSearch(inputs: SpellStepInputs, filter: SpellFilter): SpellSearchView {
+  const all = [...inputs.options.spells].sort((a, b) => a.level - b.level);
+  const query = filter.query.trim().toLowerCase();
+  const found = all.filter(
+    (spell) =>
+      spell.name.toLowerCase().includes(query) &&
+      (filter.levels.length === 0 || filter.levels.includes(spell.level)) &&
+      (filter.schools.length === 0 || filter.schools.includes(spell.school))
+  );
+  return {
+    levels: levelsOf(all),
+    schools: [...new Set(all.map((spell) => spell.school))].sort(),
+    rows: found.map(rowBuilder(inputs, planFor(inputs))),
+  };
+}
+
+function levelsOf(spells: readonly SpellChoice[]): number[] {
+  return [...new Set(spells.map((spell) => spell.level))].sort((a, b) => a - b);
+}
+
+/** A cantrip is ticked against the cantrip cap, any other spell against the
+ *  prepared cap, the book and the highest slot. */
+function rowBuilder(inputs: SpellStepInputs, plan: SpellPlan): (spell: SpellChoice) => SpellRow {
+  const cantripCount = ownCantrips(inputs).length;
+  const preparedCount = preparedCountOf(inputs);
+  const kept = new Set(inputs.kept);
+  return (spell) => {
+    let checked: boolean;
+    let full: boolean;
+    let notInBook = false;
+    if (spell.level === 0) {
+      checked = ownCantrips(inputs).some((entry) => entry.spell === spell.ref);
+      full = cantripCount >= plan.cantripCap;
+    } else {
+      checked = isPrepared(inputs, spell.ref);
+      notInBook = plan.spellbook && !inputs.bookSpells.includes(spell.ref);
+      full = preparedCount >= plan.preparedCap || notInBook || spell.level > plan.maxSpellLevel;
+    }
+    return { spell, checked, disabled: kept.has(spell.ref) || (!checked && full), notInBook };
+  };
+}
+
+export function toggleSpell(
+  inputs: SpellStepInputs,
+  spell: SpellChoice,
+  checked: boolean,
+  t: Translate
+): StepResult<SpellSelection> {
+  if (spell.level === 0) return toggleCantrip(inputs, spell.ref, checked, t);
+  return togglePrepared(inputs, spell.ref, checked, t);
 }
 
 export function toggleCantrip(

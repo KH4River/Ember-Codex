@@ -12,6 +12,7 @@ import type {
 import type { Ref } from '@/models/ContentPack';
 import type { EquipmentState } from '@/characters/creationChanges';
 import {
+  applyEquipment,
   ATTUNEMENT_CAP,
   equipmentView,
   selectPackage,
@@ -20,8 +21,8 @@ import {
   setItemQuantity,
   togglePackageChoice,
   type EquipmentInputs,
+  type EquipmentMemory,
   type EquipmentResult,
-  type PackagePicks,
 } from '@/characters/creationEquipment';
 import type { ItemFormOptions } from '@/models/CustomItem';
 import type { MessageRef } from '@/i18n/messages';
@@ -56,14 +57,14 @@ export class CharacterCreatorEquipment {
   itemCreated = output<Ref>();
 
   readonly itemFilter = signal('');
-  readonly warning = signal<string | null>(null);
   readonly attunementCap = ATTUNEMENT_CAP;
   protected readonly locale = inject(LocaleService);
   private readonly dialog = inject(MatDialog);
   private readonly homebrew = inject(HomebrewService);
   private readonly translate = (message: MessageRef): string =>
     this.locale.t(message);
-  private readonly picks = signal<PackagePicks>({});
+  private readonly memory = signal<EquipmentMemory>({ picks: {}, warning: null });
+  readonly warning = computed(() => this.memory().warning);
 
   private readonly inputs = computed<EquipmentInputs>(() => ({
     content: this.content(),
@@ -74,7 +75,7 @@ export class CharacterCreatorEquipment {
     startingOptions: this.startingOptions(),
     purchases: this.purchases(),
     allowCustomEquipment: this.allowCustomEquipment(),
-    picks: this.picks(),
+    picks: this.memory().picks,
   }));
 
   readonly view = computed(() =>
@@ -133,13 +134,8 @@ export class CharacterCreatorEquipment {
   }
 
   private apply(result: EquipmentResult): void {
-    if (result === null) return;
-    if ('warning' in result) {
-      this.warning.set(result.warning);
-      return;
-    }
-    this.warning.set(null);
-    this.picks.set(result.picks);
-    this.equipmentChanged.emit(result.change);
+    const next = applyEquipment(this.memory(), result);
+    this.memory.set(next.memory);
+    if (next.change !== null) this.equipmentChanged.emit(next.change);
   }
 }

@@ -20,6 +20,18 @@ export function classRowView(
   return { subclasses, unlockLevel };
 }
 
+/** The feature whose text is shown: the one being read while the class still
+ *  has it, else the first. */
+export function keptFeature(
+  features: readonly FeatureDetail[],
+  previous: string | undefined
+): string {
+  if (previous !== undefined && features.some((feature) => feature.ref === previous)) {
+    return previous;
+  }
+  return features[0]?.ref ?? '';
+}
+
 /** A whole level from 1 to 20, or null. */
 export function readClassLevel(value: string): number | null {
   const level = Number(value);

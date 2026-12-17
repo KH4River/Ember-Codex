@@ -195,24 +195,26 @@
                       (grantsChanged)="updateGrants($event)"
                     />
 
-                    <app-character-creator-feature-choices
-                      [features]="featuresForClass(entry)"
-                      [describe]="false"
-                      [level]="entry.level"
-                      [proficiencyBonus]="proficiencyBonus()"
-                      [choices]="character().featureChoices"
-                      [proficientSkills]="character().skills"
-                      [spells]="featureSpellOptionsFor(entry)"
-                      [bookSpells]="bookSpellsFor(entry)"
-                      [allSpells]="allFeatureSpells()"
-                      [maxSpellLevel]="maxSpellLevelFor(entry)"
-                      [skills]="content().skills"
-                      [tools]="content().tools"
-                      [languages]="content().languages"
-                      [originFeats]="content().originFeats"
-                      [invocations]="optionsFor(entry.class).invocations ?? []"
-                      (choicesChanged)="updateFeatureChoices($event)"
-                    />
+                    @if (classChoices(entry); as pick) {
+                      <app-character-creator-feature-choices
+                        [describe]="false"
+                        [features]="pick.features"
+                        [level]="pick.level"
+                        [proficiencyBonus]="pick.proficiencyBonus"
+                        [choices]="pick.choices"
+                        [proficientSkills]="pick.proficientSkills"
+                        [spells]="pick.spells"
+                        [bookSpells]="pick.bookSpells"
+                        [allSpells]="pick.allSpells"
+                        [maxSpellLevel]="pick.maxSpellLevel"
+                        [skills]="pick.skills"
+                        [tools]="pick.tools"
+                        [languages]="pick.languages"
+                        [originFeats]="pick.originFeats"
+                        [invocations]="pick.invocations"
+                        (choicesChanged)="updateFeatureChoices($event)"
+                      />
+                    }
 
                     @if (showsSpells(entry)) {
                       <app-character-creator-spells
@@ -259,21 +261,23 @@
                 }
               </div>
 
-              @if (featFeatures().length > 0) {
-                <app-character-creator-feature-choices
-                  [features]="featFeatures()"
-                  [level]="totalLevel()"
-                  [proficiencyBonus]="proficiencyBonus()"
-                  [choices]="character().featureChoices"
-                  [proficientSkills]="character().skills"
-                  [spells]="allFeatureSpells()"
-                  [allSpells]="allFeatureSpells()"
-                  [skills]="content().skills"
-                  [tools]="content().tools"
-                  [languages]="content().languages"
-                  [originFeats]="content().originFeats"
-                  (choicesChanged)="updateFeatureChoices($event)"
-                />
+              @if (featChoices().features.length > 0) {
+                @if (featChoices(); as pick) {
+                  <app-character-creator-feature-choices
+                    [features]="pick.features"
+                    [level]="pick.level"
+                    [proficiencyBonus]="pick.proficiencyBonus"
+                    [choices]="pick.choices"
+                    [proficientSkills]="pick.proficientSkills"
+                    [spells]="pick.spells"
+                    [allSpells]="pick.allSpells"
+                    [skills]="pick.skills"
+                    [tools]="pick.tools"
+                    [languages]="pick.languages"
+                    [originFeats]="pick.originFeats"
+                    (choicesChanged)="updateFeatureChoices($event)"
+                  />
+                }
               }
             </div>
           </mat-tab>
@@ -297,19 +301,21 @@
                 (originFeatsChanged)="updateOriginFeats($event)"
               />
 
-              <app-character-creator-feature-choices
-                [features]="backgroundFeatures()"
-                [level]="totalLevel()"
-                [proficiencyBonus]="proficiencyBonus()"
-                [choices]="character().featureChoices"
-                [proficientSkills]="character().skills"
-                [skills]="content().skills"
-                [tools]="content().tools"
-                [languages]="content().languages"
-                [originFeats]="content().originFeats"
-                [excludedFeats]="speciesOriginFeatRefs()"
-                (choicesChanged)="updateFeatureChoices($event)"
-              />
+              @if (backgroundChoices(); as pick) {
+                <app-character-creator-feature-choices
+                  [features]="pick.features"
+                  [level]="pick.level"
+                  [proficiencyBonus]="pick.proficiencyBonus"
+                  [choices]="pick.choices"
+                  [proficientSkills]="pick.proficientSkills"
+                  [skills]="pick.skills"
+                  [tools]="pick.tools"
+                  [languages]="pick.languages"
+                  [originFeats]="pick.originFeats"
+                  [excludedFeats]="pick.excludedFeats"
+                  (choicesChanged)="updateFeatureChoices($event)"
+                />
+              }
             </div>
           </mat-tab>
 
@@ -323,19 +329,21 @@
                 (selectionChanged)="updateSpecies($event)"
               />
 
-              <app-character-creator-feature-choices
-                [features]="speciesFeatures()"
-                [level]="totalLevel()"
-                [proficiencyBonus]="proficiencyBonus()"
-                [choices]="character().featureChoices"
-                [proficientSkills]="character().skills"
-                [skills]="content().skills"
-                [tools]="content().tools"
-                [languages]="content().languages"
-                [originFeats]="content().originFeats"
-                [excludedFeats]="backgroundOriginFeatRefs()"
-                (choicesChanged)="updateFeatureChoices($event)"
-              />
+              @if (speciesChoices(); as pick) {
+                <app-character-creator-feature-choices
+                  [features]="pick.features"
+                  [level]="pick.level"
+                  [proficiencyBonus]="pick.proficiencyBonus"
+                  [choices]="pick.choices"
+                  [proficientSkills]="pick.proficientSkills"
+                  [skills]="pick.skills"
+                  [tools]="pick.tools"
+                  [languages]="pick.languages"
+                  [originFeats]="pick.originFeats"
+                  [excludedFeats]="pick.excludedFeats"
+                  (choicesChanged)="updateFeatureChoices($event)"
+                />
+              }
             </div>
           </mat-tab>
 
