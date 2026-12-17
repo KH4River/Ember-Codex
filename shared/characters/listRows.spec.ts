@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CharacterSummary } from '../models/Character';
-import { characterFileName, classText, matching, previewStats } from './listRows';
+import { characterFileName, classText, matching, previewStats, previewStatsOf } from './listRows';
 import { sheetWith } from '../testing/sheet-fixture';
 
 const character = (
@@ -66,3 +66,22 @@ describe('previewStats', () => {
     });
   });
 });
+
+describe('the preview numbers of a list', () => {
+  it('reads each listed character and leaves out one that is gone', async () => {
+    const api = {
+      loadSheet: async (uuid: string) => {
+        if (uuid === 'Gone') return null;
+        return sheetWith({});
+      },
+    };
+
+    const stats = await previewStatsOf(api, [
+      character('Thia', [['Rogue', 5]]),
+      character('Gone', [['Rogue', 1]]),
+    ]);
+
+    expect([...stats]).toEqual([['Thia', previewStats(sheetWith({}))]]);
+  });
+});
+

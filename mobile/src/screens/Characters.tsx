@@ -8,7 +8,12 @@ import {
   noticeText,
   type CharacterList,
 } from '../../../shared/characters/characterList';
-import { classText, matching } from '../../../shared/characters/listRows';
+import {
+  classText,
+  matching,
+  previewStatsOf,
+  type previewStats,
+} from '../../../shared/characters/listRows';
 import { database } from '../data/opSqlite';
 import { jsonFiles } from '../platform/jsonFiles';
 import { useAppearance } from '../ui/appearance';
@@ -36,6 +41,13 @@ export function Characters({
   useEffect(() => {
     list.load();
   }, [list]);
+
+  const [stats, setStats] = useState<Awaited<ReturnType<typeof previewStatsOf>>>();
+  useEffect(() => {
+    if (characters !== null) {
+      previewStatsOf(database.api, characters).then(setStats);
+    }
+  }, [characters]);
 
   // A failed load leaves nothing to show; a failed action is reported above the list.
   const failed = characters === null && state.problems.length > 0;
@@ -88,6 +100,7 @@ export function Characters({
         renderItem={({ item }) => (
           <Row
             character={item}
+            numbers={stats?.get(item.uuid)}
             open={open}
             askToRemove={list.askToRemove}
             exportIt={list.exportCharacter}
@@ -191,11 +204,13 @@ function Empty({ stored, query }: { stored: number; query: string }) {
 
 function Row({
   character,
+  numbers,
   open,
   askToRemove,
   exportIt,
 }: {
   character: CharacterSummary;
+  numbers: ReturnType<typeof previewStats> | undefined;
   open: (uuid: string) => void;
   askToRemove: (character: CharacterSummary) => void;
   exportIt: (character: CharacterSummary) => void;
@@ -218,6 +233,11 @@ function Row({
           {character.name}
         </Text>
         <Text style={{ color: palette.muted }}>{line}</Text>
+        {numbers !== undefined && (
+          <Text style={[styles.numbers, { color: palette.muted }]}>
+            {t('sheet.ac')} {numbers.armourClass} · {t('sheet.hp')} {numbers.hp} / {numbers.maxHp}
+          </Text>
+        )}
       </View>
       <Pressable
         accessibilityRole="button"
@@ -284,6 +304,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 8 },
   answers: { flexDirection: 'row', justifyContent: 'space-between' },
   name: { fontSize: 16, fontWeight: '500' },
+  numbers: { fontVariant: ['tabular-nums'] },
   empty: { marginTop: 16, padding: 24, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12 },
   noMatch: { paddingVertical: 16 },
 });

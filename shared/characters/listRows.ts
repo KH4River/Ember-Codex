@@ -1,3 +1,4 @@
+import type { DatabaseApi } from '../api/DatabaseApi';
 import type { CharacterSummary } from '../models/Character';
 import type { SheetData } from '../models/Sheet';
 import { deriveSheet } from './derive';
@@ -42,4 +43,17 @@ export function previewStats(sheet: SheetData) {
     hp: sheet.character.hp.current,
     maxHp: sheet.character.hp.max,
   };
+}
+
+/** The preview numbers of every listed character, by uuid. */
+export async function previewStatsOf(
+  api: Pick<DatabaseApi, 'loadSheet'>,
+  characters: readonly CharacterSummary[]
+) {
+  const stats = new Map<string, ReturnType<typeof previewStats>>();
+  for (const { uuid } of characters) {
+    const sheet = await api.loadSheet(uuid);
+    if (sheet !== null) stats.set(uuid, previewStats(sheet));
+  }
+  return stats;
 }
