@@ -126,11 +126,6 @@ export function ItemForm({ close, created }: Props) {
               group={group}
             />
             <Preview draft={draft} />
-            {problems.map((problem) => (
-              <Text key={problem} accessibilityRole="alert" style={{ color: palette.error }}>
-                {problem}
-              </Text>
-            ))}
           </ScrollView>
         )}
         {page !== null && entry !== undefined && (
@@ -142,6 +137,17 @@ export function ItemForm({ close, created }: Props) {
             <EntryPage list={page.list} entry={entry} edit={form.update} />
           </ScrollView>
         )}
+        {/* Beside the save button, where a refused save is seen. */}
+        {entry === undefined &&
+          problems.map((problem) => (
+            <Text
+              key={problem}
+              accessibilityRole="alert"
+              style={[styles.problem, { color: palette.error }]}
+            >
+              {problem}
+            </Text>
+          ))}
         <View style={[styles.foot, { borderColor: palette.line }]}>
           {entry === undefined && (
             <>
@@ -298,4 +304,5 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '500' },
   foot: { flexDirection: 'row', gap: 8, padding: 12, borderTopWidth: 1 },
   main: { flex: 1 },
+  problem: { paddingHorizontal: 16, paddingVertical: 4 },
 });
