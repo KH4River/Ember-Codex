@@ -1660,6 +1660,8 @@ export const ES = {
   'homebrew.subtitle':
     'Los objetos que escribas aquí forman un paquete propio: la página de paquetes lo lista, Exportar lo escribe en un archivo y una copia de seguridad completa lo incluye.',
   'homebrew.items': 'Objetos',
+  'homebrew.noneYet': 'Aún no has creado nada.',
+  'homebrew.preview': 'Vista previa',
   'homebrew.saved': 'Objeto creado.',
   'homebrew.newItem': '+ Objeto nuevo',
   'homebrew.itemForm.title': 'Objeto nuevo',

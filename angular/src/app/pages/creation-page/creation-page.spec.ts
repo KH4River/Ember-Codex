@@ -55,5 +55,6 @@ describe('CreationPage', () => {
 
     const status = fixture.nativeElement.querySelector('[role="status"]') as HTMLElement;
     expect(status.textContent).toContain('Item created');
+    expect(fixture.nativeElement.querySelector('.made-list').textContent).toContain('Rusty Key');
   });
 });

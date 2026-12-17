@@ -1646,6 +1646,8 @@ export const EN = {
   'homebrew.subtitle':
     'Items you write here are a pack of their own: the Packs page lists it, Export writes it to a file, and a full backup carries it.',
   'homebrew.items': 'Items',
+  'homebrew.noneYet': 'Nothing made yet.',
+  'homebrew.preview': 'Preview',
   'homebrew.saved': 'Item created.',
   'homebrew.newItem': '+ New item',
   'homebrew.itemForm.title': 'New item',

@@ -70,7 +70,8 @@ export class HomebrewItemForm {
 
   private readonly form = createItemForm({ create: (input) => this.homebrew.create(input) });
   private readonly state = signal(this.form.state());
-  protected readonly draft = computed(() => this.state().draft);
+  /** Public so a page can show the item beside the form as it is written. */
+  readonly draft = computed(() => this.state().draft);
   protected readonly full = computed(() => this.state().full);
   protected readonly problems = computed(() => this.state().problems);
   protected readonly saving = computed(() => this.state().saving);
