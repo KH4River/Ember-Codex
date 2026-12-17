@@ -118,11 +118,12 @@ function useLevelUp(uuid: string) {
       return;
     }
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      store.back();
+      // Back waits while the level is being written.
+      if (!state.busy) store.back();
       return true;
     });
     return () => listener.remove();
-  }, [store, state.reviewing]);
+  }, [store, state.reviewing, state.busy]);
 
   return { store, state };
 }

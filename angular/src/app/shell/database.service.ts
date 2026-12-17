@@ -24,6 +24,7 @@ import type { CharacterImportTextOptions } from '@/characters/importCharacterTex
 import type { PackSummary } from '@/models/PackSummary';
 import type { AppSettings } from '@/models/AppSettings';
 import type { ImportProgressHandler } from '@/packs/importPack';
+import { importSucceeded } from '@/packs/importNotification';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
 import type { TranslationResult } from '@/packs/translation';
@@ -103,7 +104,7 @@ export class DatabaseService implements DatabaseApi {
             onProgress?.(progress);
           }),
         ),
-      (result) => result.status === 'ok',
+      importSucceeded,
     );
   }
 

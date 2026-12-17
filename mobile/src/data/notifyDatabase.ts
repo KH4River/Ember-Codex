@@ -1,7 +1,10 @@
 import type { DatabaseApi } from '../../../shared/api/DatabaseApi';
-import type { BundleRestoreResult } from '../../../shared/api/backupBundle';
 import type { Locale } from '../../../shared/i18n/messages';
-import type { ImportNotification } from '../../../shared/packs/importNotification';
+import {
+  importSucceeded,
+  restoreSucceeded,
+  type ImportNotification,
+} from '../../../shared/packs/importNotification';
 import type { ImportProgressHandler } from '../../../shared/packs/importPack';
 
 interface Database {
@@ -20,13 +23,13 @@ export function notifyDatabase(
     importPack(contents, options, onProgress) {
       return notificationFor(options?.locale ?? bootLocale).during(
         (report) => api.importPack(contents, options, both(report, onProgress)),
-        (result) => result.status === 'ok'
+        importSucceeded
       );
     },
     restoreBundle(contents, locale, onProgress) {
       return notificationFor(locale ?? bootLocale).during(
         (report) => api.restoreBundle(contents, locale, both(report, onProgress)),
-        restoredWhole
+        restoreSucceeded
       );
     },
   };
@@ -49,9 +52,4 @@ function both(
     report(progress);
     onProgress?.(progress);
   };
-}
-
-function restoredWhole(result: BundleRestoreResult): boolean {
-  if (result.status !== 'ok') return false;
-  return result.report.packs.refused.length + result.report.characters.refused.length === 0;
 }

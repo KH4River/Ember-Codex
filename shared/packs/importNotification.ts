@@ -1,4 +1,6 @@
+import type { BundleRestoreResult } from '../api/backupBundle';
 import type { Translate } from './diagnostics';
+import type { PackImportResult } from '../api/DatabaseApi';
 import type { ImportProgressHandler } from './importPack';
 
 /** The system notification, as each shell provides it. */
@@ -6,6 +8,17 @@ export interface NotificationShade {
   start(frame: { title: string; text: string; percent: number }): Promise<unknown>;
   update(frame: { text: string; percent: number }): Promise<unknown>;
   finish(frame: { text: string }): Promise<unknown>;
+}
+
+/** Whether the notification may claim the content is there. */
+export function importSucceeded(result: PackImportResult): boolean {
+  return result.status === 'ok';
+}
+
+/** A restore that left anything out is not claimed as done. */
+export function restoreSucceeded(result: BundleRestoreResult): boolean {
+  if (result.status !== 'ok') return false;
+  return result.report.packs.refused.length + result.report.characters.refused.length === 0;
 }
 
 export type ImportNotification = ReturnType<typeof createImportNotification>;

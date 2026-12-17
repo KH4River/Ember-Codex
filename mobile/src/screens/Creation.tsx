@@ -71,6 +71,8 @@ export function Creation({
   const ready = !state.contentLoading;
 
   function back() {
+    // Leaving mid-save would let the finished save replace the wrong screen.
+    if (state.busy) return;
     const step = backStep(store.isNew, state.mode, screen, position);
     if (step === 'leave') {
       leave();

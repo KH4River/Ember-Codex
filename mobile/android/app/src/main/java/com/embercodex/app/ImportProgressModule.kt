@@ -7,8 +7,12 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.UiThreadUtil
 
-/** Sends each frame of an import to the service that shows it. */
+/**
+ * Sends each frame of an import to the service that shows it. Only the first frame starts the
+ * service: Android refuses a start from the background, so the later ones reach it directly.
+ */
 class ImportProgressModule(context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context) {
   private var title = ""
@@ -18,32 +22,45 @@ class ImportProgressModule(context: ReactApplicationContext) :
   @ReactMethod
   fun start(frame: ReadableMap, promise: Promise) {
     title = frame.getString("title").orEmpty()
-    show(frame, promise)
-  }
-
-  @ReactMethod
-  fun update(frame: ReadableMap, promise: Promise) {
-    show(frame, promise)
-  }
-
-  /** A frame without a percent is the last one. */
-  @ReactMethod
-  fun finish(frame: ReadableMap, promise: Promise) {
-    show(frame, promise)
-  }
-
-  private fun show(frame: ReadableMap, promise: Promise) {
+    ImportProgressService.latest = frameOf(frame)
     val intent = Intent(reactApplicationContext, ImportProgressService::class.java)
-    intent.putExtra(ImportProgressService.TITLE, title)
-    intent.putExtra(ImportProgressService.TEXT, frame.getString("text"))
-    if (frame.hasKey("percent")) {
-      intent.putExtra(ImportProgressService.PERCENT, frame.getInt("percent"))
-    }
     try {
       ContextCompat.startForegroundService(reactApplicationContext, intent)
       promise.resolve(null)
     } catch (error: Exception) {
       promise.reject("notification", error)
     }
+  }
+
+  @ReactMethod
+  fun update(frame: ReadableMap, promise: Promise) {
+    post(frame, promise) { ImportProgressService.show(reactApplicationContext) }
+  }
+
+  @ReactMethod
+  fun finish(frame: ReadableMap, promise: Promise) {
+    post(frame, promise) { ImportProgressService.end(reactApplicationContext) }
+  }
+
+  /** On the main thread, in step with the service's own callbacks. */
+  private fun post(frame: ReadableMap, promise: Promise, work: () -> Unit) {
+    val next = frameOf(frame)
+    UiThreadUtil.runOnUiThread {
+      ImportProgressService.latest = next
+      try {
+        work()
+        promise.resolve(null)
+      } catch (error: Exception) {
+        promise.reject("notification", error)
+      }
+    }
+  }
+
+  private fun frameOf(frame: ReadableMap): ImportFrame {
+    var percent: Int? = null
+    if (frame.hasKey("percent")) {
+      percent = frame.getInt("percent")
+    }
+    return ImportFrame(title, frame.getString("text").orEmpty(), percent)
   }
 }
