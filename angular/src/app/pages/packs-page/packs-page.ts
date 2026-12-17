@@ -38,6 +38,15 @@ export class PacksPage {
   readonly lastImport = computed(() => this.state().lastImport);
   readonly importProgress = computed(() => this.state().importProgress);
   readonly suggestedKey = suggestedKey;
+  private readonly picked = signal<string | null>(null);
+  readonly selected = computed(() => {
+    const packs = this.packs() ?? [];
+    return packs.find(({ slug }) => slug === this.picked()) ?? packs[0] ?? null;
+  });
+
+  select(pack: PackSummary): void {
+    this.picked.set(pack.slug);
+  }
 
   constructor() {
     inject(DestroyRef).onDestroy(this.store.subscribe(() => this.state.set(this.store.state())));
