@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppearance } from './appearance';
@@ -36,14 +43,17 @@ export function BottomSheet({
         accessibilityLabel={t('sheet.close')}
         onPress={onClose}
       />
-      <View style={[styles.sheet, { backgroundColor: palette.card, borderColor: palette.line }]}>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.content, { paddingBottom: bottom + 16 }]}
-        >
-          {children}
-        </ScrollView>
-      </View>
+      {/* The keyboard pushes the sheet up rather than covering it. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.above} pointerEvents="box-none">
+        <View style={[styles.sheet, { backgroundColor: palette.card, borderColor: palette.line }]}>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[styles.content, { paddingBottom: bottom + 16 }]}
+          >
+            {children}
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -51,6 +61,7 @@ export function BottomSheet({
 const styles = StyleSheet.create({
   // Behind the sheet too, so its rounded corners show the dimmed page.
   scrim: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
+  above: { flex: 1 },
   sheet: {
     marginTop: 'auto',
     maxHeight: '90%',
