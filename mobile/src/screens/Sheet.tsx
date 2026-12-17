@@ -9,6 +9,7 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 
+import { canAct } from '../../../shared/characters/sheetHp';
 import { spellStep } from '../../../shared/characters/sheetPlay';
 import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import { database } from '../data/opSqlite';
@@ -29,13 +30,18 @@ import { StatusRow } from '../sheet/StatusRow';
 import { StatusSheet } from '../sheet/StatusSheet';
 import { ViewTabs, type ViewName } from '../sheet/ViewTabs';
 import { useAppearance } from '../ui/appearance';
+import { FeaturesView } from '../sheet/FeaturesView';
+import { InventoryView } from '../sheet/InventoryView';
+import { OverviewView } from '../sheet/OverviewView';
+import { RestSheet } from '../sheet/RestSheet';
+import type { RollPreferences } from '../../../shared/models/Advantage';
 import { BottomStrip } from '../ui/BottomStrip';
 import { LoadingBar } from '../ui/LoadingBar';
 import { BottomSheet } from '../ui/Sheet';
 import { useReducedMotion } from '../ui/useReducedMotion';
 
 export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }) {
-  const { store, flow, sheet, failure } = useSheet(uuid);
+  const { store, flow, sheet, failure, defaults } = useSheet(uuid);
   if (sheet === null) {
     return (
       <>
@@ -48,7 +54,15 @@ export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }
     );
   }
   return (
-    <Loaded uuid={uuid} go={go} store={store} flow={flow} sheet={sheet} failed={failure !== null} />
+    <Loaded
+      uuid={uuid}
+      go={go}
+      store={store}
+      flow={flow}
+      sheet={sheet}
+      defaults={defaults}
+      failed={failure !== null}
+    />
   );
 }
 
@@ -81,6 +95,7 @@ function useSheet(uuid: string) {
 type Prompt =
   | 'hp'
   | 'status'
+  | { rest: 'short' | 'long' }
   | SheetInfo
   | { cast: SpellCast; level: number }
   | { damage: ActionDetail; steps: ActionStep[] }
@@ -92,6 +107,7 @@ function Loaded({
   store,
   flow,
   sheet,
+  defaults,
   failed,
 }: {
   uuid: string;
@@ -99,6 +115,7 @@ function Loaded({
   store: SheetStore;
   flow: RollFlow;
   sheet: SheetData;
+  defaults: RollPreferences;
   failed: boolean;
 }) {
   const [open, setOpen] = useState<ViewName>('actions');
@@ -115,6 +132,19 @@ function Loaded({
   const views: ViewName[] = ['actions'];
   if (sheet.spells.length > 0) {
     views.push('spells');
+  }
+  views.push('features', 'overview', 'inventory');
+  const { t } = useAppearance();
+  // At 0 hit points there is no resting.
+  let own;
+  if (canAct(sheet)) {
+    own = {
+      title: t('mobile.thisCharacter'),
+      tiles: [
+        { label: t('sheet.shortRest'), icon: 'bedtime', run: () => setPrompt({ rest: 'short' }) },
+        { label: t('sheet.longRest'), icon: 'hotel', run: () => setPrompt({ rest: 'long' }) },
+      ],
+    };
   }
 
   function choose(view: ViewName) {
@@ -184,17 +214,29 @@ function Loaded({
                   openCast={openCast}
                 />
               )}
+              {view === 'features' && (
+                <FeaturesView sheet={sheet} store={store} showInfo={setPrompt} />
+              )}
+              {view === 'overview' && (
+                <OverviewView sheet={sheet} store={store} flow={flow} defaults={defaults} />
+              )}
+              {view === 'inventory' && (
+                <InventoryView sheet={sheet} store={store} showInfo={setPrompt} />
+              )}
             </ScrollView>
           ))}
         </ScrollView>
       </View>
-      <BottomStrip current={{ name: 'sheet', uuid }} go={go}>
+      <BottomStrip current={{ name: 'sheet', uuid }} go={go} own={own}>
         <ViewTabs views={views} open={open} choose={choose} />
       </BottomStrip>
       <BottomSheet visible={prompt !== null || rolling !== null} onClose={dismiss}>
         {rolling !== null && <PromptSheet prompt={rolling} cancel={flow.cancel} />}
         {rolling === null && prompt === 'hp' && <HpSheet store={store} flow={flow} close={close} />}
         {rolling === null && prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
+        {rolling === null && typeof prompt === 'object' && prompt !== null && 'rest' in prompt && (
+          <RestSheet rest={prompt.rest} sheet={sheet} flow={flow} close={close} />
+        )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'name' in prompt && (
           <TextSheet info={prompt} close={close} />
         )}

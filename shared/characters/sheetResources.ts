@@ -211,3 +211,31 @@ export function slotBudget(
   const level = restore.classRef === null ? 0 : context.classLevel(restore.classRef);
   return restore.rounding === 'up' ? Math.ceil(level / 2) : Math.floor(level / 2);
 }
+
+export interface TrackerRow {
+  ref: Ref;
+  name: string;
+  /** Null until the player types it. */
+  max: number | null;
+  /** The player may set the maximum: the content gives none, or says so. */
+  typed: boolean;
+  spent: number;
+  pips: Pip[];
+  text: string;
+}
+
+/** Every pool of limited uses the character has, as both apps draw it. */
+export function trackerRows(sheet: SheetData): TrackerRow[] {
+  return sheet.resources.map((resource) => {
+    const max = resourceMax(sheet, resource);
+    const row = {
+      ref: resource.ref,
+      name: resource.name,
+      max,
+      typed: resource.manual || max === null,
+      spent: resource.spent,
+    };
+    if (max === null) return { ...row, pips: [], text: '' };
+    return { ...row, pips: pips(max, resource.spent), text: usesText(max, resource.spent) };
+  });
+}
