@@ -26,9 +26,3 @@ export function readClassLevel(value: string): number | null {
   if (!Number.isInteger(level) || level < 1 || level > 20) return null;
   return level;
 }
-
-/** Features carrying a choice are drawn by the picker, so the text panel
- *  leaves them out and the two never print one twice. */
-export function plainFeatures(features: readonly FeatureDetail[]): FeatureDetail[] {
-  return features.filter((feature) => (feature.choices ?? []).length === 0);
-}

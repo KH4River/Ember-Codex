@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ClassChoice, FeatureDetail } from '../models/Character';
-import { classRowView, plainFeatures, readClassLevel } from './creationClass';
+import { classRowView, readClassLevel } from './creationClass';
 
 const classes = [
   { ref: 'pack/fighter', subclasses: [{ ref: 'pack/champion', unlockLevel: 3 }] },
@@ -21,15 +21,5 @@ describe('creationClass', () => {
 
   it('reads a whole level from 1 to 20', () => {
     expect(['0', '1', '20', '21', '2.5'].map(readClassLevel)).toEqual([null, 1, 20, null, null]);
-  });
-
-  it('leaves features with a choice to the picker', () => {
-    const features = [
-      { ref: 'a' },
-      { ref: 'b', choices: [{}] },
-      { ref: 'c', choices: [] },
-    ] as unknown as FeatureDetail[];
-
-    expect(plainFeatures(features).map((feature) => feature.ref)).toEqual(['a', 'c']);
   });
 });

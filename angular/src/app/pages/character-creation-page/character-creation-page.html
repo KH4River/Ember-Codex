@@ -167,6 +167,7 @@
 
               @for (entry of character().classes; track entry.class; let i = $index) {
                 <section class="class-block">
+                  <div class="class-picks">
                   <app-character-creator-class-selector
                     [classes]="availableClasses(i)"
                     [selected]="entry.class"
@@ -196,6 +197,7 @@
 
                     <app-character-creator-feature-choices
                       [features]="featuresForClass(entry)"
+                      [describe]="false"
                       [level]="entry.level"
                       [proficiencyBonus]="proficiencyBonus()"
                       [choices]="character().featureChoices"
@@ -212,10 +214,6 @@
                       (choicesChanged)="updateFeatureChoices($event)"
                     />
 
-                    <app-character-creator-class-features
-                      [features]="classTextFor(entry)"
-                    />
-
                     @if (showsSpells(entry)) {
                       <app-character-creator-spells
                         [classChoice]="choice"
@@ -228,6 +226,15 @@
                         (spellsChanged)="updateSpells($event)"
                       />
                     }
+                  }
+                  </div>
+
+                  @if (classChoiceFor(entry.class)) {
+                    <div class="class-gives">
+                    <app-character-creator-class-features
+                      [features]="classTextFor(entry)"
+                    />
+                    </div>
                   }
                 </section>
               }

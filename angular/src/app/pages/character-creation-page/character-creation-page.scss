@@ -242,3 +242,21 @@
 .character-full p {
   margin: 0;
 }
+
+.class-block {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--gap-md);
+}
+
+.class-picks {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.class-gives {
+  min-width: 0;
+}

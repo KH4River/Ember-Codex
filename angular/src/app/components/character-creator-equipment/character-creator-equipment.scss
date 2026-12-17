@@ -120,3 +120,108 @@
   gap: 0.35rem;
   color: var(--muted);
 }
+
+/* Two columns: what is picked on the left, what it gives on the right. */
+:host {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--gap-md);
+}
+
+.column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+
+:host > .warning {
+  grid-column: 1 / -1;
+}
+
+.package-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.package input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.package:has(input:focus-visible) {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.package:has(input:checked) {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.package {
+  cursor: pointer;
+}
+
+.package:has(input:checked) .muted {
+  color: inherit;
+}
+
+.carried-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.carried-head h3 {
+  flex: 1;
+}
+
+.attuned {
+  padding: 0.2rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: var(--mat-sys-label-medium);
+}
+
+/* A carried item is worn or not: a switch, still a checkbox underneath. */
+.carried .toggle input {
+  position: relative;
+  width: 2.25rem;
+  height: 1.25rem;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--mat-sys-surface);
+  appearance: none;
+  cursor: pointer;
+}
+
+.carried .toggle input::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.carried .toggle input:checked {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary);
+}
+
+.carried .toggle input:checked::after {
+  inset-inline-start: calc(100% - 0.7rem - 3px);
+  background: var(--mat-sys-on-primary);
+}
+
+.carried .toggle input:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}

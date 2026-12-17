@@ -34,6 +34,9 @@ export class CharacterCreatorFeatureChoices {
   protected readonly locale = inject(LocaleService);
   private readonly t: Translate = (message) => this.locale.t(message);
 
+  /** Off where the rules text is already on screen beside the picks. */
+  describe = input(true);
+
   features = input.required<FeatureDetail[]>();
   level = input.required<number>();
   /** The character's proficiency bonus, for a choice counted by it. */

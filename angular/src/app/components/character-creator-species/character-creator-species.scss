@@ -92,3 +92,15 @@
   color: var(--mat-sys-on-primary-container);
   font: var(--mat-sys-label-small);
 }
+
+/* The pick on the left, what it gives beside it. */
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: var(--gap-md);
+}
+
+.origins {
+  grid-template-columns: minmax(0, 1fr);
+}

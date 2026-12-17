@@ -6,7 +6,9 @@
     @for (entry of groups(); track entry.feature.ref) {
         <article class="feature">
           <h4>{{ entry.feature.name }}</h4>
-          <p class="muted">{{ entry.feature.description }}</p>
+          @if (describe()) {
+            <p class="muted">{{ entry.feature.description }}</p>
+          }
           @for (group of entry.groups; track group.key) {
             <section class="choice">
               <header class="choice-head">
