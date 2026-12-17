@@ -18,6 +18,7 @@ const CATALOGS = { en: EN, es: ES };
 
 export interface Appearance {
   palette: Palette;
+  locale: Locale;
   t: (key: keyof typeof EN, values?: MessageRef['values']) => string;
   /** What the shared sheet functions take to write their words. */
   translate: Translate;
@@ -29,6 +30,7 @@ export interface Appearance {
 export function appearance(palette: Palette, locale: Locale): Appearance {
   const translate = serverTranslator(locale);
   return {
+    locale,
     palette,
     t: (key, values) => translate({ key, values }),
     translate,

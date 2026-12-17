@@ -65,7 +65,12 @@ export default function App() {
           {bootSeconds === undefined ? (
             <Preparing progress={progress} failure={failure} retry={start} />
           ) : (
-            <Screens bootSeconds={bootSeconds} settings={settings} change={change} />
+            <Screens
+              bootSeconds={bootSeconds}
+              settings={settings}
+              change={change}
+              adopt={async () => setSettings(await database.api.getSettings())}
+            />
           )}
         </Frame>
       </AppearanceContext.Provider>
@@ -160,10 +165,12 @@ function Screens({
   bootSeconds,
   settings,
   change,
+  adopt,
 }: {
   bootSeconds: number;
   settings: AppSettings;
   change: SettingsChange;
+  adopt: () => Promise<void>;
 }) {
   const [visited, setVisited] = useState<Place[]>([{ name: 'hub' }]);
   const current = visited[visited.length - 1];
@@ -190,7 +197,7 @@ function Screens({
       <View style={styles.content}>
         {current.name === 'settings' && <Settings settings={settings} change={change} />}
         {current.name !== 'settings' && (
-          <Content screen={current.name} go={go} bootSeconds={bootSeconds} />
+          <Content screen={current.name} go={go} bootSeconds={bootSeconds} adopt={adopt} />
         )}
       </View>
       <BottomStrip current={current} go={go} />
@@ -202,13 +209,15 @@ function Content({
   screen,
   go,
   bootSeconds,
+  adopt,
 }: {
   screen: 'hub' | 'characters' | 'measure';
+  adopt: () => Promise<void>;
   go: (place: Place) => void;
   bootSeconds: number;
 }) {
   if (screen === 'characters') {
-    return <Characters open={(uuid) => go({ name: 'sheet', uuid })} />;
+    return <Characters open={(uuid) => go({ name: 'sheet', uuid })} adopt={adopt} />;
   }
   if (screen === 'measure') {
     // The measurement screen is a throwaway drawn in the platform's own colours.

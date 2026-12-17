@@ -2,28 +2,43 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { CharacterSummary } from '../../../shared/models/Character';
-import { createCharacterList } from '../../../shared/characters/characterList';
+import {
+  createCharacterList,
+  lineText,
+  noticeText,
+  type CharacterList,
+} from '../../../shared/characters/characterList';
 import { classText, matching } from '../../../shared/characters/listRows';
 import { database } from '../data/opSqlite';
+import { jsonFiles } from '../platform/jsonFiles';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 import { Button } from '../ui/Button';
 import { BottomSheet } from '../ui/Sheet';
 
-export function Characters({ open }: { open: (uuid: string) => void }) {
+export function Characters({
+  open,
+  adopt,
+}: {
+  open: (uuid: string) => void;
+  /** Takes up the settings a restored backup carried. */
+  adopt: () => Promise<void>;
+}) {
   const { palette, t } = useAppearance();
-  const [list] = useState(() => createCharacterList(database.api));
-  const { characters, problems, confirmingRemoval } = useSyncExternalStore(
-    list.subscribe,
-    list.state
+  const { locale } = useAppearance();
+  const [list] = useState(() =>
+    createCharacterList(database.api, { files: jsonFiles, locale: () => locale, adopt })
   );
+  const state = useSyncExternalStore(list.subscribe, list.state);
+  const { characters, confirmingRemoval, pendingImport, busy } = state;
   const [query, setQuery] = useState('');
 
   useEffect(() => {
     list.load();
   }, [list]);
 
-  const failed = problems.length > 0;
+  // A failed load leaves nothing to show; a failed action is reported above the list.
+  const failed = characters === null && state.problems.length > 0;
   const loaded = characters ?? undefined;
   const shown = matching(loaded ?? [], query);
 
@@ -64,12 +79,19 @@ export function Characters({ open }: { open: (uuid: string) => void }) {
           </Pressable>
         </View>
       )}
+      <Actions list={list} busy={busy} />
+      <Report list={list} />
       <FlatList
         data={shown}
         keyExtractor={(character) => character.uuid}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => (
-          <Row character={item} open={open} askToRemove={list.askToRemove} />
+          <Row
+            character={item}
+            open={open}
+            askToRemove={list.askToRemove}
+            exportIt={list.exportCharacter}
+          />
         )}
         ListEmptyComponent={loaded && <Empty stored={loaded.length} query={query.trim()} />}
       />
@@ -90,6 +112,65 @@ export function Characters({ open }: { open: (uuid: string) => void }) {
           </>
         )}
       </BottomSheet>
+      <BottomSheet visible={pendingImport !== null} onClose={list.cancelImport}>
+        {pendingImport !== null && (
+          <>
+            <Text style={[styles.question, { color: palette.text }]}>
+              {t('list.exists.body', { name: pendingImport.installed.name })}
+            </Text>
+            <Text style={{ color: palette.muted }}>{t('list.keepBothHint')}</Text>
+            <View style={styles.answers}>
+              <Button text={t('sheet.cancel')} onPress={list.cancelImport} />
+              <Button tone="outlined" text={t('list.keepBoth')} onPress={list.keepBoth} />
+              <Button tone="filled" text={t('list.replace')} onPress={list.replaceInstalled} />
+            </View>
+          </>
+        )}
+      </BottomSheet>
+    </View>
+  );
+}
+
+/** The files that come in and go out: one character, or everything. */
+function Actions({ list, busy }: { list: CharacterList; busy: boolean }) {
+  const { t } = useAppearance();
+  return (
+    <View style={styles.actions}>
+      <Button tone="outlined" disabled={busy} text={t('list.import')} onPress={list.importPicked} />
+      <Button tone="text" disabled={busy} text={t('list.backup.do')} onPress={list.exportBackup} />
+      <Button
+        tone="text"
+        disabled={busy}
+        text={t('list.backup.restore')}
+        onPress={list.restoreBackup}
+      />
+    </View>
+  );
+}
+
+/** What the last action said: its result, its warnings and what stopped it. */
+function Report({ list }: { list: CharacterList }) {
+  const { palette, translate } = useAppearance();
+  const { notice, warnings, problems, characters } = useSyncExternalStore(
+    list.subscribe,
+    list.state
+  );
+  if (characters === null) return null;
+  return (
+    <View accessibilityLiveRegion="polite">
+      {notice !== null && (
+        <Text style={{ color: palette.text }}>{noticeText(notice, translate)}</Text>
+      )}
+      {warnings.map((line, index) => (
+        <Text key={index} style={{ color: palette.muted }}>
+          {lineText(line, translate)}
+        </Text>
+      ))}
+      {problems.map((line, index) => (
+        <Text key={index} style={{ color: palette.error }}>
+          {lineText(line, translate)}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -112,10 +193,12 @@ function Row({
   character,
   open,
   askToRemove,
+  exportIt,
 }: {
   character: CharacterSummary;
   open: (uuid: string) => void;
   askToRemove: (character: CharacterSummary) => void;
+  exportIt: (character: CharacterSummary) => void;
 }) {
   const { palette, t } = useAppearance();
   const line = [
@@ -136,6 +219,14 @@ function Row({
         </Text>
         <Text style={{ color: palette.muted }}>{line}</Text>
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t('list.export')} ${character.name}`}
+        style={styles.more}
+        onPress={() => exportIt(character)}
+      >
+        <Icon name="ios_share" color={palette.muted} />
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('mobile.removeNamed', { name: character.name })}
@@ -190,6 +281,7 @@ const styles = StyleSheet.create({
   names: { flex: 1 },
   more: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   question: { fontSize: 16 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 8 },
   answers: { flexDirection: 'row', justifyContent: 'space-between' },
   name: { fontSize: 16, fontWeight: '500' },
   empty: { marginTop: 16, padding: 24, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12 },
