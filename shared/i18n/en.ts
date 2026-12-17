@@ -1288,7 +1288,8 @@ export const EN = {
   'creation.equipment.search': 'Search items…',
   'creation.equipment.searchLabel': 'Search items',
   'creation.equipment.noMatches': 'No items match “{filter}”.',
-  'creation.equipment.quantityOf': 'Quantity of {name}',
+  'creation.equipment.buyItems': 'Buy items',
+  'creation.equipment.left': '{gold} left',
   'creation.equipment.customOffHint':
     "The list holds the packages' content. Turn custom purchases on to buy extra gear.",
   'creation.equipment.carried': 'Carried items',

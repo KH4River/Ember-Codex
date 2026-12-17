@@ -1295,7 +1295,8 @@ export const ES = {
   'creation.equipment.search': 'Buscar objetos…',
   'creation.equipment.searchLabel': 'Buscar objetos',
   'creation.equipment.noMatches': 'Ningún objeto coincide con “{filter}”.',
-  'creation.equipment.quantityOf': 'Cantidad de {name}',
+  'creation.equipment.buyItems': 'Comprar objetos',
+  'creation.equipment.left': 'Quedan {gold}',
   'creation.equipment.customOffHint':
     'La lista contiene el contenido de los paquetes. Activa las compras personalizadas para comprar equipo extra.',
   'creation.equipment.carried': 'Objetos llevados',

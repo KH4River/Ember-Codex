@@ -1255,6 +1255,7 @@ interface ItemRow extends OwnedRow {
   baseAc: number | null;
   maxDexBonus: number | null;
   stealthDisadvantage: number | null;
+  ammunition: number;
 }
 
 async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
@@ -1264,10 +1265,12 @@ async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
             o.slug AS owner,
             a.armour_type AS armourType, a.base_ac AS baseAc,
             a.max_dex_bonus AS maxDexBonus,
-            a.stealth_disadvantage AS stealthDisadvantage
+            a.stealth_disadvantage AS stealthDisadvantage,
+            am.item_id IS NOT NULL AS ammunition
        FROM item i
        LEFT JOIN source o ON o.id = i.source_id
        LEFT JOIN armour a ON a.item_id = i.id
+       LEFT JOIN ammunition am ON am.item_id = i.id
       ORDER BY i.name COLLATE NOCASE, o.slug, i.slug`,
   );
   const weapons = await readWeapons(port);
@@ -1278,6 +1281,7 @@ async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
     weight: row.weight,
     costCp: row.costCp,
     requiresAttunement: row.requiresAttunement === 1,
+    ammunition: row.ammunition === 1,
     description: row.description,
     weapon: weapons.get(row.id) ?? null,
     armour: armourChoice(row),

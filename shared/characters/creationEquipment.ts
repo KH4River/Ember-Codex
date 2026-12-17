@@ -18,6 +18,10 @@ import {
   packageSelection,
   purchaseTotal,
 } from './equipment';
+import { groupByType, type ItemType } from './homebrewList';
+import { damageTypeLabel } from './itemDraft';
+import { matchesName } from './listRows';
+import { join } from './sheetText';
 
 /** 2024: a creature can be attuned to at most three items at a time. */
 export const ATTUNEMENT_CAP = 3;
@@ -66,9 +70,19 @@ export interface ItemRow {
   ref: Ref;
   name: string;
   price: string;
+  /** The price, and a weapon's damage beside it. */
+  detail: string;
   /** What the packages give; `quantity` adds what was bought. */
   floor: number;
   quantity: number;
+  /** Whether one fewer is allowed. */
+  removable: boolean;
+}
+
+export interface ItemGroup {
+  type: ItemType;
+  label: string;
+  rows: ItemRow[];
 }
 
 export interface CarriedRow {
@@ -90,7 +104,10 @@ export interface EquipmentView {
   /** Empty when every declared package is chosen. */
   missingLabel: string;
   gold: string;
-  items: ItemRow[];
+  /** A search is on, so its groups are shown open. */
+  searching: boolean;
+  /** Every type; only those with a match while searching. */
+  groups: ItemGroup[];
   carried: CarriedRow[];
   attunedCount: number;
 }
@@ -151,7 +168,8 @@ export function equipmentView(
     ),
     missingLabel: missingLabel(inputs, selected, t),
     gold: formatCopper(inputs.goldCp, t),
-    items: itemRows(inputs, filter, picks, t),
+    searching: isSearching(filter),
+    groups: shopGroups(inputs, filter, picks, t),
     carried: carriedRows(inputs),
     attunedCount: attunedCount(inputs),
   };
@@ -407,26 +425,50 @@ function missingLabel(
   return missing[0] ?? '';
 }
 
-function itemRows(
+function isSearching(filter: string): boolean {
+  return filter.trim() !== '';
+}
+
+function shopGroups(
   inputs: EquipmentInputs,
   filter: string,
   picks: PackagePicks,
   t: Translate
-): ItemRow[] {
+): ItemGroup[] {
   const granted = packageSelection(selectedPackages(inputs), inputs.content, picks).items;
-  const query = filter.trim().toLowerCase();
-  return inputs.content.items
-    .filter((item) => item.name.toLowerCase().includes(query))
-    .map((item) => {
-      const floor = quantityOf(granted, item.ref);
-      return {
-        ref: item.ref,
-        name: item.name,
-        price: priceLabel(item, t),
-        floor,
-        quantity: shownQuantity(inputs, item.ref, floor),
-      };
-    });
+  const found = inputs.content.items.filter((item) => matchesName(item.name, filter));
+  const groups = groupByType(found).map(({ type, label, items }) => ({
+    type,
+    label: t({ key: label }),
+    rows: items.map((item) => itemRow(inputs, item, quantityOf(granted, item.ref), t)),
+  }));
+  if (!isSearching(filter)) return groups;
+  return groups.filter((group) => group.rows.length > 0);
+}
+
+function itemRow(inputs: EquipmentInputs, item: ItemDetail, floor: number, t: Translate): ItemRow {
+  const price = priceLabel(item, t);
+  const quantity = shownQuantity(inputs, item.ref, floor);
+  return {
+    ref: item.ref,
+    name: item.name,
+    price,
+    detail: join(price, damageLabel(item, t)),
+    floor,
+    quantity,
+    removable: quantity > lowestQuantity(inputs, floor),
+  };
+}
+
+function damageLabel({ weapon }: ItemDetail, t: Translate): string {
+  if (weapon === null) return '';
+  return `${weapon.damageDice} ${damageTypeLabel(weapon.damageType, t)}`;
+}
+
+/** By hand there is no package amount to keep. */
+function lowestQuantity(inputs: EquipmentInputs, floor: number): number {
+  if (isManual(inputs)) return 0;
+  return floor;
 }
 
 /** By hand, the carried copies; otherwise what the packages give and what was

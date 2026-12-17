@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { setEquipment } from '../../../shared/characters/creationChanges';
 import {
@@ -27,6 +27,7 @@ import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
 import { OptionRow } from '../ui/Pick';
+import { ItemShop } from './ItemShop';
 import { Card, Heading, Hint, SwitchRow, TickRow } from './parts';
 import type { StepProps } from './useCreation';
 
@@ -44,7 +45,7 @@ export function GearStep({
 }: StepProps & { go: (position: CreationPosition) => void }) {
   const { palette, t, translate } = useAppearance();
   const [memory, setMemory] = useState<EquipmentMemory>({ picks: {}, warning: null });
-  const [query, setQuery] = useState('');
+  const [shopping, setShopping] = useState(false);
   const [making, setMaking] = useState(false);
   const group = useOneOpen('packages');
   const { character, content } = state;
@@ -67,7 +68,7 @@ export function GearStep({
     allowCustomEquipment: state.rules.allowCustomEquipment,
     picks: memory.picks,
   };
-  const view = equipmentView(inputs, query, translate);
+  const view = equipmentView(inputs, '', translate);
 
   function apply(result: EquipmentResult) {
     const next = applyEquipment(memory, result);
@@ -128,7 +129,21 @@ export function GearStep({
         />
       )}
       {!view.customAllowed && <Hint text={t('creation.equipment.customOffHint')} />}
-      {view.customAllowed && <AddItems {...presses} query={query} search={setQuery} />}
+      {view.customAllowed && (
+        <Button
+          tone="outlined"
+          text={t('creation.equipment.buyItems')}
+          onPress={() => setShopping(true)}
+        />
+      )}
+      {shopping && (
+        <ItemShop
+          inputs={inputs}
+          warning={memory.warning}
+          apply={apply}
+          done={() => setShopping(false)}
+        />
+      )}
       <Button tone="outlined" text={t('homebrew.newItem')} onPress={() => setMaking(true)} />
       {making && (
         <ItemForm
@@ -271,61 +286,11 @@ function Carried({
   );
 }
 
-/** The list is long, so it shows once something is typed. */
-function AddItems({
-  inputs,
-  view,
-  apply,
-  query,
-  search,
-}: Presses & { query: string; search: (query: string) => void }) {
-  const { palette, t, translate } = useAppearance();
-  const searching = query.trim() !== '';
-  let found = view.items;
-  if (!searching) {
-    found = [];
-  }
-  return (
-    <View>
-      <TextInput
-        accessibilityLabel={t('creation.equipment.searchLabel')}
-        placeholder={t('creation.equipment.search')}
-        placeholderTextColor={palette.muted}
-        cursorColor={palette.primary}
-        selectionHandleColor={palette.primary}
-        style={[styles.field, { color: palette.text, borderColor: palette.line }]}
-        value={query}
-        onChangeText={search}
-      />
-      {searching && found.length === 0 && (
-        <Hint text={t('creation.equipment.noMatches', { filter: query })} />
-      )}
-      {found.map((item) => (
-        <View key={item.ref} style={styles.line}>
-          <View style={styles.words}>
-            <Text style={{ color: palette.text }}>{item.name}</Text>
-            <Hint text={item.price} />
-          </View>
-          <Text style={[styles.number, { color: palette.text }]}>{item.quantity}</Text>
-          <Button
-            tone="outlined"
-            text="+"
-            label={`${t('mobile.more')}: ${item.name}`}
-            onPress={() => apply(stepItem(inputs, item.ref, 1, translate))}
-          />
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   body: { gap: 8 },
   picks: { paddingLeft: 24 },
   item: { borderTopWidth: 1, paddingVertical: 4 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
   name: { flex: 1, fontSize: 16 },
-  words: { flex: 1 },
   number: { fontSize: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  field: { minHeight: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 16 },
 });

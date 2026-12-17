@@ -517,6 +517,13 @@ describe('creation choices', () => {
     ]);
   });
 
+  it('flags the items that are ammunition', async () => {
+    const content = await listCreationContent(port);
+    const flagged = content.items.filter((item) => item.ammunition).map((item) => item.ref);
+
+    expect(flagged).toEqual(['my-homebrew/arrow']);
+  });
+
   it('reads weapon and armour rows as item detail', async () => {
     const content = await listCreationContent(port);
 
@@ -526,6 +533,7 @@ describe('creation choices', () => {
       weight: 3,
       costCp: 1500,
       requiresAttunement: false,
+      ammunition: false,
       description: null,
       weapon: {
         ref: 'my-homebrew/longsword',
@@ -544,6 +552,7 @@ describe('creation choices', () => {
       weight: 20,
       costCp: 5000,
       requiresAttunement: false,
+      ammunition: false,
       description: null,
       weapon: null,
       armour: {

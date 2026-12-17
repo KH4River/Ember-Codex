@@ -22,6 +22,7 @@ import {
   togglePackageChoice,
   type EquipmentInputs,
   type EquipmentResult,
+  type EquipmentView,
 } from './creationEquipment';
 import { emptyContent } from './creationSources';
 
@@ -33,6 +34,7 @@ function item(ref: string, costCp = 0): ItemDetail {
     name: ref,
     costCp,
     requiresAttunement: true,
+    ammunition: false,
     weapon: null,
     armour: null,
   } as ItemDetail;
@@ -79,6 +81,20 @@ const content: CreationContent = {
   items: [item('pack/sword', 500), item('pack/axe'), item('pack/rope', 200)],
 };
 
+const dagger: ItemDetail = {
+  ...item('pack/dagger', 200),
+  name: 'Dagger',
+  weapon: { damageDice: '1d4', damageType: 'piercing' } as ItemDetail['weapon'],
+};
+const shopContent: CreationContent = {
+  ...emptyContent(),
+  items: [
+    dagger,
+    { ...item('pack/arrow'), name: 'Arrow', ammunition: true },
+    { ...item('pack/cord'), name: 'Cordón' },
+  ],
+};
+
 const carried = (ref: string, quantity = 1, attuned = false): CharacterItem => ({
   item: ref,
   quantity,
@@ -102,6 +118,8 @@ function changeOf(result: EquipmentResult) {
   if (result === null || 'warning' in result) throw new Error('refused');
   return result.change;
 }
+
+const rowsOf = (view: EquipmentView) => view.groups.flatMap((group) => group.rows);
 
 const refsOf = (result: EquipmentResult) => changeOf(result).items.map((row) => row.item);
 
@@ -167,7 +185,7 @@ describe('creationEquipment', () => {
     const view = equipmentView(reopened, 'axe', t);
 
     expect(view.choices[0].options.map((option) => option.checked)).toEqual([false, true]);
-    expect(view.items.map((row) => [row.ref, row.quantity])).toEqual([['pack/axe', 1]]);
+    expect(rowsOf(view).map((row) => [row.ref, row.quantity])).toEqual([['pack/axe', 1]]);
     expect(view.missingLabel).toBe(t({ key: 'creation.equipment.missingBackground' }));
   });
 
@@ -219,7 +237,7 @@ describe('creationEquipment', () => {
 
   it('counts the carried copies where items are added by hand', () => {
     const manual = { ...reopened, backgroundPackages: [], items: [carried('pack/rope', 2)] };
-    const rope = equipmentView(manual, '', t).items.find((row) => row.ref === 'pack/rope');
+    const rope = rowsOf(equipmentView(manual, '', t)).find((row) => row.ref === 'pack/rope');
 
     expect(rope?.quantity).toBe(2);
     expect(changeOf(stepItem(manual, 'pack/rope', 1, t)).items).toEqual([
@@ -232,5 +250,43 @@ describe('creationEquipment', () => {
     const two = { ...reopened, items: [carried('pack/axe', 2)] };
 
     expect(equipmentView(two, '', t).carried.map((row) => row.quantity)).toEqual([2]);
+  });
+
+  it('groups the shop by type, empty groups included', () => {
+    const view = equipmentView({ ...reopened, content: shopContent }, '', t);
+
+    expect(view.searching).toBe(false);
+    expect(view.groups.map((group) => [group.label, group.rows.map((row) => row.name)])).toEqual([
+      ['Weapons', ['Dagger']],
+      ['Armour', []],
+      ['Ammunition', ['Arrow']],
+      ['Other items', ['Cordón']],
+    ]);
+  });
+
+  it('keeps only the groups with a match while searching, ignoring accents', () => {
+    const view = equipmentView({ ...reopened, content: shopContent }, ' cordon ', t);
+
+    expect(view.searching).toBe(true);
+    expect(view.groups.map((group) => group.type)).toEqual(['other']);
+    expect(equipmentView({ ...reopened, content: shopContent }, 'zzz', t).groups).toEqual([]);
+  });
+
+  it('says what a weapon does beside its price', () => {
+    const rows = rowsOf(equipmentView({ ...reopened, content: shopContent }, '', t));
+
+    expect(rows.map((row) => row.detail)).toEqual(['2 gp each · 1d4 Piercing', 'free', 'free']);
+  });
+
+  it('removes down to what the packages give and no further', () => {
+    const removable = (inputs: EquipmentInputs) =>
+      rowsOf(equipmentView(inputs, 'axe', t))[0].removable;
+    const bought = { ...reopened, purchases: [{ item: 'pack/axe', quantity: 1, costCp: 0 }] };
+    const manual = { ...reopened, backgroundPackages: [] };
+
+    expect(removable(reopened)).toBe(false);
+    expect(removable(bought)).toBe(true);
+    expect(removable(manual)).toBe(true);
+    expect(removable({ ...manual, items: [] })).toBe(false);
   });
 });

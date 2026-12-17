@@ -31,6 +31,7 @@ describe('CharacterCreatorDetails', () => {
         weight: 3,
         costCp: 1500,
         requiresAttunement: false,
+        ammunition: false,
         description: null,
         weapon: null,
         armour: null,

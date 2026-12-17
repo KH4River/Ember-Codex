@@ -10,6 +10,7 @@ import type {
   StartingEquipmentDetail,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
+import type { ItemType } from '@/characters/homebrewList';
 import type { EquipmentState } from '@/characters/creationChanges';
 import {
   applyEquipment,
@@ -18,7 +19,7 @@ import {
   selectPackage,
   setAttuned,
   setEquipped,
-  setItemQuantity,
+  stepItem,
   togglePackageChoice,
   type EquipmentInputs,
   type EquipmentMemory,
@@ -57,6 +58,7 @@ export class CharacterCreatorEquipment {
   itemCreated = output<Ref>();
 
   readonly itemFilter = signal('');
+  private readonly openGroups = signal<ReadonlySet<ItemType>>(new Set(['weapon']));
   readonly attunementCap = ATTUNEMENT_CAP;
   protected readonly locale = inject(LocaleService);
   private readonly dialog = inject(MatDialog);
@@ -121,8 +123,27 @@ export class CharacterCreatorEquipment {
     this.itemCreated.emit(created.ref);
   }
 
-  setItemQuantity(ref: Ref, value: string): void {
-    this.apply(setItemQuantity(this.inputs(), ref, value, this.translate));
+  isOpen(type: ItemType): boolean {
+    return this.view().searching || this.openGroups().has(type);
+  }
+
+  chevron(type: ItemType): string {
+    if (this.isOpen(type)) return 'expand_less';
+    return 'expand_more';
+  }
+
+  toggleGroup(type: ItemType): void {
+    const next = new Set(this.openGroups());
+    if (next.has(type)) {
+      next.delete(type);
+    } else {
+      next.add(type);
+    }
+    this.openGroups.set(next);
+  }
+
+  stepItem(ref: Ref, delta: number): void {
+    this.apply(stepItem(this.inputs(), ref, delta, this.translate));
   }
 
   setEquipped(ref: Ref, equipped: boolean): void {

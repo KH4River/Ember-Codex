@@ -19,16 +19,32 @@ export async function customItems(api: PackApi): Promise<PackItem[]> {
 
 export type ItemType = 'weapon' | 'armour' | 'ammunition' | 'other';
 
-const TYPES: { type: ItemType; label: MessageKey; holds: (item: CustomItemInput) => boolean }[] = [
-  { type: 'weapon', label: 'homebrew.type.weapon', holds: (item) => item.weapon !== undefined },
-  { type: 'armour', label: 'homebrew.type.armour', holds: (item) => item.armour !== undefined },
+/** What tells the types apart, in an authored item or an installed one. */
+interface Typed {
+  weapon?: object | null;
+  armour?: object | null;
+  ammunition?: boolean;
+}
+
+const TYPES: { type: ItemType; label: MessageKey; holds: (item: Typed) => boolean }[] = [
+  { type: 'weapon', label: 'homebrew.type.weapon', holds: (item) => Boolean(item.weapon) },
+  { type: 'armour', label: 'homebrew.type.armour', holds: (item) => Boolean(item.armour) },
   { type: 'ammunition', label: 'homebrew.type.ammunition', holds: (item) => item.ammunition === true },
   { type: 'other', label: 'homebrew.type.other', holds: () => true },
 ];
 
 /** The type an item is listed under: the first that fits. */
-export function itemType(item: CustomItemInput) {
+export function itemType(item: Typed) {
   return TYPES.find((entry) => entry.holds(item))!;
+}
+
+/** Every type in a fixed order, empty ones included, each with its items. */
+export function groupByType<Item extends Typed>(items: readonly Item[]) {
+  return TYPES.map(({ type, label }) => ({
+    type,
+    label,
+    items: items.filter((item) => itemType(item).type === type),
+  }));
 }
 
 /** Every type in a fixed order, empty ones included, names matching `query`. */
@@ -37,11 +53,7 @@ export function itemGroups(items: readonly PackItem[], query: string) {
   const shown = items
     .filter((item) => item.name.toLowerCase().includes(wanted))
     .sort((a, b) => a.name.localeCompare(b.name));
-  return TYPES.map(({ type, label }) => ({
-    type,
-    label,
-    items: shown.filter((item) => itemType(item).type === type),
-  }));
+  return groupByType(shown);
 }
 
 /** What an item, saved or still being written, is shown as. */

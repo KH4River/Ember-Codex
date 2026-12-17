@@ -172,7 +172,19 @@
   </section>
 
   <section class="step">
-    <h3>{{ locale.t({ key: 'creation.equipment.customPurchases' }) }}</h3>
+    <header class="shop-head">
+      <h3>{{ locale.t({ key: 'creation.equipment.customPurchases' }) }}</h3>
+      @if (view().customAllowed) {
+        <span class="hint">
+          {{
+            locale.t({
+              key: 'creation.equipment.goldLeft',
+              values: { gold: view().gold },
+            })
+          }}
+        </span>
+      }
+    </header>
     <label class="toggle">
       <input
         type="checkbox"
@@ -183,14 +195,6 @@
       {{ locale.t({ key: 'creation.equipment.allowCustom' }) }}
     </label>
     @if (view().customAllowed) {
-      <p class="hint">
-        {{
-          locale.t({
-            key: 'creation.equipment.goldLeft',
-            values: { gold: view().gold },
-          })
-        }}
-      </p>
       <input
         class="filter"
         type="search"
@@ -199,7 +203,7 @@
         [value]="itemFilter()"
         (input)="itemFilter.set($any($event.target).value)"
       />
-      @if (view().items.length === 0) {
+      @if (view().groups.length === 0) {
         <p class="empty">
           {{
             locale.t({
@@ -209,21 +213,51 @@
           }}
         </p>
       } @else {
-        <div class="checklist item-list">
-          @for (item of view().items; track item.ref) {
-            <label class="item">
-              <span>
-                {{ item.name }}
-                <span class="muted">{{ item.price }}</span>
-              </span>
-              <input
-                type="number"
-                [min]="item.floor"
-                [attr.aria-label]="locale.t({ key: 'creation.equipment.quantityOf', values: { name: item.name } })"
-                [value]="item.quantity"
-                (change)="setItemQuantity(item.ref, $any($event.target).value)"
-              />
-            </label>
+        <div class="item-list">
+          @for (group of view().groups; track group.type) {
+            <div class="category">
+              <button
+                class="category-head"
+                type="button"
+                [attr.aria-expanded]="isOpen(group.type)"
+                [disabled]="view().searching"
+                (click)="toggleGroup(group.type)"
+              >
+                <span>{{ group.label }}</span>
+                <span class="muted">{{ group.rows.length }}</span>
+                <span class="material-symbols-outlined" aria-hidden="true">
+                  {{ chevron(group.type) }}
+                </span>
+              </button>
+              @if (isOpen(group.type)) {
+                @for (item of group.rows; track item.ref) {
+                  <div class="item">
+                    <span class="item-name">
+                      {{ item.name }}
+                      <span class="muted">{{ item.price }}</span>
+                    </span>
+                    <button
+                      class="step-button"
+                      type="button"
+                      [attr.aria-label]="locale.t({ key: 'mobile.less' }) + ': ' + item.name"
+                      [disabled]="!item.removable"
+                      (click)="stepItem(item.ref, -1)"
+                    >
+                      &minus;
+                    </button>
+                    <span class="quantity">{{ item.quantity }}</span>
+                    <button
+                      class="step-button"
+                      type="button"
+                      [attr.aria-label]="locale.t({ key: 'mobile.more' }) + ': ' + item.name"
+                      (click)="stepItem(item.ref, 1)"
+                    >
+                      +
+                    </button>
+                  </div>
+                }
+              }
+            </div>
           }
         </div>
       }

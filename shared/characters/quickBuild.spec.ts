@@ -40,6 +40,7 @@ const chainShirt: ItemDetail = {
   weight: 20,
   costCp: 5000,
   requiresAttunement: false,
+  ammunition: false,
   description: null,
   weapon: null,
   armour: {
