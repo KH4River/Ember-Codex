@@ -18,7 +18,7 @@ import {
   type RowButtons,
 } from '../../../shared/characters/sheetActions';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
-import type { SpellCast } from '../../../shared/characters/sheetSpells';
+import { asksBeforeCast, type SpellCast } from '../../../shared/characters/sheetSpells';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 
 export type ShowText = (name: string, body: string | null) => void;
@@ -93,7 +93,7 @@ function Rolls(props: Props) {
 
 /** Rolls the action's first step, asking about the spell first when it must. */
 function rollPrimary({ sheet, flow, action, openCast }: Props): void {
-  const press = rowPress(sheet, action, flow.damageType(action.ref));
+  const press = rowPress(sheet, action, flow.damageType(action.ref), asksBeforeCast);
   if (press === null) return;
   if ('ask' in press) {
     openCast(press.ask.cast, press.ask.cast.spell.level);

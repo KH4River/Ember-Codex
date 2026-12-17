@@ -21,6 +21,7 @@ import {
 import { STEP_LABELS, type CreationPosition } from '../../../shared/characters/creationSteps';
 import { backgroundPackages, classPackages } from '../../../shared/characters/equipment';
 import type { StartingEquipmentDetail } from '../../../shared/models/Character';
+import { ItemForm } from '../items/ItemForm';
 import { useOneOpen } from '../sheet/useOneOpen';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
@@ -44,6 +45,7 @@ export function GearStep({
   const { palette, t, translate } = useAppearance();
   const [memory, setMemory] = useState<EquipmentMemory>({ picks: {}, warning: null });
   const [query, setQuery] = useState('');
+  const [making, setMaking] = useState(false);
   const group = useOneOpen('packages');
   const { character, content } = state;
   if (character.classes.length === 0) {
@@ -127,6 +129,13 @@ export function GearStep({
       )}
       {!view.customAllowed && <Hint text={t('creation.equipment.customOffHint')} />}
       {view.customAllowed && <AddItems {...presses} query={query} search={setQuery} />}
+      <Button tone="outlined" text={t('homebrew.newItem')} onPress={() => setMaking(true)} />
+      {making && (
+        <ItemForm
+          close={() => setMaking(false)}
+          created={(item) => store.addCreatedItem(item.ref)}
+        />
+      )}
     </>
   );
 }

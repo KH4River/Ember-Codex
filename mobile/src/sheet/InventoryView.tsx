@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { textInfo, type SheetInfo } from '../../../shared/characters/sheetInfo';
 import {
+  addCreatedItem,
   inventoryEntries,
   removeItem,
   setQuantity,
@@ -14,6 +15,7 @@ import type { SheetStore } from '../../../shared/characters/sheetStore';
 import { coinText } from '../../../shared/characters/sheetText';
 import { carriedWeight } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
+import { ItemForm } from '../items/ItemForm';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
@@ -34,6 +36,7 @@ export function InventoryView(props: Props) {
   const group = useOneOpen('equipped');
   const [leaving, setLeaving] = useState<InventoryEntry | null>(null);
   const [counting, setCounting] = useState<InventoryEntry['ref'] | null>(null);
+  const [making, setMaking] = useState(false);
   const entries = inventoryEntries(props.sheet, translate);
   const counted = entries.find((entry) => entry.ref === counting);
   const worn = entries.filter((entry) => entry.equipped);
@@ -77,6 +80,19 @@ export function InventoryView(props: Props) {
             />
           ))}
         </Dropdown>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        style={[styles.newItem, { borderColor: palette.line }]}
+        onPress={() => setMaking(true)}
+      >
+        <Text style={{ color: palette.primary }}>{t('homebrew.newItem')}</Text>
+      </Pressable>
+      {making && (
+        <ItemForm
+          close={() => setMaking(false)}
+          created={(item) => props.store.update((past) => addCreatedItem(past, item))}
+        />
       )}
       <Quantity store={props.store} entry={counted} close={() => setCounting(null)} />
       <Removal store={props.store} entry={leaving} close={() => setLeaving(null)} />
@@ -224,6 +240,14 @@ const styles = StyleSheet.create({
   label: { fontSize: 12 },
   value: { fontSize: 18, fontWeight: '500', fontVariant: ['tabular-nums'] },
   question: { fontSize: 16 },
+  newItem: {
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: 12,
+  },
   stepper: { alignItems: 'center' },
   answers: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
 });

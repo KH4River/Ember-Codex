@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { EN } from '../i18n/en';
 import { text, translate, type MessageRef } from '../i18n/messages';
-import type { ActionCost, ActionDetail, SheetData, SheetResource } from '../models/Sheet';
+import type {
+  ActionCost,
+  ActionDetail,
+  SheetData,
+  SheetMetamagicContent,
+  SheetResource,
+} from '../models/Sheet';
 import { action, sheetEffect, sheetWith, spell, step } from '../testing/sheet-fixture';
 import { hitText } from './sheetRolls';
 import { actionText } from './sheetViews';
@@ -15,6 +21,7 @@ import {
   rowButtons,
   rowPress,
 } from './sheetActions';
+import { asksBeforeCast } from './sheetSpells';
 
 const english = (message: MessageRef): string => translate(EN, message);
 
@@ -310,6 +317,22 @@ describe('rowPress', () => {
     const { sheet, row } = orbSheet(0);
 
     expect(rowPress(sheet, row, null)).toMatchObject({ ask: { level: 1, damageType: null } });
+  });
+
+  it('asks a plain cantrip about Metamagic in a view that offers it there', () => {
+    const { sheet, row } = orbSheet(0);
+    const cantrip = { ...sheet.spells[0], level: 0 };
+    const known = {
+      ...row,
+      costs: [],
+      slotPool: null,
+      slotLevel: undefined,
+      metamagics: [{ ref: 'test/quick' } as SheetMetamagicContent],
+    };
+    const plain = { ...sheet, spells: [cantrip], actions: [known] };
+
+    expect(rowPress(plain, known, null)).toHaveProperty('play');
+    expect(rowPress(plain, known, null, asksBeforeCast)).toMatchObject({ ask: { level: 0 } });
   });
 
   it('throws a row with nothing to ask', () => {

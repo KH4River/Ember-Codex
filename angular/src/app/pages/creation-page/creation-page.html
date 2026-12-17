@@ -52,25 +52,18 @@
       <div full>
         @if (preview(); as item) {
           <h3 class="preview-name">{{ item.name }}</h3>
-          @if (typeLabel(); as label) {
-            <p class="muted">
-              {{ locale.t({ key: label }) }}
-              @if (item.isMagicalItem) {
-                · {{ locale.t({ key: 'homebrew.itemForm.magical' }) }}
-              }
-            </p>
+          @if (item.kind !== null) {
+            <p class="muted">{{ item.kind }}</p>
           }
           <dl class="preview-rows">
-            <div>
-              <dt>{{ locale.t({ key: 'homebrew.itemForm.weight' }) }}</dt>
-              <dd>{{ item.weight }}</dd>
-            </div>
-            <div>
-              <dt>{{ locale.t({ key: 'homebrew.itemForm.cost' }) }}</dt>
-              <dd>{{ item.costCp }}</dd>
-            </div>
+            @for (row of item.rows; track row.label) {
+              <div>
+                <dt>{{ row.label }}</dt>
+                <dd>{{ row.value }}</dd>
+              </div>
+            }
           </dl>
-          <p class="preview-text">{{ item.description }}</p>
+          <p class="preview-text">{{ item.text }}</p>
         }
       </div>
       <div mini>

@@ -1,43 +1,14 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 
-import * as itemDraft from '@/characters/itemDraft';
 import type { ItemEdit } from '@/characters/itemDraft';
+import { itemFields } from '@/characters/itemFields';
 import { createItemForm } from '@/characters/itemForm';
-import {
-  ACTIVATIONS,
-  AMOUNT_KINDS,
-  ARMOUR_CLASS_KINDS,
-  ARMOUR_TYPES,
-  ATTACK_PROFICIENCIES,
-  COST_KINDS,
-  DAMAGE_RELATIONS,
-  DURATION_EXPIRY,
-  DURATION_KINDS,
-  MITIGATION_OPERATIONS,
-  MITIGATION_TRIGGERS,
-  OVERRIDE_ACTIONS,
-  OVERRIDE_ACTIVATIONS,
-  RECHARGE_INTERVALS,
-  REROLL_BONUS_KINDS,
-  REST_TRIGGERS,
-  REST_USES,
-  ROLL_CONSTRAINTS,
-  ROLL_KINDS,
-  ROLL_LIMITS,
-  SENSE_KINDS,
-  SIZES,
-  SLOT_BUDGET_KINDS,
-  SLOT_POOLS,
-  SPEED_KINDS,
-  type CreatedItem,
-  type ItemFormOptions,
-} from '@/models/CustomItem';
-import type { PackDamageModifierRef, PackEffect } from '@/models/ContentPack';
-import type { PackAbilityAction } from '@/models/Sheet';
+import type { CreatedItem, ItemFormOptions } from '@/models/CustomItem';
 import { HomebrewService } from '@/homebrew/homebrew.service';
 import { LocaleService } from '@/locale/locale.service';
 
@@ -49,7 +20,7 @@ import { LocaleService } from '@/locale/locale.service';
  *  closes a window it did not open. */
 @Component({
   selector: 'app-homebrew-item-form',
-  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule],
+  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule, NgTemplateOutlet],
   templateUrl: './homebrew-item-form.html',
   styleUrl: './homebrew-item-form.scss',
 })
@@ -76,48 +47,14 @@ export class HomebrewItemForm {
   protected readonly problems = computed(() => this.state().problems);
   protected readonly saving = computed(() => this.state().saving);
 
-  protected readonly edits = itemDraft;
-  protected readonly armourTypes = ARMOUR_TYPES;
-  protected readonly activations = ACTIVATIONS;
-  protected readonly amountKinds = AMOUNT_KINDS;
-  protected readonly armourClassKinds = ARMOUR_CLASS_KINDS;
-  protected readonly attackProficiencies = ATTACK_PROFICIENCIES;
-  protected readonly costKinds = COST_KINDS;
-  protected readonly damageRelations = DAMAGE_RELATIONS;
-  protected readonly durationExpiry = DURATION_EXPIRY;
-  protected readonly durationKinds = DURATION_KINDS;
-  protected readonly mitigationOperations = MITIGATION_OPERATIONS;
-  protected readonly mitigationTriggers = MITIGATION_TRIGGERS;
-  protected readonly overrideActions = OVERRIDE_ACTIONS;
-  protected readonly overrideActivations = OVERRIDE_ACTIVATIONS;
-  protected readonly rechargeIntervals = RECHARGE_INTERVALS;
-  protected readonly rerollBonuses = REROLL_BONUS_KINDS;
-  protected readonly restTriggers = REST_TRIGGERS;
-  protected readonly restUses = REST_USES;
-  protected readonly rollConstraints = ROLL_CONSTRAINTS;
-  protected readonly rollKinds = ROLL_KINDS;
-  protected readonly rollLimits = ROLL_LIMITS;
-  protected readonly senseKinds = SENSE_KINDS;
-  protected readonly sizes = SIZES;
-  protected readonly slotBudgetKinds = SLOT_BUDGET_KINDS;
-  protected readonly slotPools = SLOT_POOLS;
-  protected readonly speedKinds = SPEED_KINDS;
+  /** What the form shows for this draft, and what each press does. */
+  protected readonly fields = computed(() =>
+    itemFields(this.draft(), this.full(), this.formOptions(), (message) => this.locale.t(message))
+  );
 
   constructor() {
     const leave = this.form.subscribe(() => this.state.set(this.form.state()));
     inject(DestroyRef).onDestroy(leave);
-  }
-
-  protected effects(): PackEffect[] {
-    return this.draft().effects ?? [];
-  }
-
-  protected actions(): PackAbilityAction[] {
-    return this.draft().actions ?? [];
-  }
-
-  protected damageModifiers(): PackDamageModifierRef[] {
-    return this.draft().damageModifiers ?? [];
   }
 
   protected edit(change: ItemEdit): void {
@@ -152,10 +89,6 @@ export class HomebrewItemForm {
 
   protected checkedOf(event: Event): boolean {
     return (event.target as HTMLInputElement).checked;
-  }
-
-  protected damageLabel(type: string): string {
-    return itemDraft.damageTypeLabel(type, (message) => this.locale.t(message));
   }
 }
 

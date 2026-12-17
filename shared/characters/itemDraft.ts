@@ -675,7 +675,8 @@ export function numberFrom(raw: string, fallback = 0): number {
 /** A blank optional number is absent, not zero. */
 export function optionalNumberFrom(raw: string): number | undefined {
   if (raw.trim() === '') return undefined;
-  const value = Number(raw);
+  // A phone keyboard may type a comma for the decimal mark.
+  const value = Number(raw.replace(',', '.'));
   if (Number.isNaN(value)) return undefined;
   return value;
 }

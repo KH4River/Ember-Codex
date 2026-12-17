@@ -1,6 +1,6 @@
 import { viewChild, computed, Component, inject, linkedSignal, signal } from '@angular/core';
 
-import { itemGroups, itemType } from '@/characters/homebrewList';
+import { itemGroups, itemPreview } from '@/characters/homebrewList';
 import type { PackItem } from '@/models/ContentPack';
 
 import type { ItemFormOptions } from '@/models/CustomItem';
@@ -34,11 +34,10 @@ export class CreationPage {
     source: this.draft,
     computation: () => null,
   });
-  protected readonly preview = computed(() => this.picked() ?? this.draft());
-  protected readonly typeLabel = computed(() => {
-    const item = this.preview();
-    if (item === null || item.name === '') return null;
-    return itemType(item as PackItem).label;
+  protected readonly preview = computed(() => {
+    const item = this.picked() ?? this.draft();
+    if (item === null) return null;
+    return itemPreview(item, (message) => this.locale.t(message));
   });
 
   constructor() {

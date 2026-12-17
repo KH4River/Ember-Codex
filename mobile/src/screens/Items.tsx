@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { customItems, itemGroups, itemType } from '../../../shared/characters/homebrewList';
+import { customItems, itemGroups, itemPreview } from '../../../shared/characters/homebrewList';
 import type { PackItem } from '../../../shared/models/ContentPack';
 import { database } from '../data/opSqlite';
+import { ItemForm } from '../items/ItemForm';
 import { Line } from '../sheet/parts';
 import { useAppearance } from '../ui/appearance';
+import { Button } from '../ui/Button';
 import { BottomSheet } from '../ui/Sheet';
 
 /** Every item the player has written, by type; pressing one previews it. */
@@ -14,16 +16,31 @@ export function Items() {
   const [items, setItems] = useState<PackItem[]>([]);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<PackItem | null>(null);
+  const [making, setMaking] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const read = useCallback(() => customItems(database.api).then(setItems), []);
 
   useEffect(() => {
-    customItems(database.api).then(setItems);
-  }, []);
+    read();
+  }, [read]);
+
+  function created() {
+    setSaved(true);
+    read();
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
         {t('homebrew.items')}
       </Text>
+      <Button tone="filled" text={t('homebrew.newItem')} onPress={() => setMaking(true)} />
+      {saved && (
+        <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>
+          {t('homebrew.saved')}
+        </Text>
+      )}
       <TextInput
         accessibilityLabel={t('creation.equipment.searchLabel')}
         placeholder={t('creation.equipment.search')}
@@ -46,23 +63,24 @@ export function Items() {
       <BottomSheet visible={picked !== null} onClose={() => setPicked(null)}>
         {picked !== null && <Preview item={picked} />}
       </BottomSheet>
+      {making && <ItemForm close={() => setMaking(false)} created={created} />}
     </ScrollView>
   );
 }
 
 function Preview({ item }: { item: PackItem }) {
-  const { palette, t } = useAppearance();
-  let kind = t(itemType(item).label);
-  if (item.isMagicalItem) kind = `${kind} · ${t('homebrew.itemForm.magical')}`;
+  const { palette, translate } = useAppearance();
+  const preview = itemPreview(item, translate);
   return (
     <>
       <Text accessibilityRole="header" style={[styles.heading, { color: palette.text }]}>
-        {item.name}
+        {preview.name}
       </Text>
-      <Text style={{ color: palette.muted }}>{kind}</Text>
-      <Line name={t('homebrew.itemForm.weight')} value={String(item.weight)} />
-      <Line name={t('homebrew.itemForm.cost')} value={String(item.costCp)} />
-      <Text style={{ color: palette.text }}>{item.description}</Text>
+      <Text style={{ color: palette.muted }}>{preview.kind}</Text>
+      {preview.rows.map((row) => (
+        <Line key={row.label} name={row.label} value={row.value} />
+      ))}
+      <Text style={{ color: palette.text }}>{preview.text}</Text>
     </>
   );
 }

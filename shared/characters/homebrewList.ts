@@ -1,7 +1,10 @@
 import type { DatabaseApi } from '../api/DatabaseApi';
 import type { MessageKey } from '../i18n/en';
 import type { PackFile, PackItem } from '../models/ContentPack';
-import { CUSTOM_SOURCE_SLUG } from '../models/CustomItem';
+import { CUSTOM_SOURCE_SLUG, type CustomItemInput } from '../models/CustomItem';
+import type { Translate } from '../packs/diagnostics';
+import { codeLabel, damageTypeLabel } from './itemDraft';
+import { join } from './sheetText';
 
 type PackApi = Pick<DatabaseApi, 'listPacks' | 'exportPack'>;
 
@@ -16,7 +19,7 @@ export async function customItems(api: PackApi): Promise<PackItem[]> {
 
 export type ItemType = 'weapon' | 'armour' | 'ammunition' | 'other';
 
-const TYPES: { type: ItemType; label: MessageKey; holds: (item: PackItem) => boolean }[] = [
+const TYPES: { type: ItemType; label: MessageKey; holds: (item: CustomItemInput) => boolean }[] = [
   { type: 'weapon', label: 'homebrew.type.weapon', holds: (item) => item.weapon !== undefined },
   { type: 'armour', label: 'homebrew.type.armour', holds: (item) => item.armour !== undefined },
   { type: 'ammunition', label: 'homebrew.type.ammunition', holds: (item) => item.ammunition === true },
@@ -24,7 +27,7 @@ const TYPES: { type: ItemType; label: MessageKey; holds: (item: PackItem) => boo
 ];
 
 /** The type an item is listed under: the first that fits. */
-export function itemType(item: PackItem) {
+export function itemType(item: CustomItemInput) {
   return TYPES.find((entry) => entry.holds(item))!;
 }
 
@@ -39,4 +42,49 @@ export function itemGroups(items: readonly PackItem[], query: string) {
     label,
     items: shown.filter((item) => itemType(item).type === type),
   }));
+}
+
+/** What an item, saved or still being written, is shown as. */
+export function itemPreview(item: CustomItemInput, t: Translate) {
+  return {
+    name: item.name,
+    kind: kindLine(item, t),
+    rows: [
+      { label: t({ key: 'homebrew.itemForm.weight' }), value: String(item.weight) },
+      { label: t({ key: 'homebrew.itemForm.cost' }), value: String(item.costCp) },
+    ],
+    text: item.description ?? '',
+  };
+}
+
+/** Its type, and whether it is magical. An unnamed draft has neither yet. */
+function kindLine(item: CustomItemInput, t: Translate): string | null {
+  if (item.name === '') return null;
+  const kind = t({ key: itemType(item).label });
+  if (!item.isMagicalItem) return kind;
+  return `${kind} · ${t({ key: 'homebrew.itemForm.magical' })}`;
+}
+
+/** The one line that tells a weapon or armour apart. */
+export function itemSummary(item: CustomItemInput, t: Translate): string {
+  let attunement: string | null = null;
+  if (item.requiresAttunement) attunement = t({ key: 'homebrew.itemForm.attunement' });
+  return join(...weaponParts(item, t), ...armourParts(item, t), attunement);
+}
+
+function weaponParts({ weapon }: CustomItemInput, t: Translate): string[] {
+  if (weapon === undefined) return [];
+  let type = '';
+  if (weapon.damageType) type = damageTypeLabel(weapon.damageType, t);
+  return [
+    codeLabel(weapon.category),
+    `${weapon.damageDice} ${type}`.trim(),
+    (weapon.properties ?? []).map(codeLabel).join(', '),
+  ];
+}
+
+function armourParts({ armour }: CustomItemInput, t: Translate): string[] {
+  if (armour === undefined) return [];
+  const base = `${t({ key: 'homebrew.itemForm.baseAc' })} ${armour.baseAc}`;
+  return [codeLabel(armour.armourType), base];
 }

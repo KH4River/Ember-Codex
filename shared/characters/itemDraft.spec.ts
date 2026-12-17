@@ -333,3 +333,9 @@ describe('the item draft', () => {
     expect(edits.damageTypeLabel('void_touch', t)).toBe('Void Touch');
   });
 });
+
+describe('a typed number', () => {
+  it('takes a comma for the decimal mark', () => {
+    expect(edits.optionalNumberFrom('1,5')).toBe(1.5);
+  });
+});

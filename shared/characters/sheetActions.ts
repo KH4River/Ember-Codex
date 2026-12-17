@@ -49,9 +49,13 @@ export function rowButtons(sheet: SheetData, action: ActionDetail): RowButtons {
   return { hit, dc, damage, use: buttonUse(sheet, action, rolls, cast), cast };
 }
 
-function askingCast(sheet: SheetData, action: ActionDetail): SpellCast | null {
+function askingCast(
+  sheet: SheetData,
+  action: ActionDetail,
+  asks: (cast: SpellCast) => boolean = asksFirst
+): SpellCast | null {
   const cast = spellCastFor(sheet, action);
-  if (cast === null || !asksFirst(cast)) return null;
+  if (cast === null || !asks(cast)) return null;
   return cast;
 }
 
@@ -129,14 +133,15 @@ export function damageChoiceLabel(step: ActionStep, index: number, render: Rende
 
 export type RowPress = { ask: CastChoice } | { play: PlayStep };
 
-/** What a press on a row does: a spell with something to choose is asked about,
- *  anything else is thrown. Null when the row has no step. */
+/** What a press on a row does: a spell the view has a question for is asked
+ *  about, anything else is thrown. Null when the row has no step. */
 export function rowPress(
   sheet: SheetData,
   action: ActionDetail,
-  damageType: string | null
+  damageType: string | null,
+  asks: (cast: SpellCast) => boolean = asksFirst
 ): RowPress | null {
-  const cast = askingCast(sheet, action);
+  const cast = askingCast(sheet, action, asks);
   if (cast !== null) return { ask: castChoice(cast, cast.spell.level, damageType) };
   const play = actionPlay(sheet, action, damageType);
   if (play === null) return null;
