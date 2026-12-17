@@ -655,6 +655,30 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
       `${atPath}.toolChoice.from[${index}]`,
     );
   }
+  for (const [index, ref] of (classEntry.multiclass?.skillChoice?.from ?? []).entries()) {
+    references.addPackReference(
+      'skill',
+      ref,
+      heldBy,
+      `${atPath}.multiclass.skillChoice.from[${index}]`,
+    );
+  }
+  for (const [index, ref] of (classEntry.multiclass?.toolChoice?.from ?? []).entries()) {
+    references.addPackReference(
+      'tool',
+      ref,
+      heldBy,
+      `${atPath}.multiclass.toolChoice.from[${index}]`,
+    );
+  }
+  for (const [index, entry] of (classEntry.multiclass?.tools ?? []).entries()) {
+    references.addPackReference(
+      'tool',
+      entry.tool,
+      heldBy,
+      `${atPath}.multiclass.tools[${index}]`,
+    );
+  }
   references.addPackReferences('spell', classEntry.spells, heldBy, `${atPath}.spells`);
   for (const [index, damage] of (classEntry.cantripDamageDice ?? []).entries()) {
     references.addPackReference(

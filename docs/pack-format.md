@@ -96,6 +96,7 @@ Soldier's one Gaming Set is exactly this shape.
   "armourTypes": ["light"],
   "weaponCategories": ["simple_melee"],
   "multiclassPrereqs": [{ "choose": 1, "minScore": 13, "from": ["WIS"] }],
+  "multiclass": { "armourTypes": ["light", "medium", "shield"] },
   "resources": [],
   "features": [],
   "subclasses": [],
@@ -116,6 +117,7 @@ Soldier's one Gaming Set is exactly this shape.
 | `skillChoice`, `toolChoice` | `{ "choose", "from" }`, the pool plus the count |
 | `masteryRequirements` | A weapon is mastery-eligible when its category matches and it carries one of the listed properties |
 | `multiclassPrereqs` | One entry is one group: `choose` of its `from` abilities must reach `minScore` |
+| `multiclass` | What the class gives when it is not the character's first: its own `tools`, `skillChoice`, `toolChoice`, `armourTypes` and `weaponCategories`. `{}` means the Hit Die only. Omitted, the class grants everything it starts with |
 
 A subclass declares `key`, `name`, `unlockLevel`, optional `spellcastingAbility`
 and `castingProgression` (`none`, `full`, `half`, `third`), its own

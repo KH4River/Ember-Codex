@@ -579,6 +579,15 @@ export interface MulticlassPrereq {
   from: AbilityCode[];
 }
 
+/** The part of a class's proficiencies it grants when it is not the first. */
+export interface MulticlassTraits {
+  tools: ContentChoice[];
+  skillChoice: ProficiencyChoice | null;
+  toolChoice: ProficiencyChoice | null;
+  armourTypes: ArmourType[];
+  weaponCategories: WeaponCategory[];
+}
+
 export interface ClassChoice {
   ref: Ref;
   name: string;
@@ -602,6 +611,7 @@ export interface ClassChoice {
   /** Weapon categories the class is trained with. */
   weaponCategories: WeaponCategory[];
   armourTypes: ArmourType[];
+  multiclass?: MulticlassTraits | null;
   /** Empty means the class has no multiclass requirement. */
   multiclassPrereqs: MulticlassPrereq[];
   /** Null for a class that casts no spells. */
@@ -666,6 +676,8 @@ export interface ContentChoice {
 
 /** A pool plus the number the player must choose from it. */
 export interface ProficiencyChoice {
+  /** Set only where fewer than `choose` picks are accepted. */
+  atLeast?: number;
   choose: number;
   from: ContentChoice[];
 }

@@ -31,6 +31,7 @@ import type {
   PackItem,
   PackLanguage,
   PackPremade,
+  PackMulticlassTraits,
   PackProficiencyChoice,
   PackRecharge,
   PackRollCondition,
@@ -928,6 +929,7 @@ async function classes(pack: Pack): Promise<PackClass[]> {
       weaponCategories: orAbsent(await classWeaponCategories(pack, row.id)),
       masteryRequirements: orAbsent(await classMasteryRequirements(pack, row.id)),
       multiclassPrereqs: orAbsent(await classMulticlassPrereqs(pack, row.id)),
+      multiclass: await classMulticlassTraits(pack, row.id),
       spells: orAbsent(await classSpells(pack, row.id)),
       resources: orAbsent(await resources(pack, 'class_id', row.id)),
       features: orAbsent(await ownerFeatures(pack, 'class_id', row.id)),
@@ -1118,9 +1120,70 @@ async function classArmourTypes(pack: Pack, classId: number): Promise<ArmourType
   return rows.map((row) => row.armour_type);
 }
 
+async function classMulticlassTraits(
+  pack: Pack,
+  classId: number,
+): Promise<PackMulticlassTraits | undefined> {
+  const declared = await pack.port.get<{ class_id: number }>(
+    'SELECT class_id FROM class_multiclass_traits WHERE class_id = ?',
+    [classId],
+  );
+  if (declared === undefined) return undefined;
+
+  const tools = await pack.port.all<{ slug: string; owner: string | null }>(
+    `SELECT t.slug, o.slug AS owner
+       FROM class_multiclass_tool ct
+       JOIN tool t ON t.id = ct.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      WHERE ct.class_id = ?
+      ORDER BY t.slug`,
+    [classId],
+  );
+  const armour = await pack.port.all<{ armour_type: ArmourType }>(
+    'SELECT armour_type FROM class_multiclass_armour_type WHERE class_id = ? ORDER BY armour_type',
+    [classId],
+  );
+  const weapons = await pack.port.all<{ code: WeaponCategory }>(
+    `SELECT wc.code FROM class_multiclass_weapon_category cwc
+       JOIN weapon_category wc ON wc.id = cwc.category_id
+      WHERE cwc.class_id = ?
+      ORDER BY wc.code`,
+    [classId],
+  );
+  return {
+    tools: orAbsent(tools.map((row) => ({ tool: reference(pack, row) }))),
+    skillChoice: await classChoice(pack, classId, 'multiclassSkill'),
+    toolChoice: await classChoice(pack, classId, 'multiclassTool'),
+    armourTypes: orAbsent(armour.map((row) => row.armour_type)),
+    weaponCategories: orAbsent(weapons.map((row) => row.code)),
+  };
+}
+
 const CLASS_CHOICE_TABLES = {
-  skill: { pool: 'class_skill_choice', rule: 'class_skill_choice_rule', column: 'skill_id' },
-  tool: { pool: 'class_tool_choice', rule: 'class_tool_choice_rule', column: 'tool_id' },
+  skill: {
+    pool: 'class_skill_choice',
+    rule: 'class_skill_choice_rule',
+    column: 'skill_id',
+    kind: 'skill',
+  },
+  tool: {
+    pool: 'class_tool_choice',
+    rule: 'class_tool_choice_rule',
+    column: 'tool_id',
+    kind: 'tool',
+  },
+  multiclassSkill: {
+    pool: 'class_multiclass_skill_choice',
+    rule: 'class_multiclass_skill_choice_rule',
+    column: 'skill_id',
+    kind: 'skill',
+  },
+  multiclassTool: {
+    pool: 'class_multiclass_tool_choice',
+    rule: 'class_multiclass_tool_choice_rule',
+    column: 'tool_id',
+    kind: 'tool',
+  },
 } as const;
 
 async function classChoice(
@@ -1138,7 +1201,7 @@ async function classChoice(
   const rows = await pack.port.all<{ slug: string; owner: string | null }>(
     `SELECT t.slug, o.slug AS owner
        FROM "${tables.pool}" c
-       JOIN "${kind}" t ON t.id = c.${tables.column}
+       JOIN "${tables.kind}" t ON t.id = c.${tables.column}
        LEFT JOIN source o ON o.id = t.source_id
       WHERE c.class_id = ?
       ORDER BY t.slug`,

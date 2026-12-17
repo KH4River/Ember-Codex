@@ -20,6 +20,7 @@ import type {
   PreparedCount,
   PremadeChoice,
   ProficiencyChoice,
+  MulticlassTraits,
   ProficiencyPlan,
   SpeciesChoice,
   SpeciesDetail,
@@ -278,6 +279,7 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
   const progression = await readClassProgression(port);
   const subclassProgression = await readSubclassProgression(port);
   const featureRead = await readFeatures(port);
+  const multiclassTraits = await readMulticlassTraits(port);
 
   return classRows.map((row) => {
     const subclasses: SubclassChoice[] = [];
@@ -338,6 +340,7 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
       multiclassPrereqs: [
         ...(progression.multiclassPrereqs.get(row.id)?.values() ?? []),
       ],
+      multiclass: multiclassTraits.get(row.id) ?? null,
       spellcastingAbility: row.spellcasting_ability,
       castingProgression: row.casting_progression,
       features: featuresFor(featureRead.features, 'class', row.id),
@@ -496,6 +499,109 @@ async function readClassProgression(port: DatabasePort): Promise<ClassProgressio
     appendMulticlassRow(progression.multiclassPrereqs, row);
   }
   return progression;
+}
+
+async function readMulticlassTraits(
+  port: DatabasePort,
+): Promise<Map<number, MulticlassTraits>> {
+  const declared = await port.all<{ class_id: number }>(
+    'SELECT class_id FROM class_multiclass_traits',
+  );
+  const traits = new Map<number, MulticlassTraits>();
+  for (const row of declared) {
+    traits.set(row.class_id, {
+      tools: [],
+      skillChoice: null,
+      toolChoice: null,
+      armourTypes: [],
+      weaponCategories: [],
+    });
+  }
+  await readMulticlassTools(port, traits);
+  await readMulticlassChoices(port, traits);
+  await readMulticlassTraining(port, traits);
+  return traits;
+}
+
+async function readMulticlassTools(
+  port: DatabasePort,
+  traits: ReadonlyMap<number, MulticlassTraits>,
+): Promise<void> {
+  const rows = await port.all<{
+    class_id: number;
+    slug: string;
+    name: string;
+    owner: string | null;
+  }>(
+    `SELECT c.class_id, t.slug, t.name, o.slug AS owner
+       FROM class_multiclass_tool c
+       JOIN tool t ON t.id = c.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      ORDER BY o.slug, t.slug`,
+  );
+  for (const row of rows) {
+    traits.get(row.class_id)?.tools.push({ ref: reference(row.owner, row.slug), name: row.name });
+  }
+}
+
+async function readMulticlassChoices(
+  port: DatabasePort,
+  traits: ReadonlyMap<number, MulticlassTraits>,
+): Promise<void> {
+  const skills = await port.all<ClassChoiceRows & { slug: string; owner: string | null }>(
+    `SELECT c.class_id AS classId, r.choose, t.slug, t.name, o.slug AS owner
+       FROM class_multiclass_skill_choice c
+       JOIN class_multiclass_skill_choice_rule r ON r.class_id = c.class_id
+       JOIN skill t ON t.id = c.skill_id
+       LEFT JOIN source o ON o.id = t.source_id
+      ORDER BY o.slug, t.slug`,
+  );
+  const tools = await port.all<ClassChoiceRows & { slug: string; owner: string | null }>(
+    `SELECT c.class_id AS classId, r.choose, t.slug, t.name, o.slug AS owner
+       FROM class_multiclass_tool_choice c
+       JOIN class_multiclass_tool_choice_rule r ON r.class_id = c.class_id
+       JOIN tool t ON t.id = c.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      ORDER BY o.slug, t.slug`,
+  );
+  for (const [classId, entry] of traits) {
+    entry.skillChoice = multiclassChoice(skills, classId);
+    entry.toolChoice = multiclassChoice(tools, classId);
+  }
+}
+
+function multiclassChoice(
+  rows: readonly (ClassChoiceRows & { slug: string; owner: string | null })[],
+  classId: number,
+): ProficiencyChoice | null {
+  const own = rows.filter((row) => row.classId === classId);
+  const first = own[0];
+  if (first === undefined) return null;
+  return {
+    choose: first.choose,
+    from: own.map((row) => ({ ref: reference(row.owner, row.slug), name: row.name })),
+  };
+}
+
+async function readMulticlassTraining(
+  port: DatabasePort,
+  traits: ReadonlyMap<number, MulticlassTraits>,
+): Promise<void> {
+  const armour = await port.all<{ class_id: number; armour_type: ArmourType }>(
+    'SELECT class_id, armour_type FROM class_multiclass_armour_type ORDER BY armour_type',
+  );
+  for (const row of armour) {
+    traits.get(row.class_id)?.armourTypes.push(row.armour_type);
+  }
+  const weapons = await port.all<{ class_id: number; code: WeaponCategory }>(
+    `SELECT c.class_id, wc.code
+       FROM class_multiclass_weapon_category c
+       JOIN weapon_category wc ON wc.id = c.category_id
+      ORDER BY wc.code`,
+  );
+  for (const row of weapons) {
+    traits.get(row.class_id)?.weaponCategories.push(row.code);
+  }
 }
 
 async function readSubclassProgression(

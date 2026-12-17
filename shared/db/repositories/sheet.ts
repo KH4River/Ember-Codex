@@ -1818,13 +1818,18 @@ async function readSheetTraining(
        LEFT JOIN source o ON o.id = l.source_id`,
   );
 
+  const added = await readAddedClassTraining(port, character);
+  const ownsInFull = (ref: string): boolean => ownsClass(ref) && !added.classes.has(ref);
+
   return {
     armourTypes: unique([
-      ...collectTraining(classArmour, ownsClass),
+      ...collectTraining(classArmour, ownsInFull),
+      ...added.armourTypes,
       ...collectTraining(featureArmour, ownsFeature),
     ]),
     weaponCategories: unique([
-      ...collectTraining(classWeapons, ownsClass),
+      ...collectTraining(classWeapons, ownsInFull),
+      ...added.weaponCategories,
       ...collectTraining(featureWeapons, ownsFeature),
     ]),
     tools: collectChoices(
@@ -1835,6 +1840,45 @@ async function readSheetTraining(
       languageRows,
       character.languages.map((entry) => entry.language),
     ),
+  };
+}
+
+/** The classes after the first that state what multiclassing gives, and the
+ *  training that gives. */
+async function readAddedClassTraining(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<{
+  classes: ReadonlySet<string>;
+  armourTypes: ArmourType[];
+  weaponCategories: WeaponCategory[];
+}> {
+  const taken = new Set(character.classes.slice(1).map((entry) => entry.class));
+  const declared = await port.all<{ ref: string }>(
+    `SELECT COALESCE(o.slug || '/', '') || c.slug AS ref
+       FROM class_multiclass_traits t
+       JOIN class c ON c.id = t.class_id
+       LEFT JOIN source o ON o.id = c.source_id`,
+  );
+  const classes = new Set(declared.map((row) => row.ref).filter((ref) => taken.has(ref)));
+  const armour = await port.all<TrainingRow<ArmourType>>(
+    `SELECT COALESCE(o.slug || '/', '') || c.slug AS ref, t.armour_type AS value
+       FROM class_multiclass_armour_type t
+       JOIN class c ON c.id = t.class_id
+       LEFT JOIN source o ON o.id = c.source_id`,
+  );
+  const weapons = await port.all<TrainingRow<WeaponCategory>>(
+    `SELECT COALESCE(o.slug || '/', '') || c.slug AS ref, wc.code AS value
+       FROM class_multiclass_weapon_category t
+       JOIN class c ON c.id = t.class_id
+       JOIN weapon_category wc ON wc.id = t.category_id
+       LEFT JOIN source o ON o.id = c.source_id`,
+  );
+  const owns = (ref: string): boolean => classes.has(ref);
+  return {
+    classes,
+    armourTypes: collectTraining(armour, owns),
+    weaponCategories: collectTraining(weapons, owns),
   };
 }
 

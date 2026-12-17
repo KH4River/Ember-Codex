@@ -66,5 +66,6 @@
   "065_spell_separate_damage.sql": "862af3bd3739e62ca52ab761f82896ebbda6b7ba1a59119657eba75ecbb59711",
   "066_spell_damage_save.sql": "7c88adc192a42dfa9cff74de830ff23186fdf1d084c319a80efce0ebd8a93aac",
   "067_coins.sql": "94ade3a95e54f9785c425049704c1294fdb16085dab6adfefe4b80ec8ebe5cde",
-  "068_character_class_order.sql": "45c43ca4ad7799642380464cffab84fbc311d001692a204b6440951383784bd3"
+  "068_character_class_order.sql": "45c43ca4ad7799642380464cffab84fbc311d001692a204b6440951383784bd3",
+  "069_multiclass_proficiencies.sql": "a8633d91b718d56a8953279ba55a344927f1d3dc78d57eec8a2c9a9c6c7cdb7e"
 }

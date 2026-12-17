@@ -449,6 +449,11 @@ expect('spell damage can name its own save',
 expect('a class row records its place',
   columnsOf('character_class').filter((name) => name === 'position'), ['position']);
 
+// 069 stores the part of a class's proficiencies an added class grants.
+expect('a multiclass skill pool hangs off its traits row',
+  db.prepare('PRAGMA foreign_key_list(class_multiclass_skill_choice)').all()
+    .map((row) => row.table).sort(), ['class_multiclass_traits', 'skill']);
+
 // ---- Generalised grant model ----
 ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'fighter', 'Fighter', 10, 'none')`, src);
 const fighter = idOf('class', 'fighter');

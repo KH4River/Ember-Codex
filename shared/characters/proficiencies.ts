@@ -64,13 +64,25 @@ export function buildProficiencyPlan(
   );
 }
 
-/** Every class contributes its fixed grants and its own counted pool. The
- *  counts add up because the player must make each class's choice. */
+/** A class after the first, cut down to what multiclassing gives. */
+function asAddedClass(choice: ClassChoice): ClassChoice {
+  const traits = choice.multiclass;
+  if (traits === undefined || traits === null) return choice;
+  return { ...choice, ...traits, skills: [] };
+}
+
+/** The first class contributes everything it starts with and each added one
+ *  its multiclass part. The counts add up because the player must make each
+ *  class's choice. */
 export function buildProficiencyPlanFor(
   background: BackgroundDetail | undefined,
-  classChoices: readonly ClassChoice[],
+  taken: readonly ClassChoice[],
   subclasses: readonly SubclassChoice[],
 ): ProficiencyPlan {
+  const classChoices = taken.map((choice, index) => {
+    if (index === 0) return choice;
+    return asAddedClass(choice);
+  });
   const grantedSkills = dedupe([
     ...(background?.skills ?? []),
     ...classChoices.flatMap((choice) => choice.skills),
@@ -183,7 +195,7 @@ function problemsFor(
     }
   }
   const inPool = chosen.filter((ref) => pool.has(ref));
-  if (inPool.length !== choice.choose) {
+  if (countIsWrong(inPool, ownedRefs, choice)) {
     problems.push(
       t({
         key: 'problem.proficiency.count',
@@ -199,9 +211,73 @@ function problemsFor(
   return problems;
 }
 
+/** A loose choice does not count what a feature owns against its limit, since
+ *  its pool is wide enough to hold those too. */
+function countIsWrong(
+  inPool: readonly string[],
+  owned: ReadonlySet<string>,
+  choice: ProficiencyChoice,
+): boolean {
+  if (choice.atLeast === undefined) return inPool.length !== choice.choose;
+  const paid = inPool.filter((ref) => !owned.has(ref));
+  return inPool.length < choice.atLeast || paid.length > choice.choose;
+}
+
 function choicesWord(count: number, t: Translate): string {
   if (count === 1) return t({ key: 'problem.word.choice' });
   return t({ key: 'problem.word.choices' });
+}
+
+/** A stored multiclass character is checked loosely. Its classes may not be
+ *  listed first class first, and one saved earlier carries every class's full
+ *  picks. So it needs at least the smallest first class's choices and may
+ *  carry any class's proficiencies. `full` counts every class in full and
+ *  `singles` holds each class as if it were the only one. */
+export function restoredMulticlassPlan(
+  full: ProficiencyPlan,
+  singles: readonly ProficiencyPlan[],
+): ProficiencyPlan {
+  const skills = looseChoice(
+    full.grantedSkills,
+    full.skillChoice,
+    singles.map((plan) => ({ granted: plan.grantedSkills, choice: plan.skillChoice })),
+  );
+  const tools = looseChoice(
+    full.grantedTools,
+    full.toolChoice,
+    singles.map((plan) => ({ granted: plan.grantedTools, choice: plan.toolChoice })),
+  );
+  return {
+    ...full,
+    grantedSkills: skills.granted,
+    skillChoice: skills.choice,
+    grantedTools: tools.granted,
+    toolChoice: tools.choice,
+  };
+}
+
+interface Grants {
+  granted: readonly ContentChoice[];
+  choice: ProficiencyChoice | null;
+}
+
+function looseChoice(
+  granted: ContentChoice[],
+  choice: ProficiencyChoice | null,
+  singles: readonly Grants[],
+): { granted: ContentChoice[]; choice: ProficiencyChoice } {
+  const always = granted.filter((entry) =>
+    singles.every((single) => single.granted.some((other) => other.ref === entry.ref)),
+  );
+  const sometimes = granted.filter((entry) => !always.includes(entry));
+  return {
+    granted: always,
+    choice: {
+      choose: (choice?.choose ?? 0) + sometimes.length,
+      atLeast: Math.min(...singles.map((single) => single.choice?.choose ?? 0)),
+      from: dedupe([...(choice?.from ?? []), ...sometimes]),
+    },
+  };
 }
 
 /** Everything an import must refuse before BEGIN, in words a player can act

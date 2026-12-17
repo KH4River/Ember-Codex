@@ -2620,6 +2620,7 @@ async function writeClassSatellites(
   await writeGrants(port, classEntry, classId, blockers);
   await writeClassProgress(port, classEntry, classId);
   await writeMulticlassPrereqs(port, classEntry, classId);
+  await writeMulticlassTraits(port, classEntry, classId, sourceId);
   await writeCantripDamageDice(port, classEntry, classId, sourceId);
   await writeClassProficiencies(port, classEntry, classId, sourceId);
   await writeClassChoices(port, classEntry, classId, sourceId);
@@ -2723,6 +2724,42 @@ async function writeMulticlassPrereqs(
   }
 }
 
+async function writeMulticlassTraits(
+  port: ImportSession,
+  classEntry: PackClass,
+  classId: number,
+  sourceId: number,
+): Promise<void> {
+  // The other multiclass tables hang off this row and go with it.
+  await port.run('DELETE FROM class_multiclass_traits WHERE class_id = ?', [classId]);
+  const traits = classEntry.multiclass;
+  if (traits === undefined) return;
+  await port.run('INSERT INTO class_multiclass_traits (class_id) VALUES (?)', [classId]);
+
+  for (const tool of traits.tools ?? []) {
+    const toolId = await requiredReference(port, 'tool', tool.tool, sourceId);
+    await port.run('INSERT INTO class_multiclass_tool (class_id, tool_id) VALUES (?, ?)', [
+      classId,
+      toolId,
+    ]);
+  }
+  for (const armourType of traits.armourTypes ?? []) {
+    await port.run(
+      'INSERT INTO class_multiclass_armour_type (class_id, armour_type) VALUES (?, ?)',
+      [classId, armourType],
+    );
+  }
+  for (const category of traits.weaponCategories ?? []) {
+    const categoryId = await requiredCode(port, 'weapon_category', category);
+    await port.run(
+      'INSERT INTO class_multiclass_weapon_category (class_id, category_id) VALUES (?, ?)',
+      [classId, categoryId],
+    );
+  }
+  await writeChoice(port, 'multiclassSkill', traits.skillChoice, classId, sourceId);
+  await writeChoice(port, 'multiclassTool', traits.toolChoice, classId, sourceId);
+}
+
 async function writeCantripDamageDice(
   port: ImportSession,
   classEntry: PackClass,
@@ -2812,8 +2849,30 @@ async function writeClassChoices(
 }
 
 const CHOICE_TABLES = {
-  skill: { pool: 'class_skill_choice', rule: 'class_skill_choice_rule', column: 'skill_id' },
-  tool: { pool: 'class_tool_choice', rule: 'class_tool_choice_rule', column: 'tool_id' },
+  skill: {
+    pool: 'class_skill_choice',
+    rule: 'class_skill_choice_rule',
+    column: 'skill_id',
+    kind: 'skill',
+  },
+  tool: {
+    pool: 'class_tool_choice',
+    rule: 'class_tool_choice_rule',
+    column: 'tool_id',
+    kind: 'tool',
+  },
+  multiclassSkill: {
+    pool: 'class_multiclass_skill_choice',
+    rule: 'class_multiclass_skill_choice_rule',
+    column: 'skill_id',
+    kind: 'skill',
+  },
+  multiclassTool: {
+    pool: 'class_multiclass_tool_choice',
+    rule: 'class_multiclass_tool_choice_rule',
+    column: 'tool_id',
+    kind: 'tool',
+  },
 } as const;
 
 async function writeChoice(
@@ -2830,26 +2889,26 @@ async function writeChoice(
 
   if (!Number.isInteger(choice.choose) || choice.choose < 1) {
     throw new PackImportError([
-      port.t({ key: 'pack.import.choiceCount', values: { kind } }),
+      port.t({ key: 'pack.import.choiceCount', values: { kind: tables.kind } }),
     ]);
   }
   const from = choice.from ?? [];
   if (from.length === 0) {
     throw new PackImportError([
-      port.t({ key: 'pack.import.choiceFrom', values: { kind } }),
+      port.t({ key: 'pack.import.choiceFrom', values: { kind: tables.kind } }),
     ]);
   }
   if (choice.choose > from.length) {
     throw new PackImportError([
       port.t({
         key: 'pack.import.choiceTooMany',
-        values: { kind, choose: choice.choose, total: from.length },
+        values: { kind: tables.kind, choose: choice.choose, total: from.length },
       }),
     ]);
   }
 
   for (const ref of from) {
-    const id = await requiredReference(port, kind, ref, sourceId);
+    const id = await requiredReference(port, tables.kind, ref, sourceId);
     await port.run(`INSERT INTO "${tables.pool}" (class_id, ${tables.column}) VALUES (?, ?)`, [
       classId,
       id,

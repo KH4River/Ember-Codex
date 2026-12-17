@@ -216,6 +216,14 @@ export interface PackBackground {
 
 // ---- Classes ----
 
+export interface PackMulticlassTraits {
+  tools?: PackToolRef[];
+  skillChoice?: PackProficiencyChoice;
+  toolChoice?: PackProficiencyChoice;
+  armourTypes?: ArmourType[];
+  weaponCategories?: WeaponCategory[];
+}
+
 export interface PackClass {
   key: string;
   name: string;
@@ -256,6 +264,9 @@ export interface PackClass {
    * the Paladin's "Strength and Charisma 13" is two groups of one.
    */
   multiclassPrereqs?: PackMulticlassPrereq[];
+  /** What the class gives when it is not the first one. Absent means the pack
+   *  does not say, and the class grants everything it starts with. */
+  multiclass?: PackMulticlassTraits;
   spells?: Ref[];
   startingEquipment?: PackStartingEquipment[];
   resources?: PackResource[];
