@@ -229,7 +229,7 @@ function Row({
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('mobile.removeNamed', { name: character.name })}
+        accessibilityLabel={t('sheet.removeItem', { name: character.name })}
         style={styles.more}
         onPress={() => askToRemove(character)}
       >

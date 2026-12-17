@@ -1338,6 +1338,12 @@
           @if (inventoryRows().length === 0) {
             <p class="empty">{{ locale.t({ key: 'sheet.nothingCarried' }) }}</p>
           } @else {
+            <div class="inventory-head" aria-hidden="true">
+              <span>{{ locale.t({ key: 'sheet.column.item' }) }}</span>
+              <span>{{ locale.t({ key: 'sheet.column.quantity' }) }}</span>
+              <span>{{ locale.t({ key: 'sheet.column.weight' }) }}</span>
+              <span>{{ locale.t({ key: 'sheet.column.equipped' }) }}</span>
+            </div>
             <ul class="inventory-list">
               @for (row of inventoryRows(); track row.ref) {
                 <li class="inventory">
@@ -1366,6 +1372,25 @@
                     <button mat-button type="button" class="attune" (click)="toggleAttuned(row)">
                       {{ row.attuneLabel }}
                     </button>
+                  }
+                  <button
+                    type="button"
+                    class="inventory-remove"
+                    [attr.aria-label]="locale.t({ key: 'sheet.removeItem', values: { name: row.name } })"
+                    (click)="askRemoval(row)"
+                  >
+                    ×
+                  </button>
+                  @if (pendingRemoval() === row.ref) {
+                    <div class="removal" role="alert">
+                      <span>{{ locale.t({ key: 'list.confirmRemove', values: { name: row.name } }) }}</span>
+                      <button matButton="filled" type="button" class="removal-confirm" (click)="confirmRemoval(row)">
+                        {{ locale.t({ key: 'list.remove' }) }}
+                      </button>
+                      <button mat-button type="button" class="removal-cancel" (click)="cancelRemoval()">
+                        {{ locale.t({ key: 'sheet.cancel' }) }}
+                      </button>
+                    </div>
                   }
                 </li>
               }

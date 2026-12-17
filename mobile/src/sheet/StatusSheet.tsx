@@ -73,7 +73,7 @@ function Conditions({ sheet, store, add }: Props & { add: () => void }) {
           <Row key={entry.condition} name={name} note={conditionTiming(entry, translate)}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t('mobile.removeNamed', { name })}
+              accessibilityLabel={t('sheet.removeItem', { name })}
               style={styles.close}
               onPress={() => store.update((past) => removeCondition(past, entry.condition))}
             >

@@ -1476,6 +1476,33 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.character.items[0].quantity).toBe(4);
   });
 
+  it('asks before it takes an item out of the inventory', async () => {
+    open();
+    const base = sheetWith();
+    await seed(
+      sheetWith({
+        character: {
+          ...base.character,
+          items: [{ item: 'test/rope', quantity: 4, equipped: false, attuned: false }],
+        },
+      }),
+    );
+    show('inventory');
+    const element = fixture.nativeElement as HTMLElement;
+    const press = (selector: string): void => {
+      element.querySelector<HTMLElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+
+    press('.inventory-remove');
+    press('.removal-cancel');
+    expect(component.sheet()?.character.items).toHaveLength(1);
+
+    press('.inventory-remove');
+    press('.removal-confirm');
+    expect(component.sheet()?.character.items).toEqual([]);
+  });
+
   it('holds the five coins, gains and spends one kind, and says when there is too little', async () => {
     open();
     const base = sheetWith();

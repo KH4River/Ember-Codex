@@ -30,6 +30,13 @@ export function toggleAttuned(sheet: SheetData, ref: Ref): SheetData {
   return changeCarried(sheet, ref, (carried) => ({ ...carried, attuned: !carried.attuned }));
 }
 
+/** The sheet itself when the item is not carried. */
+export function removeItem(sheet: SheetData, ref: Ref): SheetData {
+  const items = sheet.character.items.filter((carried) => carried.item !== ref);
+  if (items.length === sheet.character.items.length) return sheet;
+  return { ...sheet, character: { ...sheet.character, items } };
+}
+
 /** The sheet itself when the text is not a count of at least 1. */
 export function setQuantity(sheet: SheetData, ref: Ref, value: string): SheetData {
   const quantity = optionalNumber(value);

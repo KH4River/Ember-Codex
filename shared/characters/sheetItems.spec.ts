@@ -6,6 +6,7 @@ import { sheetWith } from '../testing/sheet-fixture';
 import {
   addCreatedItem,
   inventoryEntries,
+  removeItem,
   setQuantity,
   toggleAttuned,
   toggleEquipped,
@@ -78,5 +79,18 @@ describe('addCreatedItem', () => {
       { item: 'homebrew/lamp', quantity: 1, equipped: false, attuned: false },
     ]);
     expect(addCreatedItem(once, created)).toBe(once);
+  });
+});
+
+describe('removeItem', () => {
+  it('drops the row and leaves the rest of the sheet', () => {
+    const sheet = carrying(true);
+    expect(removeItem(sheet, content.ref).character.items).toEqual([]);
+    expect(sheet.character.items).toHaveLength(1);
+  });
+
+  it('is the same sheet for an item that is not carried', () => {
+    const sheet = carrying(true);
+    expect(removeItem(sheet, 'test/none')).toBe(sheet);
   });
 });

@@ -109,6 +109,7 @@ import type { CoinKind } from '@/models/Character';
 import {
   addCreatedItem,
   inventoryEntries,
+  removeItem,
   setQuantity,
   toggleAttuned,
   toggleEquipped,
@@ -1194,6 +1195,22 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   showItem(row: InventoryRow): void {
     this.conditionInfo.set(textInfo(row.name, row.description));
+  }
+
+  /** The row asked about; the sheet cannot add an item back, so it asks. */
+  readonly pendingRemoval = signal<string | null>(null);
+
+  askRemoval(row: InventoryRow): void {
+    this.pendingRemoval.set(row.ref);
+  }
+
+  cancelRemoval(): void {
+    this.pendingRemoval.set(null);
+  }
+
+  confirmRemoval(row: InventoryRow): void {
+    this.pendingRemoval.set(null);
+    this.update((sheet) => removeItem(sheet, row.ref));
   }
 
   toggleEquipped(row: InventoryRow): void {
