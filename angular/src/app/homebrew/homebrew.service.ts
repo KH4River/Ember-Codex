@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 
 import type { CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
 import type { CustomItemResult } from '@/characters/customItems';
+import { customItems } from '@/characters/homebrewList';
+import type { PackItem } from '@/models/ContentPack';
 
 import { DatabaseService } from '@/shell/database.service';
 import { LocaleService } from '@/locale/locale.service';
@@ -20,6 +22,11 @@ export class HomebrewService {
   itemFormOptions(): Promise<ItemFormOptions> {
     this.options ??= this.database.listItemFormOptions();
     return this.options;
+  }
+
+  /** Every item written so far; read again after each save. */
+  items(): Promise<PackItem[]> {
+    return customItems(this.database);
   }
 
   create(input: CustomItemInput): Promise<CustomItemResult> {

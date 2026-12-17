@@ -43,8 +43,37 @@
   list-style: none;
 }
 
-.made-list li {
-  padding-block: 0.3rem;
+.made-search {
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
+
+.type-heading {
+  margin: 0.9rem 0 0.25rem;
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  text-transform: uppercase;
+}
+
+.made-list button {
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: var(--mat-sys-body-medium);
+  text-align: start;
+  cursor: pointer;
+}
+
+.made-list button.current {
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
 }
 
 .initial {

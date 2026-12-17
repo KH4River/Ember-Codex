@@ -10,17 +10,30 @@
   <div class="builder">
     <app-side-panel side="start" class="made" [heading]="locale.t({ key: 'homebrew.items' })">
       <div full>
-        <ul class="made-list">
-          @for (name of made(); track $index) {
-            <li>{{ name }}</li>
-          } @empty {
-            <li class="muted">{{ locale.t({ key: 'homebrew.noneYet' }) }}</li>
-          }
-        </ul>
+        <input
+          type="search"
+          class="made-search"
+          [attr.aria-label]="locale.t({ key: 'creation.equipment.searchLabel' })"
+          [attr.placeholder]="locale.t({ key: 'creation.equipment.search' })"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+        @for (group of groups(); track group.type) {
+          <h3 class="type-heading">{{ locale.t({ key: group.label }) }} ({{ group.items.length }})</h3>
+          <ul class="made-list">
+            @for (item of group.items; track item.key) {
+              <li>
+                <button type="button" [class.current]="picked()?.key === item.key" (click)="picked.set(item)">
+                  {{ item.name }}
+                </button>
+              </li>
+            }
+          </ul>
+        }
       </div>
       <div mini>
-        @for (name of made(); track $index) {
-          <span class="initial" [attr.title]="name">{{ name.charAt(0) }}</span>
+        @for (item of items(); track item.key) {
+          <span class="initial" [attr.title]="item.name">{{ item.name.charAt(0) }}</span>
         }
       </div>
     </app-side-panel>
@@ -31,14 +44,22 @@
         <p class="saved" role="status">{{ locale.t({ key: 'homebrew.saved' }) }}</p>
       }
       @if (options(); as options) {
-        <app-homebrew-item-form [options]="options" (saved)="onSaved($event.input.name)" />
+        <app-homebrew-item-form [options]="options" (saved)="onSaved()" />
       }
     </section>
 
     <app-side-panel side="end" class="preview" [heading]="locale.t({ key: 'homebrew.preview' })">
       <div full>
-        @if (draft(); as item) {
+        @if (preview(); as item) {
           <h3 class="preview-name">{{ item.name }}</h3>
+          @if (typeLabel(); as label) {
+            <p class="muted">
+              {{ locale.t({ key: label }) }}
+              @if (item.isMagicalItem) {
+                · {{ locale.t({ key: 'homebrew.itemForm.magical' }) }}
+              }
+            </p>
+          }
           <dl class="preview-rows">
             <div>
               <dt>{{ locale.t({ key: 'homebrew.itemForm.weight' }) }}</dt>
@@ -53,7 +74,7 @@
         }
       </div>
       <div mini>
-        <span class="initial">{{ draft()?.name?.charAt(0) }}</span>
+        <span class="initial">{{ preview()?.name?.charAt(0) }}</span>
       </div>
     </app-side-panel>
   </div>
