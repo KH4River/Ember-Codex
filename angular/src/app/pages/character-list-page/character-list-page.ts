@@ -42,7 +42,7 @@ export class CharacterListPage {
   readonly shown = computed(() => matching(this.characters() ?? [], this.query()));
   private readonly picked = signal<string | null>(null);
   /** The previewed character: the picked one while the search still shows it. */
-  readonly selected = computed(
+  readonly selected = computed<CharacterSummary | null>(
     () => this.shown().find(({ uuid }) => uuid === this.picked()) ?? this.shown()[0] ?? null,
   );
 

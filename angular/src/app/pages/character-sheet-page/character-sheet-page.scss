@@ -90,12 +90,6 @@
   border-color: var(--mat-sys-primary);
 }
 
-.split-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  align-items: start;
-  gap: var(--gap-md);
-}
 
 .sheet-header {
   display: flex;
@@ -186,9 +180,7 @@
 /* Hit points take two columns of the strip: the controls that change the pool
    and the three numbers it is read as. */
 .stat-hp {
-  flex-direction: row;
   align-items: stretch;
-  gap: 0.9rem;
   min-width: 18rem;
   flex-direction: column;
   gap: 0.35rem;
@@ -768,21 +760,29 @@
 }
 
 .spell-col-name {
-  width: 36%;
+  width: 31%;
 }
 
 .spell-col-time,
 .spell-col-range {
-  width: 12%;
+  width: 11%;
 }
 
 .spell-col-hit {
-  width: 10%;
+  width: 13%;
 }
 
-.spell-col-damage,
+.spell-col-damage {
+  width: 14%;
+}
+
 .spell-col-notes {
-  width: 15%;
+  width: 20%;
+}
+
+.action-table.spell-table td {
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .action-table th,
@@ -1617,9 +1617,6 @@ button.roll-box:focus-visible {
     min-width: 1.4rem;
   }
 
-  .slot-track {
-    flex-wrap: wrap;
-  }
 
   .portrait {
     width: 56px;
@@ -1708,31 +1705,4 @@ button.roll-box:focus-visible {
   .action-table:not(.spell-table) .attack-cell {
     display: table-cell;
   }
-}
-
-/* The middle pane is narrower than the old page: give the roll boxes room and
-   let long notes end in an ellipsis. */
-.action-table.spell-table .spell-col-name {
-  width: 31%;
-}
-
-.action-table.spell-table :is(.spell-col-time, .spell-col-range) {
-  width: 11%;
-}
-
-.action-table.spell-table .spell-col-hit {
-  width: 13%;
-}
-
-.action-table.spell-table .spell-col-damage {
-  width: 14%;
-}
-
-.action-table.spell-table .spell-col-notes {
-  width: 20%;
-}
-
-.action-table.spell-table td {
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

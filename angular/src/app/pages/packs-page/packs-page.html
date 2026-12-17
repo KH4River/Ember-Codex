@@ -158,7 +158,7 @@
     </section>
   }
 
-  @if (packs()?.length === 0) {
+  @if (packs().length === 0) {
     <div class="empty-state">
       <p>{{ locale.t({ key: 'packs.empty' }) }}</p>
       <button matButton="outlined" type="button" (click)="importPicked()" [disabled]="busy()">

@@ -39,7 +39,7 @@ export class PacksPage {
   readonly importProgress = computed(() => this.state().importProgress);
   readonly suggestedKey = suggestedKey;
   private readonly picked = signal<string | null>(null);
-  readonly selected = computed(() => {
+  readonly selected = computed<PackSummary | null>(() => {
     const packs = this.packs() ?? [];
     return packs.find(({ slug }) => slug === this.picked()) ?? packs[0] ?? null;
   });

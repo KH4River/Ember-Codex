@@ -4,11 +4,8 @@ import { Homepage } from './pages/homepage/homepage';
 import { CharacterListPage } from './pages/character-list-page/character-list-page';
 import { CharacterCreationPage } from './pages/character-creation-page/character-creation-page';
 import { CharacterSheetPage } from './pages/character-sheet-page/character-sheet-page';
-import { CharacterLevelUpPage } from './pages/character-level-up-page/character-level-up-page';
-import { PacksPage } from './pages/packs-page/packs-page';
-import { CreationPage } from './pages/creation-page/creation-page';
-import { SettingsPage } from './pages/settings-page/settings-page';
 
+// The screens opened now and then load when asked for.
 export const routes: Routes = [
   {
     path: '',
@@ -20,15 +17,15 @@ export const routes: Routes = [
   },
   {
     path: 'packs',
-    component: PacksPage,
+    loadComponent: () => import('./pages/packs-page/packs-page').then((page) => page.PacksPage),
   },
   {
     path: 'creation',
-    component: CreationPage,
+    loadComponent: () => import('./pages/creation-page/creation-page').then((page) => page.CreationPage),
   },
   {
     path: 'settings',
-    component: SettingsPage,
+    loadComponent: () => import('./pages/settings-page/settings-page').then((page) => page.SettingsPage),
   },
   {
     path: 'character/new',
@@ -44,6 +41,6 @@ export const routes: Routes = [
   },
   {
     path: 'characters/:uuid/level-up',
-    component: CharacterLevelUpPage,
+    loadComponent: () => import('./pages/character-level-up-page/character-level-up-page').then((page) => page.CharacterLevelUpPage),
   },
 ];
