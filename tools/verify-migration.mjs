@@ -1995,6 +1995,12 @@ accepts('a skill-check modifier is accepted', () =>
                'proficiency', 1, 2, 'not_proficient')`, jack));
 
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 8, 'asi_or_feat', 1)`, fighter);
+// ---- 067: coins ----
+expectFail('a coin count cannot be negative', () =>
+  ins(`UPDATE player_character SET coin_sp = -1`));
+accepts('all five coins are stored', () =>
+  ins(`UPDATE player_character SET coin_pp = 1, coin_gp = 2, coin_ep = 3, coin_sp = 4, coin_cp = 5`));
+
 ins(`DELETE FROM player_character WHERE id = ?`, pc);
 expect('deleting a character cascades to its rows (no orphans)',
   count('character_grant_pick'), 0);

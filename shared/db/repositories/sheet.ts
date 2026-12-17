@@ -1,3 +1,4 @@
+import { COIN_KINDS } from '../../characters/coins';
 import { writeRollPreferences } from './characters';
 import { message, text, type DisplayText } from '../../i18n/messages';
 import type { DatabasePort } from '../DatabasePort';
@@ -2525,7 +2526,8 @@ export async function saveCombatState(
     await port.run(
       `UPDATE player_character
           SET hp_max = ?, hp_current = ?, hp_temp = ?, inspiration = ?,
-              short_rest_count = ?, long_rest_count = ?,
+              short_rest_count = ?, long_rest_count = ?, gold_cp = ?,
+              coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
         WHERE id = ?`,
       [
@@ -2535,6 +2537,8 @@ export async function saveCombatState(
         state.inspiration ? 1 : 0,
         state.rests.short,
         state.rests.long,
+        state.goldCp,
+        ...COIN_KINDS.map((kind) => state.coins?.[kind] ?? 0),
         characterId,
       ],
     );

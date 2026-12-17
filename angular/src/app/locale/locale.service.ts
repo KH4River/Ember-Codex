@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 
 import { EN, type Catalog } from '@/i18n/en';
 import {
-  hasMessage,
+  storedMessage,
   isLocale,
   translate,
   type Locale,
@@ -56,9 +56,7 @@ export class LocaleService {
   /** A stored key may name a message this build no longer has. Null tells the
    *  caller to keep the row's own fallback text, where the row carries one. */
   tStored(key: string, values: Record<string, string | number> | null): string | null {
-    const catalog = this.catalog();
-    if (!hasMessage(catalog, key)) return null;
-    return translate(catalog, { key, values: values ?? undefined });
+    return storedMessage(this.catalog(), key, values);
   }
 
   private catalog(): Catalog {

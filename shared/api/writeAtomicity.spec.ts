@@ -47,6 +47,7 @@ const combatSave = {
   inspiration: true,
   rests: { short: 1, long: 0 },
   items: [],
+  goldCp: 0,
   resources: [],
   activeEffects: [],
   concentration: null,

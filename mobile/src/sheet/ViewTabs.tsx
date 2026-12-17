@@ -6,6 +6,9 @@ import { Icon } from '../ui/Icon';
 export const VIEWS = {
   actions: { label: 'sheet.tab.actions', icon: 'swords' },
   spells: { label: 'sheet.tab.spells', icon: 'auto_awesome' },
+  features: { label: 'sheet.tab.features', icon: 'stars' },
+  overview: { label: 'sheet.tab.overview', icon: 'dashboard' },
+  inventory: { label: 'sheet.tab.inventory', icon: 'backpack' },
 } as const;
 
 export type ViewName = keyof typeof VIEWS;

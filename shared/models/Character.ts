@@ -319,6 +319,10 @@ export interface CharacterRollLogEntry {
   sourceName: string | null;
 }
 
+export type CoinKind = 'pp' | 'gp' | 'ep' | 'sp' | 'cp';
+
+export type Coins = Record<CoinKind, number>;
+
 /** One row of every character table, in the portable reference form. */
 export interface Character {
   uuid: string;
@@ -351,6 +355,8 @@ export interface Character {
   cantrips: CharacterCantrip[];
   items: CharacterItem[];
   goldCp: number;
+  /** How `goldCp` is held. Absent until the player has counted coins. */
+  coins?: Coins;
   startingOptions: Ref[];
   purchases: CharacterPurchase[];
   conditions: CharacterCondition[];

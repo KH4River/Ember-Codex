@@ -10,17 +10,28 @@ import { BottomSheet } from './Sheet';
 const PLACES = [
   { screen: 'hub', label: 'mobile.hub', icon: 'home' },
   { screen: 'characters', label: 'nav.characters', icon: 'groups' },
+  { screen: 'library', label: 'packs.title', icon: 'library_books' },
+  { screen: 'settings', label: 'settings.title', icon: 'settings' },
 ] as const;
+
+export interface Tile {
+  label: string;
+  icon: string;
+  run: () => void;
+}
 
 /** The bar at the foot of every screen, and the menu its dots open. The
  *  sheet puts its view icons before the dots. */
 export function BottomStrip({
   current,
   go,
+  own,
   children,
 }: {
   current: Place;
   go: (place: Place) => void;
+  /** Tiles of this screen's own, under a heading, before the places. */
+  own?: { title: string; tiles: Tile[] };
   children?: ReactNode;
 }) {
   const { palette, t } = useAppearance();
@@ -49,6 +60,27 @@ export function BottomStrip({
         <Icon name="more_vert" color={palette.text} />
       </Pressable>
       <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
+        {own !== undefined && (
+          <>
+            <Text style={[styles.heading, { color: palette.muted }]}>{own.title}</Text>
+            <View style={styles.tiles}>
+              {own.tiles.map((tile) => (
+                <Pressable
+                  key={tile.label}
+                  accessibilityRole="button"
+                  style={[styles.tile, { borderColor: palette.line }]}
+                  onPress={() => {
+                    setMenuOpen(false);
+                    tile.run();
+                  }}
+                >
+                  <Icon name={tile.icon} color={palette.primary} />
+                  <Text style={[styles.tileText, { color: palette.text }]}>{tile.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
         <View style={styles.tiles}>
           {PLACES.map(({ screen, label, icon }) => (
             <Pressable
@@ -95,5 +127,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   currentTile: { borderWidth: 2 },
+  heading: { fontSize: 12, fontWeight: '500' },
   tileText: { fontSize: 16, flexShrink: 1 },
 });

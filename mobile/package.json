@@ -9,7 +9,9 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
+    "@dr.pogodin/react-native-fs": "^2.41.0",
     "@op-engineering/op-sqlite": "19.0.7",
+    "@react-native-documents/picker": "^12.1.0",
     "react": "19.3.0",
     "react-native": "0.89.0",
     "react-native-get-random-values": "2.1.0",

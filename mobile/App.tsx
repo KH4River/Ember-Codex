@@ -13,12 +13,15 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import type { AppSettings } from '../shared/models/AppSettings';
 import { DEFAULT_ACCENT, DEFAULT_SCHEME } from '../shared/models/Theme';
+import { switchLanguage } from '../shared/i18n/switchLanguage';
 import type { ImportProgress } from '../shared/packs/importPack';
 import { database } from './src/data/opSqlite';
 import { MeasureScreen } from './src/dev/MeasureScreen';
 import { back, open, type Place } from './src/navigation/stack';
 import { Characters } from './src/screens/Characters';
 import { Hub } from './src/screens/Hub';
+import { Library } from './src/screens/Library';
+import { Settings, type SettingsChange } from './src/screens/Settings';
 import { Sheet } from './src/screens/Sheet';
 import { THEMES, type Palette } from './src/theme/themes.generated';
 import { appearance, AppearanceContext, useAppearance } from './src/ui/appearance';
@@ -51,6 +54,7 @@ export default function App() {
     start();
   }, [start]);
 
+  const change = useSettingsChange(setSettings);
   const mode = resolveMode(settings.uiScheme, system);
   const look = appearance(THEMES[settings.uiAccent][mode], settings.uiLocale);
 
@@ -62,12 +66,37 @@ export default function App() {
           {bootSeconds === undefined ? (
             <Preparing progress={progress} failure={failure} retry={start} />
           ) : (
-            <Screens bootSeconds={bootSeconds} />
+            <Screens
+              bootSeconds={bootSeconds}
+              settings={settings}
+              change={change}
+              adopt={async () => setSettings(await database.api.getSettings())}
+            />
           )}
         </Frame>
       </AppearanceContext.Provider>
     </SafeAreaProvider>
   );
+}
+
+/** Shows a choice at once and stores it. */
+function useSettingsChange(
+  set: (update: (past: AppSettings) => AppSettings) => void
+): SettingsChange {
+  return {
+    scheme(uiScheme) {
+      set((past) => ({ ...past, uiScheme }));
+      database.api.setUiScheme(uiScheme);
+    },
+    accent(uiAccent) {
+      set((past) => ({ ...past, uiAccent }));
+      database.api.setUiAccent(uiAccent);
+    },
+    language(uiLocale) {
+      set((past) => ({ ...past, uiLocale }));
+      switchLanguage(database.api, uiLocale).catch((error) => console.warn(error));
+    },
+  };
 }
 
 function resolveMode(
@@ -133,7 +162,17 @@ function Preparing({
   );
 }
 
-function Screens({ bootSeconds }: { bootSeconds: number }) {
+function Screens({
+  bootSeconds,
+  settings,
+  change,
+  adopt,
+}: {
+  bootSeconds: number;
+  settings: AppSettings;
+  change: SettingsChange;
+  adopt: () => Promise<void>;
+}) {
   const [visited, setVisited] = useState<Place[]>([{ name: 'hub' }]);
   const current = visited[visited.length - 1];
   const go = useCallback((place: Place) => setVisited((past) => open(past, place)), []);
@@ -157,7 +196,11 @@ function Screens({ bootSeconds }: { bootSeconds: number }) {
   return (
     <>
       <View style={styles.content}>
-        <Content screen={current.name} go={go} bootSeconds={bootSeconds} />
+        {current.name === 'settings' && <Settings settings={settings} change={change} />}
+        {current.name === 'library' && <Library />}
+        {current.name !== 'settings' && current.name !== 'library' && (
+          <Content screen={current.name} go={go} bootSeconds={bootSeconds} adopt={adopt} />
+        )}
       </View>
       <BottomStrip current={current} go={go} />
     </>
@@ -168,13 +211,15 @@ function Content({
   screen,
   go,
   bootSeconds,
+  adopt,
 }: {
   screen: 'hub' | 'characters' | 'measure';
+  adopt: () => Promise<void>;
   go: (place: Place) => void;
   bootSeconds: number;
 }) {
   if (screen === 'characters') {
-    return <Characters open={(uuid) => go({ name: 'sheet', uuid })} />;
+    return <Characters open={(uuid) => go({ name: 'sheet', uuid })} adopt={adopt} />;
   }
   if (screen === 'measure') {
     // The measurement screen is a throwaway drawn in the platform's own colours.

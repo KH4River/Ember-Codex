@@ -64,5 +64,6 @@
   "063_effect_speed_shapes.sql": "d7523f38c0dba1cd1a04dce7366ccc2ca7747dbdec5662b5eb013b482bfe0109",
   "064_armour_class_minimum.sql": "f633dd9bdaadffe5c40e086dd2703fcedc2ca18cc75b0775c1da359b84aadfa7",
   "065_spell_separate_damage.sql": "862af3bd3739e62ca52ab761f82896ebbda6b7ba1a59119657eba75ecbb59711",
-  "066_spell_damage_save.sql": "7c88adc192a42dfa9cff74de830ff23186fdf1d084c319a80efce0ebd8a93aac"
+  "066_spell_damage_save.sql": "7c88adc192a42dfa9cff74de830ff23186fdf1d084c319a80efce0ebd8a93aac",
+  "067_coins.sql": "94ade3a95e54f9785c425049704c1294fdb16085dab6adfefe4b80ec8ebe5cde"
 }
