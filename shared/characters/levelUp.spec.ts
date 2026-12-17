@@ -205,6 +205,20 @@ describe('level-up ability score improvement', () => {
     });
   });
 
+  it('refuses an increase that would carry a score above 20', () => {
+    const target = character({
+      classes: [{ class: fighter.ref, level: 3, subclass: null }],
+      abilities: [{ ability: 'STR', base: 19, proficient: true }],
+    });
+    const plan = planLevelUp(target, fighter, null, options);
+
+    expect(() =>
+      applyLevelUp(target, plan, {
+        asi: { kind: 'bonuses', bonuses: [{ ability: 'STR', bonus: 2 }] },
+      }),
+    ).toThrow('above 20');
+  });
+
   it('records +1 to two different scores in asiBonuses', () => {
     const target = character({ classes: [{ class: fighter.ref, level: 3, subclass: null }] });
     const plan = planLevelUp(target, fighter, null, options);

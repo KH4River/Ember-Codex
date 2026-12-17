@@ -1,3 +1,4 @@
+import { effectiveAbilityScoreFor } from './derive';
 import { ABILITY_CODES } from '../models/Character';
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
@@ -132,8 +133,9 @@ const SCORE_PROBLEMS: Record<AbilityMethod, ScoreProblems> = {
 };
 
 /** What the creation page still needs for this method, as noun phrases that
- *  read after "still needed:". Background increases are applied on top of the
- *  generated scores and cannot take one above 20. */
+ *  read after "still needed:". Background increases and ability score
+ *  improvements go on top of the generated scores and cannot take one above
+ *  20. */
 export function abilityScoreProblems(
   character: Character,
   method: AbilityMethod,
@@ -141,7 +143,7 @@ export function abilityScoreProblems(
 ): string[] {
   const scores = character.abilities.map((entry) => entry.base);
   const problems = SCORE_PROBLEMS[method](scores, t);
-  if (backgroundCapExceeded(character)) {
+  if (capExceeded(character)) {
     problems.push(t({ key: 'problem.ability.cap', values: { max: ABILITY_SCORE_MAX } }));
   }
   return problems;
@@ -175,11 +177,14 @@ function manualScoreProblems(scores: readonly number[], t: Translate): string[] 
   return [t({ key: 'problem.ability.range', values: { max: ABILITY_SCORE_MAX } })];
 }
 
-function backgroundCapExceeded(character: Character): boolean {
-  return character.abilities.some((ability) => {
-    const bonus = character.backgroundAsi
-      .filter((entry) => entry.ability === ability.ability)
-      .reduce((sum, entry) => sum + entry.bonus, 0);
-    return ability.base + bonus > ABILITY_SCORE_MAX;
-  });
+function capExceeded(character: Character): boolean {
+  return character.abilities.some(
+    (ability) =>
+      effectiveAbilityScoreFor(
+        ability.ability,
+        ability.base,
+        character.backgroundAsi,
+        character.asiBonuses,
+      ) > ABILITY_SCORE_MAX,
+  );
 }

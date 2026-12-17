@@ -13,6 +13,7 @@ import {
   type FeatureDetail,
   type SubclassChoice,
 } from '../models/Character';
+import { ABILITY_SCORE_MAX } from './abilityScores';
 import { abilityModifier, effectiveAbilityScore } from './derive';
 import {
   syncFeatureChoices,
@@ -541,7 +542,7 @@ function grantRows(
   const bonuses: CharacterAsiBonus[] = [];
   for (const slot of plan.grantSlots) {
     if (slot.kind === 'asi_or_feat') {
-      const result = asiRows(plan, slot, selection.asi ?? null, t);
+      const result = asiRows(character, plan, slot, selection.asi ?? null, t);
       picks.push(result.pick);
       bonuses.push(...result.bonuses);
       continue;
@@ -579,6 +580,7 @@ function contentCanFill(
 }
 
 function asiRows(
+  character: Character,
   plan: LevelUpPlan,
   slot: ExpectedGrantSlot,
   choice: AsiOrFeatChoice | null,
@@ -599,13 +601,14 @@ function asiRows(
     }
     return { pick: grantPick(plan, slot, choice.feat, null, t), bonuses: [] };
   }
-  const bonuses = bonusRows(slot, choice.bonuses, t);
+  const bonuses = bonusRows(character, slot, choice.bonuses, t);
   return { pick: grantPick(plan, slot, null, null, t), bonuses };
 }
 
 /** 2024 Ability Score Improvement: +2 to one score, or +1 to two different
  *  scores. This is the shape `grantPlanProblems` already enforces at creation. */
 function bonusRows(
+  character: Character,
   slot: ExpectedGrantSlot,
   bonuses: readonly { ability: AbilityCode; bonus: number }[],
   t: Translate,
@@ -622,6 +625,15 @@ function bonusRows(
   const distinct = new Set(bonuses.map((entry) => entry.ability));
   if (distinct.size !== bonuses.length) {
     throw new Error(t({ key: 'problem.levelUp.asiDistinct', values: { where } }));
+  }
+  const overCap = bonuses.some(
+    (entry) =>
+      effectiveAbilityScore(character, entry.ability) + entry.bonus > ABILITY_SCORE_MAX,
+  );
+  if (overCap) {
+    throw new Error(
+      t({ key: 'problem.levelUp.asiCap', values: { max: ABILITY_SCORE_MAX, where } }),
+    );
   }
   return bonuses.map((entry) => ({
     class: slot.class,
