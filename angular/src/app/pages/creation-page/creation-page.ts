@@ -37,7 +37,7 @@ export class CreationPage {
   protected readonly preview = computed(() => this.picked() ?? this.draft());
   protected readonly typeLabel = computed(() => {
     const item = this.preview();
-    if (item === null) return null;
+    if (item === null || item.name === '') return null;
     return itemType(item as PackItem).label;
   });
 
