@@ -7,8 +7,10 @@ import type {
   CharacterOriginFeat,
 } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
+import { recordedPicks } from './creationEquipment';
 import { classChoiceFor, totalLevel, type CreationContext } from './creationSources';
 import { projectChoices, recalculateHp, syncAll } from './creationSync';
+import { backgroundPackages, classPackages, packageSelection } from './equipment';
 import type { GrantSelection } from './grants';
 import type { SpellSelection } from './spells';
 
@@ -81,7 +83,7 @@ export function setClass(index: number, ref: string | null): CreationEdit {
       return { class: ref, level: entry.level, subclass: null };
     });
     const next = withoutClassRows({ ...character, classes }, current.class);
-    return recalculateHp(syncAll(next, context), context);
+    return recalculateHp(syncAll(withStartingKit(next, character, context), context), context);
   };
 }
 
@@ -91,7 +93,7 @@ export function removeClass(index: number): CreationEdit {
     if (current === undefined) return character;
     const classes = character.classes.filter((_, at) => at !== index);
     const next = withoutClassRows({ ...character, classes }, current.class);
-    return recalculateHp(syncAll(next, context), context);
+    return recalculateHp(syncAll(withStartingKit(next, character, context), context), context);
   };
 }
 
@@ -194,6 +196,38 @@ export function setDetails(
 function appendClass(character: Character, ref: string, context: CreationContext): Character {
   const classes = [...character.classes, { class: ref, level: 1, subclass: null }];
   return recalculateHp(syncAll({ ...character, classes }, context), context);
+}
+
+/** Only the first class brings a starting package, so what it gave leaves with
+ *  it. Taken off what is carried, so nothing gained elsewhere is touched. */
+function withStartingKit(
+  next: Character,
+  previous: Character,
+  context: CreationContext
+): Character {
+  if (next.classes[0]?.class === previous.classes[0]?.class) return next;
+  const owned = classPackages(context.content, previous);
+  const chosen = owned.filter((pkg) => previous.startingOptions.includes(pkg.ref));
+  if (chosen.length === 0) return next;
+  const picks = recordedPicks({
+    ...previous,
+    content: context.content,
+    classPackages: owned,
+    backgroundPackages: backgroundPackages(context.content, previous),
+    allowCustomEquipment: previous.rules.allowCustomEquipment,
+    picks: {},
+  });
+  const gave = packageSelection(chosen, context.content, picks);
+  const items = next.items.map((entry) => {
+    const given = gave.items.find((row) => row.item === entry.item)?.quantity ?? 0;
+    return { ...entry, quantity: entry.quantity - given };
+  });
+  return {
+    ...next,
+    items: items.filter((entry) => entry.quantity > 0),
+    goldCp: Math.max(0, next.goldCp - gave.goldCp),
+    startingOptions: next.startingOptions.filter((ref) => !gave.startingOptions.includes(ref)),
+  };
 }
 
 /** Nothing keyed to a class that is gone can survive it. */

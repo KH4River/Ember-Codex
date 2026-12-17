@@ -612,3 +612,53 @@ describe('replacing a feat takes everything it brought', () => {
     expectNothingLeft(run(fromSlot(), sources, setClass(0, wizard.ref)));
   });
 });
+
+describe('the starting package of a class that stops being first', () => {
+  const kit = (ref: string, owner: string, ownerKind: string, item: string, gold: number) => ({
+    ref,
+    name: ref,
+    owner,
+    ownerKind,
+    entries: [
+      { entryNo: 1, kind: 'item', item, quantity: 1, moneyCp: null, from: [] },
+      { entryNo: 2, kind: 'money', item: null, quantity: null, moneyCp: gold, from: [] },
+    ],
+  });
+  const content = {
+    ...emptyContent(),
+    startingEquipment: [
+      kit('test/fighter-a', fighter.ref, 'class', 'test/sword', 500),
+      kit('test/soldier-a', 'test/soldier', 'background', 'test/sack', 300),
+    ],
+  } as unknown as CreationContext['content'];
+  const sources = context([fighter, wizard, rogue], { content });
+  const carried = (item: string) => ({ item, quantity: 1, equipped: false, attuned: false });
+  const start = () => ({
+    ...of(fighter, rogue),
+    background: 'test/soldier',
+    items: [carried('test/sword'), carried('test/sack'), carried('test/own')],
+    goldCp: 800,
+    startingOptions: ['test/fighter-a', 'test/soldier-a'],
+  });
+
+  function expectKitGone(next: Character): void {
+    expect(next.items.map((entry) => entry.item)).toEqual(['test/sack', 'test/own']);
+    expect(next.goldCp).toBe(300);
+    expect(next.startingOptions).toEqual(['test/soldier-a']);
+  }
+
+  it('leaves with its gold when the class changes', () => {
+    expectKitGone(run(start(), sources, setClass(0, wizard.ref)));
+  });
+
+  it('leaves when the first class is removed', () => {
+    expectKitGone(run(start(), sources, removeClass(0)));
+  });
+
+  it('stays when a later class goes', () => {
+    const next = run(start(), sources, removeClass(1));
+
+    expect(next.items).toEqual(start().items);
+    expect(next.goldCp).toBe(800);
+  });
+});
