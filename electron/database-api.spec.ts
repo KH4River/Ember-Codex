@@ -54,6 +54,8 @@ describe('MainDatabaseApi', () => {
         locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
+        license: null,
+        attribution: null,
       },
       {
         slug: 'my-homebrew',
@@ -62,6 +64,8 @@ describe('MainDatabaseApi', () => {
         locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
+        license: null,
+        attribution: null,
       },
     ]);
   });
