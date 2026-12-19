@@ -248,6 +248,10 @@ function choiceTitle(choice: FeatureChoiceDetail, t: Translate): string {
 function spellPool(inputs: ChoiceInputs, choice: FeatureChoiceDetail): SpellChoice[] {
   let pool = inputs.spells;
   if (choice.pool === 'any_class') pool = inputs.allSpells;
+  const listClass = choice.spellClass;
+  if (listClass !== undefined) {
+    pool = inputs.allSpells.filter((spell) => spell.classes?.includes(listClass));
+  }
   if (choice.pool === 'spellbook') {
     pool = pool.filter((spell) => inputs.bookSpells.includes(spell.ref));
   }

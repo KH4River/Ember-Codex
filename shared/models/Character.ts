@@ -440,6 +440,8 @@ export interface SpellChoice extends ContentChoice {
   castingTime: string;
   range: string;
   duration: string;
+  /** The classes whose lists hold the spell, when the list is built from several. */
+  classes?: Ref[];
   /** "V, S, M" in that order; empty when the spell needs no component. */
   components: string;
   description: string | null;
@@ -539,6 +541,8 @@ export interface FeatureChoiceDetail {
   options: FeatureChoiceOption[];
   /** A spell choice's list; null means the owning class's. */
   pool?: 'class_spell' | 'spellbook' | 'any_class' | null;
+  /** A spell choice that reads this class's list, whichever pack adds to it. */
+  spellClass?: Ref;
   minSpellLevel?: number | null;
   maxSpellLevel?: number | null;
   /** An `ability` choice's score increase and the cap it respects. */

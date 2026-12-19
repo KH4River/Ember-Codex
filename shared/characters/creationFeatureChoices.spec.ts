@@ -117,6 +117,21 @@ describe('creationFeatureChoices', () => {
     });
   });
 
+  it('offers only the cantrips on the list of the class a choice names', () => {
+    const allSpells = [
+      { ref: 'srd/chill-touch', name: 'Chill Touch', level: 0, classes: ['srd/warlock', 'srd/wizard'] },
+      { ref: 'pack/mind-sliver', name: 'Mind Sliver', level: 0, classes: ['srd/warlock'] },
+      { ref: 'srd/light', name: 'Light', level: 0, classes: ['srd/wizard'] },
+      { ref: 'srd/hex', name: 'Hex', level: 1, classes: ['srd/warlock'] },
+    ] as unknown as ChoiceInputs['allSpells'];
+    const detail = choice({ kind: 'spell', choose: 2, spellClass: 'srd/warlock', minSpellLevel: 0, maxSpellLevel: 0 });
+
+    expect(groupOf(inputsFor(detail, { allSpells })).rows.map((row) => row.ref)).toEqual([
+      'srd/chill-touch',
+      'pack/mind-sliver',
+    ]);
+  });
+
   it('keeps a book to leveled spells and says when a pool is empty', () => {
     const spells = [
       { ref: 'pack/cantrip', name: 'C', level: 0, description: null },

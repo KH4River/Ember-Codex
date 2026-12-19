@@ -882,6 +882,50 @@ describe('importing a pack', () => {
     ]);
   });
 
+  it('round-trips the class a spell choice draws its list from', async () => {
+    const aClassWith = (key: string, features: PackClass['features']): PackClass => ({
+      key,
+      name: key,
+      hitDie: 8,
+      spellcastingAbility: null,
+      castingProgression: 'none',
+      weaponCategories: [],
+      slotRecovery: null,
+      features,
+    });
+    const pack: PackFile = {
+      ...anEnvelope(),
+      classes: [
+        aClassWith('warlock', []),
+        aClassWith('ranger', [
+          {
+            key: 'void-style',
+            name: 'Void Style',
+            description: 'x',
+            level: 2,
+            choices: [{ key: 'cantrips', kind: 'spell', choose: 2, spellClass: 'warlock' }],
+          },
+        ]),
+      ],
+      feats: [
+        {
+          key: 'void-warrior',
+          name: 'Void Warrior',
+          description: 'x',
+          category: 'fighting_style',
+          choices: [{ key: 'cantrips', kind: 'spell', choose: 2, spellClass: 'warlock' }],
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    const ranger = exported.classes.find((entry: { key: string }) => entry.key === 'ranger');
+    expect(ranger.features[0].choices[0].spellClass).toBe('warlock');
+    expect(exported.feats[0].choices[0].spellClass).toBe('warlock');
+  });
+
   it('round-trips a metamagic option and a fixed free cast', async () => {
     const pack: PackFile = {
       ...anEnvelope(),

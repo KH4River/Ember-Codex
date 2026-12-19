@@ -867,6 +867,14 @@ async function readFeatureChoices(
   return readChoices(port, FEATURE_CHOICE_TABLES);
 }
 
+function spellClassOf(choice: {
+  class_slug: string | null;
+  class_owner: string | null;
+}): Pick<FeatureChoiceDetail, 'spellClass'> {
+  if (choice.class_slug === null) return {};
+  return { spellClass: reference(choice.class_owner, choice.class_slug) };
+}
+
 async function readFeatChoices(
   port: DatabasePort,
 ): Promise<Map<number, FeatureChoiceDetail[]>> {
@@ -891,12 +899,17 @@ async function readChoices(
     ability_max: number | null;
     count_basis: 'level' | 'proficiency';
     ritual_only: number;
+    class_slug: string | null;
+    class_owner: string | null;
   }>(
-    `SELECT id, ${tables.owner} AS owner_id, choice_key AS key, kind, choose,
-            pool_kind AS pool, pool_any_class, min_spell_level, max_spell_level,
-            ability_bonus, ability_max, count_basis, ritual_only
-       FROM ${tables.choice}
-      ORDER BY choice_key`,
+    `SELECT ch.id, ch.${tables.owner} AS owner_id, ch.choice_key AS key, ch.kind, ch.choose,
+            ch.pool_kind AS pool, ch.pool_any_class, ch.min_spell_level, ch.max_spell_level,
+            ch.ability_bonus, ch.ability_max, ch.count_basis, ch.ritual_only,
+            c.slug AS class_slug, co.slug AS class_owner
+       FROM ${tables.choice} ch
+       LEFT JOIN class c ON c.id = ch.spell_class_id
+       LEFT JOIN source co ON co.id = c.source_id
+      ORDER BY ch.choice_key`,
   );
   const counts = await port.all<{ choice_id: number; level: number; count: number }>(
     `SELECT choice_id, level, count FROM ${tables.count} ORDER BY level`,
@@ -914,6 +927,7 @@ async function readChoices(
         .map((entry) => ({ level: entry.level, count: entry.count })),
       options: options.get(choice.id) ?? [],
       pool: choice.pool_any_class === 1 ? 'any_class' : choice.pool,
+      ...spellClassOf(choice),
       minSpellLevel: choice.min_spell_level,
       maxSpellLevel: choice.max_spell_level,
       abilityBonus: choice.ability_bonus,

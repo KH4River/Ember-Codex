@@ -408,6 +408,11 @@ A `spell` or `spellbook` choice can name its list and level band:
 
 `pool` is `class_spell` (the owning class's list, the default), `spellbook`
 (the character's own book) or `any_class` (every installed class).
+`spellClass` names a class whose list the choice reads: a Demon Hunter's two
+Warlock cantrips are `{ "kind": "spell", "choose": 2, "spellClass":
+"srd-5.2.1/warlock", "minSpellLevel": 0, "maxSpellLevel": 0 }`. A spell any
+installed pack adds to that class's list, such as a cantrip a setting book
+lists for the Warlock, is offered with no change to the choice.
 `minSpellLevel` and `maxSpellLevel` are inclusive; 0 is a cantrip. Mystic
 Arcanum uses `class_spell` with one exact level; Spell Mastery and Signature
 Spells use `spellbook`.

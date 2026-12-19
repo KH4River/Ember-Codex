@@ -483,11 +483,17 @@ async function readChoices(
     ability_max: number | null;
     count_basis: 'level' | 'proficiency';
     ritual_only: number;
+    class_slug: string | null;
+    class_owner: string | null;
   }>(
-    `SELECT id, choice_key AS key, kind, choose, pool_kind AS pool,
-            pool_any_class, min_spell_level, max_spell_level, ability_bonus,
-            ability_max, count_basis, ritual_only
-       FROM ${tables.choice} WHERE ${tables.owner} = ? ORDER BY choice_key`,
+    `SELECT ch.id, ch.choice_key AS key, ch.kind, ch.choose, ch.pool_kind AS pool,
+            ch.pool_any_class, ch.min_spell_level, ch.max_spell_level, ch.ability_bonus,
+            ch.ability_max, ch.count_basis, ch.ritual_only,
+            c.slug AS class_slug, co.slug AS class_owner
+       FROM ${tables.choice} ch
+       LEFT JOIN class c ON c.id = ch.spell_class_id
+       LEFT JOIN source co ON co.id = c.source_id
+      WHERE ch.${tables.owner} = ? ORDER BY ch.choice_key`,
     [ownerId],
   );
   const choices: PackFeatureChoice[] = [];
@@ -498,6 +504,9 @@ async function readChoices(
       choose: row.choose,
       pool:
         row.pool_any_class === 1 ? 'any_class' : row.pool ?? undefined,
+      ...(row.class_slug === null
+        ? {}
+        : { spellClass: reference(pack, { slug: row.class_slug, owner: row.class_owner }) }),
       minSpellLevel: row.min_spell_level ?? undefined,
       maxSpellLevel: row.max_spell_level ?? undefined,
       abilityBonus: row.ability_bonus ?? undefined,

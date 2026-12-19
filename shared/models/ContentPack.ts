@@ -449,6 +449,10 @@ export interface PackFeatureChoice {
   /** A spell choice's list: the owning class by default, the character's
    *  spellbook, or every installed class. */
   pool?: 'class_spell' | 'spellbook' | 'any_class';
+  /** A spell choice that draws from this class's list, whatever spells any
+   *  pack puts on it. Mind Sliver is offered once a pack lists it for the
+   *  Warlock. */
+  spellClass?: Ref;
   /** The inclusive level band the choice offers; 0 is a cantrip. */
   minSpellLevel?: number;
   maxSpellLevel?: number;

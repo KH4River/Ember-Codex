@@ -498,6 +498,14 @@ db.prepare('DELETE FROM feature WHERE slug = ?').run('widened-base');
 expect('removing the widened feature leaves the widening one with no target',
   q(`SELECT expands_feature_id AS id FROM feature WHERE slug = 'widening-sub'`).id, null);
 
+// 072 lets a spell choice name the class whose list it draws from.
+expect('a feature choice and a feat choice name a spell class',
+  [columnsOf('feature_choice'), columnsOf('feat_choice')].map((names) => names.includes('spell_class_id')),
+  [true, true]);
+expect('spell_class_id points at class',
+  db.prepare('PRAGMA foreign_key_list(feat_choice)').all()
+    .filter((row) => row.from === 'spell_class_id').map((row) => row.table), ['class']);
+
 ins(`INSERT INTO species (source_id, slug, name, size, speed) VALUES (?, 'human', 'Human', 'medium', 30)`, src);
 const human = idOf('species', 'human');
 ins(`INSERT INTO species_variant (source_id, slug, species_id, variant_kind, name)

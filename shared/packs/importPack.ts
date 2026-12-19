@@ -1959,6 +1959,7 @@ async function writeOneFeatureChoices(
     const kind = choice.kind ?? 'unknown';
     await ensureChoiceKind(port, kind);
     const choiceId = await upsertChoice(port, featureId, choice, kind);
+    await writeSpellClass(port, sourceId, 'feature_choice', choiceId, choice.spellClass);
 
     await port.run('DELETE FROM feature_choice_count WHERE choice_id = ?', [choiceId]);
     for (const count of choice.counts ?? []) {
@@ -2041,6 +2042,19 @@ async function upsertChoice(
     choice.countBasis ?? 'level',
     bool(choice.ritualOnly ?? false),
   );
+}
+
+/** The class a spell choice reads its list from, or none. */
+async function writeSpellClass(
+  port: ImportSession,
+  sourceId: number,
+  table: 'feature_choice' | 'feat_choice',
+  choiceId: number,
+  spellClass: Ref | undefined,
+): Promise<void> {
+  let classId: number | null = null;
+  if (spellClass !== undefined) classId = await requiredReference(port, 'class', spellClass, sourceId);
+  await port.run(`UPDATE ${table} SET spell_class_id = ? WHERE id = ?`, [classId, choiceId]);
 }
 
 interface ChoiceOptionColumn {
@@ -3131,6 +3145,7 @@ async function writeOneFeatChoices(
         [...values, choiceId],
       );
     }
+    await writeSpellClass(port, sourceId, 'feat_choice', choiceId, choice.spellClass);
     await port.run('DELETE FROM feat_choice_count WHERE choice_id = ?', [choiceId]);
     for (const count of choice.counts ?? []) {
       await port.run(

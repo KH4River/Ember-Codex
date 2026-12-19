@@ -93,7 +93,9 @@ export function allClassSpells(sources: CreationSources): SpellChoice[] {
   const byRef = new Map<string, SpellChoice>();
   for (const choice of sources.classes) {
     for (const spell of sources.classOptions[choice.ref]?.spells ?? []) {
-      if (!byRef.has(spell.ref)) byRef.set(spell.ref, spell);
+      const known = byRef.get(spell.ref) ?? { ...spell, classes: [] };
+      known.classes = [...(known.classes ?? []), choice.ref];
+      byRef.set(spell.ref, known);
     }
   }
   return [...byRef.values()];

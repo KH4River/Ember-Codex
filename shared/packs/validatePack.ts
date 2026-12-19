@@ -773,6 +773,15 @@ function collectFeat(references: ReferenceCollector, feat: PackFeat, index: numb
       `${atPath}.featurePrereqs[${groupIndex}].from`,
     );
   }
+  for (const [choiceIndex, choice] of (feat.choices ?? []).entries()) {
+    if (choice.spellClass === undefined) continue;
+    references.addPackReference(
+      'class',
+      choice.spellClass,
+      heldBy,
+      `${atPath}.choices[${choiceIndex}].spellClass`,
+    );
+  }
 }
 
 function collectSpell(references: ReferenceCollector, spell: PackSpell, index: number): void {
@@ -887,6 +896,9 @@ function collectFeatureChoices(
 ): void {
   for (const [choiceIndex, choice] of (feature.choices ?? []).entries()) {
     const choicePath = `${featurePath}.choices[${choiceIndex}]`;
+    if (choice.spellClass !== undefined) {
+      references.addPackReference('class', choice.spellClass, heldBy, `${choicePath}.spellClass`);
+    }
     for (const [optionIndex, option] of (choice.options ?? []).entries()) {
       const atPath = `${choicePath}.options[${optionIndex}]`;
       if ('skill' in option) {
