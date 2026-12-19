@@ -5,10 +5,11 @@ import { Icon } from '../ui/Icon';
 
 export const VIEWS = {
   actions: { label: 'sheet.tab.actions', icon: 'swords' },
-  spells: { label: 'sheet.tab.spells', icon: 'auto_awesome' },
-  features: { label: 'sheet.tab.features', icon: 'stars' },
-  overview: { label: 'sheet.tab.overview', icon: 'dashboard' },
-  inventory: { label: 'sheet.tab.inventory', icon: 'backpack' },
+  spells: { label: 'sheet.tab.spells', icon: 'local_fire_department' },
+  abilities: { label: 'sheet.tab.abilities', icon: 'bar_chart' },
+  features: { label: 'sheet.tab.features', icon: 'shield_person' },
+  inventory: { label: 'sheet.tab.inventory', icon: 'inventory_2' },
+  character: { label: 'sheet.tab.character', icon: 'menu_book' },
 } as const;
 
 export type ViewName = keyof typeof VIEWS;

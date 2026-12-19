@@ -1,26 +1,24 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { featureSections } from '../../../shared/characters/sheetFeatureSections';
 import {
   chosenOptionNames,
   featureInfo,
   type SheetInfo,
 } from '../../../shared/characters/sheetInfo';
-import {
-  experienceText,
-  identityRows,
-  trainingRows,
-} from '../../../shared/characters/sheetProfile';
 import { inventoryEntries } from '../../../shared/characters/sheetItems';
+import { trainingRows } from '../../../shared/characters/sheetProfile';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
-import { featureGroups, untrainedArmour } from '../../../shared/characters/sheetViews';
+import { untrainedArmour } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance, type Appearance } from '../ui/appearance';
 import { Dropdown } from '../ui/Dropdown';
 import { Line } from './parts';
 import { useOneOpen } from './useOneOpen';
-import { Uses } from './Uses';
+import { Pools } from './Uses';
 
-/** Limited uses first, then the features by where they come from. */
+/** The features by what grants them, those with limited uses first, then the
+ *  proficiencies and training. */
 export function FeaturesView({
   sheet,
   store,
@@ -31,34 +29,33 @@ export function FeaturesView({
   showInfo: (info: SheetInfo) => void;
 }) {
   const { palette, t, translate } = useAppearance();
-  const group = useOneOpen(null);
-  const groups = featureGroups(sheet, translate);
+  const { sections } = featureSections(sheet, translate);
   const training = trainingRows(sheet, translate);
-  const identity = identityRows(sheet, translate);
   const untrained = untrainedArmour(sheet, inventoryEntries(sheet, translate));
+  const group = useOneOpen(sections[0]?.label ?? null);
 
   return (
     <View style={styles.list}>
-      <Uses sheet={sheet} store={store} />
-      {groups.length === 0 && (
+      {sections.length === 0 && (
         <Text style={{ color: palette.muted }}>{t('mobile.noFeatures')}</Text>
       )}
-      {groups.map((entry) => (
+      {sections.map((section) => (
         <Dropdown
-          key={entry.label}
-          title={entry.label}
-          count={entry.rows.length}
-          note={entry.kindLabel}
-          {...group(entry.label)}
+          key={`${section.kind}|${section.label}`}
+          title={section.label}
+          note={section.kindLabel}
+          {...group(section.label)}
         >
-          {entry.rows.map((feature) => (
+          {section.entries.map(({ feature, pools }) => (
             <Line
               key={feature.ref}
               name={feature.name}
               detail={chosenOptionNames(sheet, feature)}
               value={levelBadge(feature.level, t)}
               press={() => showInfo(featureInfo(sheet, feature))}
-            />
+            >
+              {pools.length > 0 && <Pools pools={pools} store={store} />}
+            </Line>
           ))}
         </Dropdown>
       ))}
@@ -72,14 +69,6 @@ export function FeaturesView({
           ))}
         </Dropdown>
       )}
-      {identity.length > 0 && (
-        <Dropdown title={t('sheet.identity')} count={0} {...group('identity')}>
-          {identity.map((row) => (
-            <Line key={row.label} name={row.label} detail={row.value} />
-          ))}
-        </Dropdown>
-      )}
-      <Line name={t('sheet.experience')} value={experienceText(sheet, translate)} />
     </View>
   );
 }

@@ -41,7 +41,8 @@ import { ViewTabs, type ViewName } from '../sheet/ViewTabs';
 import { useAppearance } from '../ui/appearance';
 import { FeaturesView } from '../sheet/FeaturesView';
 import { InventoryView } from '../sheet/InventoryView';
-import { OverviewView } from '../sheet/OverviewView';
+import { AbilitiesView } from '../sheet/AbilitiesView';
+import { CharacterView } from '../sheet/CharacterView';
 import { RestSheet } from '../sheet/RestSheet';
 import { CoinSheet } from '../sheet/CoinSheet';
 import type { RollPreferences } from '../../../shared/models/Advantage';
@@ -166,7 +167,7 @@ function Loaded({
   if (canCast(sheet, deriveSheet(sheet))) {
     views.push('spells');
   }
-  views.push('features', 'overview', 'inventory');
+  views.push('abilities', 'features', 'inventory', 'character');
   const { t } = useAppearance();
   const tiles: Tile[] = [];
   // At 0 hit points there is no resting.
@@ -257,9 +258,7 @@ function Loaded({
               {view === 'features' && (
                 <FeaturesView sheet={sheet} store={store} showInfo={setPrompt} />
               )}
-              {view === 'overview' && (
-                <OverviewView sheet={sheet} store={store} flow={flow} defaults={defaults} />
-              )}
+              {view === 'abilities' && <AbilitiesView sheet={sheet} flow={flow} />}
               {view === 'inventory' && (
                 <InventoryView
                   sheet={sheet}
@@ -267,6 +266,9 @@ function Loaded({
                   showInfo={setPrompt}
                   openCoins={() => setPrompt('coins')}
                 />
+              )}
+              {view === 'character' && (
+                <CharacterView sheet={sheet} store={store} defaults={defaults} />
               )}
             </ScrollView>
           ))}

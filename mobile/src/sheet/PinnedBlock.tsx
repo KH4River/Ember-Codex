@@ -178,6 +178,7 @@ function StatRow({ numbers, rollInitiative }: { numbers: Numbers; rollInitiative
           note={numbers.speedManual ? t('sheet.manual') : undefined}
         />
       )}
+      <Stat label={t('sheet.profShort')} value={signed(numbers.proficiencyBonus)} />
     </View>
   );
 }
