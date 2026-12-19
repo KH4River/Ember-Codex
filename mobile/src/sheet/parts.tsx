@@ -43,7 +43,7 @@ export function Line({
         </View>
         {value !== undefined && <Text style={[styles.value, { color: ink }]}>{value}</Text>}
       </Pressable>
-      {children}
+      {Boolean(children) && <View style={styles.buttons}>{children}</View>}
     </View>
   );
 }
@@ -84,14 +84,13 @@ export function Stepper({
 
 const styles = StyleSheet.create({
   line: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
     gap: 8,
     paddingVertical: 4,
     borderTopWidth: 1,
   },
-  words: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
+  words: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
+  /** Under the words, so a long description keeps the whole line's width. */
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 4 },
   names: { flex: 1, paddingVertical: 4 },
   name: { fontSize: 15 },
   detail: { fontSize: 13 },
