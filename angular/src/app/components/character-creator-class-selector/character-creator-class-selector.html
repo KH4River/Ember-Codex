@@ -74,5 +74,11 @@
         {{ locale.t({ key: 'creation.class.unlock', values: { level: unlockLevel } }) }}
       </p>
     }
+
+    @if (heroNotice(); as hero) {
+      <p class="hint">
+        {{ locale.t({ key: 'creation.class.heroStart', values: { name: hero.name, level: hero.level } }) }}
+      </p>
+    }
   }
 </section>

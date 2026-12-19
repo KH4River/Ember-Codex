@@ -1163,6 +1163,8 @@ export const EN = {
   'creation.class.subclassOption': '{name} (level {level})',
   'creation.class.unlock':
     'This class chooses a subclass at level {level}.',
+  'creation.class.heroStart':
+    '{name} is a hero class and usually starts at level {level} or higher.',
   'creation.class.defaultHeading': 'Class and level',
   'creation.classFeatures.none': 'This class declares no feature text.',
   'creation.classFeatures.title': 'Features',

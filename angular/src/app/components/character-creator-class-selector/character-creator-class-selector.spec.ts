@@ -52,6 +52,7 @@ describe('CharacterCreatorClassSelector', () => {
 
     const fixture = TestBed.createComponent(CharacterCreatorClassSelector);
     fixture.componentRef.setInput('classes', classes);
+    fixture.componentRef.setInput('characterLevel', 1);
     await fixture.whenStable();
     return fixture;
   };

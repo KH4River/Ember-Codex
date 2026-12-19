@@ -160,6 +160,7 @@
                   [selected]="null"
                   [subclass]="null"
                   [level]="1"
+                  [characterLevel]="1"
                   [heading]="locale.t({ key: 'creation.firstClass' })"
                   (classChanged)="chooseFirstClass($event)"
                 />
@@ -173,6 +174,7 @@
                     [selected]="entry.class"
                     [subclass]="entry.subclass"
                     [level]="entry.level"
+                    [characterLevel]="totalLevel()"
                     [heading]="locale.t({ key: 'creation.classN', values: { n: i + 1 } })"
                     [removable]="character().classes.length > 1"
                     (classChanged)="updateClassAt(i, $event)"

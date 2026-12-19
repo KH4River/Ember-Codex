@@ -16,6 +16,7 @@ import { classRowView, keptFeature } from '../../../shared/characters/creationCl
 import { openProficiencyCount } from '../../../shared/characters/creationDetails';
 import { openPickCount } from '../../../shared/characters/creationFeatureChoices';
 import { grantRows, openGrantCount } from '../../../shared/characters/creationGrants';
+import { heroStartNotice } from '../../../shared/characters/creationHero';
 import {
   availableClasses,
   bookSpellsFor,
@@ -99,6 +100,7 @@ function ClassCard({
   const { t, translate } = useAppearance();
   const { character } = state;
   const row = classRowView(state.classes, entry.class, entry.level);
+  const hero = heroStartNotice(state.classes, entry.class, entry.subclass, totalLevel(character));
   const hint = prerequisiteHint(state, character, entry, translate);
   return (
     <Card>
@@ -138,6 +140,9 @@ function ClassCard({
       )}
       {row.unlockLevel !== null && (
         <Hint text={t('creation.class.unlock', { level: row.unlockLevel })} />
+      )}
+      {hero !== null && (
+        <Hint text={t('creation.class.heroStart', { name: hero.name, level: hero.level })} />
       )}
       {hint !== null && <Hint text={hint} />}
       {character.classes.length > 1 && (

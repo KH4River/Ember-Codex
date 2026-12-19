@@ -5,6 +5,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
 import { classRowView, readClassLevel } from '@/characters/creationClass';
+import { heroStartNotice } from '@/characters/creationHero';
 import { ListSearch } from '@/components/list-search/list-search';
 import { LocaleService } from '@/locale/locale.service';
 import type { ClassChoice } from '@/models/Character';
@@ -30,6 +31,9 @@ export class CharacterCreatorClassSelector {
   /** The character's level in this class, so a subclass that unlocks later is
    *  not offered early. */
   level = input<number>(1);
+  /** The character's total level, which a hero class's start level is measured
+   *  against. */
+  characterLevel = input.required<number>();
   classChanged = output<ClassChoice | null>();
   subclassChanged = output<string | null>();
   levelChanged = output<number>();
@@ -47,6 +51,15 @@ export class CharacterCreatorClassSelector {
   });
 
   readonly subclassUnlockLevel = computed(() => this.row().unlockLevel);
+
+  readonly heroNotice = computed(() =>
+    heroStartNotice(
+      this.classes(),
+      this.selected(),
+      this.subclass(),
+      this.characterLevel(),
+    ),
+  );
 
   choose(ref: string): void {
     this.classChanged.emit(this.classes().find((entry) => entry.ref === ref) ?? null);

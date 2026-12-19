@@ -1169,6 +1169,8 @@ export const ES = {
   'creation.class.subclassOption': '{name} (nivel {level})',
   'creation.class.unlock':
     'Esta clase elige una subclase en el nivel {level}.',
+  'creation.class.heroStart':
+    '{name} es una clase de héroe y suele empezar en el nivel {level} o superior.',
   'creation.class.defaultHeading': 'Clase y nivel',
   'creation.classFeatures.none': 'Esta clase no declara texto de rasgos.',
   'creation.classFeatures.title': 'Rasgos',
