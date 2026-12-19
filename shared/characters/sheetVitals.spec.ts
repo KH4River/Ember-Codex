@@ -19,9 +19,21 @@ describe('vitals', () => {
       armourClass: 10,
       initiative: 0,
       speed: 30,
+      proficiencyBonus: 2,
       armourClassManual: false,
       speedManual: false,
     });
+  });
+
+  it('reports the proficiency bonus of the character level', () => {
+    const base = sheetWith();
+    const atLevel = (level: number) =>
+      sheetWith({
+        character: { ...base.character, classes: [{ class: 'test/fighter', level, subclass: null }] },
+      });
+
+    expect(vitals(atLevel(1)).proficiencyBonus).toBe(2);
+    expect(vitals(atLevel(5)).proficiencyBonus).toBe(3);
   });
 
   it('is bloodied at half and not at 0', () => {

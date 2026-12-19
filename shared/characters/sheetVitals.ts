@@ -16,6 +16,7 @@ export function vitals(sheet: SheetData, derived: SheetDerived = deriveSheet(she
     armourClassManual: (rules.armourClassOverride ?? null) !== null,
     initiative: derived.initiative,
     speed: derived.speed,
+    proficiencyBonus: derived.proficiencyBonus,
     speedManual: (rules.speedOverride ?? null) !== null,
   };
 }
