@@ -1633,6 +1633,15 @@ export const ES = {
     'no se puede comprobar este paquete: la tabla {table} está vacía, así que faltan los datos iniciales',
   'pack.holder': '{table} "{key}"',
   'pack.premade.field': '{path}.{field} debe ser una cadena no vacía',
+  'pack.replaces.notSubclass': '{path} "{key}": solo un rasgo de subclase puede sustituir a otro rasgo',
+  'pack.replaces.itself': '{path} "{key}": un rasgo no puede sustituirse a sí mismo',
+  'pack.replaces.wrongClass': '{path} "{key}": "{value}" no es un rasgo de la clase {class}',
+  'pack.replaces.later':
+    '{path} "{key}": "{value}" se obtiene en el nivel {target}, después del nivel {level}',
+  'pack.expands.notSubclass': '{path} "{key}": solo un rasgo de subclase puede ampliar a otro rasgo',
+  'pack.expands.itself': '{path} "{key}": un rasgo no puede ampliarse a sí mismo',
+  'pack.expands.wrongClass': '{path} "{key}": "{value}" no es un rasgo de la clase {class}',
+  'pack.recommendedLevel.range': '{path}.recommendedLevel debe ser un número entero de 1 a 20',
   'pack.premade.duplicateKey': '{path}.key "{key}" repite la clave de un pregenerado',
   'pack.premade.variant': '{path}.variant debe ser una cadena no vacía cuando está presente',
   'pack.mastery.category':

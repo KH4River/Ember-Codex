@@ -29,6 +29,7 @@ import type {
   PackSubclass,
   PackWeapon,
   PackWeaponRange,
+  Ref,
   SenseKind,
   SpeedKind,
 } from '../models/ContentPack';
@@ -1209,11 +1210,19 @@ async function writeClasses(
           'subclass',
           sourceId,
           subclass.key,
-          ['class_id', 'name', 'unlock_level', 'spellcasting_ability_id', 'casting_progression'],
+          [
+            'class_id',
+            'name',
+            'unlock_level',
+            'recommended_level',
+            'spellcasting_ability_id',
+            'casting_progression',
+          ],
           [
             classId,
             subclass.name,
             subclass.unlockLevel,
+            subclass.recommendedLevel ?? null,
             abilityId,
             subclass.castingProgression ?? 'none',
           ],
@@ -1238,11 +1247,19 @@ async function writeClasses(
         'subclass',
         sourceId,
         subclass.key,
-        ['class_id', 'name', 'unlock_level', 'spellcasting_ability_id', 'casting_progression'],
+        [
+          'class_id',
+          'name',
+          'unlock_level',
+          'recommended_level',
+          'spellcasting_ability_id',
+          'casting_progression',
+        ],
         [
           classId,
           subclass.name,
           subclass.unlockLevel,
+          subclass.recommendedLevel ?? null,
           abilityId,
           subclass.castingProgression ?? 'none',
         ],
@@ -1312,12 +1329,16 @@ async function writeFeatures(
   ids: PackIds,
   features: readonly FeatureEntry[],
 ): Promise<void> {
+  const links: FeatureLink[] = [];
   for (const entry of features) {
     const ownerId = ownerIdFor(entry, ids);
-    ids.features.set(
-      entry.feature.key,
-      await upsertFeature(port, sourceId, entry.feature, entry.owner, ownerId, null),
-    );
+    const featureId = await upsertFeature(port, sourceId, entry.feature, entry.owner, ownerId, null);
+    ids.features.set(entry.feature.key, featureId);
+    links.push({
+      featureId,
+      replaces: entry.feature.replaces,
+      expands: entry.feature.expands,
+    });
   }
   for (const entry of features) {
     const parentId = ids.features.get(entry.feature.key)!;
@@ -1326,6 +1347,43 @@ async function writeFeatures(
       await writeChildFeature(port, sourceId, ids, option, entry.owner, ownerId, parentId);
     }
   }
+  await writeFeatureLinks(port, sourceId, ids, links);
+}
+
+/** What one feature replaces and expands, once it has an id. */
+interface FeatureLink {
+  featureId: number;
+  replaces: Ref | undefined;
+  expands: Ref | undefined;
+}
+
+/** Runs after every feature of the file has an id, so a feature declared
+ *  later in the same file resolves. A feature that no longer names a target
+ *  has its link cleared. */
+async function writeFeatureLinks(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  links: readonly FeatureLink[],
+): Promise<void> {
+  for (const { featureId, replaces, expands } of links) {
+    const replacedId = await linkedFeatureId(port, sourceId, ids, replaces);
+    const expandedId = await linkedFeatureId(port, sourceId, ids, expands);
+    await port.run(
+      'UPDATE feature SET replaces_feature_id = ?, expands_feature_id = ? WHERE id = ?',
+      [replacedId, expandedId, featureId],
+    );
+  }
+}
+
+async function linkedFeatureId(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  target: Ref | undefined,
+): Promise<number | null> {
+  if (target === undefined) return null;
+  return ids.features.get(target) ?? (await requiredReference(port, 'feature', target, sourceId));
 }
 
 async function writeChildFeature(
@@ -3093,6 +3151,20 @@ async function writeOneFeatChoices(
   }
 }
 
+/** A named option is a feature too, and what it grants (a rune's spells)
+ *  belongs to it, so each level of options is written as its parent is. */
+async function writeFeatureAndOptionSatellites(
+  port: ImportSession,
+  feature: PackFeature,
+  ids: PackIds,
+  sourceId: number,
+): Promise<void> {
+  await writeFeatureSatellites(port, feature, ids, sourceId);
+  for (const option of feature.options ?? []) {
+    await writeFeatureAndOptionSatellites(port, option, ids, sourceId);
+  }
+}
+
 async function writeFeatureSatellites(
   port: ImportSession,
   feature: PackFeature,
@@ -3855,7 +3927,7 @@ async function writeSatellites(
     await writeFeatSatellites(port, feat, ids, sourceId);
   }
   for (const entry of features) {
-    await writeFeatureSatellites(port, entry.feature, ids, sourceId);
+    await writeFeatureAndOptionSatellites(port, entry.feature, ids, sourceId);
   }
   for (const spell of file.spells ?? []) {
     await writeSpellSatellites(port, spell, ids);

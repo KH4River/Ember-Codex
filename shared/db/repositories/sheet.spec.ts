@@ -421,6 +421,96 @@ describe('sheet repository', () => {
     ).toBeNull();
   });
 
+  describe('a feature the chosen subclass expands', () => {
+    it('keeps the expanded feature and names it on the expanding one', async () => {
+      await port.run(
+        `INSERT INTO feature (source_id, slug, name, description, level, subclass_id, expands_feature_id)
+         VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'heroic-stand', 'Heroic Stand',
+                 'Stand fast.', 2, (SELECT id FROM subclass WHERE slug = 'champion'),
+                 (SELECT id FROM feature WHERE slug = 'second-wind'))`,
+      );
+      await saveCharacter(port, characterFixture);
+
+      const sheet = await loadSheet(port, characterFixture.uuid);
+      const features = sheet?.features ?? [];
+
+      expect(features.map((feature) => feature.ref)).toContain('my-homebrew/second-wind');
+      const expanding = features.find((feature) => feature.ref === 'my-homebrew/heroic-stand');
+      expect(expanding?.expands).toEqual({ ref: 'my-homebrew/second-wind', name: 'Second Wind' });
+    });
+  });
+
+  describe('a feature the character has not reached that a subclass feature expands', () => {
+    it('does not name the expanded feature yet', async () => {
+      await port.run(
+        `INSERT INTO feature (source_id, slug, name, description, level, class_id)
+         VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'late-style', 'Late Style', 'x', 9,
+                 (SELECT id FROM class WHERE slug = 'fighter'))`,
+      );
+      await port.run(
+        `INSERT INTO feature (source_id, slug, name, description, level, subclass_id, expands_feature_id)
+         VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'early-stand', 'Early Stand',
+                 'x', 2, (SELECT id FROM subclass WHERE slug = 'champion'),
+                 (SELECT id FROM feature WHERE slug = 'late-style'))`,
+      );
+      await saveCharacter(port, characterFixture);
+
+      const sheet = await loadSheet(port, characterFixture.uuid);
+      const early = (sheet?.features ?? []).find((feature) => feature.ref === 'my-homebrew/early-stand');
+
+      expect(early).toBeDefined();
+      expect(early?.expands).toBeUndefined();
+    });
+  });
+
+  describe('a feature the chosen subclass replaces', () => {
+    const replaceSecondWindAt = async (level: number): Promise<void> => {
+      await port.run(
+        `INSERT INTO feature (source_id, slug, name, description, level, subclass_id, replaces_feature_id)
+         VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'heroic-stand', 'Heroic Stand',
+                 'Stand fast.', ?, (SELECT id FROM subclass WHERE slug = 'champion'),
+                 (SELECT id FROM feature WHERE slug = 'second-wind'))`,
+        [level],
+      );
+    };
+
+    const featureRefs = async (character: Character): Promise<string[]> => {
+      await saveCharacter(port, character);
+      const sheet = await loadSheet(port, character.uuid);
+      return (sheet?.features ?? []).map((feature) => feature.ref);
+    };
+
+    it('leaves it out once the replacing feature is reached', async () => {
+      await replaceSecondWindAt(2);
+
+      const refs = await featureRefs(characterFixture);
+
+      expect(refs).toContain('my-homebrew/heroic-stand');
+      expect(refs).not.toContain('my-homebrew/second-wind');
+    });
+
+    it('keeps it while the class level has not reached the replacing feature', async () => {
+      await replaceSecondWindAt(5);
+
+      const refs = await featureRefs(characterFixture);
+
+      expect(refs).toContain('my-homebrew/second-wind');
+      expect(refs).not.toContain('my-homebrew/heroic-stand');
+    });
+
+    it('keeps it for a character who has not chosen the subclass', async () => {
+      await replaceSecondWindAt(2);
+      const classes = [
+        { class: 'my-homebrew/fighter', level: 4, subclass: null },
+        { class: 'my-homebrew/star-priest', level: 1, subclass: null },
+      ];
+
+      const refs = await featureRefs({ ...characterFixture, classes });
+
+      expect(refs).toContain('my-homebrew/second-wind');
+    });
+  });
+
   it('reads armour and weapon training from the classes and the owned features', async () => {
     await saveCharacter(port, characterFixture);
 

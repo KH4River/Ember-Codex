@@ -25,6 +25,7 @@ import { STANDARD_ACTION_KEYS } from '../characters/actions';
 import type { DatabasePort } from '../db/DatabasePort';
 import { isLocale } from '../i18n/messages';
 import { defaultTranslate, tableName, type Translate } from './diagnostics';
+import { replacementProblems } from './validateReplacements';
 import {
   CLOSED_TABLES,
   parseReference,
@@ -848,6 +849,12 @@ function collectFeatures(
     const heldBy: Holder = { table: 'feature', key: feature.key };
 
     references.addPackReferences('spell', feature.spells, heldBy, `${featurePath}.spells`);
+    if (feature.replaces !== undefined) {
+      references.addPackReference('feature', feature.replaces, heldBy, `${featurePath}.replaces`);
+    }
+    if (feature.expands !== undefined) {
+      references.addPackReference('feature', feature.expands, heldBy, `${featurePath}.expands`);
+    }
     for (const [grantIndex, granted] of (feature.grantedSpells ?? []).entries()) {
       references.addPackReference(
         'spell',
@@ -1197,6 +1204,7 @@ export async function validateReferences(
   problems.push(...premadeProblems(file, t));
   problems.push(...masteryRequirementProblems(file, t));
   problems.push(...multiclassPrereqProblems(file, t));
+  problems.push(...(await replacementProblems(port, file, t)));
   const declared = declaredKeys(file);
   for (const site of collectEveryReference(file)) {
     const problem = await checkOne(site, port, file.source.key, declared, t);

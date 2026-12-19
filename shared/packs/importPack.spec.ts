@@ -1129,6 +1129,149 @@ describe('importing a pack', () => {
     });
   });
 
+  describe('a subclass feature that replaces a class feature', () => {
+    const aFighter = (key: string, subclasses: PackClass['subclasses']): PackClass => ({
+      key: 'fighter',
+      name: 'Fighter',
+      hitDie: 10,
+      spellcastingAbility: null,
+      castingProgression: 'none',
+      weaponCategories: [],
+      slotRecovery: null,
+      features: [{ key: 'second-wind', name: 'Second Wind', description: 'Heal.', level: 1 }],
+      subclasses,
+    });
+
+    const aHero = (replaces: string) => ({
+      key: 'hero',
+      name: 'Hero',
+      unlockLevel: 1,
+      recommendedLevel: 3,
+      features: [
+        { key: 'heroic-stand', name: 'Heroic Stand', description: 'Stand.', level: 1, replaces },
+      ],
+    });
+
+    const featureRow = (slug: string) =>
+      port.get<{ id: number; replaces_feature_id: number | null }>(
+        'SELECT id, replaces_feature_id FROM feature WHERE slug = ?',
+        [slug],
+      );
+
+    it('stores the replaced feature and the recommended level, and exports both', async () => {
+      const pack: PackFile = { ...anEnvelope(), classes: [aFighter('fighter', [aHero('second-wind')])] };
+
+      await importPack(port, pack);
+
+      const replaced = await featureRow('second-wind');
+      expect((await featureRow('heroic-stand'))!.replaces_feature_id).toBe(replaced!.id);
+      const subclass = await port.get<{ recommended_level: number }>(
+        "SELECT recommended_level FROM subclass WHERE slug = 'hero'",
+      );
+      expect(subclass!.recommended_level).toBe(3);
+      const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+      expect(exported.classes[0].subclasses[0].recommendedLevel).toBe(3);
+      expect(exported.classes[0].subclasses[0].features[0].replaces).toBe('second-wind');
+    });
+
+    it('stores the feature a subclass feature expands, and exports it', async () => {
+      const hero = {
+        ...aHero('second-wind'),
+        features: [
+          { key: 'heroic-stand', name: 'Heroic Stand', description: 'Stand.', level: 1, expands: 'second-wind' },
+        ],
+      };
+      const pack: PackFile = { ...anEnvelope(), classes: [aFighter('fighter', [hero])] };
+
+      await importPack(port, pack);
+
+      const row = await port.get<{ expands_feature_id: number | null; replaces_feature_id: number | null }>(
+        "SELECT expands_feature_id, replaces_feature_id FROM feature WHERE slug = 'heroic-stand'",
+      );
+      const target = await featureRow('second-wind');
+      expect(row!.expands_feature_id).toBe(target!.id);
+      expect(row!.replaces_feature_id).toBeNull();
+      const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+      expect(exported.classes[0].subclasses[0].features[0].expands).toBe('second-wind');
+    });
+
+    it('keeps the replacement when the pack is imported again', async () => {
+      const pack: PackFile = { ...anEnvelope(), classes: [aFighter('fighter', [aHero('second-wind')])] };
+
+      await importPack(port, pack);
+      const before = await featureRow('second-wind');
+      await importPack(port, pack);
+
+      expect(await featureRow('second-wind')).toEqual(before);
+      expect((await featureRow('heroic-stand'))!.replaces_feature_id).toBe(before!.id);
+    });
+
+    it('replaces a feature of a class another pack declares', async () => {
+      await importPack(port, { ...anEnvelope('base-pack'), classes: [aFighter('fighter', [])] });
+      const hero: PackFile = {
+        ...anEnvelope('hero-pack'),
+        subclasses: [{ class: 'base-pack/fighter', ...aHero('base-pack/second-wind') }],
+      };
+
+      await importPack(port, hero);
+
+      const replaced = await featureRow('second-wind');
+      expect((await featureRow('heroic-stand'))!.replaces_feature_id).toBe(replaced!.id);
+      const exported = JSON.parse(await exportPack(port, 'hero-pack'));
+      expect(exported.subclasses[0].features[0].replaces).toBe('base-pack/second-wind');
+    });
+  });
+
+  it('keeps the spells a feature option grants', async () => {
+    const pack: PackFile = {
+      ...anEnvelope(),
+      spells: [aSpell({ key: 'shield', name: 'Shield' })],
+      classes: [
+        {
+          key: 'fighter',
+          name: 'Fighter',
+          hitDie: 10,
+          spellcastingAbility: null,
+          castingProgression: 'none',
+          weaponCategories: [],
+          slotRecovery: null,
+          features: [
+            {
+              key: 'rune',
+              name: 'Rune',
+              description: 'Pick one.',
+              level: 3,
+              choices: [
+                {
+                  key: 'rune',
+                  kind: 'feature_option',
+                  choose: 1,
+                  options: [{ feature: 'rune-ward' }],
+                },
+              ],
+              options: [
+                {
+                  key: 'rune-ward',
+                  name: 'Ward',
+                  description: 'A warding rune.',
+                  level: null,
+                  grantedSpells: [{ spell: 'shield', grantLevel: 3, replaceable: false }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+
+    const exported = JSON.parse(await exportPack(port, 'my-homebrew'));
+    expect(exported.classes[0].features[0].options[0].grantedSpells).toEqual([
+      { spell: 'shield', grantLevel: 3, replaceable: false },
+    ]);
+  });
+
   it('keeps the highest prepared total when an older file repeats a level', async () => {
     const pack: PackFile = {
       ...anEnvelope(),

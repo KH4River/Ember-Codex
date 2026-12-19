@@ -459,6 +459,45 @@ ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VAL
 const fighter = idOf('class', 'fighter');
 ins(`INSERT INTO character_class (character_id, class_id, level) VALUES (?, ?, 5)`, pc, fighter);
 
+// 070 lets a subclass feature replace a class feature and a subclass name the
+// level it is usually taken from.
+expect('a feature names the feature it replaces',
+  columnsOf('feature').filter((name) => name === 'replaces_feature_id'), ['replaces_feature_id']);
+expect('replaces_feature_id points at feature',
+  db.prepare('PRAGMA foreign_key_list(feature)').all()
+    .filter((row) => row.from === 'replaces_feature_id').map((row) => row.table), ['feature']);
+ins(`INSERT INTO subclass (source_id, slug, class_id, name, unlock_level) VALUES (?, 'replacer', ?, 'Replacer', 1)`, src, fighter);
+const replacer = idOf('subclass', 'replacer');
+expect('a subclass has no recommended level until one is set',
+  q('SELECT recommended_level AS level FROM subclass WHERE id = ?', replacer).level, null);
+accepts('a subclass takes a recommended level of 3',
+  () => ins('UPDATE subclass SET recommended_level = 3 WHERE id = ?', replacer));
+expectFail('a recommended level of 0 is refused',
+  () => ins('UPDATE subclass SET recommended_level = 0 WHERE id = ?', replacer));
+expectFail('a recommended level of 21 is refused',
+  () => ins('UPDATE subclass SET recommended_level = 21 WHERE id = ?', replacer));
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'replaced-base', 'Base', 'x', 1, ?)`, src, fighter);
+ins(`INSERT INTO feature (source_id, slug, name, description, level, subclass_id, replaces_feature_id)
+     VALUES (?, 'replacing-sub', 'Sub', 'x', 1, ?, ?)`, src, replacer, idOf('feature', 'replaced-base'));
+db.prepare('DELETE FROM feature WHERE slug = ?').run('replaced-base');
+expect('removing the replaced feature leaves the replacing one with no target',
+  q(`SELECT replaces_feature_id AS id FROM feature WHERE slug = 'replacing-sub'`).id, null);
+
+// 071 lets a subclass feature name the class feature it widens.
+expect('a feature names the feature it expands',
+  columnsOf('feature').filter((name) => name === 'expands_feature_id'), ['expands_feature_id']);
+expect('expands_feature_id points at feature',
+  db.prepare('PRAGMA foreign_key_list(feature)').all()
+    .filter((row) => row.from === 'expands_feature_id').map((row) => row.table), ['feature']);
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'widened-base', 'Base', 'x', 1, ?)`, src, fighter);
+ins(`INSERT INTO feature (source_id, slug, name, description, level, subclass_id, expands_feature_id)
+     VALUES (?, 'widening-sub', 'Sub', 'x', 1, ?, ?)`, src, replacer, idOf('feature', 'widened-base'));
+db.prepare('DELETE FROM feature WHERE slug = ?').run('widened-base');
+expect('removing the widened feature leaves the widening one with no target',
+  q(`SELECT expands_feature_id AS id FROM feature WHERE slug = 'widening-sub'`).id, null);
+
 ins(`INSERT INTO species (source_id, slug, name, size, speed) VALUES (?, 'human', 'Human', 'medium', 30)`, src);
 const human = idOf('species', 'human');
 ins(`INSERT INTO species_variant (source_id, slug, species_id, variant_kind, name)

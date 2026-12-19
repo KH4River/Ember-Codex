@@ -27,6 +27,7 @@ import {
   type ClassChoice,
   type ClassOptions,
   type FeatChoice,
+  type SubclassChoice,
 } from '@/models/Character';
 import type { AbilityCode } from '@/models/ContentPack';
 
@@ -42,6 +43,7 @@ export class CharacterCreatorGrants {
   protected readonly locale = inject(LocaleService);
 
   classChoice = input.required<ClassChoice>();
+  subclass = input<SubclassChoice | null | undefined>(null);
   level = input.required<number>();
   options = input<ClassOptions>({ feats: [], spells: [], weapons: [] });
   picks = input.required<CharacterGrantPick[]>();
@@ -57,6 +59,7 @@ export class CharacterCreatorGrants {
 
   private readonly inputs = computed<GrantInputs>(() => ({
     classChoice: this.classChoice(),
+    subclass: this.subclass(),
     level: this.level(),
     options: this.options(),
     picks: this.picks(),

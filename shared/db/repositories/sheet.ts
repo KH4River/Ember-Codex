@@ -167,6 +167,11 @@ interface FeatureOwnerRow {
   free_cast: 'at_will' | 'short_rest' | 'long_rest' | null;
   free_cast_resource_slug: string | null;
   free_cast_resource_owner: string | null;
+  replaces_slug: string | null;
+  replaces_owner: string | null;
+  expands_slug: string | null;
+  expands_owner: string | null;
+  expands_name: string | null;
   metamagic: number;
   class_slug: string | null;
   class_owner: string | null;
@@ -208,6 +213,8 @@ async function readOwnedFeatures(
             sp.slug AS species_slug, spo.slug AS species_owner, sp.name AS species_name,
             v.slug AS variant_slug, vo.slug AS variant_owner, v.name AS variant_name,
             b.slug AS background_slug, bo.slug AS background_owner, b.name AS background_name,
+            rf.slug AS replaces_slug, rfo.slug AS replaces_owner,
+            xf.slug AS expands_slug, xfo.slug AS expands_owner, xf.name AS expands_name,
             EXISTS (
               SELECT 1 FROM feature_choice_option o
                WHERE o.option_feature_id = f.id
@@ -230,7 +237,11 @@ async function readOwnedFeatures(
        LEFT JOIN species_variant v ON v.id = f.variant_id
        LEFT JOIN source vo ON vo.id = v.source_id
        LEFT JOIN background b ON b.id = f.background_id
-       LEFT JOIN source bo ON bo.id = b.source_id`,
+       LEFT JOIN source bo ON bo.id = b.source_id
+       LEFT JOIN feature rf ON rf.id = f.replaces_feature_id
+       LEFT JOIN source rfo ON rfo.id = rf.source_id
+       LEFT JOIN feature xf ON xf.id = f.expands_feature_id
+       LEFT JOIN source xfo ON xfo.id = xf.source_id`,
   );
 
   const classLevels = new Map<Ref, number>();
@@ -246,6 +257,7 @@ async function readOwnedFeatures(
   }
 
   const owned: OwnedFeatures = { levels: new Map(), contents: [] };
+  const replaced = new Set<Ref>();
   for (const row of rows) {
     const ref = reference(row.owner, row.slug);
     if (row.option_child === 1 && !picked.has(ref)) continue;
@@ -273,6 +285,7 @@ async function readOwnedFeatures(
     if (reached === null) continue;
     if (row.level !== null && row.level > reached) continue;
     owned.levels.set(ref, reached);
+    if (row.replaces_slug !== null) replaced.add(reference(row.replaces_owner, row.replaces_slug));
     const owner = featureOwner(row);
     if (owner === null) continue;
     owned.contents.push({
@@ -293,9 +306,36 @@ async function readOwnedFeatures(
             ),
           }),
       ...(row.metamagic === 1 ? { metamagic: true } : {}),
+      ...expansionOf(row),
     });
   }
-  return owned;
+  return withoutReplaced(owned, replaced);
+}
+
+/** A feature a reached subclass feature replaces is not owned: nothing it
+ *  carries (text, pool, action, effect) reaches the sheet. */
+function withoutReplaced(owned: OwnedFeatures, replaced: ReadonlySet<Ref>): OwnedFeatures {
+  const levels = new Map(owned.levels);
+  for (const ref of replaced) levels.delete(ref);
+  const contents = owned.contents
+    .filter((content) => !replaced.has(content.ref))
+    .map((content) => withOwnedExpansion(content, levels));
+  return { levels, contents };
+}
+
+/** A feature names what it expands only once the character has that feature. */
+function withOwnedExpansion(
+  content: SheetFeatureContent,
+  levels: ReadonlyMap<Ref, number>,
+): SheetFeatureContent {
+  if (content.expands === undefined || levels.has(content.expands.ref)) return content;
+  const { expands: _unreached, ...rest } = content;
+  return rest;
+}
+
+function expansionOf(row: FeatureOwnerRow): Pick<SheetFeatureContent, 'expands'> {
+  if (row.expands_slug === null || row.expands_name === null) return {};
+  return { expands: { ref: reference(row.expands_owner, row.expands_slug), name: row.expands_name } };
 }
 
 function featureOwner(row: FeatureOwnerRow): {

@@ -308,6 +308,7 @@ function ClassChoices({
   const { translate } = useAppearance();
   const grants = {
     classChoice: choice,
+    subclass: subclassChoiceFor(state, entry),
     level: entry.level,
     options: state.classOptions[entry.class] ?? emptyClassOptions(),
     picks: state.character.grantPicks,

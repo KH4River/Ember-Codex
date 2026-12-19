@@ -731,6 +731,8 @@ export interface SheetFeatureContent {
   freeCastResource?: Ref | null;
   /** The feature offers a Metamagic option choice. */
   metamagic?: boolean;
+  /** The class feature this subclass feature adds to; both stay on the sheet. */
+  expands?: { ref: Ref; name: string };
 }
 
 /** A Metamagic option the character can apply to a spell. `resource` is the

@@ -198,11 +198,12 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
     OwnedRow & {
       class_id: number;
       unlock_level: number;
+      recommended_level: number | null;
       spellcasting_ability: AbilityCode | null;
       casting_progression: CastingProgression;
     }
   >(
-    `SELECT s.id, s.slug, s.name, s.class_id, s.unlock_level,
+    `SELECT s.id, s.slug, s.name, s.class_id, s.unlock_level, s.recommended_level,
             a.code AS spellcasting_ability, s.casting_progression, o.slug AS owner
        FROM subclass s
        LEFT JOIN ability a ON a.id = s.spellcasting_ability_id
@@ -289,6 +290,7 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
         ref: reference(subclass.owner, subclass.slug),
         name: subclass.name,
         unlockLevel: subclass.unlock_level,
+        recommendedLevel: subclass.recommended_level ?? undefined,
         skills: subclassSkills
           .filter((entry) => entry.owner_id === subclass.id)
           .map(contentChoice),
@@ -729,6 +731,7 @@ interface FeatureRow {
   classId: number | null;
   subclassId: number | null;
   parentId: number | null;
+  replaces: Ref | null;
   grantedSpells: GrantedSpellChoice[];
   choices: FeatureChoiceDetail[];
   armourTypes: ArmourType[];
@@ -742,8 +745,11 @@ interface FeatureRead {
 }
 
 function featureDetail(row: FeatureRow): FeatureDetail {
+  let replaces: Ref | undefined;
+  if (row.replaces !== null) replaces = row.replaces;
   return {
     ref: row.ref,
+    replaces,
     name: row.name,
     description: row.description,
     level: row.level,
@@ -763,6 +769,11 @@ function languagesOf(
   return dedupeChoices(rows.flatMap((row) => languages.get(row.id) ?? []));
 }
 
+function replacedRef(owner: string | null, slug: string | null): Ref | null {
+  if (slug === null) return null;
+  return reference(owner, slug);
+}
+
 async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
   const rows = await port.all<
     OwnedRow & {
@@ -774,12 +785,17 @@ async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
       class_id: number | null;
       subclass_id: number | null;
       parent_feature_id: number | null;
+      replaces_slug: string | null;
+      replaces_owner: string | null;
     }
   >(
     `SELECT f.id, f.slug, f.name, f.description, f.level, f.species_id,
             f.variant_id, f.background_id, f.class_id, f.subclass_id,
-            f.parent_feature_id, o.slug AS owner
+            f.parent_feature_id, o.slug AS owner,
+            rf.slug AS replaces_slug, rfo.slug AS replaces_owner
        FROM feature f LEFT JOIN source o ON o.id = f.source_id
+       LEFT JOIN feature rf ON rf.id = f.replaces_feature_id
+       LEFT JOIN source rfo ON rfo.id = rf.source_id
       ORDER BY o.slug, f.slug`,
   );
   const [grantedSpells, languages, choices, armourTypes, weaponCategories] =
@@ -803,6 +819,7 @@ async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
     classId: row.class_id,
     subclassId: row.subclass_id,
     parentId: row.parent_feature_id,
+    replaces: replacedRef(row.replaces_owner, row.replaces_slug),
     grantedSpells: grantedSpells.get(row.id) ?? [],
     choices: choices.get(row.id) ?? [],
     armourTypes: armourTypes.get(row.id) ?? [],

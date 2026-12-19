@@ -118,6 +118,25 @@ describe('creation choices', () => {
     ]);
   });
 
+  it('carries a subclass recommended level and the feature it replaces', async () => {
+    await port.exec(`
+      UPDATE subclass SET recommended_level = 3 WHERE slug = 'champion';
+      INSERT INTO feature (source_id, slug, name, description, level, subclass_id, replaces_feature_id)
+      VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'heroic-stand', 'Heroic Stand',
+              'Stand fast.', 1, (SELECT id FROM subclass WHERE slug = 'champion'),
+              (SELECT id FROM feature WHERE slug = 'second-wind'));
+    `);
+
+    const fighter = (await listClasses(port)).find((entry) => entry.ref === 'my-homebrew/fighter');
+    const champion = fighter?.subclasses.find((entry) => entry.ref === 'my-homebrew/champion');
+
+    expect(champion?.recommendedLevel).toBe(3);
+    expect(champion?.features?.find((entry) => entry.ref === 'my-homebrew/heroic-stand')?.replaces)
+      .toBe('my-homebrew/second-wind');
+    expect(fighter?.features?.find((entry) => entry.ref === 'my-homebrew/second-wind')?.replaces)
+      .toBeUndefined();
+  });
+
   it('nests each subclass under the class that owns it', async () => {
     const classes = await listClasses(port);
 

@@ -35,6 +35,7 @@ import {
   derivedHpMaxForClasses,
   effectiveAbilityScoreFor,
 } from './derive';
+import { visibleClassFeatures } from './creationReplacement';
 import { emptyCharacter } from './emptyCharacter';
 
 type Translate = (message: MessageRef) => string;
@@ -142,7 +143,7 @@ export function quickBuildCharacter(
     sources.options,
     scoresBeforeGrants,
     priority,
-    classChoice.features ?? [],
+    visibleClassFeatures(classChoice, subclass ?? null, 1),
     random,
     t,
   );
@@ -165,15 +166,12 @@ export function quickBuildCharacter(
   const originFeats = chooseOriginFeat(background, sources.content, random);
   // The character is level 1, so a later level's features ask nothing yet.
   const choiceFeatures = [
-    ...(classChoice.features ?? []),
-    ...(subclass?.features ?? []),
+    ...visibleClassFeatures(classChoice, subclass ?? null, 1),
     ...(background?.features ?? []),
     ...featuresForSpecies(sources.species, request.variantRef),
   ].filter((feature) => feature.level === null || feature.level <= 1);
   const classFeatureRefs = new Set(
-    [...(classChoice.features ?? []), ...(subclass?.features ?? [])].map(
-      (feature) => feature.ref,
-    ),
+    visibleClassFeatures(classChoice, subclass ?? null, 1).map((feature) => feature.ref),
   );
   const spellPlan = buildSpellPlan(classChoice, 1, subclass);
   const bookPool = sources.options.spells.filter(

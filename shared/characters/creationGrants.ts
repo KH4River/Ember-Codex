@@ -5,8 +5,10 @@ import {
   type ClassChoice,
   type ClassOptions,
   type FeatChoice,
+  type SubclassChoice,
 } from '../models/Character';
 import type { AbilityCode } from '../models/ContentPack';
+import { classFeaturesKept, visibleClassFeatures } from './creationReplacement';
 import type { Translate } from './creationSources';
 import {
   buildGrantPlan,
@@ -24,6 +26,8 @@ export type AsiMode = 'plus-two' | 'two-ones';
 
 export interface GrantInputs {
   classChoice: ClassChoice;
+  /** The chosen subclass, whose features may replace class ones. */
+  subclass?: SubclassChoice | null;
   level: number;
   options: ClassOptions;
   picks: readonly CharacterGrantPick[];
@@ -173,7 +177,11 @@ export function pickAsiAbility(
 }
 
 function featureFeats(inputs: GrantInputs): ReadonlySet<string> {
-  return featureFeatRefs(inputs.classChoice.features, inputs.level, inputs.options.feats);
+  return featureFeatRefs(
+    classFeaturesKept(inputs.classChoice, inputs.subclass ?? null, inputs.level),
+    inputs.level,
+    inputs.options.feats,
+  );
 }
 
 /** A pick with no feat is the increase; so is one naming the feature's own

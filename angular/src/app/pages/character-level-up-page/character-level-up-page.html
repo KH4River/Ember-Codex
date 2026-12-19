@@ -194,6 +194,7 @@
         <section class="card" [hidden]="section() !== 'grants'" [attr.aria-label]="locale.t({ key: 'creation.grants.title' })">
           <app-character-creator-grants
             [classChoice]="grantChoice"
+            [subclass]="shown.chosenSubclass"
             [level]="levelPlan.toLevel"
             [options]="shown.grantOptions"
             [picks]="picked.grants.grantPicks"

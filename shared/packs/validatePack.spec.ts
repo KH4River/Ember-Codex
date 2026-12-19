@@ -718,4 +718,187 @@ describe('pack validation', () => {
       );
     });
   });
+  describe('a feature that replaces another', () => {
+    const aFeature = (key: string, level: number, replaces?: string) => ({
+      key,
+      name: key,
+      description: 'x',
+      level,
+      ...(replaces === undefined ? {} : { replaces }),
+    });
+
+    const aHero = (features: ReturnType<typeof aFeature>[], recommendedLevel?: number) => ({
+      key: 'hero',
+      name: 'Hero',
+      unlockLevel: 1,
+      ...(recommendedLevel === undefined ? {} : { recommendedLevel }),
+      features,
+    });
+
+    const fighterWith = (heroFeatures: ReturnType<typeof aFeature>[], recommendedLevel?: number) => ({
+      ...aPackFile(),
+      classes: [
+        aClass({
+          features: [aFeature('second-wind', 1), aFeature('action-surge', 2)],
+          subclasses: [aHero(heroFeatures, recommendedLevel)],
+        }),
+      ],
+    });
+
+    it('accepts a class feature of the subclass class', async () => {
+      const file = fighterWith([aFeature('heroic-stand', 1, 'second-wind')], 3);
+
+      expect(await problemsFoundIn(file)).toEqual([]);
+    });
+
+    it('refuses a class feature that names a replaced feature', async () => {
+      const file = {
+        ...aPackFile(),
+        classes: [aClass({ features: [aFeature('second-wind', 1), aFeature('rally', 1, 'second-wind')] })],
+      };
+
+      expect(await problemsFoundIn(file)).toEqual([
+        'classes[0].features[1] "rally": only a subclass feature can replace a feature',
+      ]);
+    });
+
+    it('refuses a feature of another class', async () => {
+      const file = fighterWith([aFeature('heroic-stand', 1, 'rage')]);
+      file.classes.push(aClass({ key: 'barbarian', name: 'Barbarian', features: [aFeature('rage', 1)] }));
+
+      expect(await problemsFoundIn(file)).toEqual([
+        'classes[0].subclasses[0].features[0] "heroic-stand": "rage" is not a feature of the class Fighter',
+      ]);
+    });
+
+    it('refuses a species feature declared in the same file', async () => {
+      const file = {
+        ...fighterWith([aFeature('heroic-stand', 1, 'keen-senses')]),
+        species: [{ key: 'elf', name: 'Elf', features: [aFeature('keen-senses', 1)] }],
+      };
+
+      expect(await problemsFoundIn(file as never)).toEqual([
+        'classes[0].subclasses[0].features[0] "heroic-stand": "keen-senses" is not a feature of the class Fighter',
+      ]);
+    });
+
+    it('refuses an option that names a replaced feature', async () => {
+      const heroic = { ...aFeature('heroic-stand', 1), options: [aFeature('rune', 1, 'second-wind')] };
+      const file = fighterWith([heroic]);
+
+      expect(await problemsFoundIn(file as never)).toEqual([
+        'classes[0].subclasses[0].features[0].options[0] "rune": only a subclass feature can replace a feature',
+      ]);
+    });
+
+    it('accepts a subclass feature that expands a class feature gained earlier or later', async () => {
+      const expanding = (target: string) => ({ ...aFeature('heroic-stand', 1), expands: target });
+
+      expect(await problemsFoundIn(fighterWith([expanding('second-wind')]))).toEqual([]);
+      expect(await problemsFoundIn(fighterWith([expanding('action-surge')] as never))).toEqual([]);
+    });
+
+    it('refuses an expansion of a feature of another class or of itself', async () => {
+      const other = fighterWith([{ ...aFeature('heroic-stand', 1), expands: 'rage' }] as never);
+      other.classes.push(aClass({ key: 'barbarian', name: 'Barbarian', features: [aFeature('rage', 1)] }));
+      const itself = fighterWith([{ ...aFeature('heroic-stand', 1), expands: 'heroic-stand' }] as never);
+
+      expect(await problemsFoundIn(other)).toEqual([
+        'classes[0].subclasses[0].features[0] "heroic-stand": "rage" is not a feature of the class Fighter',
+      ]);
+      expect(await problemsFoundIn(itself)).toEqual([
+        'classes[0].subclasses[0].features[0] "heroic-stand": a feature cannot expand itself',
+      ]);
+    });
+
+    it('refuses a class feature that names an expanded feature', async () => {
+      const file = {
+        ...aPackFile(),
+        classes: [aClass({ features: [aFeature('second-wind', 1), { ...aFeature('rally', 1), expands: 'second-wind' }] })],
+      };
+
+      expect(await problemsFoundIn(file as never)).toEqual([
+        'classes[0].features[1] "rally": only a subclass feature can expand a feature',
+      ]);
+    });
+
+    it('refuses a feature gained after the one that replaces it', async () => {
+      const file = fighterWith([aFeature('heroic-stand', 1, 'action-surge')]);
+
+      expect(await problemsFoundIn(file)).toEqual([
+        'classes[0].subclasses[0].features[0] "heroic-stand": "action-surge" is gained at level 2, after level 1',
+      ]);
+    });
+
+    it('refuses a feature that replaces itself', async () => {
+      const file = fighterWith([aFeature('heroic-stand', 1, 'heroic-stand')]);
+
+      expect(await problemsFoundIn(file)).toEqual([
+        'classes[0].subclasses[0].features[0] "heroic-stand": a feature cannot replace itself',
+      ]);
+    });
+
+    it('refuses a feature nobody declares', async () => {
+      const file = fighterWith([aFeature('heroic-stand', 1, 'no-such-feature')]);
+
+      const problems = await problemsFoundIn(file);
+
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain('no-such-feature');
+    });
+
+    it('accepts a feature of a class another installed pack declares', async () => {
+      await port.run(
+        `INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'paladin', 'Paladin', 10, 'half')`,
+        [srdPackId],
+      );
+      await port.run(
+        `INSERT INTO feature (source_id, slug, name, description, level, class_id)
+         VALUES (?, 'lay-on-hands', 'Lay On Hands', 'x', 1, (SELECT id FROM class WHERE slug = 'paladin'))`,
+        [srdPackId],
+      );
+      const file = {
+        ...aPackFile(),
+        subclasses: [
+          { class: 'srd-5.2.1/paladin', ...aHero([aFeature('death-coil', 1, 'srd-5.2.1/lay-on-hands')], 3) },
+        ],
+      };
+
+      expect(await problemsFoundIn(file)).toEqual([]);
+    });
+
+    it('refuses a feature of another pack that belongs to a different class', async () => {
+      await port.run(
+        `INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'paladin', 'Paladin', 10, 'half')`,
+        [srdPackId],
+      );
+      await port.run(
+        `INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'ranger', 'Ranger', 10, 'half')`,
+        [srdPackId],
+      );
+      await port.run(
+        `INSERT INTO feature (source_id, slug, name, description, level, class_id)
+         VALUES (?, 'favoured-enemy', 'Favoured Enemy', 'x', 1, (SELECT id FROM class WHERE slug = 'ranger'))`,
+        [srdPackId],
+      );
+      const file = {
+        ...aPackFile(),
+        subclasses: [
+          { class: 'srd-5.2.1/paladin', ...aHero([aFeature('death-coil', 1, 'srd-5.2.1/favoured-enemy')]) },
+        ],
+      };
+
+      expect(await problemsFoundIn(file)).toEqual([
+        'subclasses[0].features[0] "death-coil": "srd-5.2.1/favoured-enemy" is not a feature of the class srd-5.2.1/paladin',
+      ]);
+    });
+
+    it.each([0, 21, 2.5])('refuses a recommended level of %s', async (level) => {
+      const file = fighterWith([aFeature('heroic-stand', 1)], level);
+
+      expect(await problemsFoundIn(file)).toEqual([
+        'classes[0].subclasses[0].recommendedLevel must be a whole number from 1 to 20',
+      ]);
+    });
+  });
 });

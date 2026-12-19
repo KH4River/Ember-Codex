@@ -343,6 +343,7 @@ function Grants({ store, state, view }: EditingProps) {
     <View style={styles.body}>
       <GrantsPicker
         classChoice={view.grantClass}
+        subclass={view.chosenSubclass}
         level={view.plan.toLevel}
         options={view.grantOptions}
         picks={state.choices.grants.grantPicks}

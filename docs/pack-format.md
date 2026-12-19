@@ -119,13 +119,41 @@ Soldier's one Gaming Set is exactly this shape.
 | `multiclassPrereqs` | One entry is one group: `choose` of its `from` abilities must reach `minScore` |
 | `multiclass` | What the class gives when it is not the character's first: its own `tools`, `skillChoice`, `toolChoice`, `armourTypes` and `weaponCategories`. `{}` means the Hit Die only. Omitted, the class grants everything it starts with |
 
-A subclass declares `key`, `name`, `unlockLevel`, optional `spellcastingAbility`
+A subclass declares `key`, `name`, `unlockLevel`, optional `recommendedLevel`, optional `spellcastingAbility`
 and `castingProgression` (`none`, `full`, `half`, `third`), its own
 `cantripCounts`, `preparedCounts`, `spellSlots`, `spells`, `skills`, `tools`,
 `armourTypes`, `grantedSpells` on features, and `features`.
 
 A `third` subclass (Eldritch Knight, Arcane Trickster) adds its levels to the
 shared caster table once its class reaches `unlockLevel`.
+
+`recommendedLevel` (1 to 20) is the level the subclass is usually taken from. It
+never blocks: creation shows a notice below it. A hero class from a setting book
+that normally starts at level 3 names 3.
+
+A subclass feature may take the place of a feature of the subclass's own class
+with `replaces`, a feature reference. Once the character has the subclass and
+the class level reaches the replacing feature's `level`, the replaced feature is
+gone from creation, level up and the sheet, with its pool, actions and effects.
+The target must be a class feature of that same class and gained no later than
+the replacing feature; the importer refuses the file otherwise, and a class,
+species or background feature may not carry `replaces`.
+
+```json
+{
+  "key": "death-coil",
+  "name": "Death Coil",
+  "level": 1,
+  "replaces": "srd-5.2.1/paladin-lay-on-hands",
+  "description": "..."
+}
+```
+
+A subclass feature may instead add to a class feature and leave it in place with
+`expands`, a feature reference to a feature of the subclass's own class. Both
+stay on the sheet, and the sheet's row for the expanding feature says which one
+it expands. Unlike `replaces`, the target may be gained at any level, and a
+class, species or background feature may not carry `expands`.
 
 ### Subclasses for a class another pack declares
 

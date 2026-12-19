@@ -6,10 +6,14 @@ import type {
   CharacterTool,
   ClassChoice,
   ContentChoice,
+  FeatureDetail,
   ProficiencyChoice,
   ProficiencyPlan,
   SubclassChoice,
 } from '../models/Character';
+import { classFeaturesKept } from './creationReplacement';
+
+const LAST_LEVEL = 20;
 
 type Translate = (message: MessageRef) => string;
 
@@ -64,6 +68,13 @@ export function buildProficiencyPlan(
   );
 }
 
+/** The plan counts a class's features at every level, so a subclass's
+ *  replacement is applied as it stands at the last level. */
+function classFeaturesOf(choice: ClassChoice, subclasses: readonly SubclassChoice[]): FeatureDetail[] {
+  const own = subclasses.find((subclass) => choice.subclasses.some((entry) => entry.ref === subclass.ref));
+  return classFeaturesKept(choice, own ?? null, LAST_LEVEL);
+}
+
 /** A class after the first, cut down to what multiclassing gives. */
 function asAddedClass(choice: ClassChoice): ClassChoice {
   const traits = choice.multiclass;
@@ -101,7 +112,7 @@ export function buildProficiencyPlanFor(
     ...classChoices.flatMap((choice) => choice.armourTypes),
     ...subclasses.flatMap((choice) => choice.armourTypes ?? []),
     ...classChoices.flatMap((choice) =>
-      (choice.features ?? []).flatMap((feature) => feature.armourTypes ?? []),
+      classFeaturesOf(choice, subclasses).flatMap((feature) => feature.armourTypes ?? []),
     ),
     ...subclasses.flatMap((choice) =>
       (choice.features ?? []).flatMap((feature) => feature.armourTypes ?? []),
@@ -110,7 +121,7 @@ export function buildProficiencyPlanFor(
   const weaponCategories = uniqueValues([
     ...classChoices.flatMap((choice) => choice.weaponCategories),
     ...classChoices.flatMap((choice) =>
-      (choice.features ?? []).flatMap((feature) => feature.weaponCategories ?? []),
+      classFeaturesOf(choice, subclasses).flatMap((feature) => feature.weaponCategories ?? []),
     ),
   ]);
 

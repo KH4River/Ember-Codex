@@ -13,6 +13,7 @@ import type {
   SubclassChoice,
 } from '../models/Character';
 import type { MessageRef } from '../i18n/messages';
+import { visibleClassFeatures } from './creationReplacement';
 import { proficiencyBonusFor } from './derive';
 import type { FeatureScope } from './featureChoices';
 import { buildProficiencyPlanFor } from './proficiencies';
@@ -125,7 +126,7 @@ export function classTextFor(sources: CreationSources, entry: CharacterClass): F
   const choice = classChoiceFor(sources, entry.class);
   if (choice === undefined) return [];
   const subclass = subclassChoiceFor(sources, entry);
-  return ownedAt([...(choice.features ?? []), ...(subclass?.features ?? [])], entry.level);
+  return ownedAt(visibleClassFeatures(choice, subclass ?? null, entry.level), entry.level);
 }
 
 /** The class text plus the child features of the options the player chose. */

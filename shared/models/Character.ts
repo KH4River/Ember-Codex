@@ -507,6 +507,9 @@ export interface GrantedSpellChoice {
 export interface FeatureDetail extends ContentChoice {
   description: string;
   level: number | null;
+  /** The class feature this subclass feature takes the place of once its level
+   *  is reached. Absent on any other feature. */
+  replaces?: Ref;
   grantedSpells: GrantedSpellChoice[];
   /** Absent on a detail read before the choice tables existed. */
   choices?: FeatureChoiceDetail[];
@@ -552,6 +555,9 @@ export interface SubclassChoice {
   ref: Ref;
   name: string;
   unlockLevel: number;
+  /** The level the subclass is usually taken from, when the pack names one.
+   *  Creation says so below it and never blocks. */
+  recommendedLevel?: number;
   skills: ContentChoice[];
   tools: ContentChoice[];
   /** Spells the subclass's features grant outright, so the class block can

@@ -14,6 +14,7 @@ import {
   type SubclassChoice,
 } from '../models/Character';
 import { ABILITY_SCORE_MAX } from './abilityScores';
+import { visibleClassFeatures } from './creationReplacement';
 import { abilityModifier, effectiveAbilityScore } from './derive';
 import {
   syncFeatureChoices,
@@ -154,7 +155,7 @@ export function planLevelUp(
     [classChoice],
   ).filter((slot) => slot.level === toLevel);
   const options = optionsWithSubclassSpells(classOptions, subclass ?? undefined);
-  const featurePlan = classFeatureDetails(classChoice, subclass);
+  const featurePlan = visibleClassFeatures(classChoice, subclass, toLevel);
   const oldSpellPlan = buildSpellPlan(classChoice, fromLevel, subclass ?? undefined);
   const newSpellPlan = buildSpellPlan(classChoice, toLevel, subclass ?? undefined);
   const featPools = featPoolsFor(grantSlots, classOptions, character);
@@ -274,18 +275,11 @@ function classScopes(
   level: number,
   picks: readonly CharacterFeatureChoice[],
 ): FeatureScope[] {
-  const features = classFeatureDetails(classChoice, subclass);
+  const features = visibleClassFeatures(classChoice, subclass, level);
   const chosen = chosenOptionFeatures(features, picks);
   return [...features, ...chosen]
     .filter((feature) => feature.level === null || feature.level <= level)
     .map((feature) => ({ feature, level }));
-}
-
-function classFeatureDetails(
-  classChoice: ClassChoice,
-  subclass: SubclassChoice | null,
-): FeatureDetail[] {
-  return [...classChoice.features, ...(subclass?.features ?? [])];
 }
 
 function chosenOptionFeatures(
@@ -438,7 +432,7 @@ export function applyLevelUp(
     subclass,
     selection.featureChoices ?? [],
   );
-  const featureDetails = classFeatureDetails(plan.classChoice, subclass);
+  const featureDetails = visibleClassFeatures(plan.classChoice, subclass, plan.toLevel);
   const synced = syncSpells(
     buildSpellPlan(plan.classChoice, plan.toLevel, subclass ?? undefined),
     plan.options,
@@ -784,7 +778,7 @@ function resolvedFeatureChoices(
   added: readonly CharacterFeatureChoice[],
 ): CharacterFeatureChoice[] {
   const merged = mergePicks(character.featureChoices, added);
-  const features = classFeatureDetails(plan.classChoice, subclass);
+  const features = visibleClassFeatures(plan.classChoice, subclass, plan.toLevel);
   const owned = featureRefs(features);
   const scopes = classScopes(plan.classChoice, subclass, plan.toLevel, merged);
   const inClass = merged.filter((pick) => owned.has(pick.feature));

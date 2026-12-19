@@ -188,6 +188,7 @@
                   @if (classChoiceFor(entry.class); as choice) {
                     <app-character-creator-grants
                       [classChoice]="choice"
+                      [subclass]="subclassChoiceFor(entry)"
                       [level]="entry.level"
                       [options]="optionsFor(entry.class)"
                       [picks]="character().grantPicks"

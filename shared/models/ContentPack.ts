@@ -369,6 +369,9 @@ export interface PackSubclass {
   key: string;
   name: string;
   unlockLevel: number;
+  /** The level the subclass is usually taken from; creation says so below it
+   *  and never blocks. A hero class names 3. */
+  recommendedLevel?: number;
   skills?: PackSkillRef[];
   tools?: PackToolRef[];
   armourTypes?: ArmourType[];
@@ -402,6 +405,12 @@ export interface PackFeature {
   description: string;
   /** NULL, or 20 for a capstone. */
   level: number | null;
+  /** A subclass feature takes the place of this feature of the subclass's own
+   *  class once the character has it. Only a subclass feature may name one. */
+  replaces?: Ref;
+  /** A subclass feature that adds to this feature of the subclass's own class
+   *  and leaves it in place. Only a subclass feature may name one. */
+  expands?: Ref;
   spells?: Ref[];
   grantedSpells?: PackGrantedSpell[];
   effects?: PackEffect[];

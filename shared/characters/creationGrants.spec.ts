@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
-import type { ClassChoice } from '../models/Character';
+import type { ClassChoice, SubclassChoice } from '../models/Character';
 import {
   ASI_CHOICE,
   asiFeatRef,

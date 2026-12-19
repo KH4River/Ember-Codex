@@ -1623,6 +1623,15 @@ export const EN = {
     'cannot check this pack: the {table} table is empty, so the seed data is missing',
   'pack.holder': '{table} "{key}"',
   'pack.premade.field': '{path}.{field} must be a non-empty string',
+  'pack.replaces.notSubclass': '{path} "{key}": only a subclass feature can replace a feature',
+  'pack.replaces.itself': '{path} "{key}": a feature cannot replace itself',
+  'pack.replaces.wrongClass': '{path} "{key}": "{value}" is not a feature of the class {class}',
+  'pack.replaces.later':
+    '{path} "{key}": "{value}" is gained at level {target}, after level {level}',
+  'pack.expands.notSubclass': '{path} "{key}": only a subclass feature can expand a feature',
+  'pack.expands.itself': '{path} "{key}": a feature cannot expand itself',
+  'pack.expands.wrongClass': '{path} "{key}": "{value}" is not a feature of the class {class}',
+  'pack.recommendedLevel.range': '{path}.recommendedLevel must be a whole number from 1 to 20',
   'pack.premade.duplicateKey': '{path}.key "{key}" repeats a premade key',
   'pack.premade.variant': '{path}.variant must be a non-empty string when present',
   'pack.mastery.category':
