@@ -76,6 +76,9 @@ const api: ElectronApi = {
     saveJson: (contents, suggestedName, locale) =>
       ipcRenderer.invoke('file:save', contents, suggestedName, locale),
   },
+  portraitFiles: {
+    pickPortrait: (locale) => ipcRenderer.invoke('portrait:pick', locale),
+  },
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);

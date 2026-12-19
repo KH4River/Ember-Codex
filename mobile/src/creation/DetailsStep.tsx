@@ -1,4 +1,4 @@
-import { setDetails, setName } from '../../../shared/characters/creationChanges';
+import { setDetails, setName, setPortrait } from '../../../shared/characters/creationChanges';
 import {
   conditionRows,
   identityWith,
@@ -11,6 +11,7 @@ import type { CharacterIdentity } from '../../../shared/models/Character';
 import { useOneOpen } from '../sheet/useOneOpen';
 import { useAppearance } from '../ui/appearance';
 import { Dropdown } from '../ui/Dropdown';
+import { PortraitField } from '../ui/PortraitField';
 import { Hint, TextField, TickRow } from './parts';
 import { Proficiencies } from './Proficiencies';
 import type { StepProps } from './useCreation';
@@ -37,6 +38,10 @@ export function DetailsStep({ store, state }: StepProps) {
   return (
     <>
       <Dropdown title={t('creation.details.identity')} {...group('identity')}>
+        <PortraitField
+          src={state.character.image.src}
+          save={(src) => store.edit(setPortrait(src))}
+        />
         <TextField
           label={t('creation.summary.name')}
           value={state.character.name}

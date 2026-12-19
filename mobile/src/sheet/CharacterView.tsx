@@ -15,6 +15,7 @@ import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
+import { PortraitField } from '../ui/PortraitField';
 import { Line } from './parts';
 import { useOneOpen } from './useOneOpen';
 
@@ -31,6 +32,12 @@ export function CharacterView({ sheet, store, defaults }: Props) {
   const identity = identityRows(sheet, translate);
   return (
     <View style={styles.list}>
+      <Dropdown title={t('portrait.title')} count={0} {...group('portrait')}>
+        <PortraitField
+          src={sheet.character.image.src}
+          save={(src) => void store.setPortrait({ src, altText: sheet.character.image.altText })}
+        />
+      </Dropdown>
       {identity.length > 0 && (
         <Dropdown title={t('sheet.identity')} count={0} {...group('identity')}>
           {identity.map((row) => (

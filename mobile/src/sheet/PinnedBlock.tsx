@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { signed } from '../../../shared/characters/derive';
@@ -5,6 +6,7 @@ import { withHealing } from '../../../shared/characters/sheetHp';
 import { toggleInspiration } from '../../../shared/characters/sheetInspiration';
 import { levelAndClass } from '../../../shared/characters/sheetProfile';
 import type { SheetData } from '../../../shared/models/Sheet';
+import { pickPortrait } from '../platform/portraitFiles';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
 import { DeathSaves } from './DeathSaves';
@@ -42,18 +44,36 @@ function NameLine({ sheet, store }: { sheet: SheetData; store: SheetStore }) {
   const { palette, t, translate } = useAppearance();
   const { image, inspiration, name } = sheet.character;
 
+  const [failed, setFailed] = useState<string | null>(null);
+  const shown = Boolean(image?.src) && image?.src !== failed;
   let sparkle = palette.muted;
   if (inspiration) sparkle = palette.onSelected;
 
+  async function changePortrait() {
+    const src = await pickPortrait();
+    if (src === null) return;
+    await store.setPortrait({ src, altText: null });
+  }
+
   return (
     <View style={styles.nameLine}>
-      {image?.src && (
-        <Image
-          source={{ uri: image.src }}
-          accessibilityLabel={image.altText ?? name}
-          style={[styles.portrait, { borderColor: palette.line }]}
-        />
-      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('portrait.change')}
+        hitSlop={4}
+        style={[styles.portrait, { borderColor: palette.line, backgroundColor: palette.raised }]}
+        onPress={() => void changePortrait()}
+      >
+        {shown && (
+          <Image
+            source={{ uri: image?.src ?? undefined }}
+            accessibilityLabel={image?.altText ?? name}
+            style={styles.portraitImage}
+            onError={() => setFailed(image?.src ?? null)}
+          />
+        )}
+        {!shown && <Icon name="person" color={palette.muted} size={22} />}
+      </Pressable>
       <View style={styles.who}>
         <Text
           accessibilityRole="header"
@@ -248,7 +268,16 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingTop: 8,
   },
-  portrait: { width: 32, height: 32, borderRadius: 16, borderWidth: 1 },
+  portrait: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  portraitImage: { width: 40, height: 40 },
   inspiration: {
     width: 40,
     height: 40,

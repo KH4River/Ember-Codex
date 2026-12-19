@@ -36,6 +36,11 @@ export function setName(name: string): CreationEdit {
     })(character, context);
 }
 
+/** The picture the player chose, or null to take it away. */
+export function setPortrait(src: string | null): CreationEdit {
+  return (character) => ({ ...character, image: { ...character.image, src } });
+}
+
 export function setAbilities(abilities: CharacterAbility[]): CreationEdit {
   return (character, context) => recalculateHp({ ...character, abilities }, context);
 }

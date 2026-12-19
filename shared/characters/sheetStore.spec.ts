@@ -4,13 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setTempHp, withHealing } from './sheetHp';
 import type { SheetCombatSave, SheetData } from '../models/Sheet';
+import type { Character } from '../models/Character';
+import { characterFixture } from '../testing/character-fixture';
 import { concentrating, sheetWith, spell } from '../testing/sheet-fixture';
 import { createSheetStore, failureText } from './sheetStore';
 
 const fakeApi = (sheet: SheetData | null = sheetWith()) => {
   const saves: SheetCombatSave[] = [];
+  const characters: Character[] = [];
   return {
     saves,
+    characters,
     failNext: false,
     async loadSheet() {
       return sheet;
@@ -22,6 +26,13 @@ const fakeApi = (sheet: SheetData | null = sheetWith()) => {
         uiAccent: 'ember' as const,
         rollPreferences: { initiative: 'ask' as const },
       };
+    },
+    async loadCharacter() {
+      return characterFixture;
+    },
+    async saveCharacter(character: Character) {
+      characters.push(character);
+      return character.uuid;
     },
     async saveCombatState(_uuid: string, state: SheetCombatSave) {
       if (this.failNext) {
@@ -62,6 +73,26 @@ describe('sheet store', () => {
     expect(store.state().sheet?.character.hp.current).toBe(10);
     expect(store.state().defaults).toEqual({ initiative: 'ask' });
     expect(store.state().failure).toBeNull();
+  });
+
+  it('stores a new portrait on the character and loads the sheet again', async () => {
+    const { api, store } = await opened();
+    const image = { src: 'file:///portraits/test.jpg', altText: null };
+
+    await store.setPortrait(image);
+
+    expect(api.characters).toHaveLength(1);
+    expect(api.characters[0].image).toEqual(image);
+    expect(store.state().sheet).not.toBeNull();
+  });
+
+  it('writes the unsaved changes before it stores the portrait', async () => {
+    const { api, store } = await opened();
+    store.update(hurt);
+
+    await store.setPortrait({ src: 'file:///portraits/test.jpg', altText: null });
+
+    expect(api.saves).toHaveLength(1);
   });
 
   it('makes one save of the last state after many updates', async () => {

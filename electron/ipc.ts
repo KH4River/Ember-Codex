@@ -12,6 +12,7 @@ import type { ImportTextOptions } from '../shared/packs/importPackText';
 
 import { readJsonFile, writeJsonFile } from './files';
 import { mainTranslate } from './messages';
+import { portraitDataUrl } from './portrait';
 
 function assertJsonText(contents: unknown): asserts contents is string {
   if (typeof contents !== 'string') {
@@ -259,6 +260,18 @@ export function registerFileIpc(): void {
     }
     const path = result.filePaths[0];
     return { name: basename(path), contents: readJsonFile(path, locale) };
+  });
+
+  ipcMain.handle('portrait:pick', async (_event, locale: unknown) => {
+    assertLocale(locale);
+    const result = await dialog.showOpenDialog({
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
+    });
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+    return portraitDataUrl(result.filePaths[0], locale);
   });
 
   ipcMain.handle(

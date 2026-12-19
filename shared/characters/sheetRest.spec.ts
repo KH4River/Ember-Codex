@@ -256,6 +256,8 @@ describe('finishTurn', () => {
     const store = createSheetStore(
       {
         loadSheet: async () => sheet,
+        loadCharacter: async () => null,
+        saveCharacter: async () => 'test-uuid',
         saveCombatState: async () => {},
         getSettings: async () => ({ uiLocale: 'en', uiScheme: 'dark', uiAccent: 'ember' }),
       },

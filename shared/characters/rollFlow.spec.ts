@@ -34,6 +34,8 @@ const opened = async (
   const store = createSheetStore(
     {
       loadSheet: async () => sheet,
+      loadCharacter: async () => null,
+      saveCharacter: async () => 'test-uuid',
       getSettings: async () => ({
         uiLocale: 'en' as const,
         uiScheme: 'dark' as const,

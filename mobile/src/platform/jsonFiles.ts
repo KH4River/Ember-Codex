@@ -39,6 +39,6 @@ export const jsonFiles: JsonFilesApi = {
   },
 };
 
-function cancelled(error: unknown): boolean {
+export function cancelled(error: unknown): boolean {
   return isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED;
 }

@@ -18,6 +18,7 @@ import {
   setClassLevel,
   setFeatureChoices,
   setGrants,
+  setPortrait,
   setOriginFeats,
   type CreationEdit,
 } from './creationChanges';
@@ -660,5 +661,27 @@ describe('the starting package of a class that stops being first', () => {
 
     expect(next.items).toEqual(start().items);
     expect(next.goldCp).toBe(800);
+  });
+});
+
+describe('portrait', () => {
+  const sources = context([]);
+
+  it('sets the picture and keeps the name', () => {
+    const named = { ...emptyCharacter('test-uuid', 'Bran'), image: { src: null, altText: 'old' } };
+
+    const next = run(named, sources, setPortrait('file:///portrait.jpg'));
+
+    expect(next.image).toEqual({ src: 'file:///portrait.jpg', altText: 'old' });
+    expect(next.name).toBe('Bran');
+  });
+
+  it('removes the picture with null', () => {
+    const framed = {
+      ...emptyCharacter('test-uuid', 'Bran'),
+      image: { src: 'file:///portrait.jpg', altText: null },
+    };
+
+    expect(run(framed, sources, setPortrait(null)).image.src).toBeNull();
   });
 });

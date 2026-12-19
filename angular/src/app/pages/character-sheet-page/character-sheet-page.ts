@@ -19,6 +19,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, skip } from 'rxjs';
 
 import { CharactersService } from '@/characters/characters.service';
+import { PortraitFilesService } from '../../shell/portrait-files.service';
 import { proseSections, type ProseSection } from '@/characters/prose';
 import { recentLog } from '@/characters/rollLog';
 import type { RollMode } from '@/characters/advantage';
@@ -258,6 +259,7 @@ function viewOf(value: string | null): SheetView {
 })
 export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly characters = inject(CharactersService);
+  private readonly portraits = inject(PortraitFilesService);
   protected readonly locale = inject(LocaleService);
   private readonly dialog = inject(MatDialog);
   private readonly homebrew = inject(HomebrewService);
@@ -1539,6 +1541,21 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   // ---- save ----
+
+  portraitLabel(): string {
+    if (this.character()?.image?.src) return this.locale.t({ key: 'portrait.change' });
+    return this.locale.t({ key: 'portrait.choose' });
+  }
+
+  async choosePortrait(): Promise<void> {
+    const src = await this.portraits.pickPortrait();
+    if (src === null) return;
+    await this.store().setPortrait({ src, altText: this.character()?.image?.altText ?? null });
+  }
+
+  removePortrait(): Promise<void> {
+    return this.store().setPortrait({ src: null, altText: null });
+  }
 
   changeInspiration(): void {
     this.update(toggleInspiration);

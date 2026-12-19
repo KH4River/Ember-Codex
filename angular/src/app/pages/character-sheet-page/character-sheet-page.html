@@ -81,9 +81,25 @@
   <header class="sheet-header">
     <div class="sheet-head">
       <div class="sheet-identity">
-        @if (character()?.image?.src; as src) {
-          <img class="portrait" [src]="src" [alt]="character()?.image?.altText ?? ''" />
-        }
+        <div class="portrait-block">
+          <button
+            type="button"
+            class="portrait-button"
+            [attr.aria-label]="portraitLabel()"
+            (click)="choosePortrait()"
+          >
+            @if (character()?.image?.src; as src) {
+              <img class="portrait" [src]="src" [alt]="character()?.image?.altText ?? ''" />
+            } @else {
+              <span class="portrait empty">{{ locale.t({ key: 'portrait.choose' }) }}</span>
+            }
+          </button>
+          @if (character()?.image?.src) {
+            <button type="button" class="portrait-remove" (click)="removePortrait()">
+              {{ locale.t({ key: 'portrait.remove' }) }}
+            </button>
+          }
+        </div>
         <div class="identity-copy">
           <h1 class="page-title">{{ character()?.name ?? locale.t({ key: 'sheet.untitled' }) }}</h1>
           @if (classLine(); as line) {

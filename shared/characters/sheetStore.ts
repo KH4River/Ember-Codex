@@ -1,4 +1,5 @@
 import type { DatabaseApi } from '../api/DatabaseApi';
+import type { CharacterImage } from '../models/Character';
 import { withConcentrationDuration } from './sheetCombat';
 import type { Spent } from './sheetRest';
 import { toCombatSave } from './sheetSave';
@@ -31,7 +32,10 @@ export function failureText(failure: SheetFailure, uuid: string, t: Translate): 
   return failure.message ?? t({ key: 'error.saveSheet' });
 }
 
-type SheetApi = Pick<DatabaseApi, 'loadSheet' | 'saveCombatState' | 'getSettings'>;
+type SheetApi = Pick<
+  DatabaseApi,
+  'loadSheet' | 'saveCombatState' | 'getSettings' | 'loadCharacter' | 'saveCharacter'
+>;
 
 export type SheetStore = ReturnType<typeof createSheetStore>;
 
@@ -98,15 +102,28 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     }
   }
 
+  /** Writes the unsaved changes, stores the image on the character, and reads
+   *  the sheet again so every view shows it. */
+  async function setPortrait(image: CharacterImage): Promise<void> {
+    await flush();
+    const character = await api.loadCharacter(uuid);
+    if (character === null) return;
+    await api.saveCharacter({ ...character, image });
+    await load();
+  }
+
+  function flush(): Promise<void> {
+    clearTimeout(timer);
+    return write();
+  }
+
   return {
     load,
     update,
+    setPortrait,
     state: () => state,
     spend: (spent: Spent) => set({ spent }),
-    flush(): Promise<void> {
-      clearTimeout(timer);
-      return write();
-    },
+    flush,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {

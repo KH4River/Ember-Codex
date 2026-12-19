@@ -50,7 +50,7 @@ export const ABILITY_CODES = [
   'CHA',
 ] as const satisfies readonly AbilityCode[];
 
-/** What the summary card shows. The image is a URL or path, never a blob. */
+/** What the summary card shows. The image is a URL, a path or a small data URL, never a file's bytes. */
 export interface CharacterBaseData {
   name: string;
   imgSrc: string;

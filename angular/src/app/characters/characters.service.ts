@@ -45,6 +45,15 @@ export class CharactersService {
     return this.database.saveCharacter(character, this.locale.locale());
   }
 
+  /** The names the sheet store calls to change the portrait. */
+  loadCharacter(uuid: string): Promise<Character | null> {
+    return this.load(uuid);
+  }
+
+  saveCharacter(character: Character): Promise<string> {
+    return this.save(character);
+  }
+
   /** Species, variants and backgrounds available to a new character. */
   listOrigins(): Promise<OriginChoices> {
     return this.database.listOrigins();

@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "commonjs",
-    "moduleResolution": "node",
+    "module": "node16",
+    "moduleResolution": "node16",
     "lib": ["ES2022"],
     // The repository root: main imports shared/api, shared/db, shared/packs
     // and shared/models. The output keeps the same shape, so the entry point
