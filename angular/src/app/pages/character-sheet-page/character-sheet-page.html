@@ -250,9 +250,15 @@
             <strong class="stat-value">{{ senseText() }}</strong>
           </div>
         }
-        @if (character()?.inspiration) {
-          <span class="badge">{{ locale.t({ key: 'sheet.inspired' }) }}</span>
-        }
+        <button
+          type="button"
+          class="badge inspiration"
+          [class.held]="character()?.inspiration"
+          [attr.aria-pressed]="character()?.inspiration"
+          (click)="changeInspiration()"
+        >
+          {{ locale.t({ key: 'sheet.heroicInspiration' }) }}
+        </button>
       </div>
     }
 

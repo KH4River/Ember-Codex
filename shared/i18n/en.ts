@@ -402,7 +402,7 @@ export const EN = {
   'sheet.rollSave': 'Roll {ability} save',
   'sheet.rollSkill': 'Roll {skill}',
   'sheet.rollInitiative': 'Roll initiative',
-  'sheet.inspired': 'Inspired',
+  'sheet.heroicInspiration': 'Heroic Inspiration',
   'sheet.amount': 'Amount',
   'sheet.takeDamage': 'Take damage',
   'sheet.tempHp': 'Temp HP',

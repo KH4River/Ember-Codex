@@ -403,7 +403,7 @@ export const ES = {
   'sheet.rollSave': 'Tirar salvación de {ability}',
   'sheet.rollSkill': 'Tirar {skill}',
   'sheet.rollInitiative': 'Tirar iniciativa',
-  'sheet.inspired': 'Inspirado',
+  'sheet.heroicInspiration': 'Inspiración heroica',
   'sheet.amount': 'Cantidad',
   'sheet.takeDamage': 'Recibir daño',
   'sheet.tempHp': 'PG temporales',

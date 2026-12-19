@@ -89,6 +89,7 @@ import {
   type InventoryRow,
   type SpellRow,
 } from '@/characters/sheetViews';
+import { toggleInspiration } from '@/characters/sheetInspiration';
 import { movedIndex, viewForKey } from '@/characters/sheetKeys';
 import { ABILITY_CODES } from '@/models/Character';
 import {
@@ -1538,6 +1539,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   // ---- save ----
+
+  changeInspiration(): void {
+    this.update(toggleInspiration);
+  }
 
   private update(change: (sheet: SheetData) => SheetData): void {
     this.store().update(change);

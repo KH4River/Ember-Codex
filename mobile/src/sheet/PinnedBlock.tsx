@@ -2,6 +2,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { signed } from '../../../shared/characters/derive';
 import { withHealing } from '../../../shared/characters/sheetHp';
+import { toggleInspiration } from '../../../shared/characters/sheetInspiration';
 import { levelAndClass } from '../../../shared/characters/sheetProfile';
 import type { SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
@@ -29,7 +30,7 @@ export function PinnedBlock({
   const numbers = vitals(sheet);
   return (
     <View style={styles.block}>
-      <NameLine sheet={sheet} />
+      <NameLine sheet={sheet} store={store} />
       {numbers.hp > 0 && <HpStat numbers={numbers} store={store} flow={flow} open={openHp} />}
       {numbers.hp === 0 && <DeathSaves sheet={sheet} store={store} flow={flow} heal={openHp} />}
       <StatRow numbers={numbers} rollInitiative={flow.initiative} />
@@ -37,9 +38,13 @@ export function PinnedBlock({
   );
 }
 
-function NameLine({ sheet }: { sheet: SheetData }) {
+function NameLine({ sheet, store }: { sheet: SheetData; store: SheetStore }) {
   const { palette, t, translate } = useAppearance();
   const { image, inspiration, name } = sheet.character;
+
+  let sparkle = palette.muted;
+  if (inspiration) sparkle = palette.onSelected;
+
   return (
     <View style={styles.nameLine}>
       {image?.src && (
@@ -61,13 +66,20 @@ function NameLine({ sheet }: { sheet: SheetData }) {
           {levelAndClass(sheet, translate)}
         </Text>
       </View>
-      {inspiration && (
-        <Text
-          style={[styles.badge, { backgroundColor: palette.selected, color: palette.onSelected }]}
-        >
-          {t('sheet.inspired')}
-        </Text>
-      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('sheet.heroicInspiration')}
+        accessibilityState={{ selected: inspiration }}
+        hitSlop={4}
+        style={[
+          styles.inspiration,
+          { borderColor: palette.line },
+          inspiration && { backgroundColor: palette.selected, borderColor: palette.selected },
+        ]}
+        onPress={() => store.update(toggleInspiration)}
+      >
+        <Icon name="auto_awesome" color={sparkle} size={22} />
+      </Pressable>
     </View>
   );
 }
@@ -237,6 +249,14 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   portrait: { width: 32, height: 32, borderRadius: 16, borderWidth: 1 },
+  inspiration: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   who: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   name: { flexShrink: 1, fontSize: 16, fontWeight: '500' },
   classes: { flexShrink: 1, fontSize: 14 },
