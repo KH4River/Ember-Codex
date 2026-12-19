@@ -155,6 +155,12 @@ stay on the sheet, and the sheet's row for the expanding feature says which one
 it expands. Unlike `replaces`, the target may be gained at any level, and a
 class, species or background feature may not carry `expands`.
 
+A feat's `featurePrereqs` are held to: a feat whose group is not met by the
+class and subclass features the character has at that level is not offered in a
+grant slot, quick build and level up, and creation reports a saved feat whose
+group is no longer met. A feat that only a subclass may take, such as an extra
+Fighting Style option, names that subclass's feature there.
+
 ### Subclasses for a class another pack declares
 
 A pack that adds subclasses to a class it does not own — the 2024 classes the

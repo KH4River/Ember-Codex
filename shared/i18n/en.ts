@@ -817,6 +817,7 @@ export const EN = {
   'problem.grant.masteryWeapon':
     'choose a mastery weapon for class "{class}" instead of "{item}"',
   'problem.grant.installFeat': 'install feat "{feat}" or choose another',
+  'problem.grant.needsFeature': 'feat "{feat}" needs the feature "{feature}", or choose another',
   'problem.grant.raiseAbility':
     'raise {ability} to {min} for feat "{feat}", or choose another (currently {score})',
   'quick.background.none': 'No background is installed; choose one before saving.',

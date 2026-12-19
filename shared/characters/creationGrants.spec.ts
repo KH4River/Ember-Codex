@@ -7,6 +7,7 @@ import {
   ASI_CHOICE,
   asiFeatRef,
   grantRows,
+  kindFeats,
   openGrantCount,
   pickAsiAbility,
   pickAsiChoice,
@@ -123,5 +124,37 @@ describe('asiAbilityLabel', () => {
     const rows = [slot, { ...slot, pick: {}, isAsi: true }, { ...slot, pick: {} }];
 
     expect(openGrantCount(rows as unknown as Parameters<typeof openGrantCount>[0])).toBe(2);
+  });
+});
+
+describe('a feat that needs a feature', () => {
+  const style = { ...classChoice, features: [], grantSlots: [{ level: 2, kind: 'fighting_style', opens: 1 }] } as unknown as ClassChoice;
+  const hunter = {
+    features: [{ ref: 'pack/hunter-style', name: 'Fighting Style', level: 2 }],
+  } as unknown as SubclassChoice;
+  const void_ = {
+    ref: 'pack/void-warrior',
+    name: 'Void Warrior',
+    category: 'fighting_style',
+    featurePrereqs: [{ choose: 1, from: [{ ref: 'pack/hunter-style', name: 'Fighting Style' }] }],
+  };
+  const archery = { ref: 'pack/archery', name: 'Archery', category: 'fighting_style' };
+  const styleInputs = (subclass: SubclassChoice | undefined, level: number): GrantInputs => ({
+    ...inputs,
+    classChoice: style,
+    subclass,
+    level,
+    options: { feats: [void_, archery], spells: [], weapons: [] } as unknown as GrantInputs['options'],
+  });
+
+  it('offers it to a character who has the feature', () => {
+    const refs = kindFeats(styleInputs(hunter, 2), 'fighting_style').map((feat) => feat.ref);
+
+    expect(refs).toEqual(['pack/void-warrior', 'pack/archery']);
+  });
+
+  it('leaves it out without the subclass or before the feature is reached', () => {
+    expect(kindFeats(styleInputs(undefined, 2), 'fighting_style').map((feat) => feat.ref)).toEqual(['pack/archery']);
+    expect(kindFeats(styleInputs(hunter, 1), 'fighting_style').map((feat) => feat.ref)).toEqual(['pack/archery']);
   });
 });

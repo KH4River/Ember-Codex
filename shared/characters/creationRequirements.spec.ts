@@ -82,3 +82,44 @@ describe('missingRequirements', () => {
     expect(missingRequirements(strict, en)).toContain(kitLine);
   });
 });
+
+describe('a saved feat that needs a feature', () => {
+  const gate = { ref: 'test/hunter-style', name: 'Hunter Style', level: 2 };
+  const hunter = { ...champion, unlockLevel: 1, features: [gate] };
+  const ranger = {
+    ...fighter,
+    subclasses: [hunter],
+    grantSlots: [{ level: 2, kind: 'fighting_style', opens: 1 }],
+  } as unknown as ClassChoice;
+  const voidWarrior = {
+    ref: 'test/void-warrior',
+    name: 'Void Warrior',
+    category: 'fighting_style',
+    prerequisites: [],
+    featurePrereqs: [{ choose: 1, from: [{ ref: gate.ref, name: gate.name }] }],
+  };
+  const withSubclass = (subclass: string | null) =>
+    sheet({
+      classes: [ranger],
+      classOptions: {
+        [fighter.ref]: { feats: [voidWarrior], spells: [], weapons: [] },
+      } as unknown as CreationSheet['classOptions'],
+      character: {
+        ...emptyCharacter('u'),
+        classes: [{ class: fighter.ref, level: 2, subclass }],
+        grantPicks: [
+          { class: fighter.ref, level: 2, kind: 'fighting_style', pickNo: 1, feat: voidWarrior.ref, item: null },
+        ],
+      },
+    });
+  const line = 'feat "test/void-warrior" needs the feature "Hunter Style", or choose another';
+
+  it('is reported once the subclass that gave the feature is gone', () => {
+    expect(missingRequirements(withSubclass(null), en)).toContain(line);
+  });
+
+  it('is accepted while the character has the feature', () => {
+    expect(missingRequirements(withSubclass(hunter.ref), en)).not.toContain(line);
+  });
+});
+

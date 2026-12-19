@@ -14,7 +14,7 @@ import {
   type SubclassChoice,
 } from '../models/Character';
 import { ABILITY_SCORE_MAX } from './abilityScores';
-import { visibleClassFeatures } from './creationReplacement';
+import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { abilityModifier, effectiveAbilityScore } from './derive';
 import {
   syncFeatureChoices,
@@ -158,7 +158,8 @@ export function planLevelUp(
   const featurePlan = visibleClassFeatures(classChoice, subclass, toLevel);
   const oldSpellPlan = buildSpellPlan(classChoice, fromLevel, subclass ?? undefined);
   const newSpellPlan = buildSpellPlan(classChoice, toLevel, subclass ?? undefined);
-  const featPools = featPoolsFor(grantSlots, classOptions, character);
+  const held = featureRefsReached(featurePlan, toLevel);
+  const featPools = featPoolsFor(grantSlots, classOptions, character, held);
 
   return {
     classRef: classChoice.ref,
@@ -243,11 +244,12 @@ function featPoolsFor(
   slots: readonly ExpectedGrantSlot[],
   options: ClassOptions,
   character: Character,
+  held: ReadonlySet<Ref>,
 ): Record<string, FeatChoice[]> {
   const pools: Record<string, FeatChoice[]> = {};
   for (const slot of slots) {
     if (slot.kind in pools) continue;
-    pools[slot.kind] = eligibleFeats(options, slot.kind, character);
+    pools[slot.kind] = eligibleFeats(options, slot.kind, character, held);
   }
   return pools;
 }
@@ -314,12 +316,13 @@ function featureRefs(features: readonly FeatureDetail[]): Set<Ref> {
 }
 
 /** Creation's `legalFeats` is private to the quick builder, so the level-up
- *  repeats its filters: category, unmet ability gate, already taken. A feat a
+ *  repeats its filters: category, unmet ability gate, unmet feature, already taken. A feat a
  *  level cannot legally take is not offered. */
 function eligibleFeats(
   options: ClassOptions,
   kind: string,
   character: Character,
+  held: ReadonlySet<Ref>,
 ): FeatChoice[] {
   const categories = featCategoriesFor(kind);
   if (categories.length === 0) return [];
@@ -333,6 +336,7 @@ function eligibleFeats(
     (feat) =>
       categories.includes(feat.category) &&
       !taken.has(feat.ref) &&
+      featNeedsMet(feat, held) &&
       feat.prerequisites.every(
         (prereq) => (scores[prereq.ability] ?? 10) >= prereq.minScore,
       ),
@@ -570,7 +574,7 @@ function contentCanFill(
   character: Character,
 ): boolean {
   if (slot.kind === 'weapon_mastery') return plan.options.weapons.length > 0;
-  return eligibleFeats(plan.options, slot.kind, character).length > 0;
+  return (plan.featPools[slot.kind] ?? []).length > 0;
 }
 
 function asiRows(

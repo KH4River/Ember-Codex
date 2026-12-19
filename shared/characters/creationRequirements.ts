@@ -6,6 +6,7 @@ import {
   type CharacterClass,
 } from '../models/Character';
 import { abilityScoreProblems } from './abilityScores';
+import { featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import {
   classChoiceFor,
   featureScopes,
@@ -61,13 +62,41 @@ export function proficiencyFindings(sheet: CreationSheet, t: Translate): string[
 
 export function grantProblems(sheet: CreationSheet, t: Translate): string[] {
   const { character } = sheet;
-  return grantPlanProblems(
-    buildGrantPlan(character.classes, sheet.classes),
-    character.grantPicks,
-    character.asiBonuses,
-    true,
-    t
-  );
+  return [
+    ...grantPlanProblems(
+      buildGrantPlan(character.classes, sheet.classes),
+      character.grantPicks,
+      character.asiBonuses,
+      true,
+      t
+    ),
+    ...featNeedProblems(sheet, t),
+  ];
+}
+
+/** A saved feat whose feature the character no longer has, for example after
+ *  the subclass that gave it was changed. */
+function featNeedProblems(sheet: CreationSheet, t: Translate): string[] {
+  const problems: string[] = [];
+  for (const pick of sheet.character.grantPicks) {
+    if (pick.feat === null) continue;
+    const entry = sheet.character.classes.find((candidate) => candidate.class === pick.class);
+    const choice = classChoiceFor(sheet, pick.class);
+    const feat = sheet.classOptions[pick.class]?.feats.find((candidate) => candidate.ref === pick.feat);
+    if (entry === undefined || choice === undefined || feat === undefined) continue;
+    const features = visibleClassFeatures(choice, subclassChoiceFor(sheet, entry) ?? null, pick.level);
+    const held = featureRefsReached(features, pick.level);
+    for (const group of feat.featurePrereqs ?? []) {
+      if (group.from.filter((feature) => held.has(feature.ref)).length >= group.choose) continue;
+      problems.push(
+        t({
+          key: 'problem.grant.needsFeature',
+          values: { feat: feat.ref, feature: group.from.map((feature) => feature.name).join(' / ') },
+        }),
+      );
+    }
+  }
+  return problems;
 }
 
 export function multiclassProblems(sheet: CreationSheet, t: Translate): string[] {

@@ -817,6 +817,7 @@ export const ES = {
   'problem.grant.masteryWeapon':
     'elegir un arma de maestría para la clase "{class}" en lugar de "{item}"',
   'problem.grant.installFeat': 'instalar la dote "{feat}" o elegir otra',
+  'problem.grant.needsFeature': 'la dote "{feat}" necesita el rasgo "{feature}", o elige otra',
   'problem.grant.raiseAbility':
     'subir {ability} a {min} para la dote "{feat}", o elegir otra (ahora {score})',
   'quick.background.none': 'No hay trasfondo instalado; elige uno antes de guardar.',

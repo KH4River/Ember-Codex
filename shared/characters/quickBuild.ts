@@ -35,7 +35,7 @@ import {
   derivedHpMaxForClasses,
   effectiveAbilityScoreFor,
 } from './derive';
-import { visibleClassFeatures } from './creationReplacement';
+import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { emptyCharacter } from './emptyCharacter';
 
 type Translate = (message: MessageRef) => string;
@@ -354,7 +354,7 @@ function chooseGrants(
   options: ClassOptions,
   scores: Readonly<Record<AbilityCode, number>>,
   priority: readonly AbilityCode[],
-  features: readonly { name: string; level: number | null }[],
+  features: readonly FeatureDetail[],
   random?: RandomSource,
   t: Translate = defaultTranslate,
 ): GrantChoices {
@@ -365,6 +365,7 @@ function chooseGrants(
   const usedWeapons = new Set<Ref>();
 
   for (const slot of plan) {
+    const held = featureRefsReached(features, slot.level);
     if (slot.kind === 'weapon_mastery') {
       const weapon = pick(
         options.weapons.filter((entry) => !usedWeapons.has(entry.ref)),
@@ -385,7 +386,7 @@ function chooseGrants(
     if (slot.kind === 'asi_or_feat') {
       const ownFeats = featureFeatRefs(features, slot.level, options.feats);
       const feat = pick(
-        legalFeats(options, slot, scores, usedFeats).filter(
+        legalFeats(options, slot, scores, usedFeats, held).filter(
           (entry) => !ownFeats.has(entry.ref),
         ),
         random,
@@ -414,7 +415,7 @@ function chooseGrants(
       continue;
     }
 
-    const feat = pick(legalFeats(options, slot, scores, usedFeats), random);
+    const feat = pick(legalFeats(options, slot, scores, usedFeats, held), random);
     if (feat === undefined) {
       notes.push(
         t({
@@ -439,12 +440,14 @@ function legalFeats(
   slot: ExpectedGrantSlot,
   scores: Readonly<Record<AbilityCode, number>>,
   usedFeats: ReadonlySet<Ref>,
+  held: ReadonlySet<Ref>,
 ): FeatChoice[] {
   const categories = featCategoriesFor(slot.kind);
   return options.feats.filter(
     (feat) =>
       categories.includes(feat.category) &&
       !usedFeats.has(feat.ref) &&
+      featNeedsMet(feat, held) &&
       feat.prerequisites.every(
         (prereq) => (scores[prereq.ability] ?? 10) >= prereq.minScore,
       ),

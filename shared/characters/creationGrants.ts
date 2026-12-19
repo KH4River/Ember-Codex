@@ -8,7 +8,12 @@ import {
   type SubclassChoice,
 } from '../models/Character';
 import type { AbilityCode } from '../models/ContentPack';
-import { classFeaturesKept, visibleClassFeatures } from './creationReplacement';
+import {
+  classFeaturesKept,
+  featNeedsMet,
+  featureRefsReached,
+  visibleClassFeatures,
+} from './creationReplacement';
 import type { Translate } from './creationSources';
 import {
   buildGrantPlan,
@@ -97,8 +102,10 @@ export function kindFeats(inputs: GrantInputs, kind: string): FeatChoice[] {
   const categories = featCategoriesFor(kind);
   if (categories.length === 0) return [];
   const own = featureFeats(inputs);
+  const held = featureRefsReached(visibleClassFeatures(inputs.classChoice, inputs.subclass ?? null, inputs.level), inputs.level);
   return inputs.options.feats.filter(
-    (feat) => categories.includes(feat.category) && !own.has(feat.ref)
+    (feat) =>
+      categories.includes(feat.category) && !own.has(feat.ref) && featNeedsMet(feat, held),
   );
 }
 
