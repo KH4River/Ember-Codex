@@ -57,6 +57,20 @@ export function featureInfo(sheet: SheetData, feature: SheetFeatureContent): She
   return { name: feature.name, body: feature.description ?? '', sections };
 }
 
+/** The row's second line: the feature it widens, then its chosen options. */
+export function featureDetailLine(
+  sheet: SheetData,
+  feature: SheetFeatureContent,
+  t: Translate,
+): string {
+  const widened = feature.expands;
+  let expansion = '';
+  if (widened !== undefined) {
+    expansion = t({ key: 'sheet.expands', values: { name: widened.name } });
+  }
+  return join(expansion, chosenOptionNames(sheet, feature));
+}
+
 /** The chosen options and Metamagics, for the row scanned before expanding. */
 export function chosenOptionNames(sheet: SheetData, feature: SheetFeatureContent): string {
   const names = chosenOptions(sheet, feature)?.map((option) => option.name) ?? [];

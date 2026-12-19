@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { featureSections } from '../../../shared/characters/sheetFeatureSections';
 import {
-  chosenOptionNames,
+  featureDetailLine,
   featureInfo,
   type SheetInfo,
 } from '../../../shared/characters/sheetInfo';
@@ -50,7 +50,7 @@ export function FeaturesView({
             <Line
               key={feature.ref}
               name={feature.name}
-              detail={chosenOptionNames(sheet, feature)}
+              detail={featureDetailLine(sheet, feature, translate)}
               value={levelBadge(feature.level, t)}
               press={() => showInfo(featureInfo(sheet, feature))}
             >

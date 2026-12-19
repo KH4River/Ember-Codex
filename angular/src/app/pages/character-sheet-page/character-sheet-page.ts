@@ -100,8 +100,8 @@ import {
   trainingRows,
 } from '@/characters/sheetProfile';
 import {
-  chosenOptionNames,
   conditionInfo,
+  featureDetailLine,
   featureInfo,
   spellInfo,
   textInfo,
@@ -516,7 +516,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   chosenOptionNames(feature: SheetFeatureContent): string {
     const sheet = this.sheet();
     if (sheet === null) return '';
-    return chosenOptionNames(sheet, feature);
+    return featureDetailLine(sheet, feature, this.t);
   }
 
   /** The rows the Features tab actually lists, after nesting chosen options. */

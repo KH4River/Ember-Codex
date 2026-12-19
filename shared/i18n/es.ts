@@ -501,6 +501,7 @@ export const ES = {
   'sheet.experience': 'Experiencia',
   'sheet.experienceValue': '{xp} PX',
   'sheet.level': 'Nivel {level}',
+  'sheet.expands': 'Amplía {name}',
   'sheet.speedFeet': '{value} pies',
   'sheet.ac': 'CA',
   'sheet.armourClass': 'Clase de armadura',

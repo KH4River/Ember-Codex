@@ -2,7 +2,7 @@ import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { SheetData } from '../models/Sheet';
 import { feature, sheetWith, spell } from '../testing/sheet-fixture';
-import { chosenOptionNames, conditionInfo, featureInfo, featureText, spellInfo, textInfo } from './sheetInfo';
+import { chosenOptionNames, conditionInfo, featureDetailLine, featureInfo, featureText, spellInfo, textInfo } from './sheetInfo';
 
 const t = (message: MessageRef): string => translate(EN, message);
 
@@ -85,5 +85,12 @@ describe('featureText', () => {
   it('lists the chosen options and Metamagics', () => {
     expect(chosenOptionNames(picked(), style)).toBe('Careful · Distant');
     expect(chosenOptionNames(sheetWith(), style)).toBe('');
+  });
+
+  it('says which feature a feature expands before its chosen options', () => {
+    const widening = { ...style, expands: { ref: 'srd/style', name: 'Fighting Style' } };
+
+    expect(featureDetailLine(picked(), widening, t)).toBe('Expands Fighting Style · Careful · Distant');
+    expect(featureDetailLine(picked(), style, t)).toBe('Careful · Distant');
   });
 });

@@ -500,6 +500,7 @@ export const EN = {
   'sheet.experience': 'Experience',
   'sheet.experienceValue': '{xp} XP',
   'sheet.level': 'Level {level}',
+  'sheet.expands': 'Expands {name}',
   'sheet.speedFeet': '{value} ft',
   'sheet.ac': 'AC',
   'sheet.armourClass': 'Armor class',
