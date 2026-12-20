@@ -246,6 +246,7 @@ feature to own it.
 | `ritualOnly` | A `spell` choice offers ritual spells only |
 | `resources` | Pools of limited uses the feat grants, with the shape a feature's resource has. The pool shows on the sheet of a character who holds the feat, and its table reads the character level |
 | `freeSpells` | `{ "spell", "interval", "resource" }`, as on a feature: a fixed spell the feat casts without a slot. Only a character who holds the feat sees it |
+| `grantedSpells` | Spell references the character always has prepared while holding the feat; they do not count against the prepared total |
 
 ```json
 {

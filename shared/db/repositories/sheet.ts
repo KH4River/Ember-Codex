@@ -1830,7 +1830,46 @@ async function readSheetSpells(
       ),
     );
   }
+  for (const spellRef of await readFeatGrantedSpells(port, ownedFeatRefs(character))) {
+    if (shown.has(spellRef)) continue;
+    const row = byRef.get(spellRef);
+    if (row === undefined) continue;
+    shown.add(spellRef);
+    spells.push(
+      spellContent(
+        row,
+        null,
+        { prepared: false, inSpellbook: false, granted: true },
+        rolls.get(row.id) ?? NO_ROLLS,
+      ),
+    );
+  }
   return spells;
+}
+
+/** The spells the feats the character holds say are always prepared. */
+async function readFeatGrantedSpells(
+  port: DatabasePort,
+  heldFeats: ReadonlySet<Ref>,
+): Promise<Ref[]> {
+  const rows = await port.all<{
+    feat_source: string | null;
+    feat_slug: string;
+    spell_source: string | null;
+    spell_slug: string;
+  }>(
+    `SELECT fs.slug AS feat_source, f.slug AS feat_slug,
+            ss.slug AS spell_source, s.slug AS spell_slug
+       FROM feat_granted_spell fgs
+       JOIN feat f ON f.id = fgs.feat_id
+       LEFT JOIN source fs ON fs.id = f.source_id
+       JOIN spell s ON s.id = fgs.spell_id
+       LEFT JOIN source ss ON ss.id = s.source_id
+      ORDER BY fs.slug, f.slug, ss.slug, s.slug`,
+  );
+  return rows
+    .filter((row) => heldFeats.has(reference(row.feat_source, row.feat_slug)))
+    .map((row) => reference(row.spell_source, row.spell_slug));
 }
 
 function spellContent(

@@ -510,6 +510,8 @@ export interface PackFeat {
   resources?: PackResource[];
   /** Fixed spells the feat casts without a slot at a rest boundary. */
   freeSpells?: PackFreeSpell[];
+  /** Spells the character always has prepared while the feat is held. */
+  grantedSpells?: Ref[];
 }
 
 /** One group is one prerequisite: `choose` of `from` must be present. */

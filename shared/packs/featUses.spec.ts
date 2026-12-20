@@ -38,6 +38,7 @@ const scribePack: PackFile = {
         },
       ],
       freeSpells: [{ spell: 'srd-lite/fireball', interval: 'long_rest', resource: 'scribe-cast' }],
+      grantedSpells: ['srd-lite/fireball'],
     },
   ],
 };
@@ -104,5 +105,26 @@ describe('a feat that limits its uses', () => {
     expect(exported.feats[0].freeSpells).toEqual([
       { spell: 'srd-lite/fireball', interval: 'long_rest', resource: 'scribe-cast' },
     ]);
+    expect(exported.feats[0].grantedSpells).toEqual(['srd-lite/fireball']);
+  });
+
+  it('keeps the spell it grants on the sheet of a character who holds it', async () => {
+    const character = withFeat(true);
+    await saveCharacter(port, character);
+
+    const sheet = await loadSheet(port, character.uuid);
+
+    expect(sheet?.spells).toContainEqual(
+      expect.objectContaining({ ref: 'srd-lite/fireball', granted: true }),
+    );
+  });
+
+  it('keeps the spell off the sheet of a character who does not', async () => {
+    const character = withFeat(false);
+    await saveCharacter(port, character);
+
+    const sheet = await loadSheet(port, character.uuid);
+
+    expect(sheet?.spells.map((entry) => entry.ref)).not.toContain('srd-lite/fireball');
   });
 });

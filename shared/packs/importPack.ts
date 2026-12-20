@@ -1467,6 +1467,24 @@ async function writeFeatureFreeCastResource(
   }
   for (const feat of file.feats ?? []) {
     await writeFeatFreeSpells(port, sourceId, ids, feat);
+    await writeFeatGrantedSpells(port, sourceId, ids, feat);
+  }
+}
+
+async function writeFeatGrantedSpells(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  feat: PackFeat,
+): Promise<void> {
+  const featId = ids.feats.get(feat.key)!;
+  await port.run('DELETE FROM feat_granted_spell WHERE feat_id = ?', [featId]);
+  for (const spellRef of feat.grantedSpells ?? []) {
+    const spellId = await requiredReference(port, 'spell', spellRef, sourceId);
+    await port.run('INSERT INTO feat_granted_spell (feat_id, spell_id) VALUES (?, ?)', [
+      featId,
+      spellId,
+    ]);
   }
 }
 

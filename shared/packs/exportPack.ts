@@ -736,6 +736,19 @@ async function featFreeSpells(pack: Pack, featId: number): Promise<PackFreeSpell
   return freeSpells(pack, rows);
 }
 
+async function featGrantedSpells(pack: Pack, featId: number): Promise<string[]> {
+  const rows = await pack.port.all<{ slug: string; owner: string | null }>(
+    `SELECT sp.slug, o.slug AS owner
+       FROM feat_granted_spell fgs
+       JOIN spell sp ON sp.id = fgs.spell_id
+       LEFT JOIN source o ON o.id = sp.source_id
+      WHERE fgs.feat_id = ?
+      ORDER BY sp.slug`,
+    [featId],
+  );
+  return rows.map((row) => reference(pack, row));
+}
+
 function freeSpells(pack: Pack, rows: readonly FreeSpellRow[]): PackFreeSpell[] {
   return rows.map((row) => ({
     spell: reference(pack, { slug: row.slug, owner: row.owner }),
@@ -1593,6 +1606,7 @@ async function feats(pack: Pack): Promise<PackFeat[]> {
       choices: orAbsent(await featChoices(pack, row.id)),
       resources: orAbsent(await resources(pack, 'feat_id', row.id)),
       freeSpells: orAbsent(await featFreeSpells(pack, row.id)),
+      grantedSpells: orAbsent(await featGrantedSpells(pack, row.id)),
     });
   }
   return result;

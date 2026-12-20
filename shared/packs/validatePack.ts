@@ -776,6 +776,7 @@ function collectFeat(references: ReferenceCollector, feat: PackFeat, index: numb
     collectEffect(references, effect, heldBy, `${atPath}.effects[${effectIndex}]`);
   }
   collectResources(references, feat.resources, heldBy, atPath);
+  references.addPackReferences('spell', feat.grantedSpells, heldBy, `${atPath}.grantedSpells`);
   for (const [groupIndex, group] of (feat.featurePrereqs ?? []).entries()) {
     references.addPackReferences(
       'feature',

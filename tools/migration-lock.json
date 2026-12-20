@@ -73,5 +73,6 @@
   "072_choice_spell_class.sql": "a00d614d2f4c49854700fa52cb7729672d787d5b31c5ee249721d07664452a66",
   "073_recovery_from_level.sql": "cc1aaa5aeefe4efa9cf4fe3a0424d8eac1a38959aaba4db71c769b936d98fa46",
   "074_feat_uses.sql": "bc9ce42379720bfd7aded1c55ab26fff8fa80abc8f14af8372f37e9233b9a84e",
-  "075_rest_dice.sql": "aa5fb5bbe5a250e3d6f0975d2e0e2fd8e07e52139170b8560dd8c5bed6600820"
+  "075_rest_dice.sql": "aa5fb5bbe5a250e3d6f0975d2e0e2fd8e07e52139170b8560dd8c5bed6600820",
+  "076_feat_granted_spell.sql": "1b6d7a92e21d0e77e34c4b4787248674551f74cf754504b26d8ae935e16b47b6"
 }

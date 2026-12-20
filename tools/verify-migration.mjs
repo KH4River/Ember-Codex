@@ -827,6 +827,13 @@ expect('a character keeps the rests a spent use waits for',
   q(`SELECT rests_left FROM character_resource WHERE character_id = ? AND resource_id = ?`, pc, lethargy).rests_left, 2);
 expectFail('the rests left cannot be negative', () =>
   db.prepare('UPDATE character_resource SET rests_left = -1 WHERE resource_id = ?').run(lethargy));
+// 076 lets a feat grant a spell the character always has prepared.
+ins(`INSERT INTO feat_granted_spell (feat_id, spell_id) VALUES (?, ?)`, alert, prest);
+expect('a feat grants a spell',
+  q(`SELECT spell_id FROM feat_granted_spell WHERE feat_id = ?`, alert).spell_id, prest);
+expectFail('a feat grants a spell only once', () =>
+  ins(`INSERT INTO feat_granted_spell (feat_id, spell_id) VALUES (?, ?)`, alert, prest));
+
 ins(`INSERT INTO feature (source_id, slug, name, description, variant_id) VALUES (?, 'speak-with-small-beasts', 'Speak With Small Beasts', 'x', ?)`, src, highElf);
 const lineageFeat = idOf('feature', 'speak-with-small-beasts');
 ins(`INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable) VALUES (?, ?, NULL, 0)`, lineageFeat, swa);
