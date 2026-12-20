@@ -279,3 +279,64 @@ export function addFeatureUses(pack, locale = 'en') {
     for (const subclass of entry.subclasses ?? []) (subclass.features ?? []).forEach(fill);
   }
 }
+
+const PROFICIENCY = [{ kind: 'proficiency_bonus' }];
+const ONE = [{ kind: 'constant', amount: 1 }];
+
+/** The species features that limit uses, with how many and when they return. */
+const SPECIES_POOLS = {
+  'dragonborn-draconic-flight': { max: ONE, recovery: [{ event: 'long_rest' }] },
+  'dwarf-stonecunning': { max: PROFICIENCY, recovery: [{ event: 'long_rest' }] },
+  'goliath-giant-ancestry': { max: PROFICIENCY, recovery: [{ event: 'long_rest' }] },
+  'goliath-large-form': { max: ONE, recovery: [{ event: 'long_rest' }] },
+  'orc-adrenaline-rush': {
+    max: PROFICIENCY,
+    recovery: [{ event: 'short_rest' }, { event: 'long_rest' }],
+  },
+  'orc-relentless-endurance': { max: ONE, recovery: [{ event: 'long_rest' }] },
+};
+
+const BREATH_WEAPON = /-draconic-breath-weapon-/;
+const FOREST_GNOME = /-forest-gnome-gnomish-lineage-forest-gnome$/;
+const LINEAGE_SPELL = /-lineage-spell-(.+)$/;
+
+/** A pool named for the feature that owns it, so each variant has its own. */
+function featurePool(feature, pool) {
+  return { key: feature.key, name: feature.name, ...pool };
+}
+
+function speciesPool(feature) {
+  const own = SPECIES_POOLS[feature.key];
+  if (own !== undefined) return own;
+  if (BREATH_WEAPON.test(feature.key) || FOREST_GNOME.test(feature.key)) {
+    return { max: PROFICIENCY, recovery: [{ event: 'long_rest' }] };
+  }
+  if (LINEAGE_SPELL.test(feature.key) && (feature.level ?? 1) > 1) {
+    return { max: ONE, recovery: [{ event: 'long_rest' }] };
+  }
+  return undefined;
+}
+
+/** The spell a lineage feature casts without a slot, once it limits uses. */
+function freeCastOf(feature) {
+  const lineage = LINEAGE_SPELL.exec(feature.key);
+  if (lineage !== null) return lineage[1];
+  if (FOREST_GNOME.test(feature.key)) return 'speak-with-animals';
+  return undefined;
+}
+
+/** Adds each species feature's pool, and the free cast of a lineage spell. */
+export function addSpeciesUses(pack) {
+  const fill = (feature) => {
+    const pool = speciesPool(feature);
+    if (pool === undefined || (feature.resources ?? []).length > 0) return;
+    feature.resources = [featurePool(feature, pool)];
+    const spell = freeCastOf(feature);
+    if (spell === undefined) return;
+    feature.freeSpells = [{ spell, interval: 'long_rest', resource: feature.key }];
+  };
+  for (const species of pack.species ?? []) {
+    (species.features ?? []).forEach(fill);
+    for (const variant of species.variants ?? []) (variant.features ?? []).forEach(fill);
+  }
+}

@@ -136,6 +136,24 @@ describe('generated SRD pack', () => {
     expect(pactRestore).toEqual([{ pool: 'pact' }]);
   });
 
+  it('stores the limited uses of the species features', async () => {
+    const breath = await port.all<{ slug: string }>(
+      `SELECT r.slug
+         FROM resource r
+         JOIN feature f ON f.id = r.feature_id
+        WHERE f.slug = 'draconic-ancestor-red-draconic-breath-weapon-fire'`,
+    );
+    const lineageCast = await port.all<{ interval: string }>(
+      `SELECT c.interval
+         FROM spell_free_cast c
+         JOIN feature f ON f.id = c.feature_id
+        WHERE f.slug = 'elven-lineage-drow-lineage-spell-faerie-fire'`,
+    );
+
+    expect(breath).toEqual([{ slug: 'draconic-ancestor-red-draconic-breath-weapon-fire' }]);
+    expect(lineageCast).toEqual([{ interval: 'long_rest' }]);
+  });
+
   it('does not invent a speed effect for a variant the API leaves alone', async () => {
     const rows = await port.all<{ speed_delta: number }>(
       `SELECT es.speed_delta

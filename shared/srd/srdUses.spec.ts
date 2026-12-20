@@ -56,30 +56,9 @@ const NOT_A_POOL = [
   'cleric-greater-divine-intervention',
   // Changes when Bardic Inspiration recovers; the pool carries the recovery.
   'bard-font-of-inspiration',
-];
-
-/** The features still to model, removed from this list as each one gets its
- *  resource. The test fails when the list and the pack disagree either way. */
-const STILL_TO_MODEL = [
-  'draconic-ancestor-black-draconic-breath-weapon-acid',
-  'draconic-ancestor-blue-draconic-breath-weapon-lightning',
-  'draconic-ancestor-brass-draconic-breath-weapon-fire',
-  'draconic-ancestor-bronze-draconic-breath-weapon-lightning',
-  'draconic-ancestor-copper-draconic-breath-weapon-acid',
-  'draconic-ancestor-gold-draconic-breath-weapon-fire',
-  'draconic-ancestor-green-draconic-breath-weapon-poison',
-  'draconic-ancestor-red-draconic-breath-weapon-fire',
-  'draconic-ancestor-silver-draconic-breath-weapon-cold',
-  'draconic-ancestor-white-draconic-breath-weapon-cold',
-  'dragonborn-draconic-flight',
-  'dwarf-stonecunning',
+  // The lineage's own features carry the free casts, one per variant.
   'elf-elven-lineage',
   'gnome-gnomish-lineage',
-  'gnomish-lineage-forest-gnome-gnomish-lineage-forest-gnome',
-  'goliath-giant-ancestry',
-  'goliath-large-form',
-  'orc-adrenaline-rush',
-  'orc-relentless-endurance',
   'tiefling-fiendish-legacy',
 ];
 
@@ -223,11 +202,100 @@ describe('the class and subclass uses', () => {
   });
 });
 
+const PROFICIENCY_USES = [{ kind: 'proficiency_bonus' }];
+
+describe('the species uses', () => {
+  const variantFeatures = (pack: Pack, speciesKey: string) =>
+    (pack.species.find((entry) => entry.key === speciesKey)?.variants ?? []).flatMap(
+      (variant) => variant.features ?? [],
+    );
+
+  it.each([
+    ['English', english],
+    ['Spanish', spanish],
+  ])('gives every Breath Weapon a Proficiency Bonus pool in the %s pack', (_name, pack) => {
+    const breath = variantFeatures(pack, 'dragonborn').filter((feature) =>
+      feature.key.includes('-draconic-breath-weapon-'),
+    );
+
+    expect(breath).toHaveLength(10);
+    for (const feature of breath) {
+      expect(feature.resources).toEqual([
+        expect.objectContaining({ max: PROFICIENCY_USES, recovery: [{ event: 'long_rest' }] }),
+      ]);
+    }
+  });
+
+  it.each([
+    ['dwarf-stonecunning', [{ event: 'long_rest' }]],
+    ['goliath-giant-ancestry', [{ event: 'long_rest' }]],
+    ['orc-adrenaline-rush', [{ event: 'short_rest' }, { event: 'long_rest' }]],
+  ])('counts %s by the Proficiency Bonus', (featureKey, recovery) => {
+    for (const pack of [english, spanish]) {
+      expect(featureNamed(pack, featureKey).resources).toEqual([
+        expect.objectContaining({ max: PROFICIENCY_USES, recovery }),
+      ]);
+    }
+  });
+
+  it.each(['dragonborn-draconic-flight', 'goliath-large-form', 'orc-relentless-endurance'])(
+    'allows %s once until a Long Rest',
+    (featureKey) => {
+      for (const pack of [english, spanish]) {
+        expect(featureNamed(pack, featureKey).resources).toEqual([
+          expect.objectContaining({
+            max: [{ kind: 'constant', amount: 1 }],
+            recovery: [{ event: 'long_rest' }],
+          }),
+        ]);
+      }
+    },
+  );
+
+  it('casts the Forest Gnome spell as often as the Proficiency Bonus', () => {
+    for (const pack of [english, spanish]) {
+      const feature = variantFeatures(pack, 'gnome').find((entry) =>
+        entry.key.endsWith('-forest-gnome-gnomish-lineage-forest-gnome'),
+      );
+
+      expect(feature?.freeSpells).toEqual([
+        expect.objectContaining({ spell: 'speak-with-animals', interval: 'long_rest' }),
+      ]);
+      expect(feature?.resources).toEqual([
+        expect.objectContaining({ max: PROFICIENCY_USES, recovery: [{ event: 'long_rest' }] }),
+      ]);
+    }
+  });
+
+  it.each([
+    ['elf', 'elven-lineage', 'faerie-fire'],
+    ['tiefling', 'fiendish-legacy', 'hellish-rebuke'],
+  ])('casts the level 3 spell of the %s lineage once without a slot', (species, _kind, spell) => {
+    for (const pack of [english, spanish]) {
+      const feature = variantFeatures(pack, species).find((entry) =>
+        entry.key.endsWith(`-lineage-spell-${spell}`),
+      );
+
+      expect(feature?.freeSpells).toEqual([
+        expect.objectContaining({ spell, interval: 'long_rest', resource: expect.any(String) }),
+      ]);
+    }
+  });
+
+  it('leaves the level 1 cantrips of a lineage unlimited', () => {
+    const cantrip = variantFeatures(english, 'elf').find((entry) =>
+      entry.key.endsWith('-lineage-spell-dancing-lights'),
+    );
+
+    expect(cantrip?.freeSpells).toBeUndefined();
+  });
+});
+
 describe('the SRD features that limit their uses', () => {
-  it('model every one, apart from the written exceptions and the list still to do', () => {
+  it('models every one, apart from the written exceptions', () => {
     const open = unmodelled(english).filter((key) => !NOT_A_POOL.includes(key));
 
-    expect(open).toEqual([...STILL_TO_MODEL].sort());
+    expect(open).toEqual([]);
   });
 
   it('keeps an exception only while its text still names uses', () => {
