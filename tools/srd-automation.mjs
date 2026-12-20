@@ -318,7 +318,31 @@ export function applySrdAutomation(pack, locale = 'en') {
     }
   }
 
+  addEquipmentThePackLeavesOut(pack);
   return pack;
+}
+
+const MUSICAL_INSTRUMENTS = [
+  'bagpipes', 'drum', 'dulcimer', 'flute', 'horn', 'lute', 'lyre', 'pan-flute', 'shawm', 'viol',
+];
+
+/** The API drops the instrument the Bard starts with and the tool or
+ *  instrument the Monk starts with, so the packages would hand out the gold
+ *  but not the item. The SRD names both, so the choice is added after the
+ *  daggers. A package that already carries a choice is left alone. */
+function addEquipmentThePackLeavesOut(pack) {
+  const artisan = (pack.tools ?? []).filter((tool) => tool.isArtisan).map((tool) => tool.key);
+  const pools = {
+    bard: MUSICAL_INSTRUMENTS,
+    monk: [...artisan, ...MUSICAL_INSTRUMENTS],
+  };
+  for (const [key, from] of Object.entries(pools)) {
+    const owner = (pack.classes ?? []).find((entry) => entry.key === key);
+    const entries = owner?.startingEquipment?.[0]?.entries;
+    if (!entries || entries.some((entry) => entry.choose !== undefined)) continue;
+    const daggers = entries.findIndex((entry) => entry.item === 'dagger');
+    entries.splice(daggers + 1, 0, { choose: 1, from });
+  }
 }
 
 function makeTables(s) {

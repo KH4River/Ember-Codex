@@ -50,6 +50,35 @@ describe('generated SRD spell effects', () => {
 
 /** The generated pack is content: every mechanic it authors must survive the
  *  importer, including a number the API publishes outside the prose. */
+describe('the SRD starting equipment the API leaves out', () => {
+  const instruments = ['bagpipes', 'drum', 'dulcimer', 'flute', 'horn', 'lute', 'lyre', 'viol'];
+  const choicesOf = (json: string, key: string): string[][] => {
+    const owner = JSON.parse(json).classes.find((entry: { key: string }) => entry.key === key);
+    return owner.startingEquipment[0].entries
+      .filter((entry: { choose?: number }) => entry.choose !== undefined)
+      .map((entry: { from: string[] }) => entry.from);
+  };
+
+  it.each([
+    ['English', SRD_PACK_JSON],
+    ['Spanish', SRD_PACK_ES_JSON],
+  ])('offers the Bard a musical instrument in the %s pack', (_name, json) => {
+    const [pool] = choicesOf(json, 'bard');
+
+    expect(pool).toEqual(expect.arrayContaining(instruments));
+    expect(pool).not.toContain('smiths-tools');
+  });
+
+  it.each([
+    ['English', SRD_PACK_JSON],
+    ['Spanish', SRD_PACK_ES_JSON],
+  ])('offers the Monk an artisan tool or an instrument in the %s pack', (_name, json) => {
+    const [pool] = choicesOf(json, 'monk');
+
+    expect(pool).toEqual(expect.arrayContaining([...instruments, 'smiths-tools']));
+  });
+});
+
 describe('generated SRD pack', () => {
   let port: NodeSqlitePort;
 
