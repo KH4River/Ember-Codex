@@ -222,16 +222,18 @@ function problemsFor(
   return problems;
 }
 
-/** A loose choice does not count what a feature owns against its limit, since
- *  its pool is wide enough to hold those too. */
+/** A skill a feature owns may sit inside the class pool too, and then it may
+ *  or may not be one of the class picks. The picks are right when the pool
+ *  holds enough of them and the ones no feature owns do not exceed the limit.
+ *  A loose choice only asks for its smaller floor. */
 function countIsWrong(
   inPool: readonly string[],
   owned: ReadonlySet<string>,
   choice: ProficiencyChoice,
 ): boolean {
-  if (choice.atLeast === undefined) return inPool.length !== choice.choose;
   const paid = inPool.filter((ref) => !owned.has(ref));
-  return inPool.length < choice.atLeast || paid.length > choice.choose;
+  const floor = choice.atLeast ?? choice.choose;
+  return inPool.length < floor || paid.length > choice.choose;
 }
 
 function choicesWord(count: number, t: Translate): string {

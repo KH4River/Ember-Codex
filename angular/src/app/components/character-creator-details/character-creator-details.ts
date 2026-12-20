@@ -78,12 +78,12 @@ export class CharacterCreatorDetails {
   }
 
   toggleSkill(ref: string, checked: boolean): void {
-    const next = toggleSkill(this.plan(), this.skills(), ref, checked);
+    const next = toggleSkill(this.plan(), this.skills(), ref, checked, this.ownedSkills());
     if (next !== null) this.skillsChanged.emit(next);
   }
 
   toggleTool(ref: string, checked: boolean): void {
-    const next = toggleTool(this.plan(), this.tools(), ref, checked);
+    const next = toggleTool(this.plan(), this.tools(), ref, checked, this.ownedTools());
     if (next !== null) this.toolsChanged.emit(next);
   }
 

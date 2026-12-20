@@ -31,16 +31,17 @@ export function Proficiencies({ store, state }: StepProps) {
   const { t, translate } = useAppearance();
   const { plan, skills, tools } = proficiencyGroups(state, translate);
   const { character } = state;
+  const owned = ownedProficiencies(state, character);
 
   function pressSkill(ref: string, checked: boolean) {
-    const next = toggleSkill(plan, character.skills, ref, checked);
+    const next = toggleSkill(plan, character.skills, ref, checked, owned.skills);
     if (next !== null) {
       store.edit(setDetails({ skills: next }));
     }
   }
 
   function pressTool(ref: string, checked: boolean) {
-    const next = toggleTool(plan, character.tools, ref, checked);
+    const next = toggleTool(plan, character.tools, ref, checked, owned.tools);
     if (next !== null) {
       store.edit(setDetails({ tools: next }));
     }

@@ -33,6 +33,26 @@ const skill = (ref: string, expertise = false): CharacterSkill => ({
 });
 
 describe('creationDetails', () => {
+  describe('a skill a feature owns that the class pool offers too', () => {
+    const wide: ProficiencyPlan = {
+      ...plan,
+      skillChoice: { choose: 1, from: [choice('pack/history'), choice('pack/nature'), choice('pack/stealth')] },
+    };
+    const held = [skill('pack/granted'), skill('pack/stealth')];
+
+    it('does not use up the class pick, so the player can still choose one', () => {
+      expect(toggleSkill(wide, held, 'pack/history', true, ['pack/stealth'])).not.toBeNull();
+      expect(toggleSkill(wide, held, 'pack/history', true)).toBeNull();
+    });
+
+    it('leaves the class pick open and the other rows enabled', () => {
+      const group = skillGroup(wide, held, ['pack/stealth'], [], t);
+
+      expect(group.choice?.actual).toBe(0);
+      expect(group.choice?.rows.find((row) => row.ref === 'pack/history')?.disabled).toBe(false);
+    });
+  });
+
   it('refuses a skill past the count and a removed grant', () => {
     const full = [skill('pack/granted'), skill('pack/history')];
 

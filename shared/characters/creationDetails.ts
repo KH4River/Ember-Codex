@@ -96,10 +96,11 @@ export function toggleSkill(
   plan: ProficiencyPlan,
   skills: readonly CharacterSkill[],
   ref: string,
-  checked: boolean
+  checked: boolean,
+  owned: readonly string[] = []
 ): CharacterSkill[] | null {
   const held = skills.map((entry) => entry.skill);
-  const refs = toggled(plan.grantedSkills, plan.skillChoice, held, ref, checked);
+  const refs = toggled(plan.grantedSkills, plan.skillChoice, held, owned, ref, checked);
   if (refs === null) return null;
   const expertise = new Set(skills.filter((entry) => entry.expertise).map((entry) => entry.skill));
   return refs.map((skill) => ({ skill, proficient: true, expertise: expertise.has(skill) }));
@@ -109,10 +110,11 @@ export function toggleTool(
   plan: ProficiencyPlan,
   tools: readonly CharacterTool[],
   ref: string,
-  checked: boolean
+  checked: boolean,
+  owned: readonly string[] = []
 ): CharacterTool[] | null {
   const held = tools.map((entry) => entry.tool);
-  const refs = toggled(plan.grantedTools, plan.toolChoice, held, ref, checked);
+  const refs = toggled(plan.grantedTools, plan.toolChoice, held, owned, ref, checked);
   if (refs === null) return null;
   return refs.map((tool) => ({ tool, proficient: true }));
 }
@@ -158,7 +160,7 @@ function group(
   const has = new Set(held);
   let counted: ProficiencyGroup['choice'] = null;
   if (choice !== null) {
-    const actual = chosenCount(choice, held);
+    const actual = chosenCount(choice, held, owned);
     counted = {
       choose: choice.choose,
       actual,
@@ -192,6 +194,7 @@ function toggled(
   granted: readonly ContentChoice[],
   choice: ProficiencyChoice | null,
   held: readonly string[],
+  owned: readonly string[],
   ref: string,
   checked: boolean
 ): string[] | null {
@@ -200,7 +203,7 @@ function toggled(
   if (isGrant && !checked) return null;
   if (!isGrant && checked) {
     if (choice === null || !choice.from.some((entry) => entry.ref === ref)) return null;
-    if (chosenCount(choice, held) >= choice.choose) return null;
+    if (chosenCount(choice, held, owned) >= choice.choose) return null;
   }
   const next = new Set(held);
   if (checked) next.add(ref);
@@ -208,9 +211,15 @@ function toggled(
   return [...new Set([...grants, ...next])];
 }
 
-function chosenCount(choice: ProficiencyChoice, held: readonly string[]): number {
+/** The class picks held: what a feature owns is its own pick, not the class's,
+ *  even when the class pool offers the same skill. */
+function chosenCount(
+  choice: ProficiencyChoice,
+  held: readonly string[],
+  owned: readonly string[]
+): number {
   const pool = new Set(choice.from.map((entry) => entry.ref));
-  return held.filter((ref) => pool.has(ref)).length;
+  return held.filter((ref) => pool.has(ref) && !owned.includes(ref)).length;
 }
 
 function contentName(content: readonly ContentChoice[], ref: string): string {
