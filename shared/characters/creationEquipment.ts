@@ -100,6 +100,9 @@ export interface EquipmentView {
   customAllowed: boolean;
   classPackages: PackageRow[];
   backgroundPackages: PackageRow[];
+  /** What to tell the player when only one of class and background has
+   *  packages: the other adds its items by hand. Empty otherwise. */
+  notices: string[];
   choices: PackageChoice[];
   /** Empty when every declared package is chosen. */
   missingLabel: string;
@@ -163,6 +166,7 @@ export function equipmentView(
     customAllowed: isCustomAllowed(inputs),
     classPackages: inputs.classPackages.map(row),
     backgroundPackages: inputs.backgroundPackages.map(row),
+    notices: noPackageNotices(inputs, t),
     choices: selected.flatMap((pkg) =>
       choiceEntries(pkg).map((entry) => packageChoice(pkg, entry, picks))
     ),
@@ -342,14 +346,28 @@ function selectedPackages(inputs: EquipmentInputs): StartingEquipmentDetail[] {
   return packagesFor(inputs, inputs.startingOptions);
 }
 
-/** A class or background with no package falls back to a manual list, so a
- *  homebrew one is not blocked. */
+/** With no package at all the step is a manual list, so a homebrew class and
+ *  background are not blocked. When only one of them has packages, those are
+ *  offered and the other is filled by hand. */
 function isManual(inputs: EquipmentInputs): boolean {
-  return inputs.classPackages.length === 0 || inputs.backgroundPackages.length === 0;
+  return inputs.classPackages.length === 0 && inputs.backgroundPackages.length === 0;
 }
 
 function isCustomAllowed(inputs: EquipmentInputs): boolean {
-  return inputs.allowCustomEquipment || isManual(inputs);
+  const missingOne = inputs.classPackages.length === 0 || inputs.backgroundPackages.length === 0;
+  return inputs.allowCustomEquipment || missingOne;
+}
+
+function noPackageNotices(inputs: EquipmentInputs, t: Translate): string[] {
+  if (isManual(inputs)) return [];
+  const notices: string[] = [];
+  if (inputs.classPackages.length === 0) {
+    notices.push(t({ key: 'creation.equipment.noClassPackage' }));
+  }
+  if (inputs.backgroundPackages.length === 0) {
+    notices.push(t({ key: 'creation.equipment.noBackgroundPackage' }));
+  }
+  return notices;
 }
 
 function packageRow(

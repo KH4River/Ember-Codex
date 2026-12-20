@@ -1282,6 +1282,10 @@ export const EN = {
   'creation.equipment.startingPackages': 'Starting packages',
   'creation.equipment.manualFallback':
     'This pack declares no starting package. Add the items the character carries below; custom purchases are open for this character.',
+  'creation.equipment.noClassPackage':
+    'The chosen class has no starting package. Add what it carries below; custom purchases are open.',
+  'creation.equipment.noBackgroundPackage':
+    'The chosen background has no starting package. Add what it carries below; custom purchases are open.',
   'creation.equipment.packageHint':
     "Choose one class package and one background package. Package items are free, and the gold shown is the package's own.",
   'creation.equipment.class': 'Class',

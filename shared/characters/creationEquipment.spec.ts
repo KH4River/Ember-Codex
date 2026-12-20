@@ -236,7 +236,7 @@ describe('creationEquipment', () => {
   });
 
   it('counts the carried copies where items are added by hand', () => {
-    const manual = { ...reopened, backgroundPackages: [], items: [carried('pack/rope', 2)] };
+    const manual = { ...reopened, classPackages: [], backgroundPackages: [], items: [carried('pack/rope', 2)] };
     const rope = rowsOf(equipmentView(manual, '', t)).find((row) => row.ref === 'pack/rope');
 
     expect(rope?.quantity).toBe(2);
@@ -244,6 +244,18 @@ describe('creationEquipment', () => {
       expect.objectContaining({ item: 'pack/rope', quantity: 3 }),
     ]);
     expect(changeOf(stepItem(manual, 'pack/sword', 1, t)).items).toHaveLength(2);
+  });
+
+  it('offers the packages that exist when the other owner has none, and says so', () => {
+    const view = equipmentView({ ...reopened, backgroundPackages: [] }, '', t);
+
+    expect(view.manualFallback).toBe(false);
+    expect(view.customAllowed).toBe(true);
+    expect(view.classPackages.length).toBeGreaterThan(0);
+    expect(view.notices).toEqual([
+      'The chosen background has no starting package. Add what it carries below; custom purchases are open.',
+    ]);
+    expect(equipmentView(reopened, '', t).notices).toEqual([]);
   });
 
   it('shows how many of each item are carried', () => {
@@ -282,7 +294,7 @@ describe('creationEquipment', () => {
     const removable = (inputs: EquipmentInputs) =>
       rowsOf(equipmentView(inputs, 'axe', t))[0].removable;
     const bought = { ...reopened, purchases: [{ item: 'pack/axe', quantity: 1, costCp: 0 }] };
-    const manual = { ...reopened, backgroundPackages: [] };
+    const manual = { ...reopened, classPackages: [], backgroundPackages: [] };
 
     expect(removable(reopened)).toBe(false);
     expect(removable(bought)).toBe(true);

@@ -1288,6 +1288,10 @@ export const ES = {
   'creation.equipment.startingPackages': 'Paquetes iniciales',
   'creation.equipment.manualFallback':
     'Este paquete no declara paquete inicial. Añade abajo los objetos que lleva el personaje; las compras personalizadas están abiertas para este personaje.',
+  'creation.equipment.noClassPackage':
+    'La clase elegida no tiene paquete inicial. Añade abajo lo que lleva; las compras personalizadas están abiertas.',
+  'creation.equipment.noBackgroundPackage':
+    'El trasfondo elegido no tiene paquete inicial. Añade abajo lo que lleva; las compras personalizadas están abiertas.',
   'creation.equipment.packageHint':
     'Elige un paquete de clase y uno de trasfondo. Los objetos del paquete son gratis, y el oro mostrado es el del propio paquete.',
   'creation.equipment.class': 'Clase',

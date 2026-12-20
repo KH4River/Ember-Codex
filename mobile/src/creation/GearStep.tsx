@@ -164,6 +164,9 @@ function Packages(presses: Presses) {
   return (
     <View style={styles.body}>
       <Hint text={t('creation.equipment.packageHint')} />
+      {view.notices.map((notice) => (
+        <Hint key={notice} text={notice} />
+      ))}
       <Owner
         {...presses}
         title={t('creation.equipment.class')}

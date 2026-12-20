@@ -13,6 +13,9 @@
       <p class="hint">
         {{ locale.t({ key: 'creation.equipment.packageHint' }) }}
       </p>
+      @for (notice of view().notices; track notice) {
+        <p class="empty">{{ notice }}</p>
+      }
       @if (view().classPackages.length > 0) {
         <div class="package-group">
           <h4>{{ locale.t({ key: 'creation.equipment.class' }) }}</h4>
