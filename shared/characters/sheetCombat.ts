@@ -11,20 +11,12 @@ import {
   tickEffects,
 } from './combat';
 import { appendLogs, logMessage } from './sheetLog';
+import { endConcentration, withoutConcentration } from './sheetConcentration';
 import { adjustResource, spendAmmunition, spendSlot } from './sheetResources';
 import { withRegained } from './sheetHp';
-import { conditionLabel, type RenderText } from './sheetText';
+import { conditionName, type RenderText } from './sheetText';
 
-/** An effect that needed concentration ends with it. */
-export function withoutConcentration(
-  effects: readonly ActiveEffect[],
-  concentration: { name: string } | null,
-): ActiveEffect[] {
-  if (concentration === null) return [...effects];
-  return effects.filter(
-    (effect) => !(effect.concentration && effect.name === concentration.name),
-  );
-}
+export { endConcentration, withoutConcentration };
 
 /** A fight that ended outside the app leaves the counter where it stopped;
  *  this starts it again without touching anything else. */
@@ -47,7 +39,7 @@ export function endTurn(sheet: SheetData, t: Translate, now: () => number): Shee
     ),
     ...expiredConditions.expired.map((condition) =>
       logMessage(
-        { key: 'sheet.log.ended', values: { name: conditionLabel(condition.condition, t) } },
+        { key: 'sheet.log.ended', values: { name: conditionName(sheet, condition.condition, t) } },
         'other',
         t,
         now,
@@ -95,24 +87,32 @@ function endsConcentration(
   );
 }
 
-export function endConcentration(sheet: SheetData, t: Translate, now: () => number): SheetData {
-  const concentration = sheet.concentration;
-  const entries: CharacterRollLogEntry[] = [];
-  if (concentration !== null) {
-    entries.push(
-      logMessage(
-        { key: 'sheet.log.endedConcentration', values: { name: concentration.name } },
-        'other',
-        t,
-        now,
-      ),
-    );
+/** A condition the player sets has no countdown; it lasts until removed. */
+export function addCondition(sheet: SheetData, ref: Ref): SheetData {
+  return { ...sheet, conditions: withAppliedCondition(sheet.conditions, ref, null) };
+}
+
+export function removeCondition(sheet: SheetData, ref: Ref): SheetData {
+  return { ...sheet, conditions: sheet.conditions.filter((entry) => entry.condition !== ref) };
+}
+
+/** Ending a concentration effect by hand ends the concentration with it. */
+export function endEffect(
+  sheet: SheetData,
+  id: number,
+  t: Translate,
+  now: () => number,
+): SheetData {
+  const effect = sheet.activeEffects.find((entry) => entry.id === id);
+  if (effect === undefined) return sheet;
+  if (effect.concentration && effect.name === sheet.concentration?.name) {
+    return endConcentration(sheet, t, now);
   }
+  const message = { key: 'sheet.log.ended', values: { name: effect.name } } as const;
   return {
     ...sheet,
-    concentration: null,
-    activeEffects: withoutConcentration(sheet.activeEffects, concentration),
-    rollLog: appendLogs(sheet.rollLog, entries, now),
+    activeEffects: sheet.activeEffects.filter((entry) => entry.id !== id),
+    rollLog: appendLogs(sheet.rollLog, [logMessage(message, 'other', t, now)], now),
   };
 }
 
@@ -259,6 +259,13 @@ export function applyCost(sheet: SheetData, cost: ActionCost): SheetData {
   return sheet;
 }
 
+function withPoolStep(sheet: SheetData, step: ActionStep): SheetData {
+  if (step.kind !== 'spend' && step.kind !== 'regain') return sheet;
+  if (step.resource === null) return sheet;
+  const amount = step.amount ?? 1;
+  return adjustResource(sheet, step.resource, step.kind === 'spend' ? amount : -amount);
+}
+
 /** A roll also spends the action's costs and starts the effect its step
  *  declares; a spell cast also starts the effects its other steps declare.
  *  The app warns (the log says what happened) but never blocks. */
@@ -274,10 +281,7 @@ export function applyAction(
 ): SheetData {
   let next: SheetData = { ...sheet, rollLog: appendLogs(sheet.rollLog, entries, now) };
   for (const cost of action.costs) next = applyCost(next, cost);
-  if ((step.kind === 'spend' || step.kind === 'regain') && step.resource !== null) {
-    const amount = step.amount ?? 1;
-    next = adjustResource(next, step.resource, step.kind === 'spend' ? amount : -amount);
-  }
+  for (const each of [step, ...effects]) next = withPoolStep(next, each);
   if (step.kind === 'attack' && action.ammunition !== undefined && action.ammunition !== null) {
     next = spendAmmunition(next, action.ammunition);
   }

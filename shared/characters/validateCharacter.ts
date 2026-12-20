@@ -1,3 +1,5 @@
+import type { CoinKind, Coins } from '../models/Character';
+import { COIN_KINDS } from './coins';
 import { isAdvantagePreference, isRollKind, type RollPreferences } from '../models/Advantage';
 import type {
   Character,
@@ -70,6 +72,7 @@ const CHARACTER_KEYS = [
   'cantrips',
   'items',
   'goldCp',
+  'coins',
   'startingOptions',
   'purchases',
   'conditions',
@@ -445,6 +448,7 @@ function readCharacter(reader: CharacterReader, raw: Record<string, unknown>): C
       .rows('items', reader.label('field.items'))
       .map((row) => readItem(reader, row)),
     goldCp: reader.integer(raw, 'goldCp', '"goldCp"', 0),
+    ...readCoins(reader, raw),
     startingOptions: reader.strings(
       'startingOptions',
       reader.label('field.startingOptions'),
@@ -472,6 +476,13 @@ function readImage(reader: CharacterReader, raw: Record<string, unknown>): Chara
     src: reader.nullableString(raw, 'src', '"image.src"'),
     altText: reader.nullableString(raw, 'altText', '"image.altText"'),
   };
+}
+
+function readCoins(reader: CharacterReader, raw: Record<string, unknown>): { coins?: Coins } {
+  if (raw['coins'] === undefined) return {};
+  const coins = reader.object('coins');
+  const count = (kind: CoinKind) => [kind, reader.integer(coins, kind, `"coins.${kind}"`, 0)];
+  return { coins: Object.fromEntries(COIN_KINDS.map(count)) as Coins };
 }
 
 function readHp(reader: CharacterReader, raw: Record<string, unknown>): Character['hp'] {

@@ -96,6 +96,7 @@ Soldier's one Gaming Set is exactly this shape.
   "armourTypes": ["light"],
   "weaponCategories": ["simple_melee"],
   "multiclassPrereqs": [{ "choose": 1, "minScore": 13, "from": ["WIS"] }],
+  "multiclass": { "armourTypes": ["light", "medium", "shield"] },
   "resources": [],
   "features": [],
   "subclasses": [],
@@ -116,14 +117,49 @@ Soldier's one Gaming Set is exactly this shape.
 | `skillChoice`, `toolChoice` | `{ "choose", "from" }`, the pool plus the count |
 | `masteryRequirements` | A weapon is mastery-eligible when its category matches and it carries one of the listed properties |
 | `multiclassPrereqs` | One entry is one group: `choose` of its `from` abilities must reach `minScore` |
+| `multiclass` | What the class gives when it is not the character's first: its own `tools`, `skillChoice`, `toolChoice`, `armourTypes` and `weaponCategories`. `{}` means the Hit Die only. Omitted, the class grants everything it starts with |
 
-A subclass declares `key`, `name`, `unlockLevel`, optional `spellcastingAbility`
+A subclass declares `key`, `name`, `unlockLevel`, optional `recommendedLevel`, optional `spellcastingAbility`
 and `castingProgression` (`none`, `full`, `half`, `third`), its own
 `cantripCounts`, `preparedCounts`, `spellSlots`, `spells`, `skills`, `tools`,
 `armourTypes`, `grantedSpells` on features, and `features`.
 
 A `third` subclass (Eldritch Knight, Arcane Trickster) adds its levels to the
 shared caster table once its class reaches `unlockLevel`.
+
+`recommendedLevel` (1 to 20) is the level the subclass is usually taken from. It
+never blocks: creation shows a notice below it. A hero class from a setting book
+that normally starts at level 3 names 3.
+
+A subclass feature may take the place of a feature of the subclass's own class
+with `replaces`, a feature reference. Once the character has the subclass and
+the class level reaches the replacing feature's `level`, the replaced feature is
+gone from creation, level up and the sheet, with its pool, actions and effects.
+The target must be a class feature of that same class and gained no later than
+the replacing feature; the importer refuses the file otherwise, and a class,
+species or background feature may not carry `replaces`.
+
+```json
+{
+  "key": "death-coil",
+  "name": "Death Coil",
+  "level": 1,
+  "replaces": "srd-5.2.1/paladin-lay-on-hands",
+  "description": "..."
+}
+```
+
+A subclass feature may instead add to a class feature and leave it in place with
+`expands`, a feature reference to a feature of the subclass's own class. Both
+stay on the sheet, and the sheet's row for the expanding feature says which one
+it expands. Unlike `replaces`, the target may be gained at any level, and a
+class, species or background feature may not carry `expands`.
+
+A feat's `featurePrereqs` are held to: a feat whose group is not met by the
+class and subclass features the character has at that level is not offered in a
+grant slot, quick build and level up, and creation reports a saved feat whose
+group is no longer met. A feat that only a subclass may take, such as an extra
+Fighting Style option, names that subclass's feature there.
 
 ### Subclasses for a class another pack declares
 
@@ -149,6 +185,30 @@ importing pack (its `source_id` is the pack's), while `class_id` points at the
 existing class, so the app shows it under that class and the class list stays
 free of duplicates. The subclass is validated and imported exactly like a
 nested one.
+
+### Features for a subclass another pack declares
+
+A pack can give features to a subclass it does not own, such as a class
+specialization for a subclass of the base book. The features sit at the top
+level beside the reference to the subclass:
+
+```json
+"subclassFeatures": [
+  {
+    "subclass": "base-pack/beast-master",
+    "features": [
+      { "key": "pet-specialization", "name": "Pet Specialization", "description": "...",
+        "level": 6, "replaces": "base-pack/roving" }
+    ]
+  }
+]
+```
+
+`subclass` names an installed subclass; the import refuses a pack whose
+subclass is not installed. The features belong to the importing pack and are
+removed with it, and the subclass stays. They follow the rules of a feature the
+subclass declares itself: `replaces` and `expands` may name a feature of the
+subclass's own class.
 
 ## Features
 
@@ -372,6 +432,11 @@ A `spell` or `spellbook` choice can name its list and level band:
 
 `pool` is `class_spell` (the owning class's list, the default), `spellbook`
 (the character's own book) or `any_class` (every installed class).
+`spellClass` names a class whose list the choice reads: a Demon Hunter's two
+Warlock cantrips are `{ "kind": "spell", "choose": 2, "spellClass":
+"srd-5.2.1/warlock", "minSpellLevel": 0, "maxSpellLevel": 0 }`. A spell any
+installed pack adds to that class's list, such as a cantrip a setting book
+lists for the Warlock, is offered with no change to the choice.
 `minSpellLevel` and `maxSpellLevel` are inclusive; 0 is a cantrip. Mystic
 Arcanum uses `class_spell` with one exact level; Spell Mastery and Signature
 Spells use `spellbook`.

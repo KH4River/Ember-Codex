@@ -15,7 +15,7 @@
       @for (row of rows(); track row.key) {
         <article class="grant">
           <header>
-            <h4>{{ kindLabel(row.slot.kind) }}</h4>
+            <h4>{{ row.kindLabel }}</h4>
             <span class="meta">
               {{
                 locale.t({
@@ -24,7 +24,7 @@
                 })
               }}
             </span>
-            @if (infoFor(row); as info) {
+            @if (row.info; as info) {
               <button
                 type="button"
                 class="info-button"
@@ -65,22 +65,22 @@
               <label class="field">
                 <span>{{ locale.t({ key: 'creation.grants.choice' }) }}</span>
                 <select
-                  [value]="asiChoice(row)"
+                  [value]="row.asiChoice"
                   (change)="chooseAsiChoice(row.slot, $any($event.target).value)"
                 >
                   <option value="">
                     {{ locale.t({ key: 'creation.grants.chooseAsi' }) }}
                   </option>
-                  <option value="__asi">
+                  <option [value]="asiOption">
                     {{ locale.t({ key: 'creation.grants.asi' }) }}
                   </option>
-                  @for (feat of kindFeats(row.slot.kind); track feat.ref) {
+                  @for (feat of row.feats; track feat.ref) {
                     <option [value]="feat.ref">{{ feat.name }}</option>
                   }
                 </select>
               </label>
 
-              @if (isAsiBranch(row)) {
+              @if (row.isAsi) {
                 @if (row.bonuses.length === 0) {
                   <div class="modes">
                     <button
@@ -98,7 +98,7 @@
                       {{ locale.t({ key: 'creation.grants.twoOnes' }) }}
                     </button>
                   </div>
-                } @else if (isPlusTwo(row)) {
+                } @else if (row.isPlusTwo) {
                   <div class="asi-row">
                     <label class="field">
                       <span>{{ locale.t({ key: 'creation.grants.ability' }) }}</span>
@@ -140,12 +140,12 @@
             }
 
             @default {
-              @if (kindFeats(row.slot.kind).length === 0) {
+              @if (row.feats.length === 0) {
                 <p class="empty">
                   {{
                     locale.t({
                       key: 'creation.grants.noFeats',
-                      values: { kind: kindLabel(row.slot.kind) },
+                      values: { kind: row.kindLabel },
                     })
                   }}
                 </p>
@@ -159,7 +159,7 @@
                     <option value="">
                       {{ locale.t({ key: 'creation.grants.chooseFeat' }) }}
                     </option>
-                    @for (feat of kindFeats(row.slot.kind); track feat.ref) {
+                    @for (feat of row.feats; track feat.ref) {
                       <option [value]="feat.ref">{{ feat.name }}</option>
                     }
                   </select>
@@ -169,7 +169,7 @@
           }
 
           @if (isInfoOpen(row)) {
-            @if (infoFor(row); as info) {
+            @if (row.info; as info) {
               <div class="info-popover" role="note">
                 <div class="info-head">
                   <strong>{{ info.name }}</strong>

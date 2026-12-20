@@ -3,7 +3,9 @@ import { MatDialog } from '@angular/material/dialog';
 import { ReplaySubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { HomebrewItemForm, type CreatedItem } from '@/components/homebrew-item-form/homebrew-item-form';
+import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
+import type { CreatedItem } from '@/models/CustomItem';
+import type { EquipmentState } from '@/characters/creationChanges';
 import { HomebrewService } from '@/homebrew/homebrew.service';
 
 import type {
@@ -16,7 +18,6 @@ import type { Ref } from '@/models/ContentPack';
 
 import {
   CharacterCreatorEquipment,
-  type EquipmentState,
 } from './character-creator-equipment';
 
 function detail(ref: string, name: string, requiresAttunement: boolean): ItemDetail {
@@ -26,6 +27,7 @@ function detail(ref: string, name: string, requiresAttunement: boolean): ItemDet
     weight: 1,
     costCp: 100,
     requiresAttunement,
+    ammunition: false,
     description: null,
     weapon: null,
     armour: null,
@@ -130,8 +132,9 @@ describe('CharacterCreatorEquipment', () => {
     const emitted: CharacterItem[][] = [];
     fixture.componentInstance.equipmentChanged.subscribe((value) => emitted.push(value.items));
 
-    fixture.componentInstance.setItemQuantity('my-homebrew/longsword', '1');
-    fixture.componentInstance.setItemQuantity('my-homebrew/longsword', '0');
+    fixture.componentInstance.stepItem('my-homebrew/longsword', 1);
+    fixture.componentRef.setInput('items', emitted[0]);
+    fixture.componentInstance.stepItem('my-homebrew/longsword', -1);
 
     expect(emitted).toEqual([
       [{ item: 'my-homebrew/longsword', quantity: 1, equipped: false, attuned: false }],
@@ -276,14 +279,40 @@ describe('CharacterCreatorEquipment', () => {
     const emitted: EquipmentState[] = [];
     fixture.componentInstance.equipmentChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.setItemQuantity('my-homebrew/ring-one', '2');
-    fixture.componentInstance.setItemQuantity('my-homebrew/ring-one', '200');
+    fixture.componentInstance.stepItem('my-homebrew/ring-one', 1);
+    // Seventeen copies spend all 1700 cp, so the next is refused.
+    fixture.componentRef.setInput('purchases', [
+      { item: 'my-homebrew/ring-one', quantity: 17, costCp: 1700 },
+    ]);
+    fixture.componentInstance.stepItem('my-homebrew/ring-one', 1);
 
     expect(emitted).toHaveLength(1);
     expect(emitted[0].purchases).toEqual([
-      { item: 'my-homebrew/ring-one', quantity: 2, costCp: 200 },
+      { item: 'my-homebrew/ring-one', quantity: 1, costCp: 100 },
     ]);
     expect(fixture.componentInstance.warning()).toContain('only');
+  });
+
+  it('folds the shop into types and opens the matches of a search', async () => {
+    const fixture = await create();
+    const host = fixture.nativeElement as HTMLElement;
+    const heads = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.category-head'));
+    const names = () =>
+      Array.from(host.querySelectorAll('.item-name'), (row) => row.firstChild?.textContent?.trim());
+
+    expect(heads()).toHaveLength(4);
+    expect(names()).toEqual([]);
+
+    heads()[3].click();
+    await fixture.whenStable();
+    expect(names()).toHaveLength(5);
+    expect(host.querySelector<HTMLButtonElement>('.step-button')?.disabled).toBe(true);
+
+    heads()[3].click();
+    fixture.componentInstance.itemFilter.set('long');
+    await fixture.whenStable();
+    expect(heads()).toHaveLength(1);
+    expect(names()).toEqual(['Longsword']);
   });
 
   it('offers the item form even when custom purchases are switched off', async () => {

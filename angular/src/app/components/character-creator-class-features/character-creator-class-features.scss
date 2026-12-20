@@ -1,5 +1,19 @@
-.feature {
-  margin-bottom: 1rem;
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+
+.features {
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.features h4 {
+  margin: 0 0 0.5rem;
+  font: var(--mat-sys-title-small);
 }
 
 .feature-head {
@@ -8,22 +22,25 @@
   justify-content: space-between;
   gap: 0.75rem;
   width: 100%;
-  padding: 0;
-  border: 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
-  font: inherit;
+  font: var(--mat-sys-body-medium);
   text-align: start;
   cursor: pointer;
 }
 
-.feature-head h5 {
-  margin: 0;
+.feature-head[aria-pressed='true'] {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
 }
 
-.expand {
-  color: var(--muted);
+.level {
   font: var(--mat-sys-label-medium);
+  opacity: 0.8;
 }
 
 .prose {
@@ -31,11 +48,6 @@
   flex-direction: column;
   gap: 0.55rem;
   margin-block-start: 0.4rem;
-}
-
-/* The author display rule would otherwise beat the hidden attribute. */
-.prose[hidden] {
-  display: none;
 }
 
 .prose-section {

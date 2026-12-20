@@ -24,6 +24,7 @@ import type { CharacterImportTextOptions } from '@/characters/importCharacterTex
 import type { PackSummary } from '@/models/PackSummary';
 import type { AppSettings } from '@/models/AppSettings';
 import type { ImportProgressHandler } from '@/packs/importPack';
+import { importSucceeded } from '@/packs/importNotification';
 import type { ImportTextOptions } from '@/packs/importPackText';
 import type { PackRemoval } from '@/packs/removePack';
 import type { TranslationResult } from '@/packs/translation';
@@ -95,20 +96,15 @@ export class DatabaseService implements DatabaseApi {
     options?: ImportTextOptions,
     onProgress?: ImportProgressHandler,
   ): Promise<PackImportResult> {
-    return this.call((api) =>
-      api.importPack(contents, options, (progress) => {
-        this.notification.report(progress.phase, progress.percent);
-        onProgress?.(progress);
-      }),
-    ).then(
-      (result) => {
-        this.notification.finish(result.status !== 'ok');
-        return result;
-      },
-      (error) => {
-        this.notification.finish(true);
-        throw error;
-      },
+    return this.notification.during(
+      (report) =>
+        this.call((api) =>
+          api.importPack(contents, options, (progress) => {
+            report(progress);
+            onProgress?.(progress);
+          }),
+        ),
+      importSucceeded,
     );
   }
 

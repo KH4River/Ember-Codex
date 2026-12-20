@@ -27,8 +27,15 @@ import type { CustomItemResult } from '../shared/characters/customItems';
 export class MainDatabaseApi implements DatabaseApi {
   private readonly api: DatabaseApi;
 
-  constructor(port: DatabasePort) {
-    this.api = scheduleDatabaseCalls(createDatabaseApi(async () => port));
+  constructor(writer: DatabasePort, reader = writer, bulk = writer) {
+    this.api = scheduleDatabaseCalls(
+      createDatabaseApi(
+        async () => writer,
+        async () => reader,
+        async () => bulk,
+      ),
+      { separateConnections: reader !== writer },
+    );
   }
 
   listAbilities(): Promise<Ability[]> {
@@ -111,8 +118,8 @@ export class MainDatabaseApi implements DatabaseApi {
     return this.api.deleteCharacter(uuid);
   }
 
-  exportCharacter(uuid: string): Promise<string> {
-    return this.api.exportCharacter(uuid);
+  exportCharacter(uuid: string, locale?: Locale): Promise<string> {
+    return this.api.exportCharacter(uuid, locale);
   }
 
   importCharacter(
@@ -126,8 +133,8 @@ export class MainDatabaseApi implements DatabaseApi {
     return this.api.exportBundle();
   }
 
-  restoreBundle(contents: string): Promise<BundleRestoreResult> {
-    return this.api.restoreBundle(contents);
+  restoreBundle(contents: string, locale?: Locale): Promise<BundleRestoreResult> {
+    return this.api.restoreBundle(contents, locale);
   }
 
   listOrigins(): Promise<OriginChoices> {

@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
+import type { SheetData } from '../models/Sheet';
+import { sheetWith } from '../testing/sheet-fixture';
+import {
+  canLevelUp,
+  canLevelUpAt,
+  experienceText,
+  identityRows,
+  levelAndClass,
+  trainingRows,
+} from './sheetProfile';
+
+const t = (message: MessageRef): string => translate(EN, message);
+
+const character = (overrides: Partial<SheetData['character']>): SheetData => {
+  const base = sheetWith();
+  return sheetWith({ character: { ...base.character, ...overrides } });
+};
+
+const classed = (...classes: [string, number][]): SheetData => {
+  const picked = classes.map(([name, level]) => ({
+    class: `test/${name}`,
+    level,
+    subclass: null,
+  }));
+  const content = classes.map(([name, level]) => ({
+    ref: `test/${name}`,
+    name,
+    level,
+    hitDie: 8,
+    spellcastingAbility: null,
+    castingProgression: 'none' as const,
+  }));
+  return { ...character({ classes: picked }), classes: content };
+};
+
+describe('identityRows', () => {
+  it('lists only the fields the player filled in', () => {
+    const sheet = character({
+      identity: {
+        ...sheetWith().character.identity,
+        alignment: 'Neutral',
+        ideals: '  ',
+        bonds: null,
+      },
+    });
+    expect(identityRows(sheet, t)).toEqual([{ label: 'Alignment', value: 'Neutral' }]);
+  });
+});
+
+describe('experienceText', () => {
+  it('names milestone levelling when there is no count', () => {
+    expect(experienceText(character({ experiencePoints: null }), t)).toBe('Milestone levelling');
+    expect(experienceText(character({ experiencePoints: 300 }), t)).toBe('300 XP');
+  });
+});
+
+describe('trainingRows', () => {
+  it('leaves an empty group out', () => {
+    const sheet = sheetWith({
+      training: { armourTypes: ['light'], weaponCategories: [], tools: [], languages: [] },
+    });
+    expect(trainingRows(sheet, t)).toEqual([
+      { label: 'Armour', values: [t({ key: 'armour.light' })] },
+    ]);
+  });
+});
+
+describe('levels', () => {
+  it('offers a level up from 1 to 19', () => {
+    expect(canLevelUp(classed())).toBe(false);
+    expect(canLevelUp(classed(['Wizard', 1]))).toBe(true);
+    expect(canLevelUp(classed(['Wizard', 19]))).toBe(true);
+    expect(canLevelUp(classed(['Wizard', 20]))).toBe(false);
+  });
+
+  it('prints one class after the level, more as a class line', () => {
+    expect(levelAndClass(classed(['Wizard', 3]), t)).toBe('Level 3 Wizard');
+    expect(levelAndClass(classed(['Wizard', 3], ['Cleric', 1]), t)).toBe('Wizard 3 / Cleric 1');
+    expect(levelAndClass(classed(), t)).toBe('Level 0');
+  });
+});
+
+describe('canLevelUpAt', () => {
+  it('needs a level to gain', () => {
+    expect([0, 1, 19, 20].map(canLevelUpAt)).toEqual([false, true, true, false]);
+  });
+});

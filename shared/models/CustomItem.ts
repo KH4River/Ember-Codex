@@ -30,6 +30,7 @@ import type {
   RestUse,
 } from './Sheet';
 import type { ContentChoice } from './Character';
+import type { Ref } from './ContentPack';
 
 /** The pack the app writes a player's own items into. It is an ordinary pack:
  *  the Packs page lists it, export writes it to a file, and removal follows the
@@ -197,3 +198,10 @@ export const OVERRIDE_ACTIONS: readonly string[] = [
   'influence',
   'opportunity',
 ];
+
+/** What a host needs after a save: the ref to carry the item, and the input
+ *  that made it, so the host can show the row before the next load. */
+export interface CreatedItem {
+  ref: Ref;
+  input: CustomItemInput;
+}

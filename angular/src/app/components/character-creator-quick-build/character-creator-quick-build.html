@@ -1,4 +1,4 @@
-<section class="card quick-build">
+<section class="quick-build">
   <div class="quick-build-head">
     <div>
       <h2 class="card-title">{{ locale.t({ key: 'creation.quick.title' }) }}</h2>
@@ -37,30 +37,29 @@
       />
     </mat-form-field>
 
-    <mat-form-field class="field" subscriptSizing="dynamic">
-      <mat-label>{{ locale.t({ key: 'creation.quick.class' }) }}</mat-label>
-      <mat-select
-        [value]="selectedClass()"
-        (selectionChange)="chooseClass($event.value)"
-      >
-        @for (entry of classes(); track entry.ref) {
-          <mat-option [value]="entry.ref">{{ entry.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-
-    <mat-form-field class="field" subscriptSizing="dynamic">
-      <mat-label>{{ locale.t({ key: 'creation.quick.species' }) }}</mat-label>
-      <mat-select
-        [value]="selectedSpecies()"
-        (selectionChange)="chooseSpecies($event.value)"
-      >
-        @for (entry of species(); track entry.ref) {
-          <mat-option [value]="entry.ref">{{ entry.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
   </div>
+
+  @for (group of groups(); track group.label) {
+    <fieldset class="pick">
+      <legend>{{ locale.t({ key: group.label }) }}</legend>
+      <app-list-search #search />
+      <div class="pick-grid">
+        @for (entry of group.entries; track entry.ref) {
+          @if (search.matches(entry.name)) {
+            <button
+              type="button"
+              class="pick-card"
+              [class.picked]="group.picked === entry.ref"
+              [attr.aria-pressed]="group.picked === entry.ref"
+              (click)="group.pick(entry.ref)"
+            >
+              {{ entry.name }}
+            </button>
+          }
+        }
+      </div>
+    </fieldset>
+  }
 
   @if (notes().length > 0) {
     <ul class="notes" role="status">

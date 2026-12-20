@@ -35,6 +35,7 @@ import {
   derivedHpMaxForClasses,
   effectiveAbilityScoreFor,
 } from './derive';
+import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { emptyCharacter } from './emptyCharacter';
 
 type Translate = (message: MessageRef) => string;
@@ -60,6 +61,29 @@ import { buildSpellPlan, optionsWithSubclassSpells, spellbookPicks } from './spe
  *  generator backs Randomize; the only difference is whether a random source
  *  chooses between the legal options. Class and species always come from the
  *  player, never from the source. */
+
+/** The player's own choices for a generated character. Class and species are
+ *  never randomized. */
+export interface QuickBuildChoice {
+  classRef: Ref;
+  speciesRef: Ref;
+  /** A premade pins these; Quick Build and Randomize leave them unset. */
+  backgroundRef?: Ref | null;
+  variantRef?: Ref | null;
+}
+
+/** What is still to be answered before a character can be generated. */
+export function quickBuildNeeds(name: string, choice: QuickBuildChoice, t: Translate): string[] {
+  const needs: string[] = [];
+  if (name.trim() === '') needs.push(t({ key: 'creation.quick.needName' }));
+  if (choice.classRef === '') needs.push(t({ key: 'creation.quick.needClass' }));
+  if (choice.speciesRef === '') needs.push(t({ key: 'creation.quick.needSpecies' }));
+  return needs;
+}
+
+export function canQuickBuild(name: string, choice: QuickBuildChoice): boolean {
+  return quickBuildNeeds(name, choice, defaultTranslate).length === 0;
+}
 
 export interface QuickBuildRequest {
   uuid: string;
@@ -119,7 +143,7 @@ export function quickBuildCharacter(
     sources.options,
     scoresBeforeGrants,
     priority,
-    classChoice.features ?? [],
+    visibleClassFeatures(classChoice, subclass ?? null, 1),
     random,
     t,
   );
@@ -140,16 +164,14 @@ export function quickBuildCharacter(
     t,
   );
   const originFeats = chooseOriginFeat(background, sources.content, random);
+  // The character is level 1, so a later level's features ask nothing yet.
   const choiceFeatures = [
-    ...(classChoice.features ?? []),
-    ...(subclass?.features ?? []),
+    ...visibleClassFeatures(classChoice, subclass ?? null, 1),
     ...(background?.features ?? []),
     ...featuresForSpecies(sources.species, request.variantRef),
-  ];
+  ].filter((feature) => feature.level === null || feature.level <= 1);
   const classFeatureRefs = new Set(
-    [...(classChoice.features ?? []), ...(subclass?.features ?? [])].map(
-      (feature) => feature.ref,
-    ),
+    visibleClassFeatures(classChoice, subclass ?? null, 1).map((feature) => feature.ref),
   );
   const spellPlan = buildSpellPlan(classChoice, 1, subclass);
   const bookPool = sources.options.spells.filter(
@@ -332,7 +354,7 @@ function chooseGrants(
   options: ClassOptions,
   scores: Readonly<Record<AbilityCode, number>>,
   priority: readonly AbilityCode[],
-  features: readonly { name: string; level: number | null }[],
+  features: readonly FeatureDetail[],
   random?: RandomSource,
   t: Translate = defaultTranslate,
 ): GrantChoices {
@@ -343,6 +365,7 @@ function chooseGrants(
   const usedWeapons = new Set<Ref>();
 
   for (const slot of plan) {
+    const held = featureRefsReached(features, slot.level);
     if (slot.kind === 'weapon_mastery') {
       const weapon = pick(
         options.weapons.filter((entry) => !usedWeapons.has(entry.ref)),
@@ -363,7 +386,7 @@ function chooseGrants(
     if (slot.kind === 'asi_or_feat') {
       const ownFeats = featureFeatRefs(features, slot.level, options.feats);
       const feat = pick(
-        legalFeats(options, slot, scores, usedFeats).filter(
+        legalFeats(options, slot, scores, usedFeats, held).filter(
           (entry) => !ownFeats.has(entry.ref),
         ),
         random,
@@ -392,7 +415,7 @@ function chooseGrants(
       continue;
     }
 
-    const feat = pick(legalFeats(options, slot, scores, usedFeats), random);
+    const feat = pick(legalFeats(options, slot, scores, usedFeats, held), random);
     if (feat === undefined) {
       notes.push(
         t({
@@ -417,12 +440,14 @@ function legalFeats(
   slot: ExpectedGrantSlot,
   scores: Readonly<Record<AbilityCode, number>>,
   usedFeats: ReadonlySet<Ref>,
+  held: ReadonlySet<Ref>,
 ): FeatChoice[] {
   const categories = featCategoriesFor(slot.kind);
   return options.feats.filter(
     (feat) =>
       categories.includes(feat.category) &&
       !usedFeats.has(feat.ref) &&
+      featNeedsMet(feat, held) &&
       feat.prerequisites.every(
         (prereq) => (scores[prereq.ability] ?? 10) >= prereq.minScore,
       ),

@@ -795,3 +795,37 @@ a {
     animation: none;
   }
 }
+
+/* A character at 0 hit points, or a spell with no slot: listed, not usable.
+   Here because the sheet page is at its style budget. */
+.action-table button:disabled,
+.slot-pip:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* A dialog stands off the page: its own surface, edge and breathing room. */
+.mat-mdc-dialog-container .mat-mdc-dialog-surface {
+  box-sizing: border-box;
+  max-height: 90vh;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+/* Scrollbars are thin and appear only under the pointer. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover {
+  scrollbar-color: var(--line) transparent;
+}
+
+// Options a list search filters out stay in the DOM, so the select keeps its
+// chosen one; Material's own display would otherwise override `hidden`.
+.mat-mdc-option[hidden] {
+  display: none;
+}

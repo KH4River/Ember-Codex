@@ -5,10 +5,27 @@
     <p class="description">
       {{ locale.t({ key: 'home.description' }) }}
     </p>
-    <div class="action-list">
-      <a matButton="filled" routerLink="/character/new">{{ locale.t({ key: 'home.create' }) }}</a>
-      <a matButton="outlined" routerLink="/characters">{{ locale.t({ key: 'home.saved' }) }}</a>
-      <a mat-button routerLink="/packs">{{ locale.t({ key: 'home.manage' }) }}</a>
-    </div>
   </section>
+
+  <nav class="primary-tiles">
+    <a class="card tile" routerLink="/characters">
+      <span class="material-symbols-outlined" aria-hidden="true">groups</span>
+      <strong>{{ locale.t({ key: 'home.play' }) }}</strong>
+      <span class="muted">{{ locale.t({ key: 'home.playHint' }) }}</span>
+    </a>
+    <a class="card tile" routerLink="/creation">
+      <span class="material-symbols-outlined" aria-hidden="true">construction</span>
+      <strong>{{ locale.t({ key: 'home.create' }) }}</strong>
+      <span class="muted">{{ locale.t({ key: 'home.createHint' }) }}</span>
+    </a>
+  </nav>
+
+  <nav class="secondary-tiles">
+    @for (place of places; track place.id) {
+      <a class="card tile small" [routerLink]="place.path" [fragment]="place.fragment">
+        <span class="material-symbols-outlined" aria-hidden="true">{{ place.icon }}</span>
+        <strong>{{ locale.t({ key: place.label }) }}</strong>
+      </a>
+    }
+  </nav>
 </div>

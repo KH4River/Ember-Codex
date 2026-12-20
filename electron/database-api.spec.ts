@@ -1,6 +1,12 @@
-import { MainDatabaseApi } from './database-api';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { openDatabase } from '../shared/db/openDatabase';
+import { GameDatabase } from './database';
+import { MainDatabaseApi } from './database-api';
+import { ElectronDatabasePort } from './database-port';
+
+import { enableWriteAheadLog, openDatabase, openReader } from '../shared/db/openDatabase';
 import { characterFixture } from '../shared/testing/character-fixture';
 import { NodeSqlitePort } from '../shared/testing/node-sqlite.port';
 import { SRD_SQL, packFixture } from '../shared/testing/pack-fixture';
@@ -48,6 +54,8 @@ describe('MainDatabaseApi', () => {
         locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
+        license: null,
+        attribution: null,
       },
       {
         slug: 'my-homebrew',
@@ -56,6 +64,8 @@ describe('MainDatabaseApi', () => {
         locale: 'en',
         importedAt: expect.any(String),
         supersededBy: null,
+        license: null,
+        attribution: null,
       },
     ]);
   });
@@ -114,5 +124,40 @@ describe('MainDatabaseApi', () => {
     if (blocked.status === 'blocked') {
       expect(blocked.blockers[0]).toContain('install pack "my-homebrew" first');
     }
+  });
+});
+
+describe('MainDatabaseApi over separate connections', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ember-desktop-'));
+  const path = join(directory, 'desktop.db');
+  const connect = (readOnly: boolean) =>
+    new ElectronDatabasePort(new GameDatabase(path, { readOnly }));
+  const writer = connect(false);
+  let reader: ElectronDatabasePort;
+  let bulk: ElectronDatabasePort;
+
+  afterAll(async () => {
+    await Promise.all([reader.close(), bulk.close(), writer.close()]);
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('saves while a backup is still being written', async () => {
+    await enableWriteAheadLog(writer);
+    await openDatabase(writer);
+    await writer.exec(SRD_SQL);
+    reader = connect(true);
+    bulk = connect(true);
+    await openReader(reader);
+    await openReader(bulk);
+    const api = new MainDatabaseApi(writer, reader, bulk);
+    await api.importPack(JSON.stringify(packFixture));
+    const finished: string[] = [];
+
+    await Promise.all([
+      api.exportBundle().then(() => finished.push('export')),
+      api.saveCharacter(characterFixture).then(() => finished.push('save')),
+    ]);
+
+    expect(finished).toEqual(['save', 'export']);
   });
 });

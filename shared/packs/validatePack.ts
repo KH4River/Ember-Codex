@@ -25,6 +25,7 @@ import { STANDARD_ACTION_KEYS } from '../characters/actions';
 import type { DatabasePort } from '../db/DatabasePort';
 import { isLocale } from '../i18n/messages';
 import { defaultTranslate, tableName, type Translate } from './diagnostics';
+import { replacementProblems } from './validateReplacements';
 import {
   CLOSED_TABLES,
   parseReference,
@@ -69,6 +70,7 @@ const TOP_LEVEL_KEYS = [
   'backgrounds',
   'classes',
   'subclasses',
+  'subclassFeatures',
   'feats',
   'spells',
   'effects',
@@ -300,6 +302,15 @@ function collectEveryReference(file: PackFile): readonly ReferenceSite[] {
       `subclasses[${index}].class`,
     );
     collectSubclass(references, subclass, `subclasses[${index}]`);
+  }
+  for (const [index, extension] of (file.subclassFeatures ?? []).entries()) {
+    references.addPackReference(
+      'subclass',
+      extension.subclass,
+      { table: 'subclass', key: extension.subclass },
+      `subclassFeatures[${index}].subclass`,
+    );
+    collectFeatures(references, extension.features, `subclassFeatures[${index}].features`);
   }
   for (const [index, feat] of (file.feats ?? []).entries()) {
     collectFeat(references, feat, index);
@@ -655,6 +666,30 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
       `${atPath}.toolChoice.from[${index}]`,
     );
   }
+  for (const [index, ref] of (classEntry.multiclass?.skillChoice?.from ?? []).entries()) {
+    references.addPackReference(
+      'skill',
+      ref,
+      heldBy,
+      `${atPath}.multiclass.skillChoice.from[${index}]`,
+    );
+  }
+  for (const [index, ref] of (classEntry.multiclass?.toolChoice?.from ?? []).entries()) {
+    references.addPackReference(
+      'tool',
+      ref,
+      heldBy,
+      `${atPath}.multiclass.toolChoice.from[${index}]`,
+    );
+  }
+  for (const [index, entry] of (classEntry.multiclass?.tools ?? []).entries()) {
+    references.addPackReference(
+      'tool',
+      entry.tool,
+      heldBy,
+      `${atPath}.multiclass.tools[${index}]`,
+    );
+  }
   references.addPackReferences('spell', classEntry.spells, heldBy, `${atPath}.spells`);
   for (const [index, damage] of (classEntry.cantripDamageDice ?? []).entries()) {
     references.addPackReference(
@@ -748,6 +783,15 @@ function collectFeat(references: ReferenceCollector, feat: PackFeat, index: numb
       `${atPath}.featurePrereqs[${groupIndex}].from`,
     );
   }
+  for (const [choiceIndex, choice] of (feat.choices ?? []).entries()) {
+    if (choice.spellClass === undefined) continue;
+    references.addPackReference(
+      'class',
+      choice.spellClass,
+      heldBy,
+      `${atPath}.choices[${choiceIndex}].spellClass`,
+    );
+  }
 }
 
 function collectSpell(references: ReferenceCollector, spell: PackSpell, index: number): void {
@@ -824,6 +868,12 @@ function collectFeatures(
     const heldBy: Holder = { table: 'feature', key: feature.key };
 
     references.addPackReferences('spell', feature.spells, heldBy, `${featurePath}.spells`);
+    if (feature.replaces !== undefined) {
+      references.addPackReference('feature', feature.replaces, heldBy, `${featurePath}.replaces`);
+    }
+    if (feature.expands !== undefined) {
+      references.addPackReference('feature', feature.expands, heldBy, `${featurePath}.expands`);
+    }
     for (const [grantIndex, granted] of (feature.grantedSpells ?? []).entries()) {
       references.addPackReference(
         'spell',
@@ -856,6 +906,9 @@ function collectFeatureChoices(
 ): void {
   for (const [choiceIndex, choice] of (feature.choices ?? []).entries()) {
     const choicePath = `${featurePath}.choices[${choiceIndex}]`;
+    if (choice.spellClass !== undefined) {
+      references.addPackReference('class', choice.spellClass, heldBy, `${choicePath}.spellClass`);
+    }
     for (const [optionIndex, option] of (choice.options ?? []).entries()) {
       const atPath = `${choicePath}.options[${optionIndex}]`;
       if ('skill' in option) {
@@ -1091,6 +1144,9 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
     add('subclass', subclass.key);
     addFeatures(subclass.features);
   }
+  for (const extension of file.subclassFeatures ?? []) {
+    addFeatures(extension.features);
+  }
   for (const entry of file.feats ?? []) {
     add('feat', entry.key);
     for (const effect of entry.effects ?? []) add('effect', effect.key);
@@ -1173,6 +1229,7 @@ export async function validateReferences(
   problems.push(...premadeProblems(file, t));
   problems.push(...masteryRequirementProblems(file, t));
   problems.push(...multiclassPrereqProblems(file, t));
+  problems.push(...(await replacementProblems(port, file, t)));
   const declared = declaredKeys(file);
   for (const site of collectEveryReference(file)) {
     const problem = await checkOne(site, port, file.source.key, declared, t);

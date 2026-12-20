@@ -1,6 +1,7 @@
 import type { MessageKey } from '../i18n/en';
 import type { DisplayText } from '../i18n/messages';
 import type { DeathSaveCode } from './combat';
+import type { Pip } from './sheetResources';
 import type { Translate } from '../packs/diagnostics';
 import type { AbilityCode, ArmourType, WeaponCategory } from '../models/ContentPack';
 import type {
@@ -9,10 +10,13 @@ import type {
   ActiveEffect,
   ResourceRecoveryEvent,
   SenseKind,
+  SheetData,
   SheetEffect,
+  SheetDerived,
   SheetEffectRollModifier,
   SpeedKind,
 } from '../models/Sheet';
+import type { CharacterCondition } from '../models/Character';
 
 export const ABILITY_NAMES: Record<AbilityCode, MessageKey> = {
   STR: 'ability.STR',
@@ -79,10 +83,12 @@ export function damageLabel(type: string, t: Translate): string {
   return t({ key });
 }
 
-export function conditionLabel(ref: string, t: Translate): string {
+/** The app's words for a standard condition, else the name the pack gave it. */
+export function conditionName(sheet: SheetData, ref: string, t: Translate): string {
   const key = CONDITION_NAMES[codeOf(ref)];
-  if (key === undefined) return shortRef(ref);
-  return t({ key });
+  if (key !== undefined) return t({ key });
+  const installed = sheet.conditionContent.find((entry) => entry.ref === ref);
+  return installed?.name ?? shortRef(ref);
 }
 
 export function weaponPropertyLabel(code: string, t: Translate): string {
@@ -173,6 +179,42 @@ export const EXPIRY_LABELS: Record<ActiveEffect['expiresOn'], MessageKey> = {
   turn_end: 'sheet.expiry.turnEnd',
 };
 
+export function roundsText(rounds: number, t: Translate): string {
+  if (rounds === 1) return t({ key: 'sheet.roundsOne' });
+  return t({ key: 'sheet.roundsMany', values: { count: rounds } });
+}
+
+/** What an open effect has left, or the kind of duration when nothing counts it. */
+export function effectTiming(
+  effect: Pick<ActiveEffect, 'remaining' | 'durationKind' | 'expiresOn'>,
+  t: Translate,
+): string {
+  if (effect.remaining === null) return t({ key: DURATION_LABELS[effect.durationKind] });
+  const when = t({ key: EXPIRY_LABELS[effect.expiresOn] });
+  return join(roundsText(effect.remaining, t), t({ key: 'sheet.endsAt', values: { when } }));
+}
+
+export function conditionTiming(
+  condition: Pick<CharacterCondition, 'remainingRounds'>,
+  t: Translate,
+): string {
+  if (condition.remainingRounds === null) return t({ key: 'sheet.noDuration' });
+  const value = roundsText(condition.remainingRounds, t);
+  return t({ key: 'sheet.turnsLeft', values: { value } });
+}
+
+/** The range a row prints: the pack's words, or its feet. Null when it has none. */
+export function rangeText(
+  action: Pick<ActionDetail, 'range' | 'rangeText'>,
+  t: Translate,
+): string | null {
+  if (action.rangeText) return action.rangeText;
+  const range = action.range ?? null;
+  if (range === null) return null;
+  if (range.long === null) return t({ key: 'sheet.rangeFeet', values: { value: range.normal } });
+  return t({ key: 'sheet.rangePair', values: { normal: range.normal, long: range.long } });
+}
+
 export const RELATION_LABELS: Record<
   SheetEffect['conditionModifiers'][number]['relation'],
   MessageKey
@@ -220,62 +262,17 @@ export const ROLL_KIND_LABELS: Record<SheetEffectRollModifier['kind'], MessageKe
   level: 'sheet.rollKind.level',
 };
 
+export function resourcePipLabel(name: string, pip: Pip, t: Translate): string {
+  if (pip.used) return t({ key: 'sheet.resource.regainOne', values: { name } });
+  return t({ key: 'sheet.resource.spendOne', values: { name } });
+}
+
+export function slotPipLabel(level: number, pip: Pip, t: Translate): string {
+  if (pip.used) return t({ key: 'sheet.slot.regain', values: { level } });
+  return t({ key: 'sheet.slot.spend', values: { level } });
+}
+
 export type RenderText = (value: DisplayText) => string;
-
-export const STEP_LABELS: Record<
-  ActionStep['kind'],
-  (step: ActionStep, t: Translate, render: RenderText) => string
-> = {
-  attack: (step, t, render) =>
-    join(
-      t({ key: 'sheet.step.attack' }),
-      render(step.label),
-      damageText(step.damage, t) + bonusText(step.damageBonus),
-    ),
-  damage: (step, t, render) =>
-    join(t({ key: 'sheet.step.damage' }), render(step.label), step.dice || damageText(step.damage, t)),
-  heal: (step, t, render) => join(t({ key: 'sheet.step.heal' }), render(step.label), step.dice),
-  save: (step, t, render) =>
-    withDcLine(
-      join(t({ key: 'sheet.step.save' }), abilityText(step.ability, t), render(step.label)),
-      step.dc,
-      t,
-    ),
-  check: (step, t, render) =>
-    withDcLine(
-      join(t({ key: 'sheet.step.check' }), abilityText(step.ability, t), render(step.label)),
-      step.dc,
-      t,
-    ),
-  apply_effect: (step, t, render) =>
-    join(
-      t({ key: 'sheet.step.apply' }),
-      step.label.length > 0 ? render(step.label) : t({ key: 'sheet.step.effect' }),
-    ),
-  spend: (_step, t) => t({ key: 'sheet.step.spend' }),
-  regain: (_step, t) => t({ key: 'sheet.step.regain' }),
-  note: (_step, t) => t({ key: 'sheet.step.note' }),
-};
-
-export function abilityText(ability: AbilityCode | null, t: Translate): string | null {
-  if (ability === null) return null;
-  return t({ key: ABILITY_NAMES[ability] });
-}
-
-export function damageText(damage: ActionStep['damage'], t: Translate): string {
-  return damage.map((entry) => `${entry.dice} ${damageLabel(entry.type, t)}`).join(' + ');
-}
-
-export function bonusText(bonus: number): string {
-  if (bonus === 0) return '';
-  if (bonus > 0) return ` +${bonus}`;
-  return ` ${bonus}`;
-}
-
-export function withDcLine(line: string, dc: number | null, t: Translate): string {
-  if (dc === null) return line;
-  return t({ key: 'sheet.step.withDc', values: { line, dc } });
-}
 
 /** The last path segment of a ref: `srd-5.2.1/poisoned` -> `poisoned`. */
 export function codeOf(ref: string): string {
@@ -292,4 +289,45 @@ export function join(...parts: (string | null | undefined)[]): string {
   return parts
     .filter((part) => part !== null && part !== undefined && part !== '')
     .join(' · ');
+}
+
+/** The movement modes beyond walking; '' when walking is all there is. A
+ *  mode's row is a delta from Speed, so Roving reads as 30 ft. */
+export function extraSpeedText(derived: SheetDerived, t: Translate): string {
+  const speeds = derived.speeds
+    .filter((entry) => entry.kind !== 'walk')
+    .map((entry) => {
+      const kind = t({ key: SPEED_LABELS[entry.kind] });
+      const value = t({ key: 'sheet.speedFeet', values: { value: entry.value } });
+      return `${kind} ${value}`;
+    });
+  return join(...speeds);
+}
+
+export function senseText(derived: SheetDerived, t: Translate): string {
+  const senses = derived.senses.map((entry) => {
+    const kind = t({ key: SENSE_LABELS[entry.kind] });
+    return t({ key: 'sheet.effect.sense', values: { kind, range: entry.rangeFeet } });
+  });
+  return join(...senses);
+}
+
+export function coinText(cp: number, t: Translate): string {
+  const gp = Math.floor(cp / 100);
+  const sp = Math.floor((cp % 100) / 10);
+  const copper = cp % 10;
+  const parts: string[] = [];
+  if (gp > 0) parts.push(t({ key: 'sheet.coins.gp', values: { count: gp } }));
+  if (sp > 0) parts.push(t({ key: 'sheet.coins.sp', values: { count: sp } }));
+  if (copper > 0) parts.push(t({ key: 'sheet.coins.cp', values: { count: copper } }));
+  if (parts.length === 0) return t({ key: 'sheet.coins.none' });
+  return parts.join(' ');
+}
+
+/** A typed number, floored; null when blank, negative or not a number. */
+export function optionalNumber(value: string): number | null {
+  if (value.trim() === '') return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return null;
+  return Math.floor(number);
 }

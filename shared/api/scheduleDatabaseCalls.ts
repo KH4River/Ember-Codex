@@ -1,6 +1,9 @@
 import type { DatabaseApi } from './DatabaseApi';
 
-type CallKind = 'read' | 'write' | 'export';
+/** A `job` is a write long enough that screens should not wait for it; it
+ *  commits once. A `restore` is a long write that commits more than once. */
+/** A `setting` is a write that no character is built from. */
+type CallKind = 'read' | 'characterRead' | 'write' | 'setting' | 'job' | 'restore' | 'export';
 
 type Runner = <T>(call: () => Promise<T>) => Promise<T>;
 
@@ -8,21 +11,19 @@ type Runner = <T>(call: () => Promise<T>) => Promise<T>;
 const CALL_KINDS: Record<keyof DatabaseApi, CallKind> = {
   listAbilities: 'read',
   getSettings: 'read',
-  setUiLocale: 'write',
-  setUiScheme: 'write',
-  setUiAccent: 'write',
-  setRollPreference: 'write',
+  setUiLocale: 'setting',
+  setUiScheme: 'setting',
+  setUiAccent: 'setting',
+  setRollPreference: 'setting',
   listPacks: 'read',
-  importPack: 'write',
+  importPack: 'job',
   exportPack: 'export',
-  importTranslation: 'write',
-  applyContentLanguage: 'write',
-  removePack: 'write',
+  importTranslation: 'job',
+  applyContentLanguage: 'restore',
+  removePack: 'job',
   listCharacters: 'read',
-  loadCharacter: 'read',
-  // Also trims the character's roll log; nothing an export reads, so it stays
-  // a read and a sheet still opens during a backup.
-  loadSheet: 'read',
+  loadCharacter: 'characterRead',
+  loadSheet: 'characterRead',
   saveCombatState: 'write',
   saveCharacter: 'write',
   createCustomItem: 'write',
@@ -31,7 +32,7 @@ const CALL_KINDS: Record<keyof DatabaseApi, CallKind> = {
   exportCharacter: 'export',
   importCharacter: 'write',
   exportBundle: 'export',
-  restoreBundle: 'write',
+  restoreBundle: 'restore',
   listOrigins: 'read',
   listClasses: 'read',
   listCreationContent: 'read',
@@ -41,39 +42,89 @@ const CALL_KINDS: Record<keyof DatabaseApi, CallKind> = {
   sqliteVersion: 'read',
 };
 
-/** Lets screens read while a long export runs. Writes and exports take turns;
- *  a write also waits for the reads asked for before it, and later reads wait
- *  for the write, so no read sees half-written rows. An export only reads, so
- *  reads pass it, unless a save is waiting behind it. */
-export function scheduleDatabaseCalls(api: DatabaseApi): DatabaseApi {
-  let queue: Promise<unknown> = Promise.resolve(); // writes and exports, in turn
-  let gate: Promise<unknown> = Promise.resolve(); // the last write asked for
+/** Lets screens read while long work runs.
+ *
+ *  Over one connection, writes and exports take turns; a write also waits for
+ *  the reads asked for before it, and later reads wait for the write, so no
+ *  read sees half-written rows. An export only reads, so reads pass it, unless
+ *  a save is waiting behind it.
+ *
+ *  With separate connections exports take turns among themselves and no write
+ *  waits for one. Reads wait for a save, so a screen sees it, but not for a job.
+ *  While a job runs, other reads also pass a write queued behind it. A character
+ *  or sheet is saved back whole, so reading one never passes a queued save of
+ *  it, which that would undo. Exports pass no write at all. */
+export function scheduleDatabaseCalls(
+  api: DatabaseApi,
+  { separateConnections = false }: { separateConnections?: boolean } = {}
+): DatabaseApi {
+  const writes = turns();
+  let exports = writes;
+  if (separateConnections) exports = turns();
+  let gate: Promise<unknown> = Promise.resolve(); // what later reads wait for
+  let jobs = 0; // asked for and not finished
+  let written: Promise<unknown> = Promise.resolve(); // the last write or setting
+  let saved: Promise<unknown> = Promise.resolve(); // the last write, settings aside
   const reading = new Set<Promise<unknown>>();
 
-  function read<T>(call: () => Promise<T>): Promise<T> {
-    const result = gate.then(call);
+  function read<T>(call: () => Promise<T>, after = gate): Promise<T> {
+    const result = after.then(call);
     const done = settled(result);
     reading.add(done);
     void done.then(() => reading.delete(done));
     return result;
   }
 
-  function inTurn<T>(call: () => Promise<T>): Promise<T> {
-    const result = queue.then(call);
-    queue = settled(result);
-    return result;
+  /** A write waits for the reads asked for before it. */
+  function afterReads<T>(call: () => Promise<T>): Promise<T> {
+    const before = [...reading];
+    return writes(() => Promise.all(before).then(call));
   }
 
-  /** Reads asked for after this write wait for it, so a screen reloaded after
-   *  a save sees the save; the write waits only for reads asked for before. */
-  function write<T>(call: () => Promise<T>): Promise<T> {
-    const before = [...reading];
-    const result = inTurn(() => Promise.all(before).then(call));
+  function holdingReads<T>(call: () => Promise<T>): Promise<T> {
+    const result = afterReads(call);
     gate = settled(result);
     return result;
   }
 
-  const runners: Record<CallKind, Runner> = { read, write, export: inTurn };
+  function setting<T>(call: () => Promise<T>): Promise<T> {
+    let result: Promise<T>;
+    if (jobs > 0) result = afterReads(call);
+    else result = holdingReads(call);
+    written = settled(result);
+    return result;
+  }
+
+  function write<T>(call: () => Promise<T>): Promise<T> {
+    const result = setting(call);
+    saved = written;
+    return result;
+  }
+
+  function job<T>(call: () => Promise<T>): Promise<T> {
+    jobs++;
+    // Counted down before the caller hears of it, so its next save holds reads.
+    return afterReads(call).finally(() => jobs--);
+  }
+
+  const runners: Record<CallKind, Runner> = {
+    read,
+    characterRead: (call) => read(call, Promise.all([gate, saved])),
+    write,
+    setting,
+    job,
+    restore: holdingReads,
+    export: (call) => {
+      // Over one connection the shared queue already puts it after them.
+      if (!separateConnections) return exports(call);
+      const before = written;
+      return exports(() => before.then(call));
+    },
+  };
+  if (!separateConnections) {
+    runners.job = holdingReads;
+  }
+
   const scheduled: Partial<Record<keyof DatabaseApi, unknown>> = {};
   for (const name of Object.keys(CALL_KINDS) as (keyof DatabaseApi)[]) {
     const run = runners[CALL_KINDS[name]];
@@ -83,9 +134,19 @@ export function scheduleDatabaseCalls(api: DatabaseApi): DatabaseApi {
   return scheduled as DatabaseApi;
 }
 
+/** A queue that runs one call at a time. */
+function turns(): Runner {
+  let queue: Promise<unknown> = Promise.resolve();
+  return <T>(call: () => Promise<T>): Promise<T> => {
+    const result = queue.then(call);
+    queue = settled(result);
+    return result;
+  };
+}
+
 function settled(promise: Promise<unknown>): Promise<void> {
   return promise.then(
     () => undefined,
-    () => undefined,
+    () => undefined
   );
 }

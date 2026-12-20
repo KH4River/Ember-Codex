@@ -1,0 +1,111 @@
+<section class="step">
+  <h3>{{ locale.t({ key: 'creation.details.skills' }) }}</h3>
+  @if (skillView().granted.length > 0) {
+    <p class="hint">{{ locale.t({ key: 'creation.details.grantedHint' }) }}</p>
+    <div class="checklist">
+      @for (row of skillView().granted; track row.ref) {
+        <label class="granted">
+          <input
+            type="checkbox"
+            [checked]="row.checked"
+            [disabled]="row.disabled"
+            (change)="toggleSkill(row.ref, $any($event.target).checked)"
+          />
+          {{ row.name }}
+        </label>
+      }
+    </div>
+  }
+
+  @if (skillView().choice; as choice) {
+    <p class="hint">
+      {{
+        locale.t({
+          key: 'creation.details.choose',
+          values: { count: choice.choose, actual: choice.actual },
+        })
+      }}
+    </p>
+    <div class="checklist">
+      @for (row of choice.rows; track row.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="row.checked"
+            [disabled]="row.disabled"
+            (change)="toggleSkill(row.ref, $any($event.target).checked)"
+          />
+          {{ row.name }}
+        </label>
+      }
+    </div>
+  }
+
+  @if (skillView().other.length > 0) {
+    <p class="warning">{{ locale.t({ key: 'creation.details.notOffered' }) }}</p>
+    <div class="checklist">
+      @for (entry of skillView().other; track entry.ref) {
+        <label class="granted">
+          <input type="checkbox" checked (change)="toggleSkill(entry.ref, false)" />
+          {{ entry.name }}
+        </label>
+      }
+    </div>
+  }
+</section>
+
+<section class="step">
+  <h3>{{ locale.t({ key: 'creation.details.tools' }) }}</h3>
+  @if (toolView().granted.length > 0) {
+    <p class="hint">{{ locale.t({ key: 'creation.details.grantedHint' }) }}</p>
+    <div class="checklist">
+      @for (row of toolView().granted; track row.ref) {
+        <label class="granted">
+          <input
+            type="checkbox"
+            [checked]="row.checked"
+            [disabled]="row.disabled"
+            (change)="toggleTool(row.ref, $any($event.target).checked)"
+          />
+          {{ row.name }}
+        </label>
+      }
+    </div>
+  }
+
+  @if (toolView().choice; as choice) {
+    <p class="hint">
+      {{
+        locale.t({
+          key: 'creation.details.choose',
+          values: { count: choice.choose, actual: choice.actual },
+        })
+      }}
+    </p>
+    <div class="checklist">
+      @for (row of choice.rows; track row.ref) {
+        <label>
+          <input
+            type="checkbox"
+            [checked]="row.checked"
+            [disabled]="row.disabled"
+            (change)="toggleTool(row.ref, $any($event.target).checked)"
+          />
+          {{ row.name }}
+        </label>
+      }
+    </div>
+  }
+
+  @if (toolView().other.length > 0) {
+    <p class="warning">{{ locale.t({ key: 'creation.details.notOffered' }) }}</p>
+    <div class="checklist">
+      @for (entry of toolView().other; track entry.ref) {
+        <label class="granted">
+          <input type="checkbox" checked (change)="toggleTool(entry.ref, false)" />
+          {{ entry.name }}
+        </label>
+      }
+    </div>
+  }
+</section>

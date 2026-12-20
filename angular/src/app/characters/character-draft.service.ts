@@ -1,55 +1,21 @@
 import { Injectable } from '@angular/core';
 
-import type { Character, CharacterCreationRules } from '@/models/Character';
-
-export interface CharacterDraft {
-  character: Character;
-  rules: CharacterCreationRules;
-  mode: string;
-  step: number;
-  updatedAt: number;
-}
+import type { DraftStorage } from '@/characters/creationDraft';
 
 const DRAFT_KEY = 'ember-codex.character-draft.v1';
-const DEBOUNCE_MS = 300;
 
-/** One unfinished character kept in the renderer. A draft is not a character:
- *  it never reaches SQLite and is never listed on the character page. */
+/** The desktop's draft, kept in the renderer. */
 @Injectable({ providedIn: 'root' })
-export class CharacterDraftService {
-  private timer: ReturnType<typeof setTimeout> | null = null;
-
-  load(): CharacterDraft | null {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (raw === null) return null;
-    try {
-      const parsed = JSON.parse(raw) as CharacterDraft;
-      if (typeof parsed?.character?.uuid !== 'string') return null;
-      return parsed;
-    } catch {
-      return null;
-    }
+export class CharacterDraftService implements DraftStorage {
+  async read(): Promise<string | null> {
+    return localStorage.getItem(DRAFT_KEY);
   }
 
-  save(draft: CharacterDraft): void {
-    this.cancelTimer();
-    this.timer = setTimeout(() => {
-      localStorage.setItem(
-        DRAFT_KEY,
-        JSON.stringify({ ...draft, updatedAt: Date.now() }),
-      );
-      this.timer = null;
-    }, DEBOUNCE_MS);
+  async write(text: string): Promise<void> {
+    localStorage.setItem(DRAFT_KEY, text);
   }
 
-  clear(): void {
-    this.cancelTimer();
+  async remove(): Promise<void> {
     localStorage.removeItem(DRAFT_KEY);
-  }
-
-  private cancelTimer(): void {
-    if (this.timer === null) return;
-    clearTimeout(this.timer);
-    this.timer = null;
   }
 }

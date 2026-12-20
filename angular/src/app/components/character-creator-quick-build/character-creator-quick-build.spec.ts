@@ -4,8 +4,8 @@ import type { ClassChoice, SpeciesChoice } from '@/models/Character';
 
 import {
   CharacterCreatorQuickBuild,
-  type QuickBuildChoice,
 } from './character-creator-quick-build';
+import type { QuickBuildChoice } from '@/characters/quickBuild';
 
 describe('CharacterCreatorQuickBuild', () => {
   const classes: ClassChoice[] = [
@@ -95,6 +95,18 @@ describe('CharacterCreatorQuickBuild', () => {
       classRef: 'my-homebrew/fighter',
       speciesRef: 'my-homebrew/elf',
     });
+  });
+
+  it('narrows the cards to the names searched for', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    const field = root.querySelector<HTMLInputElement>('app-list-search input')!;
+
+    field.value = 'zz';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    expect(root.querySelectorAll('.pick-card')).toHaveLength(1);
   });
 
   it('shows the substitutions the generator made', async () => {

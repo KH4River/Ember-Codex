@@ -40,46 +40,41 @@ describe('CharacterCreatorClassFeatures', () => {
     expect(text).toContain('when you finish a Long Rest');
   });
 
-  it('reveals the prose as labelled sections when opened', async () => {
+  it('shows the text of the pressed feature as labelled sections', async () => {
     const fixture = await create([
-      feature({ description: 'The first rule.\n\nAt Higher Levels. The rule grows.' }),
+      feature(),
+      feature({
+        ref: 'pack/ritual',
+        name: 'Ritual Adept',
+        level: 2,
+        description: 'The first rule.\n\nAt Higher Levels. The rule grows.',
+      }),
     ]);
     const element = fixture.nativeElement as HTMLElement;
-    const head = element.querySelector<HTMLButtonElement>('.feature-head');
-    const prose = element.querySelector<HTMLElement>('.prose');
+    const rows = element.querySelectorAll<HTMLButtonElement>('.feature-head');
 
-    expect(head?.getAttribute('aria-expanded')).toBe('false');
-    expect(prose?.hidden).toBe(true);
+    expect(rows[0].getAttribute('aria-pressed')).toBe('true');
+    expect(element.querySelector('.prose')?.textContent).toContain('Long Rest');
 
-    head?.click();
+    rows[1].click();
     await fixture.whenStable();
 
-    expect(head?.getAttribute('aria-expanded')).toBe('true');
-    expect(prose?.hidden).toBe(false);
+    expect(rows[1].getAttribute('aria-pressed')).toBe('true');
+    expect(rows[1].textContent).toContain('Level 2');
     expect(element.querySelectorAll('.prose-section')).toHaveLength(2);
-    expect(element.querySelector('.prose-label')?.textContent).toContain(
-      'At Higher Levels',
-    );
+    expect(element.querySelector('.prose-label')?.textContent).toContain('At Higher Levels');
   });
 
-  it('leaves a feature with choices to the picker', async () => {
+  it('lists a feature that has choices, so its text has a place to be read', async () => {
     const fixture = await create([
       feature({
         ref: 'pack/divine-order',
         name: 'Divine Order',
-        choices: [
-          {
-            key: 'order',
-            kind: 'feature_option',
-            choose: 1,
-            counts: [],
-            options: [],
-          },
-        ],
+        choices: [{ key: 'order', kind: 'feature_option', choose: 1, counts: [], options: [] }],
       }),
     ]);
 
-    expect(textOf(fixture)).not.toContain('Divine Order');
+    expect(textOf(fixture)).toContain('Divine Order');
   });
 
   it('says once when a class declares no features', async () => {

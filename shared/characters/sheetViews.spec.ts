@@ -29,6 +29,7 @@ import {
   spellGroupsByLevel,
   totalLevel,
   untrainedArmour,
+  canCast,
 } from './sheetViews';
 
 const t = (message: MessageRef): string => translate(EN, message);
@@ -332,9 +333,46 @@ describe('abilities and passives', () => {
   });
 
   it('leads the passives with perception, investigation and insight', () => {
-    const sheet = sheetWith();
-    const rows = passiveRows(deriveSheet(sheet));
-    const lead = rows.slice(0, 3).map((row) => row.ref.split('/').pop());
-    expect(lead.filter((slug) => ['perception', 'investigation', 'insight'].includes(slug ?? ''))).toEqual(lead);
+    const skill = (ref: string, name: string) => ({ ref, name, ability: 'WIS' as const });
+    const sheet = sheetWith({
+      skills: [
+        skill('test/arcana', 'Arcana'),
+        skill('test/insight', 'Insight'),
+        skill('test/athletics', 'Athletics'),
+        skill('test/investigation', 'Investigation'),
+        skill('test/perception', 'Perception'),
+      ],
+    });
+    const rows = passiveRows(deriveSheet(sheet), t);
+    expect(rows.map((row) => [row.name, row.spotlight])).toEqual([
+      ['Perception', true],
+      ['Investigation', true],
+      ['Insight', true],
+      ['Arcana', false],
+      ['Athletics', false],
+    ]);
+    expect(rows[0].value).toBe(10);
+  });
+
+  it('words each skill and its proficiency rank', () => {
+    const base = sheetWith();
+    const sheet = sheetWith({
+      skills: [{ ref: 'test/stealth', name: 'Stealth', ability: 'DEX' }],
+      character: { ...base.character, skills: [{ skill: 'test/stealth', proficient: true, expertise: true }] },
+    });
+    const groups = abilityGroups(sheet, deriveSheet(sheet), t);
+    const skill = groups.flatMap((group) => group.skills)[0];
+    expect(skill.label).toBe('Stealth');
+    expect(skill.proficiencyHint).toBe(t({ key: 'sheet.expertiseHint' }));
+  });
+});
+
+describe('canCast', () => {
+  it('is true with a spell and false with no spell and no spellcasting class', () => {
+    const none = sheetWith();
+    const one = sheetWith({ spells: [spell({ ref: 'test/bolt', name: 'Bolt', level: 1 })] });
+
+    expect(canCast(none, deriveSheet(none))).toBe(false);
+    expect(canCast(one, deriveSheet(one))).toBe(true);
   });
 });

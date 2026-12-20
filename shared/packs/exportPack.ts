@@ -31,6 +31,7 @@ import type {
   PackItem,
   PackLanguage,
   PackPremade,
+  PackMulticlassTraits,
   PackProficiencyChoice,
   PackRecharge,
   PackRollCondition,
@@ -46,6 +47,7 @@ import type {
   PackStartingEquipment,
   PackSubclass,
   PackSubclassEntry,
+  PackSubclassFeatures,
   SubclassCasting,
   PackTool,
   PackToolRef,
@@ -146,6 +148,7 @@ export async function exportPack(
     backgrounds: orAbsent(await backgrounds(pack)),
     classes: orAbsent(await classes(pack)),
     subclasses: orAbsent(await detachedSubclasses(pack)),
+    subclassFeatures: orAbsent(await extendedSubclasses(pack)),
     feats: orAbsent(await feats(pack)),
     spells: orAbsent(await spells(pack)),
     effects: orAbsent(await unlinkedEffects(pack)),
@@ -299,13 +302,23 @@ async function ownerFeatures(
     free_cast: 'at_will' | 'short_rest' | 'long_rest' | null;
     free_cast_resource_slug: string | null;
     free_cast_resource_owner: string | null;
+    replaces_slug: string | null;
+    replaces_owner: string | null;
+    expands_slug: string | null;
+    expands_owner: string | null;
   }>(
     `SELECT f.id, f.slug, f.name, f.description, f.level, f.free_cast,
-            r.slug AS free_cast_resource_slug, ro.slug AS free_cast_resource_owner
+            r.slug AS free_cast_resource_slug, ro.slug AS free_cast_resource_owner,
+            rf.slug AS replaces_slug, rfo.slug AS replaces_owner,
+            xf.slug AS expands_slug, xfo.slug AS expands_owner
        FROM feature f
        LEFT JOIN feature_free_cast_resource ffr ON ffr.feature_id = f.id
        LEFT JOIN resource r ON r.id = ffr.resource_id
        LEFT JOIN source ro ON ro.id = r.source_id
+       LEFT JOIN feature rf ON rf.id = f.replaces_feature_id
+       LEFT JOIN source rfo ON rfo.id = rf.source_id
+       LEFT JOIN feature xf ON xf.id = f.expands_feature_id
+       LEFT JOIN source xfo ON xfo.id = xf.source_id
       WHERE f.source_id = ? AND f.${owner} = ? AND f.parent_feature_id IS NULL
       ORDER BY f.slug`,
     [pack.sourceId, ownerId],
@@ -327,13 +340,27 @@ async function featureFile(
     free_cast: 'at_will' | 'short_rest' | 'long_rest' | null;
     free_cast_resource_slug: string | null;
     free_cast_resource_owner: string | null;
+    replaces_slug: string | null;
+    replaces_owner: string | null;
+    expands_slug: string | null;
+    expands_owner: string | null;
   },
 ): Promise<PackFeature> {
+  let replaces: string | undefined;
+  if (row.replaces_slug !== null) {
+    replaces = reference(pack, { slug: row.replaces_slug, owner: row.replaces_owner });
+  }
+  let expands: string | undefined;
+  if (row.expands_slug !== null) {
+    expands = reference(pack, { slug: row.expands_slug, owner: row.expands_owner });
+  }
   return {
     key: row.slug,
     name: row.name,
     description: row.description,
     level: row.level,
+    replaces,
+    expands,
     freeCast: row.free_cast ?? undefined,
     freeCastResource:
       row.free_cast_resource_slug === null
@@ -366,13 +393,23 @@ async function childFeatures(pack: Pack, parentId: number): Promise<PackFeature[
     free_cast: 'at_will' | 'short_rest' | 'long_rest' | null;
     free_cast_resource_slug: string | null;
     free_cast_resource_owner: string | null;
+    replaces_slug: string | null;
+    replaces_owner: string | null;
+    expands_slug: string | null;
+    expands_owner: string | null;
   }>(
     `SELECT f.id, f.slug, f.name, f.description, f.level, f.free_cast,
-            r.slug AS free_cast_resource_slug, ro.slug AS free_cast_resource_owner
+            r.slug AS free_cast_resource_slug, ro.slug AS free_cast_resource_owner,
+            rf.slug AS replaces_slug, rfo.slug AS replaces_owner,
+            xf.slug AS expands_slug, xfo.slug AS expands_owner
        FROM feature f
        LEFT JOIN feature_free_cast_resource ffr ON ffr.feature_id = f.id
        LEFT JOIN resource r ON r.id = ffr.resource_id
        LEFT JOIN source ro ON ro.id = r.source_id
+       LEFT JOIN feature rf ON rf.id = f.replaces_feature_id
+       LEFT JOIN source rfo ON rfo.id = rf.source_id
+       LEFT JOIN feature xf ON xf.id = f.expands_feature_id
+       LEFT JOIN source xfo ON xfo.id = xf.source_id
       WHERE f.source_id = ? AND f.parent_feature_id = ?
       ORDER BY f.slug`,
     [pack.sourceId, parentId],
@@ -448,11 +485,17 @@ async function readChoices(
     ability_max: number | null;
     count_basis: 'level' | 'proficiency';
     ritual_only: number;
+    class_slug: string | null;
+    class_owner: string | null;
   }>(
-    `SELECT id, choice_key AS key, kind, choose, pool_kind AS pool,
-            pool_any_class, min_spell_level, max_spell_level, ability_bonus,
-            ability_max, count_basis, ritual_only
-       FROM ${tables.choice} WHERE ${tables.owner} = ? ORDER BY choice_key`,
+    `SELECT ch.id, ch.choice_key AS key, ch.kind, ch.choose, ch.pool_kind AS pool,
+            ch.pool_any_class, ch.min_spell_level, ch.max_spell_level, ch.ability_bonus,
+            ch.ability_max, ch.count_basis, ch.ritual_only,
+            c.slug AS class_slug, co.slug AS class_owner
+       FROM ${tables.choice} ch
+       LEFT JOIN class c ON c.id = ch.spell_class_id
+       LEFT JOIN source co ON co.id = c.source_id
+      WHERE ch.${tables.owner} = ? ORDER BY ch.choice_key`,
     [ownerId],
   );
   const choices: PackFeatureChoice[] = [];
@@ -463,6 +506,9 @@ async function readChoices(
       choose: row.choose,
       pool:
         row.pool_any_class === 1 ? 'any_class' : row.pool ?? undefined,
+      ...(row.class_slug === null
+        ? {}
+        : { spellClass: reference(pack, { slug: row.class_slug, owner: row.class_owner }) }),
       minSpellLevel: row.min_spell_level ?? undefined,
       maxSpellLevel: row.max_spell_level ?? undefined,
       abilityBonus: row.ability_bonus ?? undefined,
@@ -928,6 +974,7 @@ async function classes(pack: Pack): Promise<PackClass[]> {
       weaponCategories: orAbsent(await classWeaponCategories(pack, row.id)),
       masteryRequirements: orAbsent(await classMasteryRequirements(pack, row.id)),
       multiclassPrereqs: orAbsent(await classMulticlassPrereqs(pack, row.id)),
+      multiclass: await classMulticlassTraits(pack, row.id),
       spells: orAbsent(await classSpells(pack, row.id)),
       resources: orAbsent(await resources(pack, 'class_id', row.id)),
       features: orAbsent(await ownerFeatures(pack, 'class_id', row.id)),
@@ -1118,9 +1165,70 @@ async function classArmourTypes(pack: Pack, classId: number): Promise<ArmourType
   return rows.map((row) => row.armour_type);
 }
 
+async function classMulticlassTraits(
+  pack: Pack,
+  classId: number,
+): Promise<PackMulticlassTraits | undefined> {
+  const declared = await pack.port.get<{ class_id: number }>(
+    'SELECT class_id FROM class_multiclass_traits WHERE class_id = ?',
+    [classId],
+  );
+  if (declared === undefined) return undefined;
+
+  const tools = await pack.port.all<{ slug: string; owner: string | null }>(
+    `SELECT t.slug, o.slug AS owner
+       FROM class_multiclass_tool ct
+       JOIN tool t ON t.id = ct.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      WHERE ct.class_id = ?
+      ORDER BY t.slug`,
+    [classId],
+  );
+  const armour = await pack.port.all<{ armour_type: ArmourType }>(
+    'SELECT armour_type FROM class_multiclass_armour_type WHERE class_id = ? ORDER BY armour_type',
+    [classId],
+  );
+  const weapons = await pack.port.all<{ code: WeaponCategory }>(
+    `SELECT wc.code FROM class_multiclass_weapon_category cwc
+       JOIN weapon_category wc ON wc.id = cwc.category_id
+      WHERE cwc.class_id = ?
+      ORDER BY wc.code`,
+    [classId],
+  );
+  return {
+    tools: orAbsent(tools.map((row) => ({ tool: reference(pack, row) }))),
+    skillChoice: await classChoice(pack, classId, 'multiclassSkill'),
+    toolChoice: await classChoice(pack, classId, 'multiclassTool'),
+    armourTypes: orAbsent(armour.map((row) => row.armour_type)),
+    weaponCategories: orAbsent(weapons.map((row) => row.code)),
+  };
+}
+
 const CLASS_CHOICE_TABLES = {
-  skill: { pool: 'class_skill_choice', rule: 'class_skill_choice_rule', column: 'skill_id' },
-  tool: { pool: 'class_tool_choice', rule: 'class_tool_choice_rule', column: 'tool_id' },
+  skill: {
+    pool: 'class_skill_choice',
+    rule: 'class_skill_choice_rule',
+    column: 'skill_id',
+    kind: 'skill',
+  },
+  tool: {
+    pool: 'class_tool_choice',
+    rule: 'class_tool_choice_rule',
+    column: 'tool_id',
+    kind: 'tool',
+  },
+  multiclassSkill: {
+    pool: 'class_multiclass_skill_choice',
+    rule: 'class_multiclass_skill_choice_rule',
+    column: 'skill_id',
+    kind: 'skill',
+  },
+  multiclassTool: {
+    pool: 'class_multiclass_tool_choice',
+    rule: 'class_multiclass_tool_choice_rule',
+    column: 'tool_id',
+    kind: 'tool',
+  },
 } as const;
 
 async function classChoice(
@@ -1138,7 +1246,7 @@ async function classChoice(
   const rows = await pack.port.all<{ slug: string; owner: string | null }>(
     `SELECT t.slug, o.slug AS owner
        FROM "${tables.pool}" c
-       JOIN "${kind}" t ON t.id = c.${tables.column}
+       JOIN "${tables.kind}" t ON t.id = c.${tables.column}
        LEFT JOIN source o ON o.id = t.source_id
       WHERE c.class_id = ?
       ORDER BY t.slug`,
@@ -1243,13 +1351,14 @@ interface SubclassRow {
   slug: string;
   name: string;
   unlock_level: number;
+  recommended_level: number | null;
   casting_progression: SubclassCasting;
   spellcasting_ability: AbilityCode | null;
 }
 
 async function subclasses(pack: Pack, classId: number): Promise<PackSubclass[]> {
   const rows = await pack.port.all<SubclassRow>(
-    `SELECT s.id, s.slug, s.name, s.unlock_level, s.casting_progression,
+    `SELECT s.id, s.slug, s.name, s.unlock_level, s.recommended_level, s.casting_progression,
             a.code AS spellcasting_ability
        FROM subclass s
        LEFT JOIN ability a ON a.id = s.spellcasting_ability_id
@@ -1268,7 +1377,7 @@ async function subclasses(pack: Pack, classId: number): Promise<PackSubclass[]> 
  *  used to walk only each class's nested rows and dropped them. */
 async function detachedSubclasses(pack: Pack): Promise<PackSubclassEntry[]> {
   const rows = await pack.port.all<SubclassRow & { class_slug: string; class_owner: string }>(
-    `SELECT s.id, s.slug, s.name, s.unlock_level, s.casting_progression,
+    `SELECT s.id, s.slug, s.name, s.unlock_level, s.recommended_level, s.casting_progression,
             a.code AS spellcasting_ability,
             c.slug AS class_slug, co.slug AS class_owner
        FROM subclass s
@@ -1290,11 +1399,34 @@ async function detachedSubclasses(pack: Pack): Promise<PackSubclassEntry[]> {
   return result;
 }
 
+/** The features this pack gives to subclasses another pack declares. */
+async function extendedSubclasses(pack: Pack): Promise<PackSubclassFeatures[]> {
+  const rows = await pack.port.all<{ id: number; slug: string; owner: string }>(
+    `SELECT DISTINCT s.id, s.slug, so.slug AS owner
+       FROM feature f
+       JOIN subclass s ON s.id = f.subclass_id
+       JOIN source so ON so.id = s.source_id
+      WHERE f.source_id = ? AND s.source_id <> ?
+      ORDER BY so.slug, s.slug`,
+    [pack.sourceId, pack.sourceId],
+  );
+
+  const result: PackSubclassFeatures[] = [];
+  for (const row of rows) {
+    result.push({
+      subclass: reference(pack, { slug: row.slug, owner: row.owner }),
+      features: await ownerFeatures(pack, 'subclass_id', row.id),
+    });
+  }
+  return result;
+}
+
 async function subclassEntry(pack: Pack, row: SubclassRow): Promise<PackSubclass> {
   return {
     key: row.slug,
     name: row.name,
     unlockLevel: row.unlock_level,
+    recommendedLevel: row.recommended_level ?? undefined,
     skills: orAbsent(await subclassSkills(pack, row.id)),
     tools: orAbsent(await subclassTools(pack, row.id)),
     armourTypes: orAbsent(await subclassArmourTypes(pack, row.id)),

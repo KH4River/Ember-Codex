@@ -342,6 +342,8 @@ export interface ActionStep {
   concentration: boolean;
   resource: Ref | null;
   amount: number | null;
+  /** The skill a `check` step names, whose training the roll adds. */
+  skill?: Ref | null;
   /** A `regain` step's term, when it is not a constant. */
   amountKind?: PackStepAmountKind | null;
   amountAbility?: AbilityCode | null;
@@ -729,6 +731,8 @@ export interface SheetFeatureContent {
   freeCastResource?: Ref | null;
   /** The feature offers a Metamagic option choice. */
   metamagic?: boolean;
+  /** The class feature this subclass feature adds to; both stay on the sheet. */
+  expands?: { ref: Ref; name: string };
 }
 
 /** A Metamagic option the character can apply to a spell. `resource` is the
@@ -842,6 +846,8 @@ export interface SheetCombatSave {
   rests: Character['rests'];
   /** The carried rows, replaced as a set: the sheet's AC reads them. */
   items: Character['items'];
+  goldCp: number;
+  coins?: Character['coins'];
   resources: CharacterResource[];
   activeEffects: ActiveEffect[];
   concentration: ConcentrationState | null;

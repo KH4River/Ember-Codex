@@ -12,10 +12,12 @@ import type {
   SheetEffect,
   SheetEffectRollModifier,
 } from '../models/Sheet';
+import type { AbilityCode } from '../models/ContentPack';
 import type { Translate } from '../packs/diagnostics';
 import { mitigationFlat, rerollBonus, spellCastAt } from './actions';
 import type { RollMode } from './advantage';
 import {
+  abilityModifier,
   resolveDeathSave,
   resourceMax as termsMax,
   rollD20,
@@ -23,7 +25,13 @@ import {
   type RandomSource,
   type ResourceContext,
 } from './combat';
-import { criticalThreshold, liveEffects, signed, type EffectRollBonus } from './derive';
+import {
+  criticalThreshold,
+  effectiveAbilityScore,
+  liveEffects,
+  signed,
+  type EffectRollBonus,
+} from './derive';
 import {
   d20Dice,
   d20Formula,
@@ -42,6 +50,7 @@ import {
   attackModifier,
   attackScopes,
   isModeNote,
+  proficiencyBonus,
   rollBonus,
   rollContext,
   rollScopes,
@@ -225,30 +234,27 @@ function checkOutcome(
   sheet: SheetData,
   action: ActionDetail,
   step: ActionStep,
-  kind: 'save' | 'check',
   mode: RollMode,
   spent: Spent,
   env: RollEnv,
 ): SpendingOutcome {
   const character = sheet.character;
   const effects = liveEffects(sheet);
-  let proficient = false;
-  if (kind === 'save' && step.ability !== null) {
-    proficient = saveProficient(character, step.ability, effects);
-  }
-  const context = rollContext(character, effects, proficient);
-  const fired = rollBonus(effects, rollScopes(kind), step.ability, context, spent);
+  const context = rollContext(character, effects, false);
+  const scopes = rollScopes('check', step.skill != null);
+  const fired = rollBonus(effects, scopes, step.ability, context, spent);
   let base = step.bonus;
-  if (step.ability !== null) base = saveModifier(character, step.ability, effects);
+  if (step.ability !== null) base = checkModifier(character, step, step.ability, effects);
   const roll = rollD20(base + fired.bonus.modifier, mode, env.random);
   const riders = rollEffectDice(fired.bonus.dice, env);
   const detail = rollDetail(roll, fired.bonus, riders, effects, false, env.t);
   const total = roll.total + riders.total;
-  const values = { action: env.render(action.name) };
-  let message: MessageRef = { key: 'sheet.log.check', values };
-  if (kind === 'save') message = { key: 'sheet.log.save', values };
+  const message: MessageRef = {
+    key: 'sheet.log.check',
+    values: { action: env.render(action.name) },
+  };
   const entry: CharacterRollLogEntry = {
-    ...logMessage(message, kind, env.t, env.now),
+    ...logMessage(message, 'check', env.t, env.now),
     formula: d20Formula(roll.dice.length),
     total,
     detail: withDc(step.dc, detail, env.t),
@@ -258,6 +264,34 @@ function checkOutcome(
     display: rollCard(message, d20Dice(roll), total, env),
     spent: fired.spent,
   };
+}
+
+/** An ability check adds proficiency only from the skill it uses, never from
+ *  the saving throw of its ability. */
+function checkModifier(
+  character: SheetData['character'],
+  step: ActionStep,
+  ability: AbilityCode,
+  effects: readonly SheetEffect[],
+): number {
+  const pick = character.skills.find((entry) => entry.skill === step.skill);
+  let modifier = abilityModifier(effectiveAbilityScore(character, ability, effects));
+  if (pick?.proficient || pick?.expertise) modifier += proficiencyBonus(character);
+  if (pick?.expertise) modifier += proficiencyBonus(character);
+  return modifier;
+}
+
+/** A save is the target's to roll: only what has to be beaten is written. */
+function saveOutcome(action: ActionDetail, step: ActionStep, env: RollEnv): RollOutcome {
+  const message: MessageRef = {
+    key: 'sheet.log.save',
+    values: { action: env.render(action.name) },
+  };
+  const entry: CharacterRollLogEntry = {
+    ...logMessage(message, 'save', env.t, env.now),
+    detail: withDc(step.dc, null, env.t),
+  };
+  return { entries: [entry], display: null };
 }
 
 function diceOutcome(
@@ -312,8 +346,8 @@ export function rollsFor(
   env: RollEnv,
 ): SpendingOutcome {
   if (step.kind === 'attack') return attackOutcome(sheet, action, step, mode, spent, env);
-  if (step.kind === 'save') return checkOutcome(sheet, action, step, 'save', mode, spent, env);
-  if (step.kind === 'check') return checkOutcome(sheet, action, step, 'check', mode, spent, env);
+  if (step.kind === 'save') return { ...saveOutcome(action, step, env), spent };
+  if (step.kind === 'check') return checkOutcome(sheet, action, step, mode, spent, env);
   return { ...plainOutcome(sheet, action, step, env), spent };
 }
 

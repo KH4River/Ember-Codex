@@ -1,4 +1,22 @@
-<img class="character-img" [src]="baseData().imgSrc" [alt]="baseData().imgAltText" />
+<div class="portrait-block">
+  <button
+    type="button"
+    class="portrait-button"
+    [attr.aria-label]="portraitLabel()"
+    (click)="choosePortrait()"
+  >
+    @if (baseData().imgSrc) {
+      <img class="character-img" [src]="baseData().imgSrc" [alt]="baseData().imgAltText" />
+    } @else {
+      <span class="character-img empty">{{ locale.t({ key: 'portrait.choose' }) }}</span>
+    }
+  </button>
+  @if (baseData().imgSrc) {
+    <button type="button" class="remove" (click)="removePortrait()">
+      {{ locale.t({ key: 'portrait.remove' }) }}
+    </button>
+  }
+</div>
 <div class="character-name">
   <mat-form-field subscriptSizing="dynamic" class="name-field">
     <mat-label>{{ locale.t({ key: 'creation.summary.name' }) }}</mat-label>

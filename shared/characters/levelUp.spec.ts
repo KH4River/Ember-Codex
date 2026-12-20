@@ -6,7 +6,7 @@ import { FIXTURE_SQL } from '../testing/pack-fixture';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 
 import { emptyCharacter } from './emptyCharacter';
-import { applyLevelUp, planLevelUp } from './levelUp';
+import { applyLevelUp, levelUpGrants, levelUpSpells, planLevelUp } from './levelUp';
 import { saveCharacter } from './saveCharacter';
 
 const tough: FeatChoice = {
@@ -205,6 +205,20 @@ describe('level-up ability score improvement', () => {
     });
   });
 
+  it('refuses an increase that would carry a score above 20', () => {
+    const target = character({
+      classes: [{ class: fighter.ref, level: 3, subclass: null }],
+      abilities: [{ ability: 'STR', base: 19, proficient: true }],
+    });
+    const plan = planLevelUp(target, fighter, null, options);
+
+    expect(() =>
+      applyLevelUp(target, plan, {
+        asi: { kind: 'bonuses', bonuses: [{ ability: 'STR', bonus: 2 }] },
+      }),
+    ).toThrow('above 20');
+  });
+
   it('records +1 to two different scores in asiBonuses', () => {
     const target = character({ classes: [{ class: fighter.ref, level: 3, subclass: null }] });
     const plan = planLevelUp(target, fighter, null, options);
@@ -306,6 +320,112 @@ describe('level-up grant picks', () => {
 
     expect(plan.grantSlots.map((slot) => slot.kind)).toEqual(['weapon_mastery']);
     expect(next.grantPicks).toEqual([]);
+  });
+});
+
+describe('what a level adds', () => {
+  const slot = { level: 4, pickNo: 1, feat: null, item: null };
+  const fighter = classChoice({ grantSlots: [{ level: 4, kind: 'asi_or_feat', opens: 1 }] });
+  const target = character({ classes: [{ class: fighter.ref, level: 3, subclass: null }] });
+  const plan = planLevelUp(target, fighter, null, options);
+
+  it("takes only this class's picks at the new level", () => {
+    const added = levelUpGrants(plan, {
+      grantPicks: [
+        { ...slot, class: 'test/bard', kind: 'asi_or_feat', feat: tough.ref },
+        { ...slot, class: 'test/bard', kind: 'weapon_mastery', item: 'test/dagger' },
+        { ...slot, class: fighter.ref, kind: 'asi_or_feat' },
+      ],
+      asiBonuses: [
+        { class: 'test/bard', level: 4, pickNo: 1, ability: 'DEX', bonus: 2 },
+        { class: fighter.ref, level: 4, pickNo: 1, ability: 'CON', bonus: 2 },
+      ],
+    });
+
+    expect(added).toEqual({
+      asi: { kind: 'bonuses', bonuses: [{ ability: 'CON', bonus: 2 }] },
+      grants: [],
+    });
+  });
+
+  it('has no increase while no bonus is chosen', () => {
+    const grantPicks = [{ ...slot, class: fighter.ref, kind: 'asi_or_feat' as const }];
+
+    expect(levelUpGrants(plan, { grantPicks, asiBonuses: [] }).asi).toBeNull();
+  });
+
+  it('adds the spells the class does not already have prepared or granted', () => {
+    const row = { class: 'test/wizard', inSpellbook: true, prepared: true };
+    const stored = character({
+      spells: [
+        { ...row, spell: 'test/kept' },
+        { ...row, spell: 'test/booked', prepared: false },
+        { ...row, spell: 'test/given', prepared: false, granted: true },
+      ],
+      cantrips: [{ spell: 'test/light', class: 'test/wizard' }],
+    });
+
+    const added = levelUpSpells(stored, 'test/wizard', {
+      spells: [
+        { ...row, spell: 'test/kept' },
+        { ...row, spell: 'test/booked' },
+        { ...row, spell: 'test/given' },
+        { ...row, spell: 'test/new' },
+        { ...row, spell: 'test/other', class: 'test/bard' },
+      ],
+      cantrips: [
+        { spell: 'test/light', class: 'test/wizard' },
+        { spell: 'test/spark', class: 'test/wizard' },
+      ],
+    });
+
+    expect(added).toEqual({
+      preparedSpells: ['test/booked', 'test/new'],
+      cantrips: ['test/spark'],
+    });
+  });
+
+  it('prepares a book spell without writing a second row', () => {
+    const wizard = classChoice({
+      ref: 'test/wizard',
+      preparedCounts: [
+        { level: 1, maxPrepared: 1 },
+        { level: 2, maxPrepared: 2 },
+      ],
+      spellSlots: [{ level: 1, slotLevel: 1, count: 2 }],
+      features: [
+        {
+          ref: 'test/spellbook',
+          name: 'Spellbook',
+          level: 1,
+          choices: [{ key: 'book', kind: 'spellbook', counts: [{ level: 1, count: 1 }], options: [] }],
+        },
+      ] as unknown as ClassChoice['features'],
+    });
+    const caster = character({
+      classes: [{ class: wizard.ref, level: 1, subclass: null }],
+      spells: [{ spell: 'test/shield', class: wizard.ref, prepared: false, inSpellbook: true }],
+      featureChoices: [
+        {
+          feature: 'test/spellbook',
+          choiceKey: 'book',
+          pickNo: 1,
+          payload: { spell: 'test/shield' },
+        },
+      ],
+    });
+    const list = {
+      ...options,
+      spells: [{ ref: 'test/shield', name: 'Shield', level: 1 }],
+    } as unknown as ClassOptions;
+
+    const next = applyLevelUp(caster, planLevelUp(caster, wizard, null, list), {
+      preparedSpells: ['test/shield'],
+    });
+
+    expect(next.spells).toEqual([
+      { spell: 'test/shield', class: wizard.ref, prepared: true, inSpellbook: true },
+    ]);
   });
 });
 

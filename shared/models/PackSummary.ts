@@ -8,4 +8,7 @@ export interface PackSummary {
   locale: string;
   importedAt: string;
   supersededBy: string | null;
+  /** As the pack declares them; most homebrew has neither. */
+  license: string | null;
+  attribution: string | null;
 }

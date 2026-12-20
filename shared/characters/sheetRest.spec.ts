@@ -15,7 +15,9 @@ import {
   runRestAction,
   shortRest,
   spentAfter,
+  finishTurn,
 } from './sheetRest';
+import { createSheetStore } from './sheetStore';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 const now = () => NOW;
@@ -200,6 +202,11 @@ describe('rest actions', () => {
     expect(restActionUsed(next, restore)).toBe(true);
   });
 
+  it('runs a used feature no second time', () => {
+    const next = runRestAction(withAction(), restore);
+    expect(runRestAction(next, restore)).toBe(next);
+  });
+
   it('is available again after the rest it names', () => {
     const next = runRestAction(withAction(), restore);
     expect(restActionUsed(next, restore)).toBe(true);
@@ -239,5 +246,29 @@ describe('purity', () => {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
       expect(source).not.toMatch(/Math\.random|Date\.now|new Date/);
     }
+  });
+});
+
+describe('finishTurn', () => {
+  it('ends the turn and gives back the riders used once a turn', async () => {
+    const base = sheetWith();
+    const sheet = sheetWith({ combat: { ...base.combat, turn: 2 } });
+    const store = createSheetStore(
+      {
+        loadSheet: async () => sheet,
+        loadCharacter: async () => null,
+        saveCharacter: async () => 'test-uuid',
+        saveCombatState: async () => {},
+        getSettings: async () => ({ uiLocale: 'en', uiScheme: 'dark', uiAccent: 'ember' }),
+      },
+      'test-uuid'
+    );
+    await store.load();
+    store.spend({ turn: new Set([1]), rest: new Set([2]) });
+
+    finishTurn(store, english, () => 0);
+
+    expect(store.state().sheet?.combat.turn).toBe(3);
+    expect(store.state().spent).toEqual({ turn: new Set(), rest: new Set([2]) });
   });
 });

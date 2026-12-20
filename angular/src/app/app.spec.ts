@@ -42,20 +42,18 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.querySelector('app-boot-screen')).toBeTruthy();
-    expect(compiled.querySelector('app-navbar')).toBeNull();
+    expect(compiled.querySelector('app-boot-screen')).toBeTruthy();
     expect(compiled.querySelector('router-outlet')).toBeNull();
   });
 
-  it('replaces the boot screen with the navbar and router outlet when ready', async () => {
+  it('replaces the boot screen with the router outlet when ready', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     status.set('ready');
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('app-boot-screen')).toBeNull();
-    expect(compiled.querySelector('app-navbar')).toBeTruthy();
+    expect(compiled.querySelector('app-boot-screen')).toBeNull();
     expect(compiled.querySelector('router-outlet')).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 import type { DatabasePort, DatabaseStatement } from '../db/DatabasePort';
 import { MIGRATIONS } from '../db/migrations.generated';
+import { serverTranslator } from '../i18n/server';
 import { runMigrations } from '../db/migrate';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { SRD_SQL, packFixture } from '../testing/pack-fixture';
@@ -168,6 +169,18 @@ describe('batched pack import', () => {
         frames[index - 1].rowsWritten,
       );
     }
+
+    await port.close();
+  });
+
+  it('names the last step in the request language', async () => {
+    const port = await openPort();
+    const frames: ImportProgress[] = [];
+    const spanish = serverTranslator('es');
+
+    await importPack(port, packFixture, {}, (progress) => frames.push(progress), spanish);
+
+    expect(frames[frames.length - 1]).toMatchObject({ phase: 'Listo', percent: 100 });
 
     await port.close();
   });

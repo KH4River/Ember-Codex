@@ -29,6 +29,7 @@ import type {
   PackSubclass,
   PackWeapon,
   PackWeaponRange,
+  Ref,
   SenseKind,
   SpeedKind,
 } from '../models/ContentPack';
@@ -690,9 +691,9 @@ class ImportProgressReporter {
     this.send(this.phase, this.percent());
   }
 
-  finish(): void {
+  finish(phase: string): void {
     this.done = this.total;
-    this.send('Done', 100);
+    this.send(phase, 100);
   }
 
   /** 100 belongs to `finish`. A step total that drifts below the real count
@@ -918,6 +919,9 @@ function collectFeatures(file: PackFile): FeatureEntry[] {
   for (const subclass of file.subclasses ?? []) {
     add(subclass.features, 'subclass_id', subclass.key);
   }
+  for (const extension of file.subclassFeatures ?? []) {
+    add(extension.features, 'subclass_id', extension.subclass);
+  }
   return entries;
 }
 
@@ -990,6 +994,20 @@ async function upsertFeature(
   );
 }
 
+/** A subclass another pack declares gets this pack's features: its id is
+ *  known by the ref the pack names it with. */
+async function findExtendedSubclasses(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const extension of file.subclassFeatures ?? []) {
+    const id = await requiredReference(port, 'subclass', extension.subclass, sourceId);
+    ids.subclasses.set(extension.subclass, id);
+  }
+}
+
 async function writeContent(
   port: ImportSession,
   file: PackFile,
@@ -1009,6 +1027,9 @@ async function writeContent(
   );
   await progress.step(t({ key: 'pack.progress.classes' }), () =>
     writeClasses(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.classes' }), () =>
+    findExtendedSubclasses(port, file, sourceId, ids),
   );
   await progress.step(t({ key: 'pack.progress.feats' }), () =>
     writeFeats(port, file, sourceId, ids),
@@ -1209,11 +1230,19 @@ async function writeClasses(
           'subclass',
           sourceId,
           subclass.key,
-          ['class_id', 'name', 'unlock_level', 'spellcasting_ability_id', 'casting_progression'],
+          [
+            'class_id',
+            'name',
+            'unlock_level',
+            'recommended_level',
+            'spellcasting_ability_id',
+            'casting_progression',
+          ],
           [
             classId,
             subclass.name,
             subclass.unlockLevel,
+            subclass.recommendedLevel ?? null,
             abilityId,
             subclass.castingProgression ?? 'none',
           ],
@@ -1238,11 +1267,19 @@ async function writeClasses(
         'subclass',
         sourceId,
         subclass.key,
-        ['class_id', 'name', 'unlock_level', 'spellcasting_ability_id', 'casting_progression'],
+        [
+          'class_id',
+          'name',
+          'unlock_level',
+          'recommended_level',
+          'spellcasting_ability_id',
+          'casting_progression',
+        ],
         [
           classId,
           subclass.name,
           subclass.unlockLevel,
+          subclass.recommendedLevel ?? null,
           abilityId,
           subclass.castingProgression ?? 'none',
         ],
@@ -1312,12 +1349,16 @@ async function writeFeatures(
   ids: PackIds,
   features: readonly FeatureEntry[],
 ): Promise<void> {
+  const links: FeatureLink[] = [];
   for (const entry of features) {
     const ownerId = ownerIdFor(entry, ids);
-    ids.features.set(
-      entry.feature.key,
-      await upsertFeature(port, sourceId, entry.feature, entry.owner, ownerId, null),
-    );
+    const featureId = await upsertFeature(port, sourceId, entry.feature, entry.owner, ownerId, null);
+    ids.features.set(entry.feature.key, featureId);
+    links.push({
+      featureId,
+      replaces: entry.feature.replaces,
+      expands: entry.feature.expands,
+    });
   }
   for (const entry of features) {
     const parentId = ids.features.get(entry.feature.key)!;
@@ -1326,6 +1367,43 @@ async function writeFeatures(
       await writeChildFeature(port, sourceId, ids, option, entry.owner, ownerId, parentId);
     }
   }
+  await writeFeatureLinks(port, sourceId, ids, links);
+}
+
+/** What one feature replaces and expands, once it has an id. */
+interface FeatureLink {
+  featureId: number;
+  replaces: Ref | undefined;
+  expands: Ref | undefined;
+}
+
+/** Runs after every feature of the file has an id, so a feature declared
+ *  later in the same file resolves. A feature that no longer names a target
+ *  has its link cleared. */
+async function writeFeatureLinks(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  links: readonly FeatureLink[],
+): Promise<void> {
+  for (const { featureId, replaces, expands } of links) {
+    const replacedId = await linkedFeatureId(port, sourceId, ids, replaces);
+    const expandedId = await linkedFeatureId(port, sourceId, ids, expands);
+    await port.run(
+      'UPDATE feature SET replaces_feature_id = ?, expands_feature_id = ? WHERE id = ?',
+      [replacedId, expandedId, featureId],
+    );
+  }
+}
+
+async function linkedFeatureId(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  target: Ref | undefined,
+): Promise<number | null> {
+  if (target === undefined) return null;
+  return ids.features.get(target) ?? (await requiredReference(port, 'feature', target, sourceId));
 }
 
 async function writeChildFeature(
@@ -1901,6 +1979,7 @@ async function writeOneFeatureChoices(
     const kind = choice.kind ?? 'unknown';
     await ensureChoiceKind(port, kind);
     const choiceId = await upsertChoice(port, featureId, choice, kind);
+    await writeSpellClass(port, sourceId, 'feature_choice', choiceId, choice.spellClass);
 
     await port.run('DELETE FROM feature_choice_count WHERE choice_id = ?', [choiceId]);
     for (const count of choice.counts ?? []) {
@@ -1983,6 +2062,19 @@ async function upsertChoice(
     choice.countBasis ?? 'level',
     bool(choice.ritualOnly ?? false),
   );
+}
+
+/** The class a spell choice reads its list from, or none. */
+async function writeSpellClass(
+  port: ImportSession,
+  sourceId: number,
+  table: 'feature_choice' | 'feat_choice',
+  choiceId: number,
+  spellClass: Ref | undefined,
+): Promise<void> {
+  let classId: number | null = null;
+  if (spellClass !== undefined) classId = await requiredReference(port, 'class', spellClass, sourceId);
+  await port.run(`UPDATE ${table} SET spell_class_id = ? WHERE id = ?`, [classId, choiceId]);
 }
 
 interface ChoiceOptionColumn {
@@ -2620,6 +2712,7 @@ async function writeClassSatellites(
   await writeGrants(port, classEntry, classId, blockers);
   await writeClassProgress(port, classEntry, classId);
   await writeMulticlassPrereqs(port, classEntry, classId);
+  await writeMulticlassTraits(port, classEntry, classId, sourceId);
   await writeCantripDamageDice(port, classEntry, classId, sourceId);
   await writeClassProficiencies(port, classEntry, classId, sourceId);
   await writeClassChoices(port, classEntry, classId, sourceId);
@@ -2723,6 +2816,42 @@ async function writeMulticlassPrereqs(
   }
 }
 
+async function writeMulticlassTraits(
+  port: ImportSession,
+  classEntry: PackClass,
+  classId: number,
+  sourceId: number,
+): Promise<void> {
+  // The other multiclass tables hang off this row and go with it.
+  await port.run('DELETE FROM class_multiclass_traits WHERE class_id = ?', [classId]);
+  const traits = classEntry.multiclass;
+  if (traits === undefined) return;
+  await port.run('INSERT INTO class_multiclass_traits (class_id) VALUES (?)', [classId]);
+
+  for (const tool of traits.tools ?? []) {
+    const toolId = await requiredReference(port, 'tool', tool.tool, sourceId);
+    await port.run('INSERT INTO class_multiclass_tool (class_id, tool_id) VALUES (?, ?)', [
+      classId,
+      toolId,
+    ]);
+  }
+  for (const armourType of traits.armourTypes ?? []) {
+    await port.run(
+      'INSERT INTO class_multiclass_armour_type (class_id, armour_type) VALUES (?, ?)',
+      [classId, armourType],
+    );
+  }
+  for (const category of traits.weaponCategories ?? []) {
+    const categoryId = await requiredCode(port, 'weapon_category', category);
+    await port.run(
+      'INSERT INTO class_multiclass_weapon_category (class_id, category_id) VALUES (?, ?)',
+      [classId, categoryId],
+    );
+  }
+  await writeChoice(port, 'multiclassSkill', traits.skillChoice, classId, sourceId);
+  await writeChoice(port, 'multiclassTool', traits.toolChoice, classId, sourceId);
+}
+
 async function writeCantripDamageDice(
   port: ImportSession,
   classEntry: PackClass,
@@ -2812,8 +2941,30 @@ async function writeClassChoices(
 }
 
 const CHOICE_TABLES = {
-  skill: { pool: 'class_skill_choice', rule: 'class_skill_choice_rule', column: 'skill_id' },
-  tool: { pool: 'class_tool_choice', rule: 'class_tool_choice_rule', column: 'tool_id' },
+  skill: {
+    pool: 'class_skill_choice',
+    rule: 'class_skill_choice_rule',
+    column: 'skill_id',
+    kind: 'skill',
+  },
+  tool: {
+    pool: 'class_tool_choice',
+    rule: 'class_tool_choice_rule',
+    column: 'tool_id',
+    kind: 'tool',
+  },
+  multiclassSkill: {
+    pool: 'class_multiclass_skill_choice',
+    rule: 'class_multiclass_skill_choice_rule',
+    column: 'skill_id',
+    kind: 'skill',
+  },
+  multiclassTool: {
+    pool: 'class_multiclass_tool_choice',
+    rule: 'class_multiclass_tool_choice_rule',
+    column: 'tool_id',
+    kind: 'tool',
+  },
 } as const;
 
 async function writeChoice(
@@ -2830,26 +2981,26 @@ async function writeChoice(
 
   if (!Number.isInteger(choice.choose) || choice.choose < 1) {
     throw new PackImportError([
-      port.t({ key: 'pack.import.choiceCount', values: { kind } }),
+      port.t({ key: 'pack.import.choiceCount', values: { kind: tables.kind } }),
     ]);
   }
   const from = choice.from ?? [];
   if (from.length === 0) {
     throw new PackImportError([
-      port.t({ key: 'pack.import.choiceFrom', values: { kind } }),
+      port.t({ key: 'pack.import.choiceFrom', values: { kind: tables.kind } }),
     ]);
   }
   if (choice.choose > from.length) {
     throw new PackImportError([
       port.t({
         key: 'pack.import.choiceTooMany',
-        values: { kind, choose: choice.choose, total: from.length },
+        values: { kind: tables.kind, choose: choice.choose, total: from.length },
       }),
     ]);
   }
 
   for (const ref of from) {
-    const id = await requiredReference(port, kind, ref, sourceId);
+    const id = await requiredReference(port, tables.kind, ref, sourceId);
     await port.run(`INSERT INTO "${tables.pool}" (class_id, ${tables.column}) VALUES (?, ?)`, [
       classId,
       id,
@@ -3014,6 +3165,7 @@ async function writeOneFeatChoices(
         [...values, choiceId],
       );
     }
+    await writeSpellClass(port, sourceId, 'feat_choice', choiceId, choice.spellClass);
     await port.run('DELETE FROM feat_choice_count WHERE choice_id = ?', [choiceId]);
     for (const count of choice.counts ?? []) {
       await port.run(
@@ -3031,6 +3183,20 @@ async function writeOneFeatChoices(
         [choiceId, optionNo, column.value],
       );
     }
+  }
+}
+
+/** A named option is a feature too, and what it grants (a rune's spells)
+ *  belongs to it, so each level of options is written as its parent is. */
+async function writeFeatureAndOptionSatellites(
+  port: ImportSession,
+  feature: PackFeature,
+  ids: PackIds,
+  sourceId: number,
+): Promise<void> {
+  await writeFeatureSatellites(port, feature, ids, sourceId);
+  for (const option of feature.options ?? []) {
+    await writeFeatureAndOptionSatellites(port, option, ids, sourceId);
   }
 }
 
@@ -3796,7 +3962,7 @@ async function writeSatellites(
     await writeFeatSatellites(port, feat, ids, sourceId);
   }
   for (const entry of features) {
-    await writeFeatureSatellites(port, entry.feature, ids, sourceId);
+    await writeFeatureAndOptionSatellites(port, entry.feature, ids, sourceId);
   }
   for (const spell of file.spells ?? []) {
     await writeSpellSatellites(port, spell, ids);
@@ -3985,7 +4151,7 @@ export async function importPack(
     }
     await session.flush();
     await port.exec('COMMIT');
-    progress.finish();
+    progress.finish(t({ key: 'pack.progress.done' }));
     return {
       sourceId,
       sourceSlug: slug,

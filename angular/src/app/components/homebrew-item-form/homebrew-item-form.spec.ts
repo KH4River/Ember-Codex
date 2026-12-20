@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
+import { MatDialogRef } from '@angular/material/dialog';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
+import type { CreatedItem, CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
 import type { CustomItemResult } from '@/characters/customItems';
 import { HomebrewService } from '@/homebrew/homebrew.service';
 
-import { HomebrewItemForm, type CreatedItem } from './homebrew-item-form';
+import { HomebrewItemForm } from './homebrew-item-form';
 
 /** The form is the one place every entry point shares: the popup in the
  *  equipment step, the popup in the inventory and the Creation page. These
@@ -27,11 +28,16 @@ const options: ItemFormOptions = {
 describe('HomebrewItemForm', () => {
   const create = vi.fn<(input: CustomItemInput) => Promise<CustomItemResult>>();
 
-  const open = async () => {
+  const close = vi.fn();
+
+  const open = async (inDialog = false) => {
     create.mockResolvedValue({ ok: true, ref: 'ember-custom/key' });
     await TestBed.configureTestingModule({
       imports: [HomebrewItemForm],
-      providers: [{ provide: HomebrewService, useValue: { create } }],
+      providers: [
+        { provide: HomebrewService, useValue: { create } },
+        { provide: MatDialogRef, useValue: inDialog ? { close } : null },
+      ],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(HomebrewItemForm);
@@ -57,6 +63,7 @@ describe('HomebrewItemForm', () => {
 
   beforeEach(() => {
     create.mockReset();
+    close.mockReset();
   });
 
   it('creates an item from a name alone', async () => {
@@ -86,7 +93,7 @@ describe('HomebrewItemForm', () => {
     const fixture = await open();
 
     expect(element(fixture, 'input[placeholder="1d8"]')).toBeNull();
-    element(fixture, 'fieldset input[type="checkbox"]').click();
+    element(fixture, 'fieldset button[role="switch"]').click();
     await fixture.whenStable();
 
     expect(element(fixture, 'input[placeholder="1d8"]')).not.toBeNull();
@@ -127,7 +134,7 @@ describe('HomebrewItemForm', () => {
     expect(button(fixture, '+ Regain')).toBeUndefined();
     expect(button(fixture, '+ Damage')).toBeDefined();
 
-    const full = element(fixture, '.full-toggle input') as HTMLInputElement;
+    const full = element(fixture, '.full-toggle button[role="switch"]') as HTMLButtonElement;
     full.click();
     await fixture.whenStable();
 
@@ -164,5 +171,44 @@ describe('HomebrewItemForm', () => {
         ],
       }),
     );
+  });
+
+  it('starts the page form again empty after a save', async () => {
+    const fixture = await open();
+    const full = () => element(fixture, '.full-toggle button[role="switch"]') as HTMLButtonElement;
+    const name = () => element(fixture, 'input[type="text"]') as HTMLInputElement;
+    full().click();
+    await typeName(fixture, 'Rusty Key');
+
+    element(fixture, 'form').dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(name().value).toBe('');
+    expect(full().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('closes its dialog with the item it wrote', async () => {
+    const fixture = await open(true);
+    await typeName(fixture, 'Rusty Key');
+
+    element(fixture, 'form').dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(close).toHaveBeenCalledWith({
+      ref: 'ember-custom/key',
+      input: expect.objectContaining({ name: 'Rusty Key' }),
+    });
+  });
+
+  it('can submit a weapon with no range', async () => {
+    const fixture = await open();
+    await typeName(fixture, 'Stick');
+    element(fixture, 'fieldset button[role="switch"]').click();
+    await fixture.whenStable();
+
+    (element(fixture, 'form') as HTMLFormElement).requestSubmit();
+    await fixture.whenStable();
+
+    expect(create).toHaveBeenCalled();
   });
 });

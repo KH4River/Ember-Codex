@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 // through `ng test`.
 export default defineConfig({
   test: {
-    include: ['shared/**/*.spec.ts', 'electron/**/*.spec.ts'],
+    include: ['shared/**/*.spec.ts', 'electron/**/*.spec.ts', 'mobile/src/**/*.spec.ts'],
     environment: 'node',
     globals: true,
   },

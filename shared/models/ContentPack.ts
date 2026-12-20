@@ -127,6 +127,8 @@ export interface PackFile {
   /** Subclasses for a class another pack already declares. The class ref may be
    *  this pack's own key or `other-pack/class`. */
   subclasses?: PackSubclassEntry[];
+  /** Features this pack adds to a subclass another pack already declares. */
+  subclassFeatures?: PackSubclassFeatures[];
   feats?: PackFeat[];
   spells?: PackSpell[];
   effects?: PackEffect[];
@@ -216,6 +218,14 @@ export interface PackBackground {
 
 // ---- Classes ----
 
+export interface PackMulticlassTraits {
+  tools?: PackToolRef[];
+  skillChoice?: PackProficiencyChoice;
+  toolChoice?: PackProficiencyChoice;
+  armourTypes?: ArmourType[];
+  weaponCategories?: WeaponCategory[];
+}
+
 export interface PackClass {
   key: string;
   name: string;
@@ -256,6 +266,9 @@ export interface PackClass {
    * the Paladin's "Strength and Charisma 13" is two groups of one.
    */
   multiclassPrereqs?: PackMulticlassPrereq[];
+  /** What the class gives when it is not the first one. Absent means the pack
+   *  does not say, and the class grants everything it starts with. */
+  multiclass?: PackMulticlassTraits;
   spells?: Ref[];
   startingEquipment?: PackStartingEquipment[];
   resources?: PackResource[];
@@ -358,6 +371,9 @@ export interface PackSubclass {
   key: string;
   name: string;
   unlockLevel: number;
+  /** The level the subclass is usually taken from; creation says so below it
+   *  and never blocks. A hero class names 3. */
+  recommendedLevel?: number;
   skills?: PackSkillRef[];
   tools?: PackToolRef[];
   armourTypes?: ArmourType[];
@@ -379,6 +395,14 @@ export interface PackSubclassEntry extends PackSubclass {
   class: Ref;
 }
 
+/** Features this pack gives to a subclass it does not declare; `subclass` is a
+ *  ref to an installed subclass. They may replace or expand a feature of that
+ *  subclass's own class, as a feature the subclass declares itself may. */
+export interface PackSubclassFeatures {
+  subclass: Ref;
+  features: PackFeature[];
+}
+
 // ---- Features ----
 //
 // `feature` has exactly one of five owner columns, and the owner is implied
@@ -391,6 +415,12 @@ export interface PackFeature {
   description: string;
   /** NULL, or 20 for a capstone. */
   level: number | null;
+  /** A subclass feature takes the place of this feature of the subclass's own
+   *  class once the character has it. Only a subclass feature may name one. */
+  replaces?: Ref;
+  /** A subclass feature that adds to this feature of the subclass's own class
+   *  and leaves it in place. Only a subclass feature may name one. */
+  expands?: Ref;
   spells?: Ref[];
   grantedSpells?: PackGrantedSpell[];
   effects?: PackEffect[];
@@ -429,6 +459,10 @@ export interface PackFeatureChoice {
   /** A spell choice's list: the owning class by default, the character's
    *  spellbook, or every installed class. */
   pool?: 'class_spell' | 'spellbook' | 'any_class';
+  /** A spell choice that draws from this class's list, whatever spells any
+   *  pack puts on it. Mind Sliver is offered once a pack lists it for the
+   *  Warlock. */
+  spellClass?: Ref;
   /** The inclusive level band the choice offers; 0 is a cantrip. */
   minSpellLevel?: number;
   maxSpellLevel?: number;

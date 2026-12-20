@@ -2,12 +2,13 @@ import { Injectable, signal } from '@angular/core';
 
 import { EN, type Catalog } from '@/i18n/en';
 import {
-  hasMessage,
+  storedMessage,
   isLocale,
   translate,
   type Locale,
   type MessageRef,
 } from '@/i18n/messages';
+import { preferredLocale } from '@/i18n/preferredLocale';
 
 const UI_LOCALE_KEY = 'ember-codex.ui-locale';
 
@@ -56,9 +57,7 @@ export class LocaleService {
   /** A stored key may name a message this build no longer has. Null tells the
    *  caller to keep the row's own fallback text, where the row carries one. */
   tStored(key: string, values: Record<string, string | number> | null): string | null {
-    const catalog = this.catalog();
-    if (!hasMessage(catalog, key)) return null;
-    return translate(catalog, { key, values: values ?? undefined });
+    return storedMessage(this.catalog(), key, values);
   }
 
   private catalog(): Catalog {
@@ -82,7 +81,7 @@ function initialLocale(): Locale {
   if (stored !== null) return stored;
   // The first-run inference is stored too, so the database can mirror it and a
   // backup carries the language the player actually sees.
-  const detected = preferredLocale();
+  const detected = preferredLocale(browserLanguages());
   storeLocale(detected);
   return detected;
 }
@@ -97,20 +96,13 @@ function readStoredLocale(): Locale | null {
   }
 }
 
-/** First run: the browser's ordered language list decides, and a tag this
- *  build does not carry (`fr-FR`) is skipped rather than ending the search.
- *  The static splash in index.html reads the same list, so the pre-bundle
+/** The static splash in index.html reads the same list, so the pre-bundle
  *  frame and the app agree. */
-function preferredLocale(): Locale {
-  const tags =
-    navigator.languages !== undefined && navigator.languages.length > 0
-      ? navigator.languages
-      : [navigator.language];
-  for (const tag of tags) {
-    const base = tag.split('-')[0].toLowerCase();
-    if (isLocale(base)) return base;
+function browserLanguages(): readonly string[] {
+  if (navigator.languages !== undefined && navigator.languages.length > 0) {
+    return navigator.languages;
   }
-  return 'en';
+  return [navigator.language];
 }
 
 function storeLocale(locale: Locale): void {

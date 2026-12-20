@@ -4,15 +4,19 @@ import { EN } from '../i18n/en';
 import { ES } from '../i18n/es';
 import { translate } from '../i18n/messages';
 import type { SheetData } from '../models/Sheet';
-import { deepFreeze, sheetWith } from '../testing/sheet-fixture';
+import { concentrating, deepFreeze, sheetWith } from '../testing/sheet-fixture';
 import { resolveDeathSave, rollD20, seededRandom, type D20Roll } from './combat';
 import {
   adjustDeathSave,
   applyDamage,
   applyDeathSave,
+  canAct,
   setTempHp,
   withHealing,
   withRegained,
+  deathSaves,
+  setDeathSaves,
+  deathNote,
 } from './sheetHp';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
@@ -91,6 +95,54 @@ describe('applyDamage', () => {
     expect(next.rollLog[0].label).not.toBe(base.rollLog[0].label);
     expect(next.rollLog[0].messageKey).toBe('sheet.log.damage');
     expect(next.rollLog[0].values).toEqual({ amount: 2 });
+  });
+});
+
+describe('concentration at 0 hit points', () => {
+  const holding = (current: number) => {
+    const base = at({ max: 10, current, temp: 0 });
+    return deepFreeze({
+      ...base,
+      concentration: concentrating('Bless'),
+      activeEffects: [
+        {
+          id: 1,
+          spell: null,
+          feature: null,
+          item: null,
+          effect: null,
+          name: 'Bless',
+          durationKind: 'minutes' as const,
+          durationAmount: 1,
+          remaining: 10,
+          expiresOn: 'turn_end' as const,
+          concentration: true,
+          note: null,
+          startedRound: 0,
+        },
+      ],
+    });
+  };
+
+  it('ends concentration and its effect at 0 hit points', () => {
+    const next = applyDamage(holding(4), 9, english, now);
+    expect(next.concentration).toBeNull();
+    expect(next.activeEffects).toEqual([]);
+    expect(next.rollLog.map((entry) => entry.messageKey)).toContain('sheet.log.endedConcentration');
+  });
+
+  it('keeps concentration while hit points remain', () => {
+    const next = applyDamage(holding(8), 3, english, now);
+    expect(next.concentration?.name).toBe('Bless');
+    expect(next.activeEffects).toHaveLength(1);
+  });
+});
+
+describe('canAct', () => {
+  it('canAct is false at 0, stable or not, and true at 1', () => {
+    expect(canAct(at({ max: 10, current: 0, temp: 0 }))).toBe(false);
+    expect(canAct(at({ max: 10, current: 0, temp: 0 }, { successes: 3, failures: 0 }))).toBe(false);
+    expect(canAct(at({ max: 10, current: 1, temp: 0 }))).toBe(true);
   });
 });
 
@@ -178,5 +230,40 @@ describe('purity', () => {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8');
       expect(source).not.toMatch(/Math\.random|Date\.now/);
     }
+  });
+});
+
+const marked = (successes: number, failures: number) => {
+  const base = sheetWith();
+  return deepFreeze(
+    sheetWith({
+      combat: { ...base.combat, deathSaveSuccesses: successes, deathSaveFailures: failures },
+    })
+  );
+};
+
+describe('deathSaves', () => {
+  it('reads the death saves and how they stand', () => {
+    expect(deathSaves(marked(1, 3))).toEqual({ successes: 1, failures: 3, outcome: 'dead' });
+  });
+});
+
+describe('setDeathSaves', () => {
+  it('sets the count to the pip tapped', () => {
+    expect(counts(setDeathSaves(marked(0, 0), 'success', 2))).toEqual([2, 0]);
+    expect(counts(setDeathSaves(marked(0, 3), 'failure', 1))).toEqual([0, 1]);
+  });
+
+  it('empties the last filled pip when it is tapped again', () => {
+    expect(counts(setDeathSaves(marked(1, 0), 'success', 1))).toEqual([0, 0]);
+    expect(counts(setDeathSaves(marked(0, 2), 'failure', 2))).toEqual([0, 1]);
+  });
+});
+
+describe('deathNote', () => {
+  it('explains each outcome', () => {
+    expect(deathNote('rolling')).toBe('sheet.deathNote');
+    expect(deathNote('stable')).toBe('sheet.deathStableNote');
+    expect(deathNote('dead')).toBe('sheet.deathDeadNote');
   });
 });

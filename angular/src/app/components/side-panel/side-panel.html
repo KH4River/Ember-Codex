@@ -1,0 +1,18 @@
+<header class="side-head">
+  <h2 class="side-title" [hidden]="!open()">{{ heading() }}</h2>
+  <button
+    type="button"
+    class="fold"
+    [attr.aria-expanded]="open()"
+    [attr.aria-label]="toggleLabel()"
+    (click)="toggle()"
+  >
+    <span class="material-symbols-outlined" aria-hidden="true">{{ arrow() }}</span>
+  </button>
+</header>
+<div class="side-body" [hidden]="!open()">
+  <ng-content select="[full]" />
+</div>
+<div class="side-strip" [hidden]="open()">
+  <ng-content select="[mini]" />
+</div>

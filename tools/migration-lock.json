@@ -64,5 +64,11 @@
   "063_effect_speed_shapes.sql": "d7523f38c0dba1cd1a04dce7366ccc2ca7747dbdec5662b5eb013b482bfe0109",
   "064_armour_class_minimum.sql": "f633dd9bdaadffe5c40e086dd2703fcedc2ca18cc75b0775c1da359b84aadfa7",
   "065_spell_separate_damage.sql": "862af3bd3739e62ca52ab761f82896ebbda6b7ba1a59119657eba75ecbb59711",
-  "066_spell_damage_save.sql": "7c88adc192a42dfa9cff74de830ff23186fdf1d084c319a80efce0ebd8a93aac"
+  "066_spell_damage_save.sql": "7c88adc192a42dfa9cff74de830ff23186fdf1d084c319a80efce0ebd8a93aac",
+  "067_coins.sql": "94ade3a95e54f9785c425049704c1294fdb16085dab6adfefe4b80ec8ebe5cde",
+  "068_character_class_order.sql": "45c43ca4ad7799642380464cffab84fbc311d001692a204b6440951383784bd3",
+  "069_multiclass_proficiencies.sql": "a8633d91b718d56a8953279ba55a344927f1d3dc78d57eec8a2c9a9c6c7cdb7e",
+  "070_feature_replacement.sql": "a824c617bf276fb5d9097f290062a10b8018b4670d4b1bd8858ab105c8768437",
+  "071_feature_expansion.sql": "e7467290f2f189fdc85fe94586a13764053204a87c2f23fbde199feab90717d8",
+  "072_choice_spell_class.sql": "a00d614d2f4c49854700fa52cb7729672d787d5b31c5ee249721d07664452a66"
 }

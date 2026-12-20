@@ -25,7 +25,7 @@ import {
 } from './grants';
 import { multiclassRequirementProblems } from './multiclass';
 import { featureChoiceProjections } from './featureChoices';
-import { proficiencyProblems } from './proficiencies';
+import { proficiencyProblems, restoredMulticlassPlan } from './proficiencies';
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
@@ -97,6 +97,7 @@ export interface ResolvedCharacter {
   cantrips: { spellId: number; classId: number }[];
   items: { itemId: number; quantity: number; equipped: boolean; attuned: boolean }[];
   goldCp: number;
+  coins?: Character['coins'];
   startingOptions: { optionId: number }[];
   purchases: { itemId: number; quantity: number; costCp: number }[];
   conditions: { conditionId: number; remainingRounds: number | null; severity: number }[];
@@ -313,6 +314,7 @@ async function resolveAll(
     cantrips: await cantrips(resolver, character),
     items: await items(resolver, character),
     goldCp: character.goldCp,
+    coins: character.coins,
     startingOptions: await startingOptions(resolver, character),
     purchases: await purchases(resolver, character),
     conditions: await conditions(resolver, character),
@@ -444,15 +446,19 @@ async function validateProficiencies(
 ): Promise<void> {
   if (!background.found || resolvedClasses.length === 0) return;
 
-  const plan = await proficiencyPlanFor(
-    port,
-    background.id,
-    resolvedClasses.map((entry) => ({
-      classId: entry.classId,
-      subclassId: entry.subclassId,
-    })),
-    await selectedOptionFeatures(resolver, character),
-  );
+  const taken = resolvedClasses.map((entry) => ({
+    classId: entry.classId,
+    subclassId: entry.subclassId,
+  }));
+  const optionFeatures = await selectedOptionFeatures(resolver, character);
+  let plan = await proficiencyPlanFor(port, background.id, taken, optionFeatures);
+  if (taken.length > 1) {
+    const singles = [];
+    for (const entry of taken) {
+      singles.push(await proficiencyPlanFor(port, background.id, [entry], optionFeatures));
+    }
+    plan = restoredMulticlassPlan(plan, singles);
+  }
   // A file written before feature choices existed carries the skills those
   // choices granted but not the choice rows. Holding it to the class pool
   // would refuse the character it describes, so with no pick rows the file's

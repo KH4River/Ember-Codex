@@ -1,0 +1,139 @@
+import type { DatabaseApi } from '../api/DatabaseApi';
+import type { CharacterImage } from '../models/Character';
+import { withConcentrationDuration } from './sheetCombat';
+import type { Spent } from './sheetRest';
+import { toCombatSave } from './sheetSave';
+import type { RollPreferences } from '../models/Advantage';
+import type { SheetData } from '../models/Sheet';
+import type { Translate } from '../packs/diagnostics';
+
+const SAVE_DELAY_MS = 400;
+
+/** Why the sheet could not be read or written; each app words it. */
+export type SheetFailure =
+  | { kind: 'missing' }
+  /** `message` is null when what was thrown is not an Error. */
+  | { kind: 'error'; message: string | null };
+
+export interface SheetState {
+  sheet: SheetData | null;
+  /** Limited riders already spent this turn and since the last rest. */
+  spent: Spent;
+  /** The app's advantage habits, under the character's own. */
+  defaults: RollPreferences;
+  failure: SheetFailure | null;
+}
+
+/** What a failure says: the missing character, else what was thrown. */
+export function failureText(failure: SheetFailure, uuid: string, t: Translate): string {
+  if (failure.kind === 'missing') {
+    return t({ key: 'sheet.noCharacter', values: { uuid } });
+  }
+  return failure.message ?? t({ key: 'error.saveSheet' });
+}
+
+type SheetApi = Pick<
+  DatabaseApi,
+  'loadSheet' | 'saveCombatState' | 'getSettings' | 'loadCharacter' | 'saveCharacter'
+>;
+
+export type SheetStore = ReturnType<typeof createSheetStore>;
+
+/** One open sheet: what it shows, and the save that follows a change. */
+export function createSheetStore(api: SheetApi, uuid: string) {
+  let state: SheetState = {
+    sheet: null,
+    spent: { turn: new Set(), rest: new Set() },
+    defaults: {},
+    failure: null,
+  };
+  let unsaved: SheetData | null = null;
+  let newest: SheetData | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+
+  function set(change: Partial<SheetState>): void {
+    state = { ...state, ...change };
+    listeners.forEach((listener) => listener());
+  }
+
+  async function write(): Promise<void> {
+    const sheet = unsaved;
+    if (sheet === null) return;
+    unsaved = null;
+    try {
+      await api.saveCombatState(uuid, toCombatSave(sheet));
+      if (sheet === newest) set({ failure: null });
+    } catch (error) {
+      // A newer change carries this one, and its save says how it went.
+      if (sheet !== newest) return;
+      unsaved = sheet;
+      set({ failure: failureOf(error) });
+    }
+  }
+
+  function schedule(sheet: SheetData): void {
+    unsaved = sheet;
+    newest = sheet;
+    clearTimeout(timer);
+    timer = setTimeout(() => void write(), SAVE_DELAY_MS);
+  }
+
+  function update(change: (sheet: SheetData) => SheetData): void {
+    if (state.sheet === null) return;
+    const next = change(state.sheet);
+    if (next === state.sheet) return;
+    schedule(next);
+    set({ sheet: next });
+  }
+
+  async function load(): Promise<void> {
+    set({ failure: null });
+    try {
+      const [sheet, settings] = await Promise.all([api.loadSheet(uuid), api.getSettings()]);
+      if (sheet === null) {
+        set({ failure: { kind: 'missing' } });
+        return;
+      }
+      set({ sheet, defaults: settings.rollPreferences ?? {} });
+      update(withConcentrationDuration);
+    } catch (error) {
+      set({ failure: failureOf(error) });
+    }
+  }
+
+  /** Writes the unsaved changes, stores the image on the character, and reads
+   *  the sheet again so every view shows it. */
+  async function setPortrait(image: CharacterImage): Promise<void> {
+    await flush();
+    const character = await api.loadCharacter(uuid);
+    if (character === null) return;
+    await api.saveCharacter({ ...character, image });
+    await load();
+  }
+
+  function flush(): Promise<void> {
+    clearTimeout(timer);
+    return write();
+  }
+
+  return {
+    load,
+    update,
+    setPortrait,
+    state: () => state,
+    spend: (spent: Spent) => set({ spent }),
+    flush,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+function failureOf(error: unknown): SheetFailure {
+  if (error instanceof Error) return { kind: 'error', message: error.message };
+  return { kind: 'error', message: null };
+}

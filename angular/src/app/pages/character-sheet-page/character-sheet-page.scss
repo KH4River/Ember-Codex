@@ -1,37 +1,52 @@
-/* The trackers sit in the page's side gutter, fixed and out of flow. The
-   shell keeps the same centred width; the rail never pushes it aside. */
 .sheet-shell {
-  --rail-width: 10rem;
-  --rail-gap: 0.75rem;
-  width: min(
-    var(--page-width),
-    calc(
-      100% - 2 * max(
-        var(--page-gutter),
-        calc(var(--rail-width) + 2 * var(--rail-gap))
-      )
-    )
-  );
+  display: flex;
+  width: calc(100% - 2 * var(--gap-md));
+  height: 100dvh;
+  flex-direction: column;
+  padding-block: 0 var(--gap-sm);
 }
 
 .sheet {
   display: flex;
+  min-height: 0;
+  flex: 1;
   flex-direction: column;
   gap: var(--gap-md);
-  padding-block-end: 2rem;
 }
 
-.sheet-rail {
-  position: fixed;
-  top: 96px;
-  right: var(--rail-gap);
-  z-index: 16;
+.sheet-body {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: clamp(300px, 23vw, 380px) minmax(0, 1fr) clamp(300px, 24vw, 400px);
+  gap: var(--gap-md);
+}
+
+.pane {
   display: flex;
-  width: var(--rail-width);
-  max-height: calc(100vh - 112px);
+  min-width: 0;
+  min-height: 0;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--gap-md);
   overflow-y: auto;
+}
+
+.pane > * {
+  flex: none;
+}
+
+.save-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.skills-card .group-title {
+  margin-block: 0.9rem 0.3rem;
+}
+
+.skills-card .skill-roll {
+  padding-block: 0.3rem;
 }
 
 .rail-card {
@@ -75,26 +90,13 @@
   border-color: var(--mat-sys-primary);
 }
 
-.split-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  align-items: start;
-  gap: var(--gap-md);
-}
 
-/* The navbar is sticky at top: 0 with z-index 20; this header parks below it
-   and carries the view switch, so the section a player is reading never
-   scrolls away. */
 .sheet-header {
-  position: sticky;
-  top: 64px;
-  z-index: 15;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  padding-block: 1rem 0.85rem;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
   border-block-end: 1px solid var(--line);
-  background: var(--mat-sys-surface);
 }
 
 .sheet-head {
@@ -126,189 +128,46 @@
   background: var(--surface-raised);
 }
 
+.portrait-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.portrait-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.portrait.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem;
+  box-sizing: border-box;
+  border-style: dashed;
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  text-align: center;
+}
+
+.portrait-remove {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+  cursor: pointer;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-}
-
-/* ---- Overview ---- */
-
-.vital-label {
-  color: var(--muted);
-  font: var(--mat-sys-label-medium);
-}
-
-.vital-note {
-  color: var(--muted);
-  font: var(--mat-sys-label-small);
-}
-
-/* ---- Sticky vitals: the numbers a player reads before anything else ---- */
-
-.vitals-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.1rem;
-  min-width: 6.5rem;
-  padding: 0.4rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  color: inherit;
-  font: inherit;
-  text-align: center;
-}
-
-.stat-value {
-  font: var(--mat-sys-headline-medium);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
-/* Hit points take two columns of the strip: the controls that change the pool
-   and the three numbers it is read as. */
-.stat-hp {
-  flex-direction: row;
-  align-items: stretch;
-  gap: 0.9rem;
-  min-width: 26rem;
-  padding: 0.5rem 0.9rem;
-  text-align: start;
-}
-
-/* Bloodied paints the whole health block, not just its badge: the pool's
-   surface, border and numbers carry the state against any theme accent. */
-.stat-hp.bloodied {
-  border-color: var(--mat-sys-error);
-  background: var(--mat-sys-error-container);
-  color: var(--mat-sys-on-error-container);
-}
-
-.stat-hp.bloodied .vital-label,
-.stat-hp.bloodied .hp-sep {
-  color: var(--mat-sys-on-error-container);
-  opacity: 0.8;
-}
-
-.stat-hp.bloodied .hp-caption {
-  color: var(--mat-sys-on-error-container);
-}
-
-.stat-hp.bloodied .hp-value,
-.stat-hp.bloodied .hp-temp,
-.stat-hp.bloodied .hp-amount {
-  color: var(--mat-sys-on-error-container);
-}
-
-.hp-buttons {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.25rem;
-}
-
-.hp-button,
-.hp-amount {
-  width: 5.5rem;
-  padding: 0.25rem 0.4rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: none;
-  font: var(--mat-sys-label-large);
-  letter-spacing: 0.04em;
-  text-align: center;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.hp-button.heal {
-  color: var(--heal);
-}
-
-.hp-button.damage {
-  color: var(--damage);
-}
-
-.hp-button:hover,
-.hp-button:focus-visible {
-  border-color: currentColor;
-}
-
-.hp-amount {
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-title-small);
-  cursor: text;
-}
-
-.hp-numbers {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.15rem;
-}
-
-.hp-head,
-.hp-values {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(3.6rem, 1fr));
-  align-items: center;
-  justify-items: center;
-  gap: 0.4rem;
-}
-
-.hp-value {
-  font: var(--mat-sys-display-small);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.hp-max {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
-}
-
-.hp-sep {
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.8em;
-  font-weight: 300;
-  line-height: 1;
-  opacity: 0.8;
-}
-
-.hp-temp {
-  width: 3.6rem;
-  padding: 0.1rem 0.2rem;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-display-small);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.hp-caption {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  color: var(--muted);
-  font: var(--mat-sys-label-large);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 /* One mark per round: a minute of concentration is ten marks. */
@@ -366,42 +225,6 @@
 .use-pip.used {
   border-color: var(--mat-sys-primary);
   background: var(--mat-sys-primary);
-}
-
-/* Bloodied is a filled error badge so it stays legible on a themed surface
-   and on the error-tinted health block. */
-.hp-status {
-  border: 1px solid var(--mat-sys-on-error);
-  background: var(--mat-sys-error);
-  color: var(--mat-sys-on-error);
-  font-weight: 600;
-}
-
-.stat .vital-label {
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-/* Armour class is the number a player is asked for most, so it leads the row
-   and carries the accent. */
-.stat-ac {
-  border-color: var(--mat-sys-primary);
-  box-shadow: inset 0 0 0 1px var(--mat-sys-primary);
-}
-
-.stat-ac .stat-value {
-  color: var(--mat-sys-primary);
-  font: var(--mat-sys-display-small);
-  line-height: 1;
-}
-
-.stat-action {
-  cursor: pointer;
-}
-
-.stat-action:hover .stat-value,
-.stat-action:focus-visible .stat-value {
-  color: var(--mat-sys-primary);
 }
 
 /* ---- View switch ---- */
@@ -489,43 +312,6 @@
 
 .roll-modes {
   margin-block: 0.5rem;
-}
-
-.death-saves {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  margin-block-start: 1rem;
-  padding-block-start: 0.75rem;
-  border-block-start: 1px solid var(--line);
-}
-
-.death-saves .card-head {
-  align-items: center;
-}
-
-.death-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.pips {
-  display: inline-flex;
-  gap: 0.25rem;
-}
-
-.pip {
-  width: 0.7rem;
-  height: 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-}
-
-.pip.filled {
-  border-color: var(--mat-sys-primary);
-  background: var(--mat-sys-primary);
 }
 
 /* A passive score is a number the DM asks for by name, so the row is edged and
@@ -759,21 +545,29 @@
 }
 
 .spell-col-name {
-  width: 36%;
+  width: 31%;
 }
 
 .spell-col-time,
 .spell-col-range {
-  width: 12%;
+  width: 11%;
 }
 
 .spell-col-hit {
-  width: 10%;
+  width: 13%;
 }
 
-.spell-col-damage,
+.spell-col-damage {
+  width: 14%;
+}
+
 .spell-col-notes {
-  width: 15%;
+  width: 20%;
+}
+
+.action-table.spell-table td {
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .action-table th,
@@ -871,6 +665,10 @@
 .metamagic-choice:hover,
 .metamagic-choice.active {
   border-color: var(--mat-sys-primary);
+}
+
+.metamagic-choice.unaffordable {
+  opacity: 0.6;
 }
 
 .attack-sub {
@@ -987,48 +785,11 @@ button.roll-box:focus-visible {
   white-space: pre-line;
 }
 
-.inventory-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
-/* One item is one row: the name leads and the controls sit at its end. */
-.inventory {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem 0.5rem;
-  padding: 0.3rem 0;
-  border-block-end: 1px solid var(--line);
-}
 
-.inventory:last-child {
-  border-block-end: 0;
-}
 
-.inventory-name {
-  margin-inline-end: auto;
-  font: var(--mat-sys-title-small);
-}
 
-.inventory-meta {
-  color: var(--muted);
-  font: var(--mat-sys-body-small);
-  white-space: nowrap;
-}
 
-.inventory-qty {
-  width: 3rem;
-  padding: 0.2rem 0.3rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-body-small);
-}
 
 .feature-list {
   display: flex;
@@ -1046,30 +807,32 @@ button.roll-box:focus-visible {
 
 .feature-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
   width: 100%;
-  padding: 0;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
   border: 0;
   background: none;
   color: inherit;
-  font: inherit;
+  font: var(--mat-sys-body-medium);
   text-align: start;
   cursor: pointer;
 }
 
-.feature-head .expand {
+.feature-head .feature-options {
+  color: var(--muted);
+}
+
+.feature-head .badge {
   margin-inline-start: auto;
 }
 
-.feature-head .feature-options {
-  color: var(--muted);
-  font: var(--mat-sys-body-small);
-}
-
-.feature .prose {
-  margin-block-start: 0.4rem;
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--gap-md);
 }
 
 .identity-list {
@@ -1122,75 +885,15 @@ button.roll-box:focus-visible {
   font: var(--mat-sys-label-small);
 }
 
-/* ---- Abilities, spellcasting and skills ---- */
-
-.ability-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem;
-}
-
-.ability {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-}
-
-.ability-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.35rem;
-}
-
-.ability-name {
-  font: var(--mat-sys-title-small);
-}
-
-/* The score and its modifier are the roll button: a check is one click. */
-.ability-check {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.ability-check:hover .ability-score-value,
-.ability-check:focus-visible .ability-score-value {
-  color: var(--mat-sys-primary);
-}
-
-.ability-score-value {
-  font: var(--mat-sys-headline-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.ability-mod {
-  color: var(--mat-sys-primary);
-  font: var(--mat-sys-title-medium);
-  font-variant-numeric: tabular-nums;
-}
-
 .ability-save {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.4rem;
-  width: 100%;
-  padding: 0.2rem 0.25rem;
-  border: 0;
-  border-block: 1px solid var(--line);
-  background: none;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
   color: inherit;
   font: inherit;
   text-align: start;
@@ -1198,6 +901,7 @@ button.roll-box:focus-visible {
 }
 
 .ability-save.proficient {
+  border-color: var(--mat-sys-primary);
   color: var(--mat-sys-primary);
 }
 
@@ -1477,6 +1181,19 @@ button.roll-box:focus-visible {
   white-space: nowrap;
 }
 
+.badge.inspiration {
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.badge.inspiration.held {
+  border-color: var(--mat-sys-tertiary-container);
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
 .badge.magic {
   background: var(--mat-sys-primary-container);
   color: var(--mat-sys-on-primary-container);
@@ -1491,59 +1208,32 @@ button.roll-box:focus-visible {
   color: var(--muted);
 }
 
-@media (max-width: 1100px) {
-  /* The gutter is too narrow for a rail: the trackers become a bar along the
-     bottom, where a phone can reach them, and the sheet keeps the page width. */
+/* Without room for the reading pane the sheet is one scrolling page. */
+@media (max-width: 1359.98px) {
   .sheet-shell {
-    width: min(var(--page-width), calc(100% - 2 * var(--page-gutter)));
-    padding-block-end: 6rem;
+    height: auto;
   }
 
-  .sheet-rail {
-    top: auto;
-    right: var(--rail-gap);
-    bottom: var(--rail-gap);
-    left: var(--rail-gap);
-    width: auto;
-    max-height: none;
-    flex-direction: row;
-    flex-wrap: wrap;
-    overflow-x: auto;
+  .sheet-body {
+    grid-template-columns: 300px minmax(0, 1fr);
   }
 
-  /* One compact strip: the number and its buttons on one line, the
-     concentration's name and countdown on the next. */
-  .rail-card {
-    flex: 1 1 8rem;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
-    padding: 0.35rem 0.55rem;
-    border-radius: 999px;
-    gap: 0.2rem 0.5rem;
+  .pane {
+    overflow: visible;
   }
 
-  .rail-title {
-    font: var(--mat-sys-label-small);
+  .pane-right {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1100px) {
+  .sheet-body {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .rail-value {
-    font: var(--mat-sys-title-large);
-  }
-
-  .rail-actions {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    margin-inline-start: 0.25rem;
-  }
-
-  /* The countdown is the pill; the marks would make the bar too tall. */
-  .rail-concentration .round-marks {
-    display: none;
+  .pane-mid {
+    order: -1;
   }
 }
 
@@ -1553,36 +1243,6 @@ button.roll-box:focus-visible {
   .sheet-header {
     position: static;
     padding-block: 0.9rem 0.7rem;
-  }
-
-  /* Hit points take the full row, then AC, initiative and proficiency share
-     equal tiles instead of wrapping into a ragged column. */
-  .vitals-strip {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
-    margin-block-start: 0.75rem;
-  }
-
-  .stat {
-    min-width: 0;
-    padding: 0.35rem 0.5rem;
-  }
-
-  .stat-hp {
-    grid-column: 1 / -1;
-    order: -1;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .stat-value {
-    font: var(--mat-sys-headline-small);
-  }
-
-  /* Three scores across stays readable at tablet width; a score is two digits. */
-  .ability-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   /* A wide table becomes one card per row instead of a sideways scroll:
@@ -1646,25 +1306,12 @@ button.roll-box:focus-visible {
 }
 
 @media (max-width: 640px) {
-  /* Two scores across leaves room for the skill names and their dots; three
-     squeezed every row until the labels ran off the card. */
   /* Use more of the phone width: a narrower page gutter and a slimmer card
      leave room for the two score columns and their skill names. */
   .sheet-shell {
     --page-gutter: 0.5rem;
   }
 
-  .abilities-card {
-    padding-inline: 0.6rem;
-  }
-
-  .ability-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.4rem;
-  }
-
-  /* Two cards leave a narrow name column; wrap rather than clip, and break a
-     long single word instead of ending it in an ellipsis. */
   .skill-name {
     overflow-wrap: anywhere;
     font: var(--mat-sys-body-small);
@@ -1676,16 +1323,66 @@ button.roll-box:focus-visible {
     min-width: 1.4rem;
   }
 
-  .slot-track {
-    flex-wrap: wrap;
-  }
-
-  .ability {
-    padding: 0.5rem 0.4rem;
-  }
 
   .portrait {
     width: 56px;
     height: 56px;
+  }
+}
+
+.pane-left .card {
+  padding: 0.75rem 0.9rem;
+}
+
+.pane-left .rail-card {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: start;
+}
+
+.pane-left .rail-value {
+  font: var(--mat-sys-title-large);
+}
+
+.pane-left .rail-actions {
+  flex-direction: row;
+  align-items: center;
+}
+
+.action-table:not(.spell-table) {
+  table-layout: fixed;
+}
+
+.attack-col-name {
+  width: 32%;
+}
+
+.attack-col-range {
+  width: 16%;
+}
+
+.attack-col-hit {
+  width: 17%;
+}
+
+.attack-col-damage {
+  width: 23%;
+}
+
+.attack-col-use {
+  width: 12%;
+}
+
+.action-table .roll-box {
+  min-width: 3.75rem;
+  height: 2rem;
+}
+
+@media (min-width: 901px) {
+  .action-table:not(.spell-table) .attack-cell {
+    display: table-cell;
   }
 }

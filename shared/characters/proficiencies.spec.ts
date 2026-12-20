@@ -106,6 +106,35 @@ describe('proficiency plan', () => {
     ).toEqual([]);
   });
 
+  it('does not count a skill a feature owns against the class pick when the pool offers it too', () => {
+    const wide: ProficiencyPlan = {
+      ...plan(),
+      skillChoice: {
+        choose: 2,
+        from: [
+          { ref: 'pack/athletics', name: 'Athletics' },
+          { ref: 'pack/acrobatics', name: 'Acrobatics' },
+          { ref: 'pack/stealth', name: 'Stealth' },
+        ],
+      },
+    };
+    expect(
+      proficiencyProblems(
+        wide,
+        {
+          skills: [
+            { skill: 'pack/insight', proficient: true, expertise: false },
+            { skill: 'pack/athletics', proficient: true, expertise: false },
+            { skill: 'pack/acrobatics', proficient: true, expertise: false },
+            { skill: 'pack/stealth', proficient: true, expertise: false },
+          ],
+          tools: [{ tool: 'pack/calligraphers', proficient: true }],
+        },
+        { skills: ['pack/stealth'], tools: [] },
+      ),
+    ).toEqual([]);
+  });
+
   it('does not let an owned skill pay for the class pick', () => {
     expect(
       proficiencyProblems(

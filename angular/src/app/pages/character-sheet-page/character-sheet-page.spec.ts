@@ -1,4 +1,3 @@
-import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
@@ -15,29 +14,28 @@ import {
   spell,
   step,
 } from '@/testing/sheet-fixture';
+import { featureText } from '@/characters/sheetInfo';
 import type { CharacterRollLogEntry } from '@/models/Character';
 import type {
   ActionStep,
   ActiveEffect,
+  SheetCombatSave,
+  SheetData,
   SheetEffect,
   SkillSummary,
 } from '@/models/Sheet';
 import { CharactersService } from '@/characters/characters.service';
-import { AdvantageService } from '@/data/advantage.service';
 import type { RollPreferences } from '@/models/Advantage';
 import { LocaleService } from '@/locale/locale.service';
 
 import { CharacterSheetPage } from './character-sheet-page';
 
-const characters = {
-  loadSheet: vi.fn(async () => null),
-  saveCombatState: vi.fn(async () => undefined),
-};
+let advantageDefaults: RollPreferences = {};
 
-const advantageDefaults = signal<RollPreferences>({});
-const advantage = {
-  defaults: advantageDefaults,
-  load: vi.fn(async () => undefined),
+const characters = {
+  loadSheet: vi.fn(async (): Promise<SheetData | null> => null),
+  saveCombatState: vi.fn(async (_uuid: string, _state: SheetCombatSave) => undefined),
+  getSettings: vi.fn(async () => ({ rollPreferences: advantageDefaults })),
 };
 
 const advantageOnChecks = (): SheetEffect =>
@@ -136,13 +134,13 @@ describe('CharacterSheetPage', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
-    advantageDefaults.set({});
+    advantageDefaults = {};
+    characters.loadSheet.mockResolvedValue(null);
     await TestBed.configureTestingModule({
       imports: [CharacterSheetPage],
       providers: [
         provideRouter([]),
         { provide: CharactersService, useValue: characters },
-        { provide: AdvantageService, useValue: advantage },
       ],
     }).compileComponents();
   });
@@ -152,43 +150,61 @@ describe('CharacterSheetPage', () => {
     vi.useRealTimers();
   });
 
+  const seed = async (sheet: SheetData): Promise<void> => {
+    characters.loadSheet.mockResolvedValue(sheet);
+    await component.store().load();
+  };
+
   const cards = (): string[] =>
     Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('.card-title'),
     ).map((title) => (title.textContent ?? '').trim());
 
   const show = (
-    view: 'overview' | 'actions' | 'spells' | 'inventory' | 'features',
+    view: 'actions' | 'spells' | 'inventory' | 'features',
   ): void => {
     component.activeView.set(view);
     fixture.detectChanges();
   };
 
-  it('shows one view at a time and each view holds its own cards', () => {
+  it('keeps the advantage choices behind character settings, not in a tab', async () => {
     open();
-    component.sheet.set(sheetWith());
+    await seed(sheetWith());
     fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(page.querySelectorAll('.view-tab')).map((tab) => tab.textContent?.trim());
 
-    show('overview');
-    expect(cards()).toEqual(
-      expect.arrayContaining(['Abilities', 'Passives', 'Roll log', 'Conditions', 'Active effects']),
-    );
-    expect(cards()).not.toContain('Turn');
+    expect(tabs).not.toContain('Overview');
+    expect(component.activeView()).toBe('actions');
+    expect(cards().join()).not.toContain('Advantage');
+
+    page.querySelector<HTMLElement>('.character-settings')!.click();
+    fixture.detectChanges();
+    expect(cards().join()).toContain('Advantage');
+
+    page.querySelector<HTMLElement>('.settings-close')!.click();
+    fixture.detectChanges();
+    expect(cards().join()).not.toContain('Advantage');
+  });
+
+  it('shows one view at a time beside cards that stay put', async () => {
+    open();
+    await seed(sheetWith());
+    fixture.detectChanges();
+    const always = ['Saving throws', 'Skills', 'Passives', 'Roll log', 'Conditions'];
 
     show('actions');
-    expect(cards()).toEqual(['Actions']);
-    expect(cards()).not.toContain('Abilities');
-    expect(cards()).not.toContain('Concentration');
+    expect(cards()).toEqual(expect.arrayContaining([...always, 'Actions']));
+    expect(cards()).not.toContain('Advantage');
 
     // This character has no spellcasting class, so the view falls back to the
-    // overview instead of opening an empty Spells tab.
+    // actions instead of opening an empty Spells tab.
     show('spells');
-    expect(cards()).toContain('Abilities');
+    expect(cards()).toContain('Actions');
     expect(cards()).not.toContain('Spells');
 
     show('inventory');
     expect(cards()).toContain('Inventory');
-    expect(cards()).not.toContain('Spells');
 
     show('features');
     expect(cards()).toEqual(
@@ -197,10 +213,79 @@ describe('CharacterSheetPage', () => {
     expect(cards()).not.toContain('Inventory');
   });
 
-  it('leaves the manual overrides to the edit page, not the sheet', () => {
+  it('drives the views and rows from the keyboard', async () => {
     open();
-    component.sheet.set(sheetWith());
-    show('overview');
+    const steps = [step()];
+    await seed(
+      sheetWith({ actions: [action({ steps }), action({ ref: 'test/second', key: 'second', steps })] }),
+    );
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(element);
+    const press = (key: string): void => {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true }),
+      );
+      fixture.detectChanges();
+    };
+
+    press('2');
+    press('1');
+    expect(component.activeView()).toBe('actions');
+
+    const rows = element.querySelectorAll('.pane-mid .action-row');
+    press('ArrowDown');
+    expect(rows[0].contains(document.activeElement)).toBe(true);
+    press('ArrowDown');
+    expect(rows[1].contains(document.activeElement)).toBe(true);
+
+    component.conditionInfo.set({ name: 'Prone', body: 'Lying down.', sections: [] });
+    press('Escape');
+    expect(component.conditionInfo()).toBeNull();
+    element.remove();
+  });
+
+  it('keeps the six scores and their modifiers in the header', async () => {
+    open();
+    await seed(sheetWith());
+    fixture.detectChanges();
+    const header = (fixture.nativeElement as HTMLElement).querySelector('.sheet-header')!;
+    const roll = vi.spyOn(component, 'rollAbilityCheck');
+
+    const scores = header.querySelectorAll<HTMLButtonElement>('.ability');
+    expect(scores).toHaveLength(6);
+    scores[0].click();
+
+    expect(roll).toHaveBeenCalledWith('STR');
+    expect(Array.from(scores, (score) => score.querySelector('.vital-label')!.textContent)).toEqual([
+      'STR',
+      'DEX',
+      'CON',
+      'INT',
+      'WIS',
+      'CHA',
+    ]);
+  });
+
+  it('reads full text in the pane when the window is wide', async () => {
+    open();
+    await seed(sheetWith());
+    component.wide.set(true);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.reader')!.textContent).toContain('Select a name');
+
+    component.conditionInfo.set({ name: 'Prone', body: 'Lying down.', sections: [] });
+    fixture.detectChanges();
+
+    expect(element.querySelector('.reader')!.textContent).toContain('Lying down.');
+    expect(element.querySelector('.info-layer')).toBeNull();
+  });
+
+  it('leaves the manual overrides to the edit page, not the sheet', async () => {
+    open();
+    await seed(sheetWith());
+    show('features');
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).not.toContain('Manual overrides');
@@ -212,16 +297,16 @@ describe('CharacterSheetPage', () => {
     await router.navigate([], { queryParams: { view: 'actions' } });
 
     open();
-    component.sheet.set(sheetWith());
+    await seed(sheetWith());
     fixture.detectChanges();
 
     expect(component.activeView()).toBe('actions');
     expect(cards()).toContain('Actions');
   });
 
-  it('offers the Spells tab only to a character who can cast', () => {
+  it('offers the Spells tab only to a character who can cast', async () => {
     open();
-    component.sheet.set(sheetWith());
+    await seed(sheetWith());
     fixture.detectChanges();
     const tabs = (): string[] =>
       Array.from(
@@ -230,7 +315,7 @@ describe('CharacterSheetPage', () => {
 
     expect(tabs()).not.toContain('Spells');
 
-    component.sheet.set(
+    await seed(
       sheetWith({
         classes: [
           {
@@ -249,10 +334,10 @@ describe('CharacterSheetPage', () => {
     expect(tabs()).toContain('Spells');
   });
 
-  it('marks a character bloodied from half its hit points down', () => {
+  it('marks a character bloodied from half its hit points down', async () => {
     open();
-    const at = (current: number): string | null => {
-      component.sheet.set(
+    const at = async (current: number): Promise<string | null> => {
+      await seed(
         sheetWith({
           character: {
             ...emptyCharacter('test-uuid', 'Seer'),
@@ -263,18 +348,18 @@ describe('CharacterSheetPage', () => {
       return component.hpStatus();
     };
 
-    expect(at(10)).toBeNull();
-    expect(at(6)).toBeNull();
+    expect(await at(10)).toBeNull();
+    expect(await at(6)).toBeNull();
     // Half counts: 5 of 10 is bloodied.
-    expect(at(5)).toBe('bloodied');
-    expect(at(2)).toBe('bloodied');
-    expect(at(0)).toBeNull();
+    expect(await at(5)).toBe('bloodied');
+    expect(await at(2)).toBe('bloodied');
+    expect(await at(0)).toBeNull();
   });
 
-  it('hides roll-log entries older than five hours', () => {
+  it('hides roll-log entries older than five hours', async () => {
     open();
     const now = Date.now();
-    component.sheet.set(
+    await seed(
       sheetWith({
         rollLog: [
           rollLogRow({
@@ -289,9 +374,9 @@ describe('CharacterSheetPage', () => {
     expect(component.recentLog().map((entry) => entry.label)).toEqual(['Fresh attack']);
   });
 
-  it('clears the log from its button and saves the empty state', () => {
+  it('clears the log from its button and saves the empty state', async () => {
     open();
-    component.sheet.set(sheetWith({ rollLog: [rollLogRow()] }));
+    await seed(sheetWith({ rollLog: [rollLogRow()] }));
     fixture.detectChanges();
     const clear = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
       '.log-clear',
@@ -306,17 +391,17 @@ describe('CharacterSheetPage', () => {
     expect(characters.saveCombatState).toHaveBeenCalled();
   });
 
-  it('keeps the sheet state and the save timer when the view changes', () => {
+  it('keeps the sheet state and the save timer when the view changes', async () => {
     open();
-    component.sheet.set(sheetWith());
+    await seed(sheetWith());
     fixture.detectChanges();
     const router = TestBed.inject(Router);
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
     document.documentElement.scrollTop = 500;
 
-    component.selectView('actions');
+    component.selectView('inventory');
     fixture.detectChanges();
-    expect(component.activeView()).toBe('actions');
+    expect(component.activeView()).toBe('inventory');
     expect(document.documentElement.scrollTop).toBe(0);
 
     component.damageAmount.set(3);
@@ -327,9 +412,9 @@ describe('CharacterSheetPage', () => {
     expect(characters.saveCombatState).toHaveBeenCalledTimes(1);
   });
 
-  it('ends a turn and can reset the count', () => {
+  it('ends a turn and can reset the count', async () => {
     open();
-    component.sheet.set(sheetWith());
+    await seed(sheetWith());
 
     component.endTurn();
     expect(component.sheet()?.combat.turn).toBe(1);
@@ -338,9 +423,9 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.combat.turn).toBe(0);
   });
 
-  it('takes damage from the sticky tile, spending temporary hit points first', () => {
+  it('takes damage from the sticky tile, spending temporary hit points first', async () => {
     open();
-    component.sheet.set(sheetWith());
+    await seed(sheetWith());
     fixture.detectChanges();
     const tile = (fixture.nativeElement as HTMLElement).querySelector('.stat-hp');
     expect(tile).toBeTruthy();
@@ -360,19 +445,20 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.character.hp.current).toBe(8);
   });
 
-  it('rolls the attack and the damage as two separate rolls', () => {
+  it('rolls the attack and the damage as two separate rolls', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const bolt = action({
       steps: [step({ damage: [{ dice: '1d8', type: 'force' }] })],
     });
-    component.sheet.set(sheetWith({ actions: [bolt] }));
+    await seed(sheetWith({ actions: [bolt] }));
 
     component.rollStep(bolt, bolt.steps[0]);
     const afterAttack = component.sheet()?.rollLog ?? [];
     expect(afterAttack.map((entry) => entry.label)).toEqual(['Fate Bolt attack']);
     expect(component.rollDisplay()?.label).toBe('Fate Bolt attack');
 
+    component.clearRoll();
     component.rollDamage(bolt, bolt.steps[0]);
     const log = component.sheet()?.rollLog ?? [];
     expect(log.map((entry) => entry.label)).toEqual([
@@ -388,10 +474,10 @@ describe('CharacterSheetPage', () => {
     expect(component.rollDisplay()?.label).toBe('Fate Bolt damage');
   });
 
-  it('writes an action and its mode for a save, not a sentence', () => {
+  it('writes an action and its mode for a save, not a sentence', async () => {
     open();
     const veil = action({ steps: [step({ kind: 'save', ability: 'DEX', dc: 13 })] });
-    component.sheet.set(sheetWith({ actions: [veil] }));
+    await seed(sheetWith({ actions: [veil] }));
 
     component.rollStep(veil, veil.steps[0]);
 
@@ -402,13 +488,13 @@ describe('CharacterSheetPage', () => {
     });
   });
 
-  it('waits for the player before replacing a concentration', () => {
+  it('waits for the player before replacing a concentration', async () => {
     open();
     const veil = action({
       name: text('Sun Veil'),
       steps: [step({ kind: 'apply_effect', label: text('Sun Veil'), concentration: true })],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         actions: [veil],
         concentration: concentrating('Ember Veil'),
@@ -417,7 +503,7 @@ describe('CharacterSheetPage', () => {
     );
 
     component.rollStep(veil, veil.steps[0]);
-    expect(component.pendingReplace()?.action).toBe(veil);
+    expect(component.pendingReplace()?.name).toBe('Sun Veil');
     expect(component.sheet()?.concentration?.name).toBe('Ember Veil');
     expect(component.sheet()?.activeEffects).toHaveLength(1);
 
@@ -429,7 +515,7 @@ describe('CharacterSheetPage', () => {
     expect(component.pendingReplace()).toBeNull();
   });
 
-  it('rolls damage dealt on its own without spending a slot', () => {
+  it('rolls damage dealt on its own without spending a slot', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const { spell: wall, cast } = damagingConcentration();
@@ -438,7 +524,7 @@ describe('CharacterSheetPage', () => {
       ability: null,
       damage: [{ dice: '5d6', type: 'cold' }],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [wall],
         actions: [{ ...cast, separateDamage }],
@@ -446,15 +532,16 @@ describe('CharacterSheetPage', () => {
       }),
     );
 
-    expect(component.separateDamageText(wall, 1)).toBe('5d6');
-    component.rollSeparateDamage(wall, 1);
+    expect(component.spellRow(wall, 1).separate?.text).toBe('5d6');
+    const extras = component.spellExtras(component.spellRow(wall, 1));
+    component.flow().spellExtra(extras[extras.length - 1]);
 
     expect(component.rollDisplay()?.total).toBe(5);
     expect(component.sheet()?.spellSlots).toEqual([]);
     expect(component.sheet()?.activeEffects).toEqual([]);
   });
 
-  it('names the save of damage dealt on its own', () => {
+  it('names the save of damage dealt on its own', async () => {
     open();
     const { spell: wall, cast } = damagingConcentration();
     const separateDamage = step({
@@ -462,17 +549,17 @@ describe('CharacterSheetPage', () => {
       ability: 'CON',
       damage: [{ dice: '5d6', type: 'cold' }],
     });
-    component.sheet.set(sheetWith({ spells: [wall], actions: [{ ...cast, separateDamage }] }));
+    await seed(sheetWith({ spells: [wall], actions: [{ ...cast, separateDamage }] }));
 
-    expect(component.separateDamageText(wall, 1)).toMatch(/^5d6 · .*CON$/);
+    expect(component.spellRow(wall, 1).separate?.text).toMatch(/^5d6 · .*CON$/);
   });
 
-  it('rolls a spell’s healing from its row without spending a slot', () => {
+  it('rolls a spell’s healing from its row without spending a slot', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const { spell: cure, cast } = damagingConcentration();
     const steps = [step({ kind: 'heal', dice: '2d8', damage: [], damageBonus: 3 })];
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [cure],
         actions: [{ ...cast, steps }],
@@ -480,23 +567,23 @@ describe('CharacterSheetPage', () => {
       }),
     );
 
-    expect(component.spellHealText(cure, 1)).toBe('Heal: 2d8+3');
-    component.rollSpellHeal(cure, 1);
+    expect(component.spellRow(cure, 1).heal?.text).toBe('2d8+3');
+    component.flow().spellExtra(component.spellExtras(component.spellRow(cure, 1))[0]);
 
     expect(component.rollDisplay()?.total).toBe(5);
     expect(component.sheet()?.spellSlots).toEqual([]);
   });
 
-  it('calls temporary hit points what they are', () => {
+  it('calls temporary hit points what they are', async () => {
     open();
     const { spell: ward, cast } = damagingConcentration();
     const steps = [step({ kind: 'heal', dice: '2d4 + 4', damage: [], temporary: true })];
-    component.sheet.set(sheetWith({ spells: [ward], actions: [{ ...cast, steps }] }));
+    await seed(sheetWith({ spells: [ward], actions: [{ ...cast, steps }] }));
 
-    expect(component.spellHealText(ward, 1)).toBe('Temp HP: 2d4 + 4');
+    expect(component.spellRow(ward, 1).heal?.text).toBe('Temp HP: 2d4 + 4');
   });
 
-  it('says how much a draining spell heals, rounded down', () => {
+  it('says how much a draining spell heals, rounded down', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const { cast } = damagingConcentration();
@@ -505,7 +592,7 @@ describe('CharacterSheetPage', () => {
       healsHalf: true,
       steps: [step({ kind: 'damage', damage: [{ dice: '3d6', type: 'necrotic' }], dice: '3d6' })],
     };
-    component.sheet.set(sheetWith({ actions: [drain] }));
+    await seed(sheetWith({ actions: [drain] }));
 
     component.rollDamage(drain, drain.steps[0]);
 
@@ -513,24 +600,24 @@ describe('CharacterSheetPage', () => {
     expect(component.rollDisplay()?.extra.map((line) => line.total)).toEqual([1]);
   });
 
-  it('adds the step bonus to a healing roll', () => {
+  it('adds the step bonus to a healing roll', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const cure = action({
       steps: [step({ kind: 'heal', dice: '2d8', damage: [], damageBonus: 3 })],
     });
-    component.sheet.set(sheetWith({ actions: [cure] }));
+    await seed(sheetWith({ actions: [cure] }));
 
     component.rollStep(cure, cure.steps[0]);
 
     expect(component.rollDisplay()?.total).toBe(5);
   });
 
-  it('starts a damaging concentration spell in the same press as its cast', () => {
+  it('starts a damaging concentration spell in the same press as its cast', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const { spell: moon, cast } = damagingConcentration();
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [moon],
         actions: [cast],
@@ -556,11 +643,11 @@ describe('CharacterSheetPage', () => {
     ]);
   });
 
-  it('holds a damaging cast for the replacement answer, then applies both', () => {
+  it('holds a damaging cast for the replacement answer, then applies both', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const { spell: moon, cast } = damagingConcentration();
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [moon],
         actions: [cast],
@@ -591,7 +678,7 @@ describe('CharacterSheetPage', () => {
     ).toBe(1);
   });
 
-  it('gives an effect the content row that started it, and a core action nothing', () => {
+  it('gives an effect the content row that started it, and a core action nothing', async () => {
     open();
     const duration = {
       kind: 'minutes',
@@ -614,7 +701,7 @@ describe('CharacterSheetPage', () => {
       owner: 'core',
       steps: [step({ kind: 'apply_effect', label: text('Rally'), duration })],
     });
-    component.sheet.set(sheetWith({ actions: [spellVeil, coreVeil] }));
+    await seed(sheetWith({ actions: [spellVeil, coreVeil] }));
 
     component.rollStep(spellVeil, spellVeil.steps[0]);
     component.rollStep(coreVeil, coreVeil.steps[0]);
@@ -631,7 +718,7 @@ describe('CharacterSheetPage', () => {
     ]);
   });
 
-  it('adds the condition an effect step names, with its countdown', () => {
+  it('adds the condition an effect step names, with its countdown', async () => {
     open();
     const veil = action({
       name: text('Dread Veil'),
@@ -644,7 +731,7 @@ describe('CharacterSheetPage', () => {
         }),
       ],
     });
-    component.sheet.set(sheetWith({ actions: [veil] }));
+    await seed(sheetWith({ actions: [veil] }));
 
     component.rollStep(veil, veil.steps[0]);
 
@@ -653,7 +740,7 @@ describe('CharacterSheetPage', () => {
     ]);
   });
 
-  it('runs a short-rest feature that regains a term amount, once per long rest', () => {
+  it('runs a short-rest feature that regains a term amount, once per long rest', async () => {
     open();
     const restoration = action({
       ref: 'test/sorcerous-restoration',
@@ -669,7 +756,7 @@ describe('CharacterSheetPage', () => {
         }),
       ],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -703,7 +790,29 @@ describe('CharacterSheetPage', () => {
     expect(component.restActionUsed(restoration)).toBe(true);
   });
 
-  it('restores the highest slots within a short-rest budget', () => {
+  it('opens a logged action with the text of the feature that grants it', async () => {
+    open();
+    const arcane = action({
+      ref: 'test/arcane-recovery',
+      name: text('Arcane Recovery'),
+      ownerKind: 'feature',
+      owner: 'test/arcane-feature',
+    });
+    await seed(
+      sheetWith({
+        actions: [arcane],
+        features: [
+          { ref: 'test/arcane-feature', name: 'Arcane Recovery', description: 'Recover.' } as never,
+        ],
+      }),
+    );
+
+    component.showActionInfo(arcane);
+
+    expect(component.conditionInfo()?.body).toBe('Recover.');
+  });
+
+  it('restores the highest slots within a short-rest budget', async () => {
     open();
     const arcane = action({
       ref: 'test/arcane-recovery',
@@ -718,7 +827,7 @@ describe('CharacterSheetPage', () => {
         maxSlotLevel: 5,
       },
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -754,7 +863,7 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.spellSlots.map((slot) => slot.spent)).toEqual([1, 0]);
   });
 
-  it('adds a weapon damage rider to the damage roll', () => {
+  it('adds a weapon damage rider to the damage roll', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const blade = action({
@@ -774,7 +883,7 @@ describe('CharacterSheetPage', () => {
         }),
       ],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         actions: [blade],
         effects: [
@@ -806,7 +915,7 @@ describe('CharacterSheetPage', () => {
     expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(3);
   });
 
-  it('spends a turn-limited rider once, and again after End turn', () => {
+  it('spends a turn-limited rider once, and again after End turn', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const blade = action({
@@ -826,7 +935,7 @@ describe('CharacterSheetPage', () => {
         }),
       ],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         actions: [blade],
         effects: [
@@ -854,14 +963,16 @@ describe('CharacterSheetPage', () => {
 
     component.rollDamage(blade, blade.steps[0]);
     expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(3);
+    component.clearRoll();
     component.rollDamage(blade, blade.steps[0]);
     expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(1);
     component.endTurn();
+    component.clearRoll();
     component.rollDamage(blade, blade.steps[0]);
     expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(3);
   });
 
-  it('adds a class-level bonus to a heal step', () => {
+  it('adds a class-level bonus to a heal step', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const wind = action({
@@ -874,7 +985,7 @@ describe('CharacterSheetPage', () => {
         }),
       ],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -890,13 +1001,13 @@ describe('CharacterSheetPage', () => {
     expect(latestLog(component.sheet()?.rollLog ?? [])?.total).toBe(5);
   });
 
-  it('keeps the concentration when the player cancels', () => {
+  it('keeps the concentration when the player cancels', async () => {
     open();
     const veil = action({
       name: text('Sun Veil'),
       steps: [step({ kind: 'apply_effect', label: text('Sun Veil'), concentration: true })],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({ concentration: concentrating('Ember Veil') }),
     );
 
@@ -906,11 +1017,12 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.concentration?.name).toBe('Ember Veil');
   });
 
-  it('asks for the concentration save after damage and drops it on a failure', () => {
+  it('asks for the concentration save after damage and drops it on a failure', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
+        character: { ...emptyCharacter('test-uuid', 'Seer'), hp: { max: 40, current: 40, temp: 0 } },
         concentration: concentrating('Ember Veil'),
         activeEffects: [emberVeil('Ember Veil')],
       }),
@@ -932,9 +1044,20 @@ describe('CharacterSheetPage', () => {
     );
   });
 
-  it('counts the concentration down with the turn and ends it at zero', () => {
+  it('asks for no concentration save when the damage drops to 0 hit points', async () => {
     open();
-    component.sheet.set(
+    await seed(sheetWith({ concentration: concentrating('Ember Veil') }));
+    component.damageAmount.set(30);
+
+    component.takeDamage();
+
+    expect(component.sheet()?.concentration).toBeNull();
+    expect(component.pendingConcentrationSave()).toBeNull();
+  });
+
+  it('counts the concentration down with the turn and ends it at zero', async () => {
+    open();
+    await seed(
       sheetWith({ concentration: { ...concentrating('Ember Veil'), remaining: 2 } }),
     );
 
@@ -945,9 +1068,9 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.concentration).toBeNull();
   });
 
-  it('groups spells by level and filters with the chips', () => {
+  it('groups spells by level and filters with the chips', async () => {
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [
           spell({ name: 'Ember Bolt', level: 1 }),
@@ -963,7 +1086,7 @@ describe('CharacterSheetPage', () => {
     expect(component.spellGroupsByLevel().map((group) => group.level)).toEqual([1]);
   });
 
-  it('casts from the spell table and spends the slot', () => {
+  it('casts from the spell table and spends the slot', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const cast = action({
@@ -987,7 +1110,7 @@ describe('CharacterSheetPage', () => {
       ],
       steps: [step({ damage: [{ dice: '1d10', type: 'fire' }] })],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [
           spell({ ref: 'test/ember-bolt', name: 'Ember Bolt', level: 1, classRef: 'test/mage' }),
@@ -1012,7 +1135,110 @@ describe('CharacterSheetPage', () => {
     ).toBe(1);
   });
 
-  it('casts with a Metamagic option without changing the spell', () => {
+  it('casts a ritual spell without a slot, even with every slot spent', async () => {
+    open();
+    const cost = {
+      kind: 'spell_slot' as const,
+      label: text('Slot 1'),
+      resource: null,
+      level: 1,
+      amount: 1,
+      pool: 'spellcasting' as const,
+    };
+    await seed(
+      sheetWith({
+        spells: [
+          spell({ ref: 'test/alarm', name: 'Alarm', level: 1, classRef: 'test/mage', ritual: true }),
+        ],
+        actions: [
+          action({
+            ref: 'spell:test/alarm:test/mage',
+            name: text('Alarm'),
+            source: 'spell',
+            group: 'magic',
+            ownerKind: 'spell',
+            owner: 'test/alarm',
+            slotLevel: 1,
+            slotPool: 'spellcasting',
+            costs: [cost],
+            steps: [step({ kind: 'note', label: text('Ward') })],
+          }),
+        ],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 1 }],
+        spellSlots: [
+          {
+            pool: 'spellcasting',
+            slotLevel: 1,
+            spent: 1,
+            shortRestGeneration: 0,
+            longRestGeneration: 0,
+          },
+        ],
+      }),
+    );
+    show('spells');
+
+    const element = fixture.nativeElement as HTMLElement;
+    const button = element.querySelector<HTMLButtonElement>('.ritual-chip');
+    expect(button?.disabled).toBe(false);
+
+    button?.click();
+    fixture.detectChanges();
+
+    expect(component.sheet()?.spellSlots[0].spent).toBe(1);
+    expect(component.sheet()?.rollLog).toHaveLength(1);
+  });
+
+  it('keeps the chosen damage type on the Actions damage button, and names it', async () => {
+    open();
+    const hit = step({ damage: [{ dice: '3d8', type: 'acid' }] });
+    const orb = action({
+      ref: 'spell:test/orb:test/mage',
+      name: text('Orb'),
+      source: 'spell',
+      ownerKind: 'spell',
+      owner: 'test/orb',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+      steps: [hit],
+    });
+    const chosen = spell({
+      ref: 'test/orb',
+      name: 'Orb',
+      classRef: 'test/mage',
+      damageTypeChoices: ['acid', 'fire'],
+    });
+    await seed(
+      sheetWith({
+        classes: [
+          {
+            ref: 'test/mage',
+            name: 'Mage',
+            level: 1,
+            hitDie: 6,
+            spellcastingAbility: 'INT',
+          } as never,
+        ],
+        spells: [chosen],
+        actions: [orb],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
+      }),
+    );
+    show('spells');
+
+    const options = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.damage-type-select option'),
+    ).map((option) => (option.textContent ?? '').trim());
+    expect(options).toEqual(['Acid', 'Fire']);
+
+    component.setDamageType(chosen, 'fire');
+    component.rollDamage(orb, hit);
+
+    const log = JSON.stringify(component.sheet()?.rollLog);
+    expect([log.includes('Fire'), log.includes('Acid')]).toEqual([true, false]);
+  });
+
+  it('casts with a Metamagic option without changing the spell', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const cast = action({
@@ -1054,7 +1280,7 @@ describe('CharacterSheetPage', () => {
       castingTime: '1 action',
       range: '60 feet',
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [ember],
         actions: [cast],
@@ -1096,8 +1322,7 @@ describe('CharacterSheetPage', () => {
     picker?.querySelector<HTMLButtonElement>('.metamagic-choice')?.click();
     fixture.detectChanges();
     expect(picker?.textContent).toContain('Change the casting time');
-    expect(component.spellTime(ember)).toBe('1 action');
-    expect(component.spellRange(ember)).toBe('60 feet');
+    expect(ember.castingTime).toBe('1 action');
 
     picker?.querySelector<HTMLButtonElement>('.actions button')?.click();
     fixture.detectChanges();
@@ -1106,11 +1331,10 @@ describe('CharacterSheetPage', () => {
     expect(
       component.sheet()?.rollLog.some((entry) => entry.messageKey === 'sheet.log.metamagic'),
     ).toBe(true);
-    expect(component.spellTime(ember)).toBe('1 action');
     expect(component.metamagicCast()).toBeNull();
   });
 
-  it('rolls a spell attack from its hit cell', () => {
+  it('rolls a spell attack from its hit cell', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const cast = action({
@@ -1131,7 +1355,13 @@ describe('CharacterSheetPage', () => {
       level: 1,
       classRef: 'test/mage',
     });
-    component.sheet.set(sheetWith({ spells: [ember], actions: [cast] }));
+    await seed(
+      sheetWith({
+        spells: [ember],
+        actions: [cast],
+        spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 1 }],
+      }),
+    );
     show('spells');
 
     const hit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
@@ -1146,7 +1376,7 @@ describe('CharacterSheetPage', () => {
     expect(entry?.detail).toBe('natural 1');
   });
 
-  it('tracks a free-cast pool and lets the player cast again at zero', () => {
+  it('tracks a free-cast pool and lets the player cast again at zero', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const cast = action({
@@ -1176,7 +1406,7 @@ describe('CharacterSheetPage', () => {
       level: 1,
       classRef: 'test/mage',
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [ember],
         actions: [cast],
@@ -1203,17 +1433,18 @@ describe('CharacterSheetPage', () => {
 
     component.castSpell(ember, 1);
     expect(component.sheet()?.resources[0].spent).toBe(1);
-    expect(component.spellUses(ember)).toBe('0/1');
+    expect(component.spellRow(ember, 1).uses).toBe('0/1');
 
+    component.clearRoll();
     component.castSpell(ember, 1);
     expect(component.sheet()?.resources[0].spent).toBe(1);
-    expect(component.spellUses(ember)).toBe('0/1');
+    expect(component.spellRow(ember, 1).uses).toBe('0/1');
     expect((component.sheet()?.rollLog ?? []).length).toBeGreaterThan(1);
   });
 
-  it('collapses a feature and reads its prose as labelled sections', () => {
+  it('reads a feature in the pane beside the list', async () => {
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         features: [
           feature({
@@ -1224,28 +1455,25 @@ describe('CharacterSheetPage', () => {
     );
     show('features');
     const element = fixture.nativeElement as HTMLElement;
-    const head = element.querySelector<HTMLButtonElement>('.feature-head');
-    expect(head).not.toBeNull();
+    const head = element.querySelector<HTMLButtonElement>('.feature-head')!;
     expect(element.querySelector('.feature .prose')).toBeNull();
 
-    head?.click();
+    head.click();
     fixture.detectChanges();
 
-    expect(head?.getAttribute('aria-expanded')).toBe('true');
-    expect(element.querySelectorAll('.feature .prose-section')).toHaveLength(2);
-    expect(element.querySelector('.feature .prose-label')?.textContent).toContain(
-      'At Higher Levels',
-    );
+    expect(component.conditionInfo()?.name).toBe(head.querySelector('strong')?.textContent);
+    expect(component.conditionInfo()?.sections).toHaveLength(2);
+    expect(component.conditionInfo()?.sections[1].label).toContain('At Higher Levels');
   });
 
-  it('equips from the sheet, so the armour class reads the saved rows', () => {
+  it('equips from the sheet, so the armour class reads the saved rows', async () => {
     open();
     const character = {
       ...emptyCharacter('test-uuid', 'Seer'),
       hp: { max: 10, current: 10, temp: 0 },
       items: [{ item: 'test/chain', quantity: 1, equipped: false, attuned: false }],
     };
-    component.sheet.set(
+    await seed(
       sheetWith({
         character,
         items: [
@@ -1278,9 +1506,96 @@ describe('CharacterSheetPage', () => {
     expect(component.carriedWeight()).toBe(20);
   });
 
-  it('groups features by owner, class before subclass before origin', () => {
+  it('puts the count back in the quantity box when what was typed is not one', async () => {
     open();
-    component.sheet.set(
+    const base = sheetWith();
+    await seed(
+      sheetWith({
+        character: {
+          ...base.character,
+          items: [{ item: 'test/rope', quantity: 4, equipped: false, attuned: false }],
+        },
+      }),
+    );
+    component.selectView('inventory');
+    fixture.detectChanges();
+
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '.inventory-qty',
+    )!;
+    box.value = '0';
+    box.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(box.value).toBe('4');
+    expect(component.sheet()?.character.items[0].quantity).toBe(4);
+  });
+
+  it('asks before it takes an item out of the inventory', async () => {
+    open();
+    const base = sheetWith();
+    await seed(
+      sheetWith({
+        character: {
+          ...base.character,
+          items: [{ item: 'test/rope', quantity: 4, equipped: false, attuned: false }],
+        },
+      }),
+    );
+    show('inventory');
+    const element = fixture.nativeElement as HTMLElement;
+    const press = (selector: string): void => {
+      element.querySelector<HTMLElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+
+    press('.inventory-remove');
+    press('.removal-cancel');
+    expect(component.sheet()?.character.items).toHaveLength(1);
+
+    press('.inventory-remove');
+    press('.removal-confirm');
+    expect(component.sheet()?.character.items).toEqual([]);
+  });
+
+  it('holds the five coins, gains and spends one kind, and says when there is too little', async () => {
+    open();
+    const base = sheetWith();
+    await seed(sheetWith({ character: { ...base.character, goldCp: 200 } }));
+    show('inventory');
+    const element = fixture.nativeElement as HTMLElement;
+    const held = (): (string | undefined)[] =>
+      Array.from(element.querySelectorAll('.coin strong')).map((value) => value.textContent?.trim());
+    const press = (selector: string): void => {
+      element.querySelector<HTMLElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    const type = (value: string): void => {
+      const box = element.querySelector<HTMLInputElement>('.coin-amount')!;
+      box.value = value;
+      box.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    expect(held()).toEqual(['0', '2', '0', '0', '0']);
+    type('3');
+    press('.coin-gain');
+    expect(held()).toEqual(['0', '5', '0', '0', '0']);
+
+    type('9');
+    press('.coin-spend');
+    expect(element.querySelector('.coin-short')).not.toBeNull();
+    expect(component.sheet()?.character.goldCp).toBe(500);
+
+    type('1');
+    press('.coin-spend');
+    expect(held()).toEqual(['0', '4', '0', '0', '0']);
+    expect(element.querySelector('.coin-short')).toBeNull();
+  });
+
+  it('groups features by owner, class before subclass before origin', async () => {
+    open();
+    await seed(
       sheetWith({
         features: [
           feature({
@@ -1311,7 +1626,7 @@ describe('CharacterSheetPage', () => {
     ]);
   });
 
-  it('nests chosen feature options under the feature that offered them', () => {
+  it('nests chosen feature options under the feature that offered them', async () => {
     open();
     const character = {
       ...emptyCharacter('test-uuid', 'Seer'),
@@ -1331,7 +1646,7 @@ describe('CharacterSheetPage', () => {
         },
       ],
     };
-    component.sheet.set(
+    await seed(
       sheetWith({
         character,
         features: [
@@ -1360,15 +1675,15 @@ describe('CharacterSheetPage', () => {
     expect(component.featureCount()).toBe(1);
     const parent = component.featureGroups()[0].rows[0];
     expect(parent.ref).toBe('test/metamagic');
-    expect(component.chosenOptions(parent)?.map((option) => option.name)).toEqual([
+    expect(featureText(component.sheet()!, parent).map((text) => text.title)).toEqual([
       'Careful',
       'Distant',
     ]);
     expect(component.chosenOptionNames(parent)).toBe('Careful · Distant');
-    expect(component.chosenOptions(component.sheet()!.features[1])).toBeNull();
+    expect(featureText(component.sheet()!, component.sheet()!.features[1])[0].title).toBeNull();
   });
 
-  it('shows the identity fields the player filled in and the XP mode', () => {
+  it('shows the identity fields the player filled in and the XP mode', async () => {
     open();
     const character = {
       ...emptyCharacter('test-uuid', 'Seer'),
@@ -1380,7 +1695,7 @@ describe('CharacterSheetPage', () => {
         backstory: 'Raised by wolves.',
       },
     };
-    component.sheet.set(sheetWith({ character }));
+    await seed(sheetWith({ character }));
 
     expect(component.identityRows().map((row) => row.label)).toEqual([
       'Alignment',
@@ -1388,15 +1703,15 @@ describe('CharacterSheetPage', () => {
     ]);
     expect(component.experienceText()).toBe('Milestone levelling');
 
-    component.sheet.set(
+    await seed(
       sheetWith({ character: { ...character, experiencePoints: 300 } }),
     );
     expect(component.experienceText()).toBe('300 XP');
   });
 
-  it('warns when worn armour is outside the training list', () => {
+  it('warns when worn armour is outside the training list', async () => {
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -1434,7 +1749,7 @@ describe('CharacterSheetPage', () => {
     expect(component.untrainedArmour().map((row) => row.name)).toEqual(['Plate']);
   });
 
-  it('spends one piece of ammunition per attack', () => {
+  it('spends one piece of ammunition per attack', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const bow = action({
@@ -1444,7 +1759,7 @@ describe('CharacterSheetPage', () => {
       ammunition: 'test/arrow',
       steps: [step({ damage: [{ dice: '1d6', type: 'piercing' }] })],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         actions: [bow],
         character: {
@@ -1461,13 +1776,14 @@ describe('CharacterSheetPage', () => {
     component.rollStep(bow, bow.steps[0]);
     expect(component.sheet()?.character.items[1].quantity).toBe(1);
 
-    component.rollAll(bow, bow.steps[0]);
+    component.clearRoll();
+    component.rollStep(bow, bow.steps[0]);
     expect(component.sheet()?.character.items[1].quantity).toBe(0);
   });
 
-  it('removes the effect when concentration ends by choice', () => {
+  it('removes the effect when concentration ends by choice', async () => {
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         concentration: concentrating('Ember Veil'),
         activeEffects: [emberVeil('Ember Veil')],
@@ -1480,42 +1796,7 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.activeEffects).toEqual([]);
   });
 
-  it('offers the slot levels a leveled spell can use and none for a cantrip', () => {
-    open();
-    const leveled = action({
-      ref: 'spell:test/fireball:test/mage',
-      name: text('Fireball'),
-      source: 'spell',
-      group: 'magic',
-      slotLevel: 1,
-      slotPool: 'spellcasting',
-    });
-    const cantrip = action({
-      ref: 'spell:test/spark:test/mage',
-      name: text('Spark'),
-      source: 'spell',
-      group: 'magic',
-      slotLevel: 0,
-      slotPool: null,
-    });
-    component.sheet.set(
-      sheetWith({
-        spellSlotMax: [
-          { pool: 'spellcasting', level: 1, max: 3 },
-          { pool: 'spellcasting', level: 2, max: 1 },
-          { pool: 'spellcasting', level: 3, max: 0 },
-        ],
-      }),
-    );
-
-    expect(component.slotLevels(leveled)).toEqual([1, 2]);
-    expect(component.slotLevels(cantrip)).toEqual([]);
-    expect(component.castLevel(leveled)).toBe(1);
-    component.setCastLevel(leveled, '2');
-    expect(component.castLevel(leveled)).toBe(2);
-  });
-
-  it('prints an upcast row under the slot level it spends', () => {
+  it('prints an upcast row under the slot level it spends', async () => {
     open();
     const emberBolt = spell({
       ref: 'test/ember-bolt',
@@ -1535,7 +1816,7 @@ describe('CharacterSheetPage', () => {
       slotLevel: 1,
       slotPool: 'spellcasting',
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [emberBolt],
         actions: [cast],
@@ -1551,7 +1832,7 @@ describe('CharacterSheetPage', () => {
     expect(groups[1].rows.map((row) => row.spell.name)).toEqual(['Ember Bolt']);
   });
 
-  it('does not invent slot levels between the base and a pact slot', () => {
+  it('does not invent slot levels between the base and a pact slot', async () => {
     open();
     const hex = spell({
       ref: 'test/hex',
@@ -1567,7 +1848,7 @@ describe('CharacterSheetPage', () => {
       slotLevel: 1,
       slotPool: 'pact',
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [hex],
         actions: [cast],
@@ -1575,12 +1856,10 @@ describe('CharacterSheetPage', () => {
       }),
     );
 
-    expect(component.slotLevels(cast)).toEqual([3]);
-    expect(component.castLevel(cast)).toBe(3);
     expect(component.spellGroupsByLevel().map((group) => group.level)).toEqual([3]);
   });
 
-  it('casts at the chosen slot level with its row and slot spend in the log', () => {
+  it('casts at the chosen slot level with its row and slot spend in the log', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const fireball = action({
@@ -1611,7 +1890,7 @@ describe('CharacterSheetPage', () => {
         { level: 2, damage: [{ dice: '2d6', type: 'fire' }], heal: null, note: null },
       ],
     });
-    component.sheet.set(sheetWith({ actions: [fireball] }));
+    await seed(sheetWith({ actions: [fireball] }));
 
     component.rollStep(fireball, fireball.steps[0], 2);
 
@@ -1631,9 +1910,9 @@ describe('CharacterSheetPage', () => {
     ]);
   });
 
-  it('pairs the short abilities and lays all six in one grid', () => {
+  it('pairs the short abilities and lays all six in one grid', async () => {
     open();
-    component.sheet.set(sheetWith());
+    await seed(sheetWith());
 
     expect(component.abilityGroups().map((row) => row.ability)).toEqual([
       'STR',
@@ -1644,15 +1923,15 @@ describe('CharacterSheetPage', () => {
       'WIS',
     ]);
 
-    show('overview');
+    show('features');
     const grids = (fixture.nativeElement as HTMLElement).querySelectorAll('.ability-grid');
     expect(grids).toHaveLength(1);
     expect(grids[0].querySelectorAll('.ability')).toHaveLength(6);
   });
 
-  it('keeps the untrained-check bonus off the ability modifier', () => {
+  it('keeps the untrained-check bonus off the ability modifier', async () => {
     open();
-    component.sheet.set(sheetWith({ effects: [jackOfAllTrades()] }));
+    await seed(sheetWith({ effects: [jackOfAllTrades()] }));
 
     // The tile prints the score's modifier; the roll from it is the check that
     // adds the bonus.
@@ -1660,24 +1939,25 @@ describe('CharacterSheetPage', () => {
     expect(strength?.modifier).toBe(0);
   });
 
-  it('adds the untrained bonus to skill checks and initiative, not to a raw check', () => {
+  it('adds the untrained bonus to skill checks and initiative, not to a raw check', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
-    component.sheet.set(sheetWith({ effects: [jackOfAllTrades()] }));
+    await seed(sheetWith({ effects: [jackOfAllTrades()] }));
 
     component.rollAbilityCheck('STR');
     expect(component.rollDisplay()?.modifier).toBe(0);
 
     expect(component.derived()?.initiative).toBe(1);
+    component.clearRoll();
     component.rollInitiative();
     expect(component.rollDisplay()?.modifier).toBe(1);
     expect(component.sheet()?.rollLog[1]?.total).toBe(2);
   });
 
-  it('does not stack the skill bonus on an Alert initiative', () => {
+  it('does not stack the skill bonus on an Alert initiative', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         effects: [
           jackOfAllTrades(),
@@ -1708,10 +1988,10 @@ describe('CharacterSheetPage', () => {
     expect(component.rollDisplay()?.modifier).toBe(2);
   });
 
-  it('sums only the kept die of two, each where it landed', () => {
+  it('sums only the kept die of two, each where it landed', async () => {
     vi.spyOn(Math, 'random').mockReturnValueOnce(0.3).mockReturnValueOnce(0.7);
     open();
-    component.sheet.set(sheetWith({ effects: [advantageOnChecks()] }));
+    await seed(sheetWith({ effects: [advantageOnChecks()] }));
 
     component.rollAbilityCheck('STR');
     component.confirmRoll();
@@ -1724,9 +2004,9 @@ describe('CharacterSheetPage', () => {
     expect(shown?.modifier).toBe((shown?.total ?? 0) - 15);
   });
 
-  it('asks before an effect gives advantage, and cancelling records nothing', () => {
+  it('asks before an effect gives advantage, and cancelling records nothing', async () => {
     open();
-    component.sheet.set(sheetWith({ effects: [advantageOnChecks()] }));
+    await seed(sheetWith({ effects: [advantageOnChecks()] }));
 
     component.rollAbilityCheck('STR');
     expect(component.pendingRoll()?.suggested).toBe('advantage');
@@ -1737,9 +2017,9 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.rollLog).toEqual([]);
   });
 
-  it('puts the focus on Roll, so Enter confirms and Escape cancels', () => {
+  it('puts the focus on Roll, so Enter confirms and Escape cancels', async () => {
     open();
-    component.sheet.set(sheetWith({ effects: [advantageOnChecks()] }));
+    await seed(sheetWith({ effects: [advantageOnChecks()] }));
 
     component.rollAbilityCheck('STR');
     fixture.detectChanges();
@@ -1747,9 +2027,9 @@ describe('CharacterSheetPage', () => {
     expect(document.activeElement?.textContent?.trim()).toBe('Roll');
   });
 
-  it('rolls one die when the player overrules the effect, and says so nowhere', () => {
+  it('rolls one die when the player overrules the effect, and says so nowhere', async () => {
     open();
-    component.sheet.set(sheetWith({ effects: [advantageOnChecks()] }));
+    await seed(sheetWith({ effects: [advantageOnChecks()] }));
 
     component.rollAbilityCheck('STR');
     component.chosenMode.set('normal');
@@ -1759,33 +2039,19 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.rollLog[0]?.detail).toBeNull();
   });
 
-  it('rolls two dice unasked under always, the character over the app', () => {
-    advantageDefaults.set({ ability_check: 'always' });
+  it('rolls two dice unasked under always, the character over the app', async () => {
+    advantageDefaults = { ability_check: 'always' };
     open();
-    component.sheet.set(sheetWith({}));
+    await seed(sheetWith({}));
 
     component.rollAbilityCheck('STR');
     expect(component.rollDisplay()?.dice).toHaveLength(2);
     expect(component.rollDisplay()?.why).toContain('app default');
 
     component.setRollPreference('ability_check', 'never');
+    component.clearRoll();
     component.rollAbilityCheck('STR');
     expect(component.rollDisplay()?.dice).toHaveLength(1);
-  });
-
-  it('asks once for each attack of the action', () => {
-    advantageDefaults.set({ weapon_attack: 'ask' });
-    open();
-    const bolt = action({ attacks: 2, steps: [step()] });
-    component.sheet.set(sheetWith({ actions: [bolt] }));
-
-    component.rollAll(bolt, bolt.steps[0]);
-    component.confirmRoll();
-    expect(component.pendingRoll()).not.toBeNull();
-    component.confirmRoll();
-
-    expect(component.pendingRoll()).toBeNull();
-    expect(component.sheet()?.rollLog).toHaveLength(2);
   });
 
   function mend(overrides: Partial<ActionStep> = {}) {
@@ -1800,19 +2066,20 @@ describe('CharacterSheetPage', () => {
     return action({ name: text('Mend'), steps: [heal] });
   }
 
-  function hurt(current: number, temp = 0) {
-    component.sheet.update((sheet) => ({
-      ...sheet!,
-      character: { ...sheet!.character, hp: { max: 20, current, temp } },
-    }));
+  async function hurt(current: number, temp = 0) {
+    const sheet = component.sheet()!;
+    await seed({
+      ...sheet,
+      character: { ...sheet.character, hp: { max: 20, current, temp } },
+    });
   }
 
-  it('heals the caster up to the maximum once they say it lands on them', () => {
+  it('heals the caster up to the maximum once they say it lands on them', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const cast = mend();
-    component.sheet.set(sheetWith({ actions: [cast] }));
-    hurt(19);
+    await seed(sheetWith({ actions: [cast] }));
+    await hurt(19);
 
     component.rollStep(cast, cast.steps[0]);
     expect(component.sheet()?.character.hp.current).toBe(19);
@@ -1821,11 +2088,11 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.character.hp.current).toBe(20);
   });
 
-  it('leaves hit points alone when the heal goes to someone else', () => {
+  it('leaves hit points alone when the heal goes to someone else', async () => {
     open();
     const cast = mend();
-    component.sheet.set(sheetWith({ actions: [cast] }));
-    hurt(5);
+    await seed(sheetWith({ actions: [cast] }));
+    await hurt(5);
 
     component.rollStep(cast, cast.steps[0]);
     component.confirmTarget(false);
@@ -1834,35 +2101,36 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.rollLog).toHaveLength(1);
   });
 
-  it('keeps the larger pool of temporary hit points', () => {
+  it('keeps the larger pool of temporary hit points', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const cast = mend({ temporary: true, askOnSelf: false });
-    component.sheet.set(sheetWith({ actions: [cast] }));
-    hurt(5, 9);
+    await seed(sheetWith({ actions: [cast] }));
+    await hurt(5, 9);
 
     component.rollStep(cast, cast.steps[0]);
     expect(component.sheet()?.character.hp).toMatchObject({ current: 5, temp: 9 });
-    hurt(5, 1);
+    await hurt(5, 1);
+    component.clearRoll();
     component.rollStep(cast, cast.steps[0]);
 
     expect(component.sheet()?.character.hp).toMatchObject({ current: 5, temp: 2 });
   });
 
-  it('asks before healing from the spell’s row, and spends no slot', () => {
+  it('asks before healing from the spell’s row, and spends no slot', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const { spell: cure, cast } = damagingConcentration();
-    component.sheet.set(
+    await seed(
       sheetWith({
         spells: [cure],
         actions: [{ ...cast, steps: mend().steps }],
         spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
       }),
     );
-    hurt(5);
+    await hurt(5);
 
-    component.rollSpellHeal(cure, 1);
+    component.flow().spellExtra(component.spellExtras(component.spellRow(cure, 1))[0]);
     component.confirmTarget(true);
 
     expect(component.sheet()?.character.hp.current).toBe(7);
@@ -1880,10 +2148,10 @@ describe('CharacterSheetPage', () => {
     return action({ name: text('Ward'), steps: [ward] });
   }
 
-  it('puts the effect on the sheet when the caster is the target', () => {
+  it('puts the effect on the sheet when the caster is the target', async () => {
     open();
     const cast = wardCast();
-    component.sheet.set(sheetWith({ actions: [cast] }));
+    await seed(sheetWith({ actions: [cast] }));
 
     component.rollStep(cast, cast.steps[0]);
     expect(component.sheet()?.activeEffects).toEqual([]);
@@ -1893,10 +2161,10 @@ describe('CharacterSheetPage', () => {
     expect(component.pendingTarget()).toBeNull();
   });
 
-  it('holds concentration but changes nothing when someone else is the target', () => {
+  it('holds concentration but changes nothing when someone else is the target', async () => {
     open();
     const cast = wardCast();
-    component.sheet.set(sheetWith({ actions: [cast] }));
+    await seed(sheetWith({ actions: [cast] }));
 
     component.rollStep(cast, cast.steps[0]);
     component.confirmTarget(false);
@@ -1905,10 +2173,10 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.activeEffects.map((effect) => effect.effect)).toEqual([null]);
   });
 
-  it('casts nothing when the question about the target is cancelled', () => {
+  it('casts nothing when the question about the target is cancelled', async () => {
     open();
     const cast = wardCast();
-    component.sheet.set(sheetWith({ actions: [cast] }));
+    await seed(sheetWith({ actions: [cast] }));
 
     component.rollStep(cast, cast.steps[0]);
     component.cancelTarget();
@@ -1917,10 +2185,10 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.rollLog).toEqual([]);
   });
 
-  it('asks about the target after the concentration to replace', () => {
+  it('asks about the target after the concentration to replace', async () => {
     open();
     const cast = wardCast();
-    component.sheet.set(
+    await seed(
       sheetWith({ actions: [cast], concentration: concentrating('Ember Veil') }),
     );
 
@@ -1931,12 +2199,12 @@ describe('CharacterSheetPage', () => {
     expect(component.pendingTarget()).not.toBeNull();
   });
 
-  it('spends no slot on a cast cancelled at the prompt', () => {
-    advantageDefaults.set({ spell_attack: 'ask' });
+  it('spends no slot on a cast cancelled at the prompt', async () => {
+    advantageDefaults = { spell_attack: 'ask' };
     open();
     const cast = damagingConcentration().cast;
     const bolt = { ...cast, steps: [step({ proficiency: 'spell' })] };
-    component.sheet.set(sheetWith({ actions: [bolt] }));
+    await seed(sheetWith({ actions: [bolt] }));
 
     component.rollStep(bolt, bolt.steps[0]);
     component.cancelRoll();
@@ -1944,10 +2212,10 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.spellSlots).toEqual([]);
   });
 
-  it('adds the untrained bonus when rolling a skill', () => {
+  it('adds the untrained bonus when rolling a skill', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
-    component.sheet.set(sheetWith({ effects: [jackOfAllTrades()] }));
+    await seed(sheetWith({ effects: [jackOfAllTrades()] }));
     const skill: SkillSummary = {
       ref: 'test/skill',
       name: 'Test Skill',
@@ -1963,7 +2231,7 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.rollLog[0]?.total).toBe(2);
   });
 
-  it('puts a healing item first, then magic and the dearest, and hides Attune where it cannot apply', () => {
+  it('puts a healing item first, then magic and the dearest, and hides Attune where it cannot apply', async () => {
     open();
     const carried = (
       ref: string,
@@ -1973,7 +2241,7 @@ describe('CharacterSheetPage', () => {
       equipped: false,
       attuned: false,
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -2057,8 +2325,7 @@ describe('CharacterSheetPage', () => {
 
     show('inventory');
     const element = fixture.nativeElement as HTMLElement;
-    // The first row is the currency line; the items start below it.
-    const rows = Array.from(element.querySelectorAll('.inventory')).slice(1);
+    const rows = Array.from(element.querySelectorAll('.inventory'));
     const attune = (index: number): boolean =>
       Array.from(rows[index].querySelectorAll('button')).some(
         (button) => (button.textContent ?? '').trim() === 'Attune',
@@ -2068,10 +2335,10 @@ describe('CharacterSheetPage', () => {
     expect(attune(2)).toBe(false);
   });
 
-  it('switches the hit-point card to death saves at 0 and records the roll', () => {
+  it('switches the hit-point card to death saves at 0 and records the roll', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -2079,7 +2346,7 @@ describe('CharacterSheetPage', () => {
         },
       }),
     );
-    show('overview');
+    show('features');
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('.death-saves')).not.toBeNull();
 
@@ -2102,10 +2369,10 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.combat.deathSaveFailures).toBe(0);
   });
 
-  it('records the death save when the player dismisses the tumble', () => {
+  it('records the death save when the player dismisses the tumble', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -2120,9 +2387,9 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.combat.deathSaveFailures).toBe(2);
   });
 
-  it('stops the saves at three successes and restarts them when the stable character is hit', () => {
+  it('stops the saves at three successes and restarts them when the stable character is hit', async () => {
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -2137,7 +2404,7 @@ describe('CharacterSheetPage', () => {
         },
       }),
     );
-    show('overview');
+    show('features');
 
     const element = fixture.nativeElement as HTMLElement;
     const roll = element.querySelector<HTMLButtonElement>('.death-saves .actions button');
@@ -2151,10 +2418,10 @@ describe('CharacterSheetPage', () => {
     expect(component.deathOutcome()).toBe('rolling');
   });
 
-  it('stops the saves at three failures', () => {
+  it('stops the saves at three failures', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -2169,7 +2436,7 @@ describe('CharacterSheetPage', () => {
         },
       }),
     );
-    show('overview');
+    show('features');
 
     const element = fixture.nativeElement as HTMLElement;
     const roll = element.querySelector<HTMLButtonElement>('.death-saves .actions button');
@@ -2180,9 +2447,9 @@ describe('CharacterSheetPage', () => {
     expect(component.sheet()?.combat.deathSaveFailures).toBe(3);
   });
 
-  it('adds a death save failure when damage lands at 0 hit points', () => {
+  it('adds a death save failure when damage lands at 0 hit points', async () => {
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: {
           ...emptyCharacter('test-uuid', 'Seer'),
@@ -2200,9 +2467,9 @@ describe('CharacterSheetPage', () => {
     ).toBe(true);
   });
 
-  it('writes the message a log row was phrased with beside its words', () => {
+  it('writes the message a log row was phrased with beside its words', async () => {
     open();
-    component.sheet.set(sheetWith());
+    await seed(sheetWith());
     component.damageAmount.set(3);
 
     component.takeDamage();
@@ -2214,7 +2481,7 @@ describe('CharacterSheetPage', () => {
     });
   });
 
-  it('shows a stored message, and keeps the label when the key is gone', () => {
+  it('shows a stored message, and keeps the label when the key is gone', async () => {
     open();
     const row = (
       overrides: Partial<CharacterRollLogEntry> = {},
@@ -2233,7 +2500,7 @@ describe('CharacterSheetPage', () => {
       sourceName: null,
       ...overrides,
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         rollLog: [
           row({ messageKey: 'sheet.log.damage', values: { amount: 4 } }),
@@ -2255,7 +2522,7 @@ describe('CharacterSheetPage', () => {
     ]);
   });
 
-  it('keeps a log-only action as a mention and gives an attack its own row', () => {
+  it('keeps a log-only action as a mention and gives an attack its own row', async () => {
     open();
     const dash = action({
       ref: 'core/dash',
@@ -2274,7 +2541,7 @@ describe('CharacterSheetPage', () => {
       owner: 'test/sword',
       steps: [step({ damage: [{ dice: '1d8', type: 'slashing' }] })],
     });
-    component.sheet.set(sheetWith({ actions: [dash, attack] }));
+    await seed(sheetWith({ actions: [dash, attack] }));
 
     show('actions');
     const groups = component.actionGroups();
@@ -2291,7 +2558,7 @@ describe('CharacterSheetPage', () => {
     );
   });
 
-  it('prints the uses left in the pool an action spends', () => {
+  it('prints the uses left in the pool an action spends', async () => {
     open();
     const rage = action({
       name: text('Rage'),
@@ -2307,7 +2574,7 @@ describe('CharacterSheetPage', () => {
       ],
       steps: [step()],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         actions: [rage],
         resources: [
@@ -2334,7 +2601,7 @@ describe('CharacterSheetPage', () => {
     expect(component.actionUses(rage)).toBe('2/3');
   });
 
-  it('prints a weapon row with its range and damage, and filters by kind', () => {
+  it('prints a weapon row with its range and damage, and filters by kind', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const sword = action({
@@ -2358,7 +2625,7 @@ describe('CharacterSheetPage', () => {
       rangeText: '120 feet',
       steps: [step({ damage: [{ dice: '1d10', type: 'fire' }] })],
     });
-    component.sheet.set(sheetWith({ actions: [sword, bolt] }));
+    await seed(sheetWith({ actions: [sword, bolt] }));
     show('actions');
 
     const element = fixture.nativeElement as HTMLElement;
@@ -2377,7 +2644,7 @@ describe('CharacterSheetPage', () => {
     expect(element.textContent).not.toContain('Bolt');
   });
 
-  it('shows a reaction button and logs what the rule produced', () => {
+  it('shows a reaction button and logs what the rule produced', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const blank = emptyCharacter('test-uuid', 'Seer');
@@ -2428,7 +2695,7 @@ describe('CharacterSheetPage', () => {
         classRef: 'test/monk',
       },
     });
-    component.sheet.set(
+    await seed(
       sheetWith({ character: monk, actions: [dodge, deflect, indomitable] }),
     );
     show('actions');
@@ -2446,6 +2713,7 @@ describe('CharacterSheetPage', () => {
       'sheet.log.reactionHalf',
     );
 
+    component.clearRoll();
     component.runReaction(deflect);
     expect(latestLog(component.sheet()?.rollLog ?? [])).toMatchObject({
       messageKey: 'sheet.log.reactionReduce',
@@ -2454,6 +2722,7 @@ describe('CharacterSheetPage', () => {
       values: { action: 'Deflect Attacks', amount: 10 },
     });
 
+    component.clearRoll();
     component.runReaction(indomitable);
     expect(latestLog(component.sheet()?.rollLog ?? [])).toMatchObject({
       messageKey: 'sheet.log.reactionReroll',
@@ -2463,7 +2732,7 @@ describe('CharacterSheetPage', () => {
     });
   });
 
-  it('moves an action to the activation an effect grants', () => {
+  it('moves an action to the activation an effect grants', async () => {
     open();
     const dash = action({
       ref: 'core/dash',
@@ -2479,7 +2748,7 @@ describe('CharacterSheetPage', () => {
       name: 'Cunning Action',
       actionOverrides: [{ action: 'dash', activation: 'bonus_action' }],
     });
-    component.sheet.set(sheetWith({ actions: [dash], effects: [cunning] }));
+    await seed(sheetWith({ actions: [dash], effects: [cunning] }));
     show('actions');
 
     expect(component.activationOf(dash)).toBe('bonus_action');
@@ -2498,20 +2767,10 @@ describe('CharacterSheetPage', () => {
     });
   });
 
-  it('summarises the extra action an effect grants', () => {
-    open();
-    const surge = sheetEffect({ name: 'Action Surge', extraActions: 1 });
-
-    expect(component.effectSummary(surge)).toBe('One extra action');
-    expect(component.effectSummary({ ...surge, extraActions: 2 })).toBe(
-      '2 extra actions',
-    );
-  });
-
-  it('prints the extra speeds and senses in the glance', () => {
+  it('prints the extra speeds and senses in the glance', async () => {
     open();
     const blank = emptyCharacter('test-uuid', 'Seer');
-    component.sheet.set(
+    await seed(
       sheetWith({
         character: { ...blank, hp: { max: 10, current: 10, temp: 0 } },
         speed: 30,
@@ -2531,7 +2790,7 @@ describe('CharacterSheetPage', () => {
         ],
       }),
     );
-    show('overview');
+    show('features');
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Speeds');
@@ -2541,7 +2800,7 @@ describe('CharacterSheetPage', () => {
     expect(text).toContain('Blindsight 30 ft');
   });
 
-  it('casts a spell from its own row on the Spells tab', () => {
+  it('casts a spell from its own row on the Spells tab', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const bolt = action({
@@ -2555,7 +2814,7 @@ describe('CharacterSheetPage', () => {
       slotPool: null,
       steps: [step({ label: text('Spell attack'), damage: [{ dice: '1d10', type: 'fire' }] })],
     });
-    component.sheet.set(
+    await seed(
       sheetWith({
         actions: [bolt],
         spells: [
@@ -2576,13 +2835,13 @@ describe('CharacterSheetPage', () => {
     );
   });
 
-  it('shows the dice the roll produced in the banner', () => {
+  it('shows the dice the roll produced in the banner', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const bolt = action({
       steps: [step({ damage: [{ dice: '1d8', type: 'force' }] })],
     });
-    component.sheet.set(sheetWith({ actions: [bolt] }));
+    await seed(sheetWith({ actions: [bolt] }));
 
     component.rollStep(bolt, bolt.steps[0]);
 
@@ -2593,24 +2852,26 @@ describe('CharacterSheetPage', () => {
     );
     expect(component.shownDice()).toEqual([{ sides: 20, value: 1 }]);
 
+    component.clearRoll();
     component.rollDamage(bolt, bolt.steps[0]);
     expect(component.rollDisplay()?.label).toBe('Fate Bolt damage');
     expect(component.rollDisplay()?.dice).toEqual([{ sides: 8, value: 1 }]);
   });
 
-  it('adds proficiency to a save and not to a plain check', () => {
+  it('adds proficiency to a save and not to a plain check', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const character = emptyCharacter('test-uuid', 'Seer');
     character.abilities = character.abilities.map((entry) =>
       entry.ability === 'DEX' ? { ...entry, proficient: true } : entry,
     );
-    component.sheet.set(
+    await seed(
       sheetWith({ character: { ...character, hp: { max: 10, current: 10, temp: 0 } } }),
     );
 
     component.rollAbilityCheck('DEX');
     const check = latestLog(component.sheet()?.rollLog ?? []);
+    component.clearRoll();
     component.rollSavingThrow('DEX');
     const save = latestLog(component.sheet()?.rollLog ?? []);
 
@@ -2620,7 +2881,7 @@ describe('CharacterSheetPage', () => {
     expect(save?.total).toBe((check?.total ?? 0) + component.proficiencyBonus(character));
   });
 
-  it('gives each damage type its own line when damage is rolled', () => {
+  it('gives each damage type its own line when damage is rolled', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();
     const bolt = action({
@@ -2633,7 +2894,7 @@ describe('CharacterSheetPage', () => {
         }),
       ],
     });
-    component.sheet.set(sheetWith({ actions: [bolt] }));
+    await seed(sheetWith({ actions: [bolt] }));
 
     component.rollDamage(bolt, bolt.steps[0]);
 
@@ -2644,9 +2905,9 @@ describe('CharacterSheetPage', () => {
     ]);
   });
 
-  it('opens a spell\u2019s rules text from its name', () => {
+  it('opens a spell\u2019s rules text from its name', async () => {
     open();
-    component.sheet.set(sheetWith());
+    await seed(sheetWith());
     const bolt = spell({
       name: 'Ember Bolt',
       description: 'A bolt of ember.\n\nAt Higher Levels. The bolt grows.',
@@ -2655,7 +2916,7 @@ describe('CharacterSheetPage', () => {
     component.showSpell(bolt);
 
     expect(component.conditionInfo()?.name).toBe('Ember Bolt');
-    expect(component.conditionInfo()?.sections?.map((section) => section.label)).toEqual([
+    expect(component.conditionInfo()?.sections.map((section) => section.label)).toEqual([
       null,
       'At Higher Levels',
     ]);
@@ -2664,9 +2925,9 @@ describe('CharacterSheetPage', () => {
     expect(component.conditionInfo()).toBeNull();
   });
 
-  it('keeps the spellcasting summary inside the spell card', () => {
+  it('keeps the spellcasting summary inside the spell card', async () => {
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         classes: [
           {
@@ -2683,7 +2944,9 @@ describe('CharacterSheetPage', () => {
     );
     show('spells');
 
-    expect(cards()).toEqual(['Spells']);
+    const middle = (fixture.nativeElement as HTMLElement).querySelector('.pane-mid')!;
+    expect(Array.from(middle.querySelectorAll('.card-title'), (title) => title.textContent?.trim()))
+      .toEqual(['Spells']);
 
     const strip = (fixture.nativeElement as HTMLElement).querySelector('.casting-strip');
     expect(strip?.textContent).toContain('Mage');
@@ -2695,7 +2958,7 @@ describe('CharacterSheetPage', () => {
   it('names damage types, conditions and schools in the UI language', async () => {
     await TestBed.inject(LocaleService).setLocale('es');
     open();
-    component.sheet.set(
+    await seed(
       sheetWith({
         conditions: [
           { condition: 'srd-5.2.1/poisoned', remainingRounds: null, severity: 0 },
@@ -2717,15 +2980,12 @@ describe('CharacterSheetPage', () => {
       }),
     );
 
-    expect(component.stepLabel(step({ damage: [{ dice: '1d8', type: 'slashing' }] }))).toContain(
-      'Cortante',
-    );
     expect(component.conditionName('srd-5.2.1/poisoned')).toBe('Envenenado');
     expect(component.trainingRows().flatMap((row) => row.values)).toEqual(
       expect.arrayContaining(['Herramientas de ladrón', 'Élfico']),
     );
 
-    show('overview');
+    show('features');
     const skillNames = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('.skill-name'),
     ).map((entry) => (entry.textContent ?? '').trim());
@@ -2736,4 +2996,308 @@ describe('CharacterSheetPage', () => {
     ).map((tag) => (tag.textContent ?? '').trim());
     expect(tags).toContain('Envenenado');
   });
+
+  const downed = (): SheetData =>
+    sheetWith({
+      character: {
+        ...emptyCharacter('test-uuid', 'Seer'),
+        hp: { max: 10, current: 0, temp: 0 },
+      },
+    });
+
+  const lastSave = (): SheetCombatSave | undefined => characters.saveCombatState.mock.lastCall?.[1];
+
+  it('saves the last change when the sheet is left inside the save delay', async () => {
+    open();
+    await seed(sheetWith());
+    component.damageAmount.set(3);
+    component.takeDamage();
+
+    fixture.destroy();
+
+    expect(characters.saveCombatState).toHaveBeenCalledTimes(1);
+    expect(lastSave()?.hp.current).toBe(7);
+  });
+
+  it('saves a death save still tumbling when the sheet is left', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    await seed(downed());
+    component.rollDeathSave();
+
+    fixture.destroy();
+
+    expect(lastSave()?.combat.deathSaveFailures).toBe(2);
+  });
+
+  it('sends a failed save again on leaving', async () => {
+    characters.saveCombatState.mockRejectedValueOnce(new Error('disk full'));
+    open();
+    await seed(sheetWith());
+    component.damageAmount.set(3);
+    component.takeDamage();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(component.problems()).toEqual(['disk full']);
+
+    fixture.destroy();
+
+    expect(characters.saveCombatState).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears the save message once a later save succeeds', async () => {
+    characters.saveCombatState.mockRejectedValueOnce(new Error('disk full'));
+    open();
+    await seed(sheetWith());
+    component.damageAmount.set(3);
+    component.takeDamage();
+    await vi.advanceTimersByTimeAsync(400);
+    component.takeDamage();
+    await vi.advanceTimersByTimeAsync(400);
+
+    expect(component.problems()).toEqual([]);
+  });
+
+  it('says in the page language that the character is missing', async () => {
+    open();
+    await component.store().load();
+
+    const message = TestBed.inject(LocaleService).t({
+      key: 'sheet.noCharacter',
+      values: { uuid: 'test-uuid' },
+    });
+    expect(component.problems()).toEqual([message]);
+  });
+
+  it('saves nothing when the sheet is left before it has loaded', () => {
+    open();
+    fixture.detectChanges();
+
+    fixture.destroy();
+
+    expect(characters.saveCombatState).not.toHaveBeenCalled();
+  });
+
+  it('ignores a roll while a result card is open', async () => {
+    open();
+    await seed(sheetWith());
+
+    component.rollAbilityCheck('STR');
+    component.rollAbilityCheck('DEX');
+
+    expect(component.sheet()?.rollLog).toHaveLength(1);
+  });
+
+  it('asks the next owed save when the card is closed', async () => {
+    open();
+    await seed(
+      sheetWith({
+        character: {
+          ...emptyCharacter('test-uuid', 'Seer'),
+          hp: { max: 40, current: 40, temp: 0 },
+        },
+        concentration: concentrating('Ember Veil'),
+      }),
+    );
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    component.damageAmount.set(4);
+    component.takeDamage();
+    component.takeDamage();
+
+    component.rollConcentrationSave();
+    expect(component.pendingConcentrationSave()).toBeNull();
+    component.clearRoll();
+
+    expect(component.pendingConcentrationSave()?.dc).toBe(10);
+  });
+
+  it('does not hold up the next roll over an entry with no card', async () => {
+    open();
+    const dash = action({ key: 'dash', name: text('Dash') });
+    const nimble = sheetEffect({
+      actionOverrides: [{ action: 'dash', activation: 'bonus_action' }],
+    });
+    await seed(sheetWith({ actions: [dash], effects: [nimble] }));
+
+    component.runOverride(dash);
+    component.rollAbilityCheck('STR');
+
+    expect(component.sheet()?.rollLog).toHaveLength(2);
+  });
+
+  const emberBolt = () =>
+    spell({ ref: 'test/ember-bolt', name: 'Ember Bolt', level: 1, classRef: 'test/mage' });
+
+  const boltRow = () =>
+    action({
+      ref: 'spell:test/ember-bolt:test/mage',
+      name: text('Ember Bolt'),
+      source: 'spell',
+      group: 'magic',
+      ownerKind: 'spell',
+      owner: 'test/ember-bolt',
+      slotLevel: 1,
+      slotPool: 'spellcasting',
+      costs: [
+        { kind: 'spell_slot', pool: 'spellcasting', level: 1, amount: 1 } as never,
+      ],
+      steps: [step({ proficiency: 'spell' })],
+    });
+
+  const boltSheet = (overrides: Partial<SheetData> = {}): SheetData =>
+    sheetWith({
+      spells: [emberBolt()],
+      actions: [boltRow()],
+      spellSlotMax: [
+        { pool: 'spellcasting', level: 1, max: 1 },
+        { pool: 'spellcasting', level: 2, max: 1 },
+      ],
+      ...overrides,
+    });
+
+  const spentAt = (slotLevel: number) => ({
+    pool: 'spellcasting' as const,
+    slotLevel,
+    spent: 1,
+    shortRestGeneration: 0,
+    longRestGeneration: 0,
+  });
+
+  const buttons = (selector: string): HTMLButtonElement[] =>
+    Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(selector),
+    );
+
+  it('offers Use on a row that only heals', async () => {
+    open();
+    const wind = action({
+      ref: 'test/wind',
+      name: text('Second Wind'),
+      steps: [step({ kind: 'heal', dice: '1d10' })],
+    });
+    await seed(sheetWith({ actions: [wind] }));
+    show('actions');
+
+    const use = buttons('.reaction-cell button')[0];
+    expect(use.textContent?.trim()).toBe('Use');
+    use.click();
+
+    expect(latestLog(component.sheet()?.rollLog ?? [])?.messageKey).toBe('sheet.log.actionHeal');
+  });
+
+  it('casts at the row level from the to-hit box', async () => {
+    open();
+    await seed(boltSheet());
+
+    component.rollSpellHit(emberBolt(), 2);
+
+    expect(component.sheet()?.spellSlots).toMatchObject([{ slotLevel: 2, spent: 1 }]);
+  });
+
+  it('asks level and type before casting a spell attack from Actions', async () => {
+    open();
+    await seed(boltSheet());
+
+    component.rollPrimary(boltRow());
+
+    expect(component.castQuestion()?.level).toBe(1);
+    expect(component.sheet()?.rollLog).toHaveLength(0);
+
+    component.chooseCastLevel('2');
+    component.confirmCast();
+
+    expect(component.castQuestion()).toBeNull();
+    expect(component.sheet()?.spellSlots).toMatchObject([{ slotLevel: 2, spent: 1 }]);
+  });
+
+  it('disables Cast on a row whose level has no slot left', async () => {
+    open();
+    await seed(boltSheet({ spellSlots: [spentAt(1)] }));
+    show('spells');
+
+    expect(buttons('.cast-chip').map((button) => button.disabled)).toEqual([true, false]);
+    expect(buttons('.spell-table .hit-cell button').map((button) => button.disabled)).toEqual([
+      true,
+      false,
+    ]);
+    const lines = buttons('.spell-table .condition-name').map(
+      (name) => name.closest('.attack-title')?.textContent ?? '',
+    );
+    expect(lines.map((line) => line.includes(EN['mobile.noSlots']))).toEqual([true, false]);
+  });
+
+  it('lists actions and spells at 0 HP with their buttons disabled', async () => {
+    open();
+    const sheet = boltSheet();
+    const hp = { max: 10, current: 0, temp: 0 };
+    await seed({ ...sheet, character: { ...sheet.character, hp } });
+    // The tab needs a class that casts, or a spell, to be offered.
+    show('actions');
+    const actions = buttons('.action-table .roll-box');
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.every((button) => button.disabled)).toBe(true);
+
+    show('spells');
+    const spells = buttons('.cast-chip, .spell-table .roll-box, .slot-pip');
+    expect(spells.length).toBeGreaterThan(0);
+    expect(spells.every((button) => button.disabled)).toBe(true);
+  });
+
+  it('spends no Metamagic points when the cast is cancelled', async () => {
+    open();
+    const bolt = boltRow();
+    const quick = {
+      ref: 'test/quick',
+      name: 'Quickened Spell',
+      cost: 2,
+      resource: 'test/sorcery',
+      description: '',
+    };
+    const veil = step({ kind: 'apply_effect', concentration: true });
+    await seed(
+      boltSheet({
+        actions: [{ ...bolt, steps: [...bolt.steps, veil], metamagics: [quick] as never }],
+        concentration: concentrating('Bless'),
+        resources: [
+          { ref: 'test/sorcery', name: 'Sorcery Points', spent: 0, maxOverride: 5 } as never,
+        ],
+      }),
+    );
+
+    component.openMetamagicCast(emberBolt(), 1);
+    component.castChosenMetamagic();
+    expect(component.pendingReplace()).not.toBeNull();
+    component.cancelReplace();
+
+    expect(component.sheet()?.resources[0].spent).toBe(0);
+    expect(component.sheet()?.rollLog).toHaveLength(0);
+  });
+
+  it('shows the picked damage type again after leaving the Spells tab', async () => {
+    open();
+    const orb = spell({
+      ref: 'test/orb',
+      name: 'Orb',
+      level: 0,
+      classRef: 'test/mage',
+      damageTypeChoices: ['acid', 'fire'],
+    });
+    const row = action({
+      ref: 'spell:test/orb:test/mage',
+      name: text('Orb'),
+      source: 'spell',
+      ownerKind: 'spell',
+      owner: 'test/orb',
+    });
+    await seed(sheetWith({ spells: [orb], actions: [row] }));
+    show('spells');
+    component.setDamageType(orb, 'fire');
+    show('features');
+    show('spells');
+
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      '.spell-table .damage-type-select',
+    );
+    expect(select?.value).toBe('fire');
+  });
+
 });

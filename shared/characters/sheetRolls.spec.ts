@@ -191,8 +191,8 @@ describe('d20Request', () => {
         ),
       },
     });
-    const request = d20Request(trained, strike, step({ kind: 'save', ability: 'CON' }), render);
-    expect(request).toMatchObject({ kind: 'save', proficient: true, scopes: ['save'] });
+    const save = step({ kind: 'save', ability: 'CON' });
+    expect(d20Request(trained, strike, save, render)).toBeNull();
   });
 
   it('is null for a step that throws no d20', () => {

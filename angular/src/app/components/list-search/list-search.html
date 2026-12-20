@@ -1,0 +1,26 @@
+<div class="list-search">
+  <input
+    #field
+    type="text"
+    autocomplete="off"
+    spellcheck="false"
+    [attr.aria-label]="locale.t({ key: 'list.searchNames' })"
+    [placeholder]="locale.t({ key: 'list.searchNames' })"
+    [value]="query()"
+    (input)="query.set(field.value)"
+    (keydown)="keydown($event)"
+  />
+  @if (query() === '') {
+    <span class="material-symbols-outlined" aria-hidden="true">search</span>
+  } @else {
+    <button
+      type="button"
+      [attr.aria-label]="locale.t({ key: 'mobile.clear' })"
+      (click)="clear()"
+      (keydown.enter)="$event.stopPropagation()"
+      (keydown.space)="$event.stopPropagation()"
+    >
+      <span class="material-symbols-outlined" aria-hidden="true">close</span>
+    </button>
+  }
+</div>

@@ -1,0 +1,257 @@
+/* The header band: square tiles beside a slim hit point block. */
+.vitals-strip {
+  --tile: 5.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.stat {
+  display: flex;
+  width: var(--tile);
+  height: var(--tile);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  text-align: center;
+}
+
+.vital-label {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+}
+
+.stat .vital-label {
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.vital-note {
+  color: var(--muted);
+  font: var(--mat-sys-label-small);
+}
+
+.stat-value {
+  font: var(--mat-sys-headline-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.stat-ac {
+  border-color: var(--mat-sys-primary);
+  box-shadow: inset 0 0 0 1px var(--mat-sys-primary);
+}
+
+.stat-ac .stat-value {
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-headline-medium);
+}
+
+.stat-ac .stat-value + .vital-label {
+  display: none;
+}
+
+.stat-action {
+  cursor: pointer;
+}
+
+.stat-action:hover .stat-value,
+.stat-action:focus-visible .stat-value,
+.stat.ability:hover .ability-score-value,
+.stat.ability:focus-visible .ability-score-value {
+  color: var(--mat-sys-primary);
+}
+
+.ability-grid {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.stat.ability {
+  cursor: pointer;
+}
+
+.ability-score-value {
+  font: var(--mat-sys-headline-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.ability-mod {
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-title-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-text {
+  width: auto;
+  min-width: var(--tile);
+  max-width: 11rem;
+}
+
+.stat-text .stat-value {
+  font: var(--mat-sys-title-small);
+}
+
+.stat-hp {
+  position: relative;
+  width: 17rem;
+  gap: 0.2rem;
+}
+
+.stat-hp.bloodied {
+  border-color: var(--mat-sys-error);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+.stat-hp.bloodied :is(.vital-label, .hp-sep, .hp-value, .hp-temp, .hp-amount) {
+  color: var(--mat-sys-on-error-container);
+}
+
+.hp-numbers {
+  display: flex;
+  order: -1;
+  flex-direction: column;
+  align-self: stretch;
+}
+
+.hp-head,
+.hp-values {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  justify-items: center;
+  align-items: center;
+}
+
+.hp-value,
+.hp-temp {
+  font: var(--mat-sys-headline-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.hp-max {
+  display: inline-flex;
+  gap: 0.15rem;
+}
+
+.hp-sep {
+  color: var(--muted);
+  font-weight: 300;
+}
+
+.hp-temp {
+  width: 3.6rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mat-sys-on-surface);
+  text-align: center;
+}
+
+/* The tile is named by its three columns; only the bloodied mark is added. */
+.hp-caption > span:not(.hp-status) {
+  display: none;
+}
+
+.hp-status {
+  position: absolute;
+  top: -0.85rem;
+  right: 0.5rem;
+  border: 1px solid var(--mat-sys-on-error);
+  background: var(--mat-sys-error);
+  color: var(--mat-sys-on-error);
+  font-weight: 600;
+}
+
+.hp-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.hp-button,
+.hp-amount {
+  width: 5rem;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: none;
+  font: var(--mat-sys-label-large);
+  text-align: center;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.hp-amount {
+  color: var(--mat-sys-on-surface);
+  cursor: text;
+}
+
+.hp-button.heal {
+  color: var(--heal);
+}
+
+.hp-button.damage {
+  color: var(--damage);
+}
+
+.hp-button:hover,
+.hp-button:focus-visible {
+  border-color: currentColor;
+}
+
+/* One line under the band, so going down does not push the sheet away. */
+.death-saves {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.5rem;
+}
+
+.death-saves .card-head {
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.death-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pips {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.pip {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.pip.filled {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary);
+}
+
+@media (max-width: 900px) {
+  .stat-hp,
+  .ability-grid {
+    width: 100%;
+  }
+
+  .stat-hp {
+    order: -1;
+  }
+}

@@ -70,3 +70,13 @@ export function translate(catalog: Catalog, message: MessageRef): string {
 export function hasMessage(catalog: Catalog, key: string): key is MessageKey {
   return Object.hasOwn(catalog, key);
 }
+
+/** A key a row stored; null when this build has no such message. */
+export function storedMessage(
+  catalog: Catalog,
+  key: string,
+  values: Record<string, string | number> | null,
+): string | null {
+  if (!hasMessage(catalog, key)) return null;
+  return translate(catalog, { key, values: values ?? undefined });
+}

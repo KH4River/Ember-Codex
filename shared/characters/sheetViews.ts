@@ -1,4 +1,5 @@
 import type { MessageKey } from '../i18n/en';
+import { skillLabel } from '../i18n/vocabulary';
 import type { AbilityCode, Ref } from '../models/ContentPack';
 import type {
   ActionDetail,
@@ -9,13 +10,21 @@ import type {
   SheetEffect,
   SheetFeatureContent,
   SheetSpellContent,
+  SkillSummary,
 } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
 import { actionNeedsRow } from './actions';
 import { abilityModifier, deathSaveState, durationToRounds } from './combat';
 import { effectiveAbilityScore, liveEffects } from './derive';
 import { healingItemRefs, itemAffects, orderInventory } from './inventory';
-import { ABILITY_NAMES, PASSIVE_SPOTLIGHT, shortRef } from './sheetText';
+import { ABILITY_NAMES, PASSIVE_SPOTLIGHT, shortRef, type RenderText } from './sheetText';
+
+export interface PassiveRow {
+  ref: string;
+  name: string;
+  value: number;
+  spotlight: boolean;
+}
 
 export interface InventoryRow {
   ref: Ref;
@@ -189,6 +198,12 @@ export function carriedWeight(rows: readonly InventoryRow[]): number {
 }
 
 /** Worn armour outside the character's training is a note, not a block. */
+/** A character with no spellcasting class, cantrip or spell has no spell list
+ *  to open. */
+export function canCast(sheet: SheetData, derived: SheetDerived): boolean {
+  return sheet.spells.length > 0 || derived.spellcasting.length > 0;
+}
+
 export function untrainedArmour(
   sheet: SheetData,
   rows: readonly InventoryRow[],
@@ -308,6 +323,42 @@ export function resourceForAction(
   );
   if (cost === undefined || cost.resource === null) return null;
   return sheet.resources.find((entry) => entry.ref === cost.resource) ?? null;
+}
+
+/** The prose behind a pool: its feature's, matched by ref and then by name. */
+export function resourceText(
+  sheet: SheetData,
+  resource: SheetData['resources'][number],
+): string | null {
+  if (resource.featureRef !== null) {
+    const owner = sheet.features.find((feature) => feature.ref === resource.featureRef);
+    if (owner !== undefined) return owner.description;
+  }
+  const named = sheet.features.find((feature) => feature.name === resource.name);
+  return named?.description ?? null;
+}
+
+/** The words behind a row's name: its own note, its spell, the feature behind
+ *  the pool it spends or the feature that grants it. */
+export function actionText(
+  sheet: SheetData,
+  action: ActionDetail,
+  render: RenderText
+): string | null {
+  if (action.note !== null) return render(action.note);
+  // A pool row's note step only says "Use"; its words are its feature's.
+  const resource = resourceForAction(sheet, action);
+  if (resource !== null && action.ref === `resource:${resource.ref}`) {
+    return resourceText(sheet, resource);
+  }
+  const note = action.steps.find((step) => step.kind === 'note');
+  if (note !== undefined) return render(note.label);
+  if (action.source === 'spell') {
+    return sheet.spells.find((spell) => spell.ref === action.owner)?.description ?? null;
+  }
+  if (resource !== null) return resourceText(sheet, resource);
+  if (action.ownerKind !== 'feature') return null;
+  return sheet.features.find((feature) => feature.ref === action.owner)?.description ?? null;
 }
 
 /** A pool row spends a tracker: it belongs with the other trackers. */
@@ -534,7 +585,7 @@ export function concentrationRounds(
 }
 
 /** 0, 1, 2 for the three passives a table uses most; 3 for the rest. */
-export function passiveRank(ref: string): number {
+function passiveRank(ref: string): number {
   const slug = ref.split('/').pop() ?? '';
   const index = PASSIVE_SPOTLIGHT.indexOf(slug);
   if (index === -1) return PASSIVE_SPOTLIGHT.length;
@@ -544,10 +595,27 @@ export function passiveRank(ref: string): number {
 /** Every skill has a passive score. The three a table asks for by name lead
  *  the list and carry the accent; the rest follow in one alphabetical run
  *  rather than scattered through the skills. */
-export function passiveRows(derived: SheetDerived): SheetDerived['passives'] {
-  return [...derived.passives].sort(
-    (a, b) => passiveRank(a.ref) - passiveRank(b.ref) || a.name.localeCompare(b.name),
-  );
+export function passiveRows(derived: SheetDerived, t: Translate): PassiveRow[] {
+  return [...derived.passives]
+    .sort((a, b) => passiveRank(a.ref) - passiveRank(b.ref) || a.name.localeCompare(b.name))
+    .map((passive) => ({
+      ref: passive.ref,
+      name: skillLabel(passive.ref, passive.name, t),
+      value: passive.value,
+      spotlight: passiveRank(passive.ref) < PASSIVE_SPOTLIGHT.length,
+    }));
+}
+
+/** A skill as its row reads: the name beside the pack's own, which the roll
+ *  keeps, and which rank the proficiency ring stands for. */
+function skillRow(skill: SkillSummary, t: Translate) {
+  let hint: MessageKey = 'sheet.proficientHint';
+  if (skill.expertise) hint = 'sheet.expertiseHint';
+  return {
+    ...skill,
+    label: skillLabel(skill.ref, skill.name, t),
+    proficiencyHint: t({ key: hint }),
+  };
 }
 
 export function abilityGroups(sheet: SheetData, derived: SheetDerived, t: Translate) {
@@ -562,7 +630,9 @@ export function abilityGroups(sheet: SheetData, derived: SheetDerived, t: Transl
         modifier: abilityModifier(score),
         save: save.modifier,
         proficient: save.proficient,
-        skills: derived.skills.filter((skill) => skill.ability === save.ability),
+        skills: derived.skills
+          .filter((skill) => skill.ability === save.ability)
+          .map((skill) => skillRow(skill, t)),
       };
     });
 }

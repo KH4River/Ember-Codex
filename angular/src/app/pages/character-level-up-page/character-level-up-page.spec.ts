@@ -55,16 +55,20 @@ describe('CharacterLevelUpPage', () => {
   let component: CharacterLevelUpPage;
   let fixture: ComponentFixture<CharacterLevelUpPage>;
   let loaded: Character;
+  let installed: ClassChoice;
+  let pool: ClassOptions;
 
   const characters = {
     load: vi.fn(async () => loaded),
-    listClasses: vi.fn(async () => [fighter]),
-    listClassOptions: vi.fn(async () => options),
+    listClasses: vi.fn(async () => [installed]),
+    listClassOptions: vi.fn(async () => pool),
     save: vi.fn(async (character: Character) => character.uuid),
   };
 
   beforeEach(async () => {
     loaded = baseCharacter();
+    installed = fighter;
+    pool = options;
     characters.load.mockClear();
     characters.save.mockClear();
     await TestBed.configureTestingModule({
@@ -132,5 +136,156 @@ describe('CharacterLevelUpPage', () => {
     component.setHpRoll('7');
     expect(component.hpGain()).toBe(9);
     expect(component.canReview()).toBe(true);
+  });
+
+  const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  async function open(choice: ClassChoice, from: ClassOptions, character = baseCharacter()) {
+    installed = choice;
+    pool = from;
+    loaded = character;
+    await component.reload();
+    await fixture.whenStable();
+  }
+
+  async function choose(index: number, value: string): Promise<void> {
+    const select = root().querySelectorAll('select')[index]!;
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+  }
+
+  const box = (name: string): HTMLInputElement =>
+    root().querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+
+  async function tick(name: string): Promise<void> {
+    box(name).click();
+    await fixture.whenStable();
+  }
+
+  async function confirmed(): Promise<Character> {
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    component.review();
+    await component.confirm();
+    return characters.save.mock.lastCall![0];
+  }
+
+  const soldier: ClassChoice = {
+    ...fighter,
+    grantSlots: [
+      { level: 2, kind: 'weapon_mastery', opens: 1 },
+      { level: 2, kind: 'asi_or_feat', opens: 1 },
+    ],
+  };
+  const armoury = {
+    ...options,
+    weapons: [{ ref: 'test/longsword', name: 'Longsword' }],
+  } as unknown as ClassOptions;
+
+  it('shows one section at a time and lists what changes', async () => {
+    await open(soldier, armoury);
+    const visible = () => root().querySelectorAll('.step-body > section:not([hidden])');
+    expect(visible()).toHaveLength(1);
+    expect(root().querySelectorAll('.change-rows > div').length).toBeGreaterThan(0);
+
+    component.next();
+    await fixture.whenStable();
+
+    expect(component.section()).toBe('hp');
+    expect(visible()).toHaveLength(1);
+  });
+
+  it('offers the two shapes of an ability score increase', async () => {
+    await open(soldier, armoury);
+
+    await choose(1, '__asi');
+
+    expect(root().querySelectorAll('button.mode')).toHaveLength(2);
+  });
+
+  it('saves every pick the level opens', async () => {
+    await open(soldier, armoury);
+
+    await choose(0, 'test/longsword');
+    await choose(1, '__asi');
+    root().querySelector<HTMLButtonElement>('button.mode')?.click();
+    await fixture.whenStable();
+    const saved = await confirmed();
+
+    expect(saved.grantPicks.map((pick) => pick.kind)).toEqual(['weapon_mastery', 'asi_or_feat']);
+    expect(saved.asiBonuses.map((entry) => entry.bonus)).toEqual([2]);
+  });
+
+  const seer: ClassChoice = {
+    ...fighter,
+    preparedCounts: [
+      { level: 1, maxPrepared: 1 },
+      { level: 2, maxPrepared: 3 },
+    ],
+    spellSlots: [{ level: 1, slotLevel: 1, count: 2 }],
+    spellcastingAbility: 'WIS',
+    castingProgression: 'full',
+  };
+  const prayers = {
+    ...options,
+    spells: ['Aid', 'Bane', 'Calm'].map((name) => ({
+      ref: `test/${name}`,
+      name,
+      level: 1,
+      concentration: false,
+      ritual: false,
+      components: '',
+      description: null,
+    })),
+  } as unknown as ClassOptions;
+  const praying = () =>
+    baseCharacter({
+      spells: [{ spell: 'test/Aid', class: fighter.ref, prepared: true, inSpellbook: false }],
+    });
+
+  it('saves every spell ticked', async () => {
+    await open(seer, prayers, praying());
+
+    await tick('Bane');
+    await tick('Calm');
+    const saved = await confirmed();
+
+    expect(saved.spells.map((row) => row.spell)).toEqual(['test/Aid', 'test/Bane', 'test/Calm']);
+  });
+
+  it('searches the subclasses and saves the one chosen', async () => {
+    const champion = {
+      ref: 'test/champion',
+      name: 'Champion',
+      unlockLevel: 2,
+      features: [],
+    } as unknown as ClassChoice['subclasses'][number];
+    await open(
+      { ...fighter, subclasses: [champion, { ...champion, ref: 'test/thief', name: 'Thief' }] },
+      options,
+    );
+    root().querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+    await fixture.whenStable();
+    const field = document.querySelector<HTMLInputElement>('app-list-search input')!;
+    field.value = 'PION';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    const shown = [...document.querySelectorAll<HTMLElement>('mat-option')].filter(
+      (option) => !option.hidden,
+    );
+    expect(shown.map((option) => option.textContent?.trim())).toEqual(['Champion']);
+
+    shown[0].click();
+    await fixture.whenStable();
+    const saved = await confirmed();
+
+    expect(saved.classes[0].subclass).toBe('test/champion');
+  });
+
+  it('locks a spell the character already has', async () => {
+    await open(seer, prayers, praying());
+
+    expect(box('Aid').disabled).toBe(true);
+    expect(box('Bane').disabled).toBe(false);
   });
 });

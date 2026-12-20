@@ -2,6 +2,7 @@ import { Component, inject, input, output } from '@angular/core';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 
+import { parseOverride } from '@/characters/creationRules';
 import { LocaleService } from '@/locale/locale.service';
 import { CharacterCreationRules } from '@/models/Character';
 
@@ -33,18 +34,12 @@ export class CharacterCreatorRules {
     });
   }
 
-  /** An empty field clears the override, so the sheet goes back to its own
-   *  derivation. A negative or non-numeric entry is ignored. */
   updateNumber(
     field: 'armourClassOverride' | 'speedOverride',
     value: string
   ) {
-    if (value.trim() === '') {
-      this.ruleUpdated.emit({ ...this.rules(), [field]: undefined });
-      return;
-    }
-    const number = Number(value);
-    if (!Number.isFinite(number) || number < 0) return;
-    this.ruleUpdated.emit({ ...this.rules(), [field]: Math.floor(number) });
+    const number = parseOverride(value);
+    if (number === null) return;
+    this.ruleUpdated.emit({ ...this.rules(), [field]: number });
   }
 }

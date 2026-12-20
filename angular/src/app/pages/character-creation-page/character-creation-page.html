@@ -1,19 +1,13 @@
 <div class="page creation">
-  <header class="card creation-head">
-    <nav class="breadcrumb" [attr.aria-label]="locale.t({ key: 'creation.breadcrumb' })">
-      <a mat-button routerLink="/characters">{{ locale.t({ key: 'creation.crumb.characters' }) }}</a>
-      <span aria-hidden="true">/</span>
-      <span>{{ crumbLabel() }}</span>
-    </nav>
-    @if (showSteps()) {
-      <app-character-creator-summary
-        [baseData]="baseData()"
-        (dataUpdated)="updateBaseData($event)"
-      />
-      @if (identity()) {
-        <p class="muted identity">{{ identity() }}</p>
-      }
-    }
+  <header class="page-header">
+    <div>
+      <nav class="breadcrumb" [attr.aria-label]="locale.t({ key: 'creation.breadcrumb' })">
+        <a routerLink="/characters">{{ locale.t({ key: 'creation.crumb.characters' }) }}</a>
+        <span aria-hidden="true">/</span>
+      </nav>
+      <h1 class="page-title">{{ crumbLabel() }}</h1>
+    </div>
+    <app-menu />
   </header>
 
   @if (!contentLoading() && !hasContent()) {
@@ -76,10 +70,15 @@
         <button mat-button type="button" (click)="changeMode()">
           {{ locale.t({ key: 'creation.changeMode' }) }}
         </button>
+        @if (hasResult()) {
+          <button mat-button type="button" class="build-again" (click)="toggleRebuild()">
+            {{ locale.t({ key: 'creation.buildAgain' }) }}
+          </button>
+        }
       </div>
     }
 
-    @if (mode() === 'quick-build') {
+    @if (mode() === 'quick-build' && showsForm()) {
       <app-character-creator-quick-build
         [classes]="classes()"
         [species]="origins().species"
@@ -92,7 +91,7 @@
       />
     }
 
-    @if (mode() === 'premade') {
+    @if (mode() === 'premade' && showsForm()) {
       <app-character-creator-premade
         [premades]="premades()"
         [busy]="busy()"
@@ -101,9 +100,48 @@
       />
     }
 
+    @if (!showsForm()) {
+      @for (note of quickBuildNotes(); track note) {
+        <p class="hint" role="status">{{ note }}</p>
+      }
+    }
+
     @if (showSteps()) {
+      <div class="builder">
+        <app-side-panel side="start" class="steps" [heading]="locale.t({ key: 'creation.steps' })">
+          <nav full class="step-list">
+            @for (tab of steps; track tab; let i = $index) {
+              <button type="button" [class.current]="step() === i" (click)="step.set(i)">
+                {{ locale.t({ key: tab }) }}
+              </button>
+            }
+          </nav>
+          <nav mini class="step-list">
+            @for (tab of steps; track tab; let i = $index) {
+              <button
+                type="button"
+                [class.current]="step() === i"
+                [attr.aria-label]="locale.t({ key: tab })"
+                [attr.title]="locale.t({ key: tab })"
+                (click)="step.set(i)"
+              >
+                @if (i === 0) {
+                  <span class="material-symbols-outlined step-number" aria-hidden="true">tune</span>
+                } @else {
+                  <span class="step-number">{{ i }}</span>
+                }
+              </button>
+            }
+          </nav>
+        </app-side-panel>
+
       <div class="card tabs-card">
-        <mat-tab-group animationDuration="150ms" disablePagination>
+        <mat-tab-group
+          animationDuration="150ms"
+          disablePagination
+          [selectedIndex]="step()"
+          (selectedIndexChange)="step.set($event)"
+        >
           <mat-tab [label]="locale.t({ key: 'creation.tab.rules' })">
             <div class="tab-panel">
               <app-character-creator-rules
@@ -122,6 +160,7 @@
                   [selected]="null"
                   [subclass]="null"
                   [level]="1"
+                  [characterLevel]="1"
                   [heading]="locale.t({ key: 'creation.firstClass' })"
                   (classChanged)="chooseFirstClass($event)"
                 />
@@ -129,11 +168,13 @@
 
               @for (entry of character().classes; track entry.class; let i = $index) {
                 <section class="class-block">
+                  <div class="class-picks">
                   <app-character-creator-class-selector
                     [classes]="availableClasses(i)"
                     [selected]="entry.class"
                     [subclass]="entry.subclass"
                     [level]="entry.level"
+                    [characterLevel]="totalLevel()"
                     [heading]="locale.t({ key: 'creation.classN', values: { n: i + 1 } })"
                     [removable]="character().classes.length > 1"
                     (classChanged)="updateClassAt(i, $event)"
@@ -149,6 +190,7 @@
                   @if (classChoiceFor(entry.class); as choice) {
                     <app-character-creator-grants
                       [classChoice]="choice"
+                      [subclass]="subclassChoiceFor(entry)"
                       [level]="entry.level"
                       [options]="optionsFor(entry.class)"
                       [picks]="character().grantPicks"
@@ -156,27 +198,26 @@
                       (grantsChanged)="updateGrants($event)"
                     />
 
-                    <app-character-creator-feature-choices
-                      [features]="featuresForClass(entry)"
-                      [level]="entry.level"
-                      [proficiencyBonus]="proficiencyBonus()"
-                      [choices]="character().featureChoices"
-                      [proficientSkills]="character().skills"
-                      [spells]="featureSpellOptionsFor(entry)"
-                      [bookSpells]="bookSpellsFor(entry)"
-                      [allSpells]="allFeatureSpells()"
-                      [maxSpellLevel]="maxSpellLevelFor(entry)"
-                      [skills]="content().skills"
-                      [tools]="content().tools"
-                      [languages]="content().languages"
-                      [originFeats]="content().originFeats"
-                      [invocations]="optionsFor(entry.class).invocations ?? []"
-                      (choicesChanged)="updateFeatureChoices($event)"
-                    />
-
-                    <app-character-creator-class-features
-                      [features]="classTextFor(entry)"
-                    />
+                    @if (classChoices(entry); as pick) {
+                      <app-character-creator-feature-choices
+                        [describe]="false"
+                        [features]="pick.features"
+                        [level]="pick.level"
+                        [proficiencyBonus]="pick.proficiencyBonus"
+                        [choices]="pick.choices"
+                        [proficientSkills]="pick.proficientSkills"
+                        [spells]="pick.spells"
+                        [bookSpells]="pick.bookSpells"
+                        [allSpells]="pick.allSpells"
+                        [maxSpellLevel]="pick.maxSpellLevel"
+                        [skills]="pick.skills"
+                        [tools]="pick.tools"
+                        [languages]="pick.languages"
+                        [originFeats]="pick.originFeats"
+                        [invocations]="pick.invocations"
+                        (choicesChanged)="updateFeatureChoices($event)"
+                      />
+                    }
 
                     @if (showsSpells(entry)) {
                       <app-character-creator-spells
@@ -191,7 +232,29 @@
                       />
                     }
                   }
+                  </div>
+
+                  @if (classChoiceFor(entry.class)) {
+                    <div class="class-gives">
+                    <app-character-creator-class-features
+                      [features]="classTextFor(entry)"
+                    />
+                    </div>
+                  }
                 </section>
+              }
+
+              @if (character().classes.length > 0) {
+                <app-character-creator-proficiencies
+                  [content]="content()"
+                  [plan]="proficiencyPlan()"
+                  [skills]="character().skills"
+                  [tools]="character().tools"
+                  [ownedSkills]="ownedProficiencies().skills"
+                  [ownedTools]="ownedProficiencies().tools"
+                  (skillsChanged)="updateSkills($event)"
+                  (toolsChanged)="updateTools($event)"
+                />
               }
 
               <div class="class-actions">
@@ -214,21 +277,23 @@
                 }
               </div>
 
-              @if (featFeatures().length > 0) {
-                <app-character-creator-feature-choices
-                  [features]="featFeatures()"
-                  [level]="totalLevel()"
-                  [proficiencyBonus]="proficiencyBonus()"
-                  [choices]="character().featureChoices"
-                  [proficientSkills]="character().skills"
-                  [spells]="allFeatureSpells()"
-                  [allSpells]="allFeatureSpells()"
-                  [skills]="content().skills"
-                  [tools]="content().tools"
-                  [languages]="content().languages"
-                  [originFeats]="content().originFeats"
-                  (choicesChanged)="updateFeatureChoices($event)"
-                />
+              @if (featChoices().features.length > 0) {
+                @if (featChoices(); as pick) {
+                  <app-character-creator-feature-choices
+                    [features]="pick.features"
+                    [level]="pick.level"
+                    [proficiencyBonus]="pick.proficiencyBonus"
+                    [choices]="pick.choices"
+                    [proficientSkills]="pick.proficientSkills"
+                    [spells]="pick.spells"
+                    [allSpells]="pick.allSpells"
+                    [skills]="pick.skills"
+                    [tools]="pick.tools"
+                    [languages]="pick.languages"
+                    [originFeats]="pick.originFeats"
+                    (choicesChanged)="updateFeatureChoices($event)"
+                  />
+                }
               }
             </div>
           </mat-tab>
@@ -252,19 +317,21 @@
                 (originFeatsChanged)="updateOriginFeats($event)"
               />
 
-              <app-character-creator-feature-choices
-                [features]="backgroundFeatures()"
-                [level]="totalLevel()"
-                [proficiencyBonus]="proficiencyBonus()"
-                [choices]="character().featureChoices"
-                [proficientSkills]="character().skills"
-                [skills]="content().skills"
-                [tools]="content().tools"
-                [languages]="content().languages"
-                [originFeats]="content().originFeats"
-                [excludedFeats]="speciesOriginFeatRefs()"
-                (choicesChanged)="updateFeatureChoices($event)"
-              />
+              @if (backgroundChoices(); as pick) {
+                <app-character-creator-feature-choices
+                  [features]="pick.features"
+                  [level]="pick.level"
+                  [proficiencyBonus]="pick.proficiencyBonus"
+                  [choices]="pick.choices"
+                  [proficientSkills]="pick.proficientSkills"
+                  [skills]="pick.skills"
+                  [tools]="pick.tools"
+                  [languages]="pick.languages"
+                  [originFeats]="pick.originFeats"
+                  [excludedFeats]="pick.excludedFeats"
+                  (choicesChanged)="updateFeatureChoices($event)"
+                />
+              }
             </div>
           </mat-tab>
 
@@ -278,19 +345,21 @@
                 (selectionChanged)="updateSpecies($event)"
               />
 
-              <app-character-creator-feature-choices
-                [features]="speciesFeatures()"
-                [level]="totalLevel()"
-                [proficiencyBonus]="proficiencyBonus()"
-                [choices]="character().featureChoices"
-                [proficientSkills]="character().skills"
-                [skills]="content().skills"
-                [tools]="content().tools"
-                [languages]="content().languages"
-                [originFeats]="content().originFeats"
-                [excludedFeats]="backgroundOriginFeatRefs()"
-                (choicesChanged)="updateFeatureChoices($event)"
-              />
+              @if (speciesChoices(); as pick) {
+                <app-character-creator-feature-choices
+                  [features]="pick.features"
+                  [level]="pick.level"
+                  [proficiencyBonus]="pick.proficiencyBonus"
+                  [choices]="pick.choices"
+                  [proficientSkills]="pick.proficientSkills"
+                  [skills]="pick.skills"
+                  [tools]="pick.tools"
+                  [languages]="pick.languages"
+                  [originFeats]="pick.originFeats"
+                  [excludedFeats]="pick.excludedFeats"
+                  (choicesChanged)="updateFeatureChoices($event)"
+                />
+              }
             </div>
           </mat-tab>
 
@@ -345,16 +414,9 @@
             <div class="tab-panel">
               <app-character-creator-details
                 [content]="content()"
-                [plan]="proficiencyPlan()"
-                [skills]="character().skills"
-                [tools]="character().tools"
                 [languages]="character().languages"
                 [identity]="character().identity"
                 [conditions]="character().conditions"
-                [ownedSkills]="ownedProficiencies().skills"
-                [ownedTools]="ownedProficiencies().tools"
-                (skillsChanged)="updateSkills($event)"
-                (toolsChanged)="updateTools($event)"
                 (languagesChanged)="updateLanguages($event)"
                 (identityChanged)="updateIdentity($event)"
                 (conditionsChanged)="updateConditions($event)"
@@ -365,29 +427,54 @@
         </mat-tab-group>
       </div>
 
-      <footer class="action-bar">
-        <div class="action-status">
-          @if (!hasContent()) {
-            <span class="muted">{{ locale.t({ key: 'creation.installBeforeSave' }) }}</span>
-          } @else if (!canSave()) {
-            <span class="muted">
-              {{ locale.t({ key: 'creation.stillNeeded', values: { missing: missing().join(', ') } }) }}
-            </span>
-          } @else if (softFindings().length > 0) {
-            <span class="muted">
-              {{ locale.t({ key: 'creation.unresolved', values: { missing: softFindings().join(', ') } }) }}
-            </span>
-          } @else {
-            <span class="ready">{{ locale.t({ key: 'creation.ready' }) }}</span>
-          }
-        </div>
-
-        @if (canSave()) {
-          <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
-            {{ saveButtonLabel() }}
-          </button>
-        }
-      </footer>
+        <app-side-panel side="end" class="character-panel" [heading]="locale.t({ key: 'creation.character' })">
+          <div full class="character-full">
+            <app-character-creator-summary
+              [baseData]="baseData()"
+              (dataUpdated)="updateBaseData($event)"
+            />
+            @if (identity()) {
+              <p class="muted identity">{{ identity() }}</p>
+            }
+            @if (derivedHp(); as max) {
+              <p class="vital">
+                <span class="vital-label">{{ locale.t({ key: 'creation.hp' }) }}</span>
+                <strong>{{ character().hp.current }} / {{ max }}</strong>
+              </p>
+            }
+            <p class="action-status">
+              @if (footer().kind === 'ready') {
+                <span class="ready">{{ footer().text }}</span>
+              } @else {
+                <span class="muted">{{ footer().text }}</span>
+              }
+            </p>
+            @if (canSave()) {
+              <button matButton="filled" type="button" (click)="save()" [disabled]="busy()">
+                {{ saveButtonLabel() }}
+              </button>
+            }
+          </div>
+          <div mini class="mini-character">
+            @if (derivedHp(); as max) {
+              <span class="vital-label">{{ locale.t({ key: 'creation.hp' }) }}</span>
+              <strong>{{ max }}</strong>
+            }
+            @if (canSave()) {
+              <button
+                type="button"
+                class="mini-save"
+                [attr.aria-label]="saveButtonLabel()"
+                [attr.title]="saveButtonLabel()"
+                [disabled]="busy()"
+                (click)="save()"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">save</span>
+              </button>
+            }
+          </div>
+        </app-side-panel>
+      </div>
     }
   }
 </div>

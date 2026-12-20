@@ -14,3 +14,11 @@ export function rollLogIsFresh(
   if (Number.isNaN(created)) return true;
   return now - created < ROLL_LOG_TTL_MS;
 }
+
+/** The rows of the session window, newest first. */
+export function recentLog(
+  log: readonly CharacterRollLogEntry[],
+  now: number,
+): CharacterRollLogEntry[] {
+  return log.filter((entry) => rollLogIsFresh(entry, now)).reverse();
+}

@@ -836,6 +836,38 @@ function classProgress(levels) {
   return { cantripCounts, preparedCounts, spellSlots };
 }
 
+const MARTIAL_WEAPONS = ['martial_melee', 'martial_ranged'];
+const LIGHT_AND_MEDIUM = ['light', 'medium', 'shield'];
+
+/** What each class gives when it is not the first, which the API does not
+ *  list. `skills` draws one skill from the class's own pool, or from every
+ *  skill where the pool is already all of them, and `instrument` one tool from
+ *  the class's own tool pool. */
+const MULTICLASS = {
+  barbarian: { armourTypes: ['shield'], weaponCategories: MARTIAL_WEAPONS },
+  bard: { skills: true, instrument: true, armourTypes: ['light'] },
+  cleric: { armourTypes: LIGHT_AND_MEDIUM },
+  druid: { armourTypes: ['light', 'shield'] },
+  fighter: { armourTypes: LIGHT_AND_MEDIUM, weaponCategories: MARTIAL_WEAPONS },
+  monk: {},
+  paladin: { armourTypes: LIGHT_AND_MEDIUM, weaponCategories: MARTIAL_WEAPONS },
+  ranger: { skills: true, armourTypes: LIGHT_AND_MEDIUM, weaponCategories: MARTIAL_WEAPONS },
+  rogue: { skills: true, tools: ['thieves-tools'], armourTypes: ['light'] },
+  sorcerer: {},
+  warlock: { armourTypes: ['light'] },
+  wizard: {},
+};
+
+function multiclassTraits(key, skillChoice, toolChoice) {
+  const { skills, instrument, tools, ...training } = MULTICLASS[key];
+  return {
+    tools: tools?.map((tool) => ({ tool })),
+    skillChoice: skills ? { choose: 1, from: skillChoice.from } : undefined,
+    toolChoice: instrument ? { choose: 1, from: toolChoice.from } : undefined,
+    ...training,
+  };
+}
+
 /** 2024 multiclassing needs 13 in the class's primary ability. The API lists
  *  fixed abilities in `ability_scores` and alternatives in
  *  `ability_score_options` ("Strength or Dexterity"), which is one group with
@@ -2381,6 +2413,7 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
       armourTypes: [...armourTypes],
       weaponCategories: [...weaponCategories],
       multiclassPrereqs: multiclassPrereqs(row),
+      multiclass: multiclassTraits(row.index, skillChoice, toolChoice),
       spells,
       features,
       startingEquipment: startingEquipmentFrom(

@@ -4,6 +4,7 @@ import type { DatabasePort, DatabaseStatement } from './DatabasePort';
 import { runMigrations } from './migrate';
 import { MIGRATIONS } from './migrations.generated';
 import { listAbilities } from './repositories/abilities';
+import { splitStatements } from './splitStatements';
 
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 
@@ -49,8 +50,8 @@ describe('database bridge', () => {
       port.run(
         `INSERT INTO player_character (uuid, name, species_id, background_id, hp_max, hp_current)
          VALUES (?, 'Orphan', 999, 999, 1, 1)`,
-        [uuid],
-      ),
+        [uuid]
+      )
     ).rejects.toThrow();
   });
 });
@@ -72,13 +73,22 @@ describe('milestone levelling encoding', () => {
 
     await port.run(`INSERT INTO source (slug, name, version) VALUES ('test', 'Test', '1.0')`);
     const src = (await port.get<{ id: number }>(`SELECT id FROM source WHERE slug = 'test'`))!.id;
-    await port.run(`INSERT INTO species (source_id, slug, name, size, speed) VALUES (?, 'elf', 'Elf', 'medium', 30)`, [src]);
-    const species = (await port.get<{ id: number }>(`SELECT id FROM species WHERE slug = 'elf'`))!.id;
-    await port.run(`INSERT INTO background (source_id, slug, name) VALUES (?, 'wayfarer', 'Wayfarer')`, [src]);
-    const bg = (await port.get<{ id: number }>(`SELECT id FROM background WHERE slug = 'wayfarer'`))!.id;
+    await port.run(
+      `INSERT INTO species (source_id, slug, name, size, speed) VALUES (?, 'elf', 'Elf', 'medium', 30)`,
+      [src]
+    );
+    const species = (await port.get<{ id: number }>(`SELECT id FROM species WHERE slug = 'elf'`))!
+      .id;
+    await port.run(
+      `INSERT INTO background (source_id, slug, name) VALUES (?, 'wayfarer', 'Wayfarer')`,
+      [src]
+    );
+    const bg = (await port.get<{ id: number }>(
+      `SELECT id FROM background WHERE slug = 'wayfarer'`
+    ))!.id;
     await port.run(
       `INSERT INTO feat (source_id, slug, name, description, category_id) VALUES (?, 'alert', 'Alert', 'x', 2)`,
-      [src],
+      [src]
     );
     featId = (await port.get<{ id: number }>(`SELECT id FROM feat WHERE slug = 'alert'`))!.id;
 
@@ -86,7 +96,7 @@ describe('milestone levelling encoding', () => {
     await port.run(
       `INSERT INTO player_character (uuid, name, species_id, background_id, hp_max, hp_current)
        VALUES (?, 'Milestone', ?, ?, 10, 10)`,
-      [uuid, species, bg],
+      [uuid, species, bg]
     );
     charId = (await port.get<{ id: number }>('SELECT id FROM player_character'))!.id;
   });
@@ -98,7 +108,7 @@ describe('milestone levelling encoding', () => {
   it('omitting experience_points keeps the xp-mode default of 0', async () => {
     const row = await port.get<{ experience_points: number }>(
       'SELECT experience_points FROM player_character WHERE id = ?',
-      [charId],
+      [charId]
     );
     expect(row?.experience_points).toBe(0);
   });
@@ -107,13 +117,15 @@ describe('milestone levelling encoding', () => {
     await port.run('UPDATE player_character SET experience_points = NULL WHERE id = ?', [charId]);
     const row = await port.get<{ experience_points: number | null }>(
       'SELECT experience_points FROM player_character WHERE id = ?',
-      [charId],
+      [charId]
     );
     expect(row?.experience_points).toBeNull();
   });
 
   it('still rejects a negative XP total', async () => {
-    await expect(port.run('UPDATE player_character SET experience_points = -1 WHERE id = ?', [charId])).rejects.toThrow();
+    await expect(
+      port.run('UPDATE player_character SET experience_points = -1 WHERE id = ?', [charId])
+    ).rejects.toThrow();
   });
 
   it('has no leveling_type column left to drift out of sync', async () => {
@@ -126,37 +138,10 @@ describe('milestone levelling encoding', () => {
   it('accepts a NULL epic-boon threshold (no XP gate)', async () => {
     await port.run(
       'INSERT INTO character_epic_boon (character_id, feat_id, threshold_xp) VALUES (?, ?, NULL)',
-      [charId, featId],
+      [charId, featId]
     );
   });
 });
-
-/**
- * How @capacitor-community/sqlite turns a migration into statements on Android.
- * The real code is UtilsSQLite.getStatementsArray, and the four steps below are
- * all of it that this schema can trip over. Modelling it here means a migration
- * that would break the plugin breaks `npm test` instead of the app on a device.
- */
-function capacitorStatements(sql: string): string[] {
-  const chunks = sql.split(';\n').map((chunk) => chunk.trim());
-  // A chunk that is exactly END is the tail of a trigger body, and belongs to
-  // the statement before it. Both triggers in 001 need this.
-  for (let i = chunks.length - 1; i >= 0; i--) {
-    if (chunks[i] === 'END') {
-      chunks[i - 1] = `${chunks[i - 1]}; END`;
-      chunks.splice(i, 1);
-    }
-  }
-  return chunks
-    .map((chunk) =>
-      chunk
-        .split('\n')
-        .map((line) => line.replace(/--.*$/, '').trim())
-        .filter(Boolean)
-        .join(' '),
-    )
-    .map((statement) => (statement.endsWith(';') ? statement : `${statement};`));
-}
 
 class CapacitorSplitPort implements DatabasePort {
   private readonly db = new DatabaseSync(':memory:');
@@ -165,7 +150,7 @@ class CapacitorSplitPort implements DatabasePort {
     this.db.exec('PRAGMA foreign_keys = ON');
   }
   async exec(sql: string): Promise<void> {
-    for (const statement of capacitorStatements(sql)) {
+    for (const statement of splitStatements(sql)) {
       this.db.exec(statement);
     }
   }
@@ -196,7 +181,7 @@ describe('Capacitor statement split', () => {
     // comment-only chunk strips down to nothing, and execSQL(";") prepares no
     // statement at all -- SQLITE_MISUSE, "not an error (code 0)".
     for (const migration of MIGRATIONS) {
-      for (const statement of capacitorStatements(migration)) {
+      for (const statement of splitStatements(migration)) {
         expect(statement.replace(/;\s*$/, '').trim()).not.toBe('');
       }
     }
@@ -214,7 +199,7 @@ describe('Capacitor statement split', () => {
   });
 
   it('keeps each trigger in one piece', () => {
-    const statements = capacitorStatements(MIGRATIONS[0]);
+    const statements = splitStatements(MIGRATIONS[0]);
     const triggers = statements.filter((s) => s.startsWith('CREATE TRIGGER'));
     expect(triggers).toHaveLength(2);
     for (const trigger of triggers) {
@@ -223,4 +208,3 @@ describe('Capacitor statement split', () => {
     }
   });
 });
-

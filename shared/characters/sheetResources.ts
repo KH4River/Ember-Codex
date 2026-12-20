@@ -17,6 +17,25 @@ import { effectiveAbilityScore, liveEffects, proficiencyBonusFor } from './deriv
 
 type SlotPool = 'spellcasting' | 'pact';
 
+/** One use of a pool or one slot, and what a press on it does. */
+export interface Pip {
+  used: boolean;
+  change: 1 | -1;
+}
+
+/** The spent pips come first, so a full one spends and a used one gives back. */
+export function pips(max: number, spent: number): Pip[] {
+  return Array.from({ length: Math.max(0, max) }, (_, index): Pip => {
+    if (index < spent) return { used: true, change: -1 };
+    return { used: false, change: 1 };
+  });
+}
+
+/** What is left of a maximum, as both apps print it: 2/3. */
+export function usesText(max: number, spent: number): string {
+  return `${max - spent}/${max}`;
+}
+
 /** The number a resource's pips are measured against, or null when the player
  *  must type it. It reads the sheet's raw effects, as the page always did. */
 export function resourceMax(sheet: SheetData, resource: SheetResource): number | null {
@@ -191,4 +210,32 @@ export function slotBudget(
   }
   const level = restore.classRef === null ? 0 : context.classLevel(restore.classRef);
   return restore.rounding === 'up' ? Math.ceil(level / 2) : Math.floor(level / 2);
+}
+
+export interface TrackerRow {
+  ref: Ref;
+  name: string;
+  /** Null until the player types it. */
+  max: number | null;
+  /** The player may set the maximum: the content gives none, or says so. */
+  typed: boolean;
+  spent: number;
+  pips: Pip[];
+  text: string;
+}
+
+/** Every pool of limited uses the character has, as both apps draw it. */
+export function trackerRows(sheet: SheetData): TrackerRow[] {
+  return sheet.resources.map((resource) => {
+    const max = resourceMax(sheet, resource);
+    const row = {
+      ref: resource.ref,
+      name: resource.name,
+      max,
+      typed: resource.manual || max === null,
+      spent: resource.spent,
+    };
+    if (max === null) return { ...row, pips: [], text: '' };
+    return { ...row, pips: pips(max, resource.spent), text: usesText(max, resource.spent) };
+  });
 }

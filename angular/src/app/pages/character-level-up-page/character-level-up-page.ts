@@ -1,398 +1,127 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 
-import { LevelUpService, type LevelUpContext } from '@/characters/level-up.service';
+import { CharactersService } from '@/characters/characters.service';
+import { totalLevel } from '@/characters/creationSources';
 import {
-  grantKindLabel,
-  type GrantSelection,
-} from '@/characters/grants';
-import type {
-  ClassChoice,
-  ClassOptions,
-  SubclassChoice,
-} from '@/models/Character';
-import type { AbilityCode, Ref } from '@/models/ContentPack';
-import type { MessageKey } from '@/i18n/en';
+  createLevelUpStore,
+  levelUpProblems,
+  type LevelUpState,
+} from '@/characters/levelUpStore';
+import {
+  levelUpSteps,
+  levelUpView,
+  nextSection,
+  shownSection,
+  type LevelUpStepId,
+} from '@/characters/levelUpView';
+import { ListSearch } from '@/components/list-search/list-search';
+import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
+import { CharacterCreatorSpells } from '@/components/character-creator-spells/character-creator-spells';
+import type { MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
-import type {
-  AsiOrFeatChoice,
-  LevelUpGrantChoice,
-  LevelUpPlan,
-  LevelUpSelection,
-} from '@/characters/levelUp';
-import {
-  CharacterCreatorGrants,
-} from '@/components/character-creator-grants/character-creator-grants';
-import {
-  CharacterCreatorSpells,
-  type SpellSelection,
-} from '@/components/character-creator-spells/character-creator-spells';
+import { AppMenu } from '@/components/app-menu/app-menu';
+import { SidePanel } from '@/components/side-panel/side-panel';
 
-interface GrantReviewRow {
-  label: string;
-  value: string;
-}
-
-/** One route, one review: the page shows what the next class level opens and
- *  writes the answer through the controller service. The character is loaded
- *  once; every number below is derived from the shared level-up plan. */
+/** One route, one review: the page shows what the next class level opens. The
+ *  choices and the write belong to the shared store. */
 @Component({
   selector: 'app-character-level-up-page',
-  imports: [MatButtonModule, RouterLink, CharacterCreatorGrants, CharacterCreatorSpells],
+  imports: [
+    AppMenu,
+    SidePanel,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    RouterLink,
+    CharacterCreatorGrants,
+    CharacterCreatorSpells,
+    ListSearch,
+  ],
   templateUrl: './character-level-up-page.html',
   styleUrl: './character-level-up-page.scss',
 })
 export class CharacterLevelUpPage implements OnInit {
   protected readonly locale = inject(LocaleService);
-  private readonly levelUp = inject(LevelUpService);
+  private readonly characters = inject(CharactersService);
   private readonly router = inject(Router);
+  private readonly t = (message: MessageRef): string => this.locale.t(message);
 
   readonly uuid = input.required<string>();
-  readonly context = signal<LevelUpContext | null>(null);
-  readonly problems = signal<string[]>([]);
-  readonly busy = signal(false);
-  readonly reviewing = signal(false);
-  readonly classRef = signal<Ref>('');
-  readonly subclassRef = signal<Ref | null>(null);
-  readonly hpRoll = signal<number | null>(null);
-  readonly grantSelection = signal<GrantSelection | null>(null);
-  readonly spellSelection = signal<SpellSelection | null>(null);
+  /** The store's state, copied into a signal for the template. */
+  private readonly state = signal<LevelUpState | null>(null);
+  readonly store = computed(() => {
+    const store = createLevelUpStore(this.characters, this.uuid(), this.t);
+    store.subscribe(() => this.state.set(store.state()));
+    return store;
+  });
 
-  readonly totalLevel = computed(() =>
-    (this.context()?.character.classes ?? []).reduce((sum, entry) => sum + entry.level, 0),
+  readonly context = computed(() => this.state()?.context ?? null);
+  readonly choices = computed(() => this.state()?.choices ?? null);
+  readonly reviewing = computed(() => this.state()?.reviewing ?? false);
+  readonly busy = computed(() => this.state()?.busy ?? false);
+
+  readonly view = computed(() => {
+    const state = this.state();
+    if (state === null || state.context === null) return null;
+    return levelUpView(state.context, state.choices, this.t);
+  });
+  readonly plan = computed(() => this.view()?.plan ?? null);
+  readonly hpGain = computed(() => this.view()?.hpGain ?? 0);
+  readonly canReview = computed(() => this.view()?.ready ?? false);
+
+  readonly totalLevel = computed(() => {
+    const context = this.context();
+    if (context === null) return 0;
+    return totalLevel(context.character);
+  });
+
+  readonly problems = computed(() =>
+    levelUpProblems(this.state()?.failure ?? null, this.uuid(), this.t)
   );
 
-  readonly classChoice = computed<ClassChoice | null>(() => {
-    const context = this.context();
-    if (context === null) return null;
-    return context.classes.find((entry) => entry.ref === this.classRef()) ?? null;
+  readonly steps = computed(() => {
+    const view = this.view();
+    if (view === null) return [];
+    return levelUpSteps(view);
   });
-
-  readonly plan = computed<LevelUpPlan | null>(() => {
-    const context = this.context();
-    const ref = this.classRef();
-    if (context === null || ref === '') return null;
-    return this.levelUp.plan(context, ref, this.subclassRef());
-  });
-
-  /** The class as the grants picker should see it: only the slots this level
-   *  opens, so an old pick cannot be edited from the level-up route. */
-  readonly grantClass = computed<ClassChoice | null>(() => {
-    const choice = this.classChoice();
-    const plan = this.plan();
-    if (choice === null || plan === null) return null;
-    return {
-      ...choice,
-      grantSlots: choice.grantSlots.filter((slot) => slot.level === plan.toLevel),
-    };
-  });
-
-  readonly grantOptions = computed<ClassOptions>(() => {
-    const plan = this.plan();
-    if (plan === null) return { feats: [], spells: [], weapons: [], invocations: [] };
-    const feats = Object.values(plan.featPools).flat();
-    return { ...plan.options, feats };
-  });
-
-  readonly chosenSubclass = computed<SubclassChoice | null>(() => {
-    const plan = this.plan();
-    if (plan === null) return null;
-    const ref = this.subclassRef() ?? plan.chosenSubclass?.ref ?? null;
-    if (ref === null) return null;
-    return plan.classChoice.subclasses.find((entry) => entry.ref === ref) ?? null;
-  });
-
-  readonly hpGain = computed(() => {
-    const plan = this.plan();
-    const character = this.context()?.character;
-    if (plan === null || character === undefined) return 0;
-    if (character.rules.hpType !== 'rolled') return plan.hitPoints.fixed;
-    const roll = this.hpRoll();
-    if (roll === null || !Number.isInteger(roll) || roll < 1 || roll > plan.hitDie) return 0;
-    return plan.hitPoints.rolled(roll);
-  });
-
-  readonly rollValid = computed(() => {
-    const plan = this.plan();
-    const roll = this.hpRoll();
-    if (plan === null || roll === null) return false;
-    return Number.isInteger(roll) && roll >= 1 && roll <= plan.hitDie;
-  });
-
-  readonly asiChoice = computed<AsiOrFeatChoice | null>(() => {
-    const plan = this.plan();
-    const selection = this.grantSelection();
-    if (plan === null || selection === null) return null;
-    const pick = selection.grantPicks.find(
-      (entry) => entry.level === plan.toLevel && entry.kind === 'asi_or_feat',
-    );
-    if (pick === undefined) return null;
-    if (pick.feat !== null) return { kind: 'feat', feat: pick.feat };
-    const bonuses = selection.asiBonuses.filter((entry) => entry.level === plan.toLevel);
-    if (bonuses.length === 0) return null;
-    return {
-      kind: 'bonuses',
-      bonuses: bonuses.map((entry) => ({ ability: entry.ability, bonus: entry.bonus })),
-    };
-  });
-
-  readonly openSlots = computed(() => {
-    const plan = this.plan();
-    if (plan === null) return [];
-    const selection = this.grantSelection();
-    return plan.grantSlots.filter((slot) => {
-      if (slot.kind === 'asi_or_feat') return false;
-      const filled = selection?.grantPicks.find(
-        (entry) =>
-          entry.level === slot.level &&
-          entry.kind === slot.kind &&
-          entry.pickNo === slot.pickNo &&
-          (entry.feat !== null || entry.item !== null),
-      );
-      return filled === undefined && contentAvailable(plan, slot.kind);
-    });
-  });
-
-  readonly spellGrowthValid = computed(() => {
-    const plan = this.plan();
-    if (plan === null) return true;
-    return (
-      this.addedCantrips(plan).length <= plan.cantrips.gained &&
-      this.addedPrepared(plan).length <= plan.prepared.gained
-    );
-  });
-
-  readonly canReview = computed(() => {
-    const plan = this.plan();
-    const character = this.context()?.character;
-    if (plan === null || character === undefined) return false;
-    if (plan.problems.length > 0) return false;
-    if (plan.subclass?.required === true && this.subclassRef() === null) return false;
-    if (character.rules.hpType === 'rolled' && !this.rollValid()) return false;
-    if (plan.asi.required && this.asiChoice() === null) return false;
-    if (!this.spellGrowthValid()) return false;
-    return this.openSlots().length === 0;
-  });
-
-  readonly grantReview = computed<GrantReviewRow[]>(() => {
-    const plan = this.plan();
-    if (plan === null) return [];
-    return plan.grantSlots.map((slot) => ({
-      label: grantKindLabel(slot.kind, (message) => this.locale.t(message)),
-      value: this.grantLabel(plan, slot.kind, slot.pickNo, slot.level),
-    }));
-  });
-
-  readonly newFeatureNames = computed(() =>
-    (this.plan()?.newFeatures ?? []).map((feature) => feature.name),
+  readonly section = computed(() =>
+    shownSection(this.steps(), this.state()?.picked ?? null, this.reviewing())
   );
+  readonly isLastStep = computed(() => this.steps().at(-1)?.id === this.section());
+
+  open(id: LevelUpStepId): void {
+    this.store().open(id);
+  }
+
+  next(): void {
+    const id = nextSection(this.steps(), this.section());
+    if (id !== null) this.open(id);
+  }
 
   ngOnInit(): void {
     void this.reload();
   }
 
-  chooseClass(ref: Ref): void {
-    this.classRef.set(ref);
-    const entry = this.context()?.character.classes.find((candidate) => candidate.class === ref);
-    this.subclassRef.set(entry?.subclass ?? null);
-    this.hpRoll.set(null);
-    this.grantSelection.set(null);
-    this.spellSelection.set(null);
-    this.reviewing.set(false);
-  }
-
-  chooseSubclass(ref: string): void {
-    if (ref === '') {
-      this.subclassRef.set(null);
-    } else {
-      this.subclassRef.set(ref);
-    }
-    this.grantSelection.set(null);
-    this.spellSelection.set(null);
-    this.reviewing.set(false);
+  reload(): Promise<void> {
+    return this.store().load();
   }
 
   setHpRoll(value: string): void {
-    if (value.trim() === '') {
-      this.hpRoll.set(null);
-      return;
-    }
-    this.hpRoll.set(Number(value));
+    this.store().setHpRoll(value);
   }
 
   review(): void {
-    if (!this.canReview()) return;
-    this.reviewing.set(true);
-  }
-
-  back(): void {
-    this.reviewing.set(false);
+    this.store().review();
   }
 
   async confirm(): Promise<void> {
-    const context = this.context();
-    const plan = this.plan();
-    // Confirming is the point of no return, so only the review step writes.
-    if (context === null || plan === null || !this.reviewing() || !this.canReview()) return;
-    this.busy.set(true);
-    this.problems.set([]);
-    try {
-      const uuid = await this.levelUp.save(context, plan, this.selection(plan));
-      // The sheet is where the result is read, so a level-up lands there
-      // like every other save.
-      await this.router.navigate(['/characters', uuid, 'sheet']);
-    } catch (error) {
-      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
-    } finally {
-      this.busy.set(false);
-    }
+    const uuid = await this.store().confirm();
+    // The sheet is where the result is read, so a level-up lands there like
+    // every other save.
+    if (uuid !== null) await this.router.navigate(['/characters', uuid, 'sheet']);
   }
-
-  className(ref: Ref): string {
-    return this.context()?.classes.find((entry) => entry.ref === ref)?.name ?? ref;
-  }
-
-  private selection(plan: LevelUpPlan): LevelUpSelection {
-    return {
-      hpRoll: this.hpRoll(),
-      subclass: this.subclassRef(),
-      asi: this.asiChoice(),
-      grants: this.selectedGrants(plan),
-      preparedSpells: this.addedPrepared(plan),
-      cantrips: this.addedCantrips(plan),
-    };
-  }
-
-  private selectedGrants(plan: LevelUpPlan): LevelUpGrantChoice[] {
-    const selection = this.grantSelection();
-    if (selection === null) return [];
-    return selection.grantPicks
-      .filter((pick) => pick.level === plan.toLevel && pick.kind !== 'asi_or_feat')
-      .map((pick) => ({
-        kind: pick.kind,
-        pickNo: pick.pickNo,
-        feat: pick.feat,
-        item: pick.item,
-      }));
-  }
-
-  private addedCantrips(plan: LevelUpPlan): Ref[] {
-    const character = this.context()?.character;
-    const selection = this.spellSelection();
-    if (character === undefined || selection === null) return [];
-    const owned = new Set(
-      character.cantrips
-        .filter((entry) => entry.class === plan.classRef)
-        .map((entry) => entry.spell),
-    );
-    return selection.cantrips
-      .filter((entry) => entry.class === plan.classRef && !owned.has(entry.spell))
-      .map((entry) => entry.spell);
-  }
-
-  private addedPrepared(plan: LevelUpPlan): Ref[] {
-    const character = this.context()?.character;
-    const selection = this.spellSelection();
-    if (character === undefined || selection === null) return [];
-    const owned = new Set(
-      character.spells
-        .filter((entry) => entry.class === plan.classRef)
-        .map((entry) => entry.spell),
-    );
-    return selection.spells
-      .filter(
-        (entry) =>
-          entry.class === plan.classRef && entry.prepared && !owned.has(entry.spell),
-      )
-      .map((entry) => entry.spell);
-  }
-
-  private grantLabel(plan: LevelUpPlan, kind: string, pickNo: number, level: number): string {
-    if (kind === 'asi_or_feat') {
-      const asi = this.asiChoice();
-      if (asi === null) return this.openSlot();
-      if (asi.kind === 'feat') return this.featName(asi.feat);
-      return asi.bonuses
-        .map(
-          (bonus) =>
-            `${this.locale.t({ key: ABILITY_SHORT[bonus.ability] })} +${bonus.bonus}`,
-        )
-        .join(', ');
-    }
-    const pick = this.grantSelection()?.grantPicks.find(
-      (entry) => entry.level === level && entry.kind === kind && entry.pickNo === pickNo,
-    );
-    if (pick === undefined) return this.openSlot();
-    if (pick.item !== null) return this.weaponName(pick.item);
-    if (pick.feat !== null) return this.featName(pick.feat);
-    return this.openSlot();
-  }
-
-  private openSlot(): string {
-    return this.locale.t({ key: 'levelUp.slotOpen' });
-  }
-
-  private featName(ref: Ref): string {
-    return this.grantOptions().feats.find((feat) => feat.ref === ref)?.name ?? ref;
-  }
-
-  private weaponName(ref: Ref): string {
-    return this.grantOptions().weapons.find((weapon) => weapon.ref === ref)?.name ?? ref;
-  }
-
-  async reload(): Promise<void> {
-    this.busy.set(true);
-    try {
-      const context = await this.levelUp.load(this.uuid());
-      this.context.set(context);
-      if (context === null) {
-        this.problems.set([
-          this.locale.t({
-            key: 'levelUp.problem.missingCharacter',
-            values: { uuid: this.uuid() },
-          }),
-        ]);
-        return;
-      }
-      const current = context.character.classes.find(
-        (entry) => entry.class === this.classRef(),
-      );
-      if (current === undefined) {
-        const first = context.character.classes[0];
-        this.classRef.set(first?.class ?? '');
-        this.subclassRef.set(first?.subclass ?? null);
-      } else {
-        this.subclassRef.set(current.subclass);
-      }
-      this.grantSelection.set(null);
-      this.spellSelection.set(null);
-      this.hpRoll.set(null);
-      this.reviewing.set(false);
-    } catch (error) {
-      this.problems.set([errorMessage(error, this.locale.t({ key: 'error.characterOperation' }))]);
-    } finally {
-      this.busy.set(false);
-    }
-  }
-}
-
-function contentAvailable(plan: LevelUpPlan, kind: string): boolean {
-  if (kind === 'weapon_mastery') return plan.options.weapons.length > 0;
-  return (plan.featPools[kind] ?? []).length > 0;
-}
-
-/** An ASI row names the ability, so the same short label the sheet uses. */
-const ABILITY_SHORT: Record<AbilityCode, MessageKey> = {
-  STR: 'ability.short.STR',
-  DEX: 'ability.short.DEX',
-  CON: 'ability.short.CON',
-  INT: 'ability.short.INT',
-  WIS: 'ability.short.WIS',
-  CHA: 'ability.short.CHA',
-};
-
-function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error) return error.message;
-  return fallback;
 }

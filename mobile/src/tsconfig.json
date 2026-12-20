@@ -1,0 +1,3 @@
+// Vitest reads the nearest tsconfig. This one needs nothing installed under
+// mobile/, so the root test run works without it.
+{}

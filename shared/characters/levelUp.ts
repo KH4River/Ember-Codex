@@ -13,6 +13,8 @@ import {
   type FeatureDetail,
   type SubclassChoice,
 } from '../models/Character';
+import { ABILITY_SCORE_MAX } from './abilityScores';
+import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { abilityModifier, effectiveAbilityScore } from './derive';
 import {
   syncFeatureChoices,
@@ -24,6 +26,7 @@ import {
   grantKindLabel,
   grantPlanProblems,
   type ExpectedGrantSlot,
+  type GrantSelection,
 } from './grants';
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
@@ -39,6 +42,7 @@ import {
   spellContentProblems,
   spellPlanProblems,
   syncSpells,
+  type SpellSelection,
 } from './spells';
 
 /** The rules a single class level adds, separate from the writer. The plan
@@ -151,10 +155,11 @@ export function planLevelUp(
     [classChoice],
   ).filter((slot) => slot.level === toLevel);
   const options = optionsWithSubclassSpells(classOptions, subclass ?? undefined);
-  const featurePlan = classFeatureDetails(classChoice, subclass);
+  const featurePlan = visibleClassFeatures(classChoice, subclass, toLevel);
   const oldSpellPlan = buildSpellPlan(classChoice, fromLevel, subclass ?? undefined);
   const newSpellPlan = buildSpellPlan(classChoice, toLevel, subclass ?? undefined);
-  const featPools = featPoolsFor(grantSlots, classOptions, character);
+  const held = featureRefsReached(featurePlan, toLevel);
+  const featPools = featPoolsFor(grantSlots, classOptions, character, held);
 
   return {
     classRef: classChoice.ref,
@@ -239,11 +244,12 @@ function featPoolsFor(
   slots: readonly ExpectedGrantSlot[],
   options: ClassOptions,
   character: Character,
+  held: ReadonlySet<Ref>,
 ): Record<string, FeatChoice[]> {
   const pools: Record<string, FeatChoice[]> = {};
   for (const slot of slots) {
     if (slot.kind in pools) continue;
-    pools[slot.kind] = eligibleFeats(options, slot.kind, character);
+    pools[slot.kind] = eligibleFeats(options, slot.kind, character, held);
   }
   return pools;
 }
@@ -271,18 +277,11 @@ function classScopes(
   level: number,
   picks: readonly CharacterFeatureChoice[],
 ): FeatureScope[] {
-  const features = classFeatureDetails(classChoice, subclass);
+  const features = visibleClassFeatures(classChoice, subclass, level);
   const chosen = chosenOptionFeatures(features, picks);
   return [...features, ...chosen]
     .filter((feature) => feature.level === null || feature.level <= level)
     .map((feature) => ({ feature, level }));
-}
-
-function classFeatureDetails(
-  classChoice: ClassChoice,
-  subclass: SubclassChoice | null,
-): FeatureDetail[] {
-  return [...classChoice.features, ...(subclass?.features ?? [])];
 }
 
 function chosenOptionFeatures(
@@ -317,12 +316,13 @@ function featureRefs(features: readonly FeatureDetail[]): Set<Ref> {
 }
 
 /** Creation's `legalFeats` is private to the quick builder, so the level-up
- *  repeats its filters: category, unmet ability gate, already taken. A feat a
+ *  repeats its filters: category, unmet ability gate, unmet feature, already taken. A feat a
  *  level cannot legally take is not offered. */
 function eligibleFeats(
   options: ClassOptions,
   kind: string,
   character: Character,
+  held: ReadonlySet<Ref>,
 ): FeatChoice[] {
   const categories = featCategoriesFor(kind);
   if (categories.length === 0) return [];
@@ -336,6 +336,7 @@ function eligibleFeats(
     (feat) =>
       categories.includes(feat.category) &&
       !taken.has(feat.ref) &&
+      featNeedsMet(feat, held) &&
       feat.prerequisites.every(
         (prereq) => (scores[prereq.ability] ?? 10) >= prereq.minScore,
       ),
@@ -352,6 +353,60 @@ function scoresOf(character: Character): Record<AbilityCode, number> {
 
 function totalLevel(character: Character): number {
   return character.classes.reduce((sum, entry) => sum + entry.level, 0);
+}
+
+/** The picks of this class at the level being gained, from a selection that
+ *  holds every pick the character has. */
+export function levelUpGrants(
+  plan: LevelUpPlan,
+  selection: GrantSelection,
+): { asi: AsiOrFeatChoice | null; grants: LevelUpGrantChoice[] } {
+  const isNew = (row: { class: Ref; level: number }): boolean =>
+    row.class === plan.classRef && row.level === plan.toLevel;
+  const picks = selection.grantPicks.filter(isNew);
+  const grants = picks
+    .filter((pick) => pick.kind !== 'asi_or_feat')
+    .map(({ kind, pickNo, feat, item }) => ({ kind, pickNo, feat, item }));
+  const increase = picks.find((pick) => pick.kind === 'asi_or_feat');
+  return { asi: asiChoiceFrom(increase, selection.asiBonuses.filter(isNew)), grants };
+}
+
+function asiChoiceFrom(
+  pick: CharacterGrantPick | undefined,
+  bonuses: readonly CharacterAsiBonus[],
+): AsiOrFeatChoice | null {
+  if (pick === undefined) return null;
+  if (pick.feat !== null) return { kind: 'feat', feat: pick.feat };
+  if (bonuses.length === 0) return null;
+  return {
+    kind: 'bonuses',
+    bonuses: bonuses.map(({ ability, bonus }) => ({ ability, bonus })),
+  };
+}
+
+/** What the class gains over its stored lists. A spell it only holds in its
+ *  book counts as new once it is prepared. */
+export function levelUpSpells(
+  character: Character,
+  classRef: Ref,
+  picked: SpellSelection,
+): { cantrips: Ref[]; preparedSpells: Ref[] } {
+  const owned = new Set(
+    character.spells
+      .filter((row) => row.class === classRef && (row.prepared || row.granted === true))
+      .map((row) => row.spell),
+  );
+  const known = new Set(
+    character.cantrips.filter((row) => row.class === classRef).map((row) => row.spell),
+  );
+  return {
+    cantrips: picked.cantrips
+      .filter((row) => row.class === classRef && !known.has(row.spell))
+      .map((row) => row.spell),
+    preparedSpells: picked.spells
+      .filter((row) => row.class === classRef && row.prepared && !owned.has(row.spell))
+      .map((row) => row.spell),
+  };
 }
 
 export function applyLevelUp(
@@ -381,11 +436,11 @@ export function applyLevelUp(
     subclass,
     selection.featureChoices ?? [],
   );
-  const featureDetails = classFeatureDetails(plan.classChoice, subclass);
+  const featureDetails = visibleClassFeatures(plan.classChoice, subclass, plan.toLevel);
   const synced = syncSpells(
     buildSpellPlan(plan.classChoice, plan.toLevel, subclass ?? undefined),
     plan.options,
-    [...character.spells, ...spells.spells],
+    withPrepared(character.spells, spells.spells),
     [...character.cantrips, ...spells.cantrips],
     plan.classRef,
     spellbookPicks(featureChoices, featureDetails),
@@ -411,6 +466,18 @@ export function applyLevelUp(
   };
   validateNext(next, plan, subclass, t);
   return next;
+}
+
+/** A spell prepared out of the book replaces its unprepared row. */
+function withPrepared(
+  stored: readonly CharacterSpell[],
+  added: readonly CharacterSpell[],
+): CharacterSpell[] {
+  const replaced = (row: CharacterSpell): boolean =>
+    !row.prepared &&
+    row.granted !== true &&
+    added.some((entry) => entry.spell === row.spell && entry.class === row.class);
+  return [...stored.filter((row) => !replaced(row)), ...added];
 }
 
 function resolvedSubclass(
@@ -473,7 +540,7 @@ function grantRows(
   const bonuses: CharacterAsiBonus[] = [];
   for (const slot of plan.grantSlots) {
     if (slot.kind === 'asi_or_feat') {
-      const result = asiRows(plan, slot, selection.asi ?? null, t);
+      const result = asiRows(character, plan, slot, selection.asi ?? null, t);
       picks.push(result.pick);
       bonuses.push(...result.bonuses);
       continue;
@@ -507,10 +574,11 @@ function contentCanFill(
   character: Character,
 ): boolean {
   if (slot.kind === 'weapon_mastery') return plan.options.weapons.length > 0;
-  return eligibleFeats(plan.options, slot.kind, character).length > 0;
+  return (plan.featPools[slot.kind] ?? []).length > 0;
 }
 
 function asiRows(
+  character: Character,
   plan: LevelUpPlan,
   slot: ExpectedGrantSlot,
   choice: AsiOrFeatChoice | null,
@@ -531,13 +599,14 @@ function asiRows(
     }
     return { pick: grantPick(plan, slot, choice.feat, null, t), bonuses: [] };
   }
-  const bonuses = bonusRows(slot, choice.bonuses, t);
+  const bonuses = bonusRows(character, slot, choice.bonuses, t);
   return { pick: grantPick(plan, slot, null, null, t), bonuses };
 }
 
 /** 2024 Ability Score Improvement: +2 to one score, or +1 to two different
  *  scores. This is the shape `grantPlanProblems` already enforces at creation. */
 function bonusRows(
+  character: Character,
   slot: ExpectedGrantSlot,
   bonuses: readonly { ability: AbilityCode; bonus: number }[],
   t: Translate,
@@ -554,6 +623,15 @@ function bonusRows(
   const distinct = new Set(bonuses.map((entry) => entry.ability));
   if (distinct.size !== bonuses.length) {
     throw new Error(t({ key: 'problem.levelUp.asiDistinct', values: { where } }));
+  }
+  const overCap = bonuses.some(
+    (entry) =>
+      effectiveAbilityScore(character, entry.ability) + entry.bonus > ABILITY_SCORE_MAX,
+  );
+  if (overCap) {
+    throw new Error(
+      t({ key: 'problem.levelUp.asiCap', values: { max: ABILITY_SCORE_MAX, where } }),
+    );
   }
   return bonuses.map((entry) => ({
     class: slot.class,
@@ -704,7 +782,7 @@ function resolvedFeatureChoices(
   added: readonly CharacterFeatureChoice[],
 ): CharacterFeatureChoice[] {
   const merged = mergePicks(character.featureChoices, added);
-  const features = classFeatureDetails(plan.classChoice, subclass);
+  const features = visibleClassFeatures(plan.classChoice, subclass, plan.toLevel);
   const owned = featureRefs(features);
   const scopes = classScopes(plan.classChoice, subclass, plan.toLevel, merged);
   const inClass = merged.filter((pick) => owned.has(pick.feature));

@@ -445,10 +445,66 @@ for (const table of ['spell_damage', 'spell_scaling']) {
 expect('spell damage can name its own save',
   columnsOf('spell_damage').filter((name) => name === 'save_ability_id'), ['save_ability_id']);
 
+// 068 keeps the order the classes were taken: the first one is the starting class.
+expect('a class row records its place',
+  columnsOf('character_class').filter((name) => name === 'position'), ['position']);
+
+// 069 stores the part of a class's proficiencies an added class grants.
+expect('a multiclass skill pool hangs off its traits row',
+  db.prepare('PRAGMA foreign_key_list(class_multiclass_skill_choice)').all()
+    .map((row) => row.table).sort(), ['class_multiclass_traits', 'skill']);
+
 // ---- Generalised grant model ----
 ins(`INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'fighter', 'Fighter', 10, 'none')`, src);
 const fighter = idOf('class', 'fighter');
 ins(`INSERT INTO character_class (character_id, class_id, level) VALUES (?, ?, 5)`, pc, fighter);
+
+// 070 lets a subclass feature replace a class feature and a subclass name the
+// level it is usually taken from.
+expect('a feature names the feature it replaces',
+  columnsOf('feature').filter((name) => name === 'replaces_feature_id'), ['replaces_feature_id']);
+expect('replaces_feature_id points at feature',
+  db.prepare('PRAGMA foreign_key_list(feature)').all()
+    .filter((row) => row.from === 'replaces_feature_id').map((row) => row.table), ['feature']);
+ins(`INSERT INTO subclass (source_id, slug, class_id, name, unlock_level) VALUES (?, 'replacer', ?, 'Replacer', 1)`, src, fighter);
+const replacer = idOf('subclass', 'replacer');
+expect('a subclass has no recommended level until one is set',
+  q('SELECT recommended_level AS level FROM subclass WHERE id = ?', replacer).level, null);
+accepts('a subclass takes a recommended level of 3',
+  () => ins('UPDATE subclass SET recommended_level = 3 WHERE id = ?', replacer));
+expectFail('a recommended level of 0 is refused',
+  () => ins('UPDATE subclass SET recommended_level = 0 WHERE id = ?', replacer));
+expectFail('a recommended level of 21 is refused',
+  () => ins('UPDATE subclass SET recommended_level = 21 WHERE id = ?', replacer));
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'replaced-base', 'Base', 'x', 1, ?)`, src, fighter);
+ins(`INSERT INTO feature (source_id, slug, name, description, level, subclass_id, replaces_feature_id)
+     VALUES (?, 'replacing-sub', 'Sub', 'x', 1, ?, ?)`, src, replacer, idOf('feature', 'replaced-base'));
+db.prepare('DELETE FROM feature WHERE slug = ?').run('replaced-base');
+expect('removing the replaced feature leaves the replacing one with no target',
+  q(`SELECT replaces_feature_id AS id FROM feature WHERE slug = 'replacing-sub'`).id, null);
+
+// 071 lets a subclass feature name the class feature it widens.
+expect('a feature names the feature it expands',
+  columnsOf('feature').filter((name) => name === 'expands_feature_id'), ['expands_feature_id']);
+expect('expands_feature_id points at feature',
+  db.prepare('PRAGMA foreign_key_list(feature)').all()
+    .filter((row) => row.from === 'expands_feature_id').map((row) => row.table), ['feature']);
+ins(`INSERT INTO feature (source_id, slug, name, description, level, class_id)
+     VALUES (?, 'widened-base', 'Base', 'x', 1, ?)`, src, fighter);
+ins(`INSERT INTO feature (source_id, slug, name, description, level, subclass_id, expands_feature_id)
+     VALUES (?, 'widening-sub', 'Sub', 'x', 1, ?, ?)`, src, replacer, idOf('feature', 'widened-base'));
+db.prepare('DELETE FROM feature WHERE slug = ?').run('widened-base');
+expect('removing the widened feature leaves the widening one with no target',
+  q(`SELECT expands_feature_id AS id FROM feature WHERE slug = 'widening-sub'`).id, null);
+
+// 072 lets a spell choice name the class whose list it draws from.
+expect('a feature choice and a feat choice name a spell class',
+  [columnsOf('feature_choice'), columnsOf('feat_choice')].map((names) => names.includes('spell_class_id')),
+  [true, true]);
+expect('spell_class_id points at class',
+  db.prepare('PRAGMA foreign_key_list(feat_choice)').all()
+    .filter((row) => row.from === 'spell_class_id').map((row) => row.table), ['class']);
 
 ins(`INSERT INTO species (source_id, slug, name, size, speed) VALUES (?, 'human', 'Human', 'medium', 30)`, src);
 const human = idOf('species', 'human');
@@ -1995,6 +2051,12 @@ accepts('a skill-check modifier is accepted', () =>
                'proficiency', 1, 2, 'not_proficient')`, jack));
 
 ins(`INSERT INTO class_grant_slot (class_id, class_level, grant_kind, opens) VALUES (?, 8, 'asi_or_feat', 1)`, fighter);
+// ---- 067: coins ----
+expectFail('a coin count cannot be negative', () =>
+  ins(`UPDATE player_character SET coin_sp = -1`));
+accepts('all five coins are stored', () =>
+  ins(`UPDATE player_character SET coin_pp = 1, coin_gp = 2, coin_ep = 3, coin_sp = 4, coin_cp = 5`));
+
 ins(`DELETE FROM player_character WHERE id = ?`, pc);
 expect('deleting a character cascades to its rows (no orphans)',
   count('character_grant_pick'), 0);

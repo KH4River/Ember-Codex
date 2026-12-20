@@ -23,4 +23,13 @@ describe('Homepage', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('offers playing and creating first, then the other places', () => {
+    const links = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('a'),
+      (link) => link.getAttribute('href'),
+    );
+
+    expect(links).toEqual(['/characters', '/creation', '/packs', '/characters#backup', '/settings']);
+  });
 });

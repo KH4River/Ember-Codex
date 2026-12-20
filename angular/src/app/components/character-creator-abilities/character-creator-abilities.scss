@@ -234,3 +234,104 @@
     padding: 1rem;
   }
 }
+
+/* The six scores in one row, as the sheet shows them. */
+.ability-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* Name, score, pick, modifier: stacked so six fit side by side. */
+.ability-card {
+  align-items: center;
+  padding-inline: 0.5rem;
+  text-align: center;
+}
+
+.ability-head {
+  justify-content: center;
+}
+
+.name {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.final-row {
+  order: -1;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+}
+
+.ability-head {
+  order: -2;
+}
+
+.final-label {
+  display: none;
+}
+
+.final-score {
+  font: var(--mat-sys-headline-large);
+}
+
+.score-row {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.score {
+  width: 4rem;
+  padding: 0.25rem;
+  font: var(--mat-sys-title-medium);
+}
+
+.modifier {
+  flex-basis: 100%;
+}
+
+.details {
+  text-align: start;
+}
+
+.methods {
+  justify-content: flex-end;
+  gap: 0;
+}
+
+.methods legend {
+  display: none;
+}
+
+.methods label {
+  padding: 0.45rem 1rem;
+  border: 1px solid var(--line);
+}
+
+.methods label:first-of-type {
+  border-radius: 999px 0 0 999px;
+}
+
+.methods label:last-of-type {
+  border-radius: 0 999px 999px 0;
+}
+
+.methods label:has(input:checked) {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.methods label input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.methods label:has(input:focus-visible) {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}

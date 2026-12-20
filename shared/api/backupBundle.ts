@@ -1,4 +1,9 @@
-import { isAdvantagePreference, isRollKind, ROLL_KINDS, type RollPreferences } from '../models/Advantage';
+import {
+  isAdvantagePreference,
+  isRollKind,
+  ROLL_KINDS,
+  type RollPreferences,
+} from '../models/Advantage';
 import type { PackFile } from '../models/ContentPack';
 import type { CharacterFile } from '../characters/exportCharacter';
 import type { DatabasePort } from '../db/DatabasePort';
@@ -15,6 +20,7 @@ import { isLocale, type Locale } from '../i18n/messages';
 import { isAccent, isScheme, type Accent, type Scheme } from '../models/Theme';
 import { serverTranslator } from '../i18n/server';
 import { exportPack } from '../packs/exportPack';
+import type { ImportProgressHandler } from '../packs/importPack';
 import { importPackResult } from '../packs/importPackResult';
 import { importCharacterResult } from '../characters/importCharacterResult';
 
@@ -60,8 +66,7 @@ export interface BundleRestoreReport {
 /** The renderer never receives a thrown importer class across IPC, so a bad
  *  envelope is data too. */
 export type BundleRestoreResult =
-  | { status: 'ok'; report: BundleRestoreReport }
-  | { status: 'invalid'; problems: string[] };
+  { status: 'ok'; report: BundleRestoreReport } | { status: 'invalid'; problems: string[] };
 
 export async function exportBundle(port: DatabasePort): Promise<string> {
   const packs: PackFile[] = [];
@@ -104,6 +109,7 @@ export async function restoreBundle(
   port: DatabasePort,
   contents: string,
   locale: Locale = 'en',
+  onProgress?: ImportProgressHandler,
 ): Promise<BundleRestoreResult> {
   let resolved: Locale = 'en';
   if (isLocale(locale)) resolved = locale;
@@ -113,7 +119,14 @@ export async function restoreBundle(
     return { status: 'invalid', problems: parsed.problems };
   }
 
-  const packs = await restorePacks(port, parsed.bundle.packs, resolved);
+  const total = parsed.bundle.packs.length + parsed.bundle.characters.length;
+  // Each entry is an equal share of the whole restore.
+  const entryProgress = (done: number): ImportProgressHandler => {
+    return (progress) => {
+      onProgress?.({ ...progress, percent: Math.round((100 * done + progress.percent) / total) });
+    };
+  };
+  const packs = await restorePacks(port, parsed.bundle.packs, resolved, entryProgress);
   // A cosmetic setting is written only after the pack phase, and only when the
   // bundle carried one this build understands.
   const settings = parsed.bundle.settings;
@@ -130,7 +143,18 @@ export async function restoreBundle(
     const preference = settings?.rollPreferences?.[kind];
     if (preference !== undefined) await writeRollPreference(port, kind, preference);
   }
-  const characters = await restoreCharacters(port, parsed.bundle.characters, resolved);
+  const characters = await restoreCharacters(
+    port,
+    parsed.bundle.characters,
+    resolved,
+    (name, index) => {
+      entryProgress(parsed.bundle.packs.length + index)({
+        phase: name,
+        percent: 100,
+        rowsWritten: 0,
+      });
+    },
+  );
   return { status: 'ok', report: { characters, packs } };
 }
 
@@ -138,6 +162,7 @@ async function restorePacks(
   port: DatabasePort,
   entries: unknown[],
   locale: Locale,
+  entryProgress: (done: number) => ImportProgressHandler,
 ): Promise<BundleRestoreGroup> {
   const group: BundleRestoreGroup = { added: [], refused: [] };
   let pending: { entry: unknown; name: string }[] = entries.map((entry) => ({
@@ -151,7 +176,12 @@ async function restorePacks(
   while (pending.length > 0) {
     const retry: { entry: unknown; name: string; reason: string }[] = [];
     for (const item of pending) {
-      const failure = await installPack(port, item.entry, locale);
+      const failure = await installPack(
+        port,
+        item.entry,
+        locale,
+        entryProgress(group.added.length),
+      );
       if (failure === null) {
         group.added.push(item.name);
         continue;
@@ -174,12 +204,15 @@ async function installPack(
   port: DatabasePort,
   entry: unknown,
   locale: Locale,
+  onProgress: ImportProgressHandler,
 ): Promise<string | null> {
   try {
-    const result = await importPackResult(port, JSON.stringify(entry), {
-      mode: 'replace',
-      locale,
-    });
+    const result = await importPackResult(
+      port,
+      JSON.stringify(entry),
+      { mode: 'replace', locale },
+      onProgress,
+    );
     if (result.status === 'ok') {
       return null;
     }
@@ -193,9 +226,10 @@ async function restoreCharacters(
   port: DatabasePort,
   entries: unknown[],
   locale: Locale,
+  restored: (name: string, index: number) => void,
 ): Promise<BundleRestoreGroup> {
   const group: BundleRestoreGroup = { added: [], refused: [] };
-  for (const entry of entries) {
+  for (const [index, entry] of entries.entries()) {
     const name = entryName(entry, 'character');
     try {
       const result = await importCharacterResult(port, JSON.stringify(entry), {
@@ -204,12 +238,13 @@ async function restoreCharacters(
       });
       if (result.status === 'ok') {
         group.added.push(name);
-        continue;
+      } else {
+        group.refused.push({ name, reason: reasonsOf(result) });
       }
-      group.refused.push({ name, reason: reasonsOf(result) });
     } catch (error) {
       group.refused.push({ name, reason: describeError(error) });
     }
+    restored(name, index);
   }
   return group;
 }
@@ -341,9 +376,7 @@ function entryName(entry: unknown, kind: 'pack' | 'character'): string {
 }
 
 function reasonsOf(
-  result:
-    | { status: 'invalid'; problems: string[] }
-    | { status: 'blocked'; blockers: string[] },
+  result: { status: 'invalid'; problems: string[] } | { status: 'blocked'; blockers: string[] },
 ): string {
   if (result.status === 'invalid') {
     return result.problems.join(' ');

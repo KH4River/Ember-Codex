@@ -1,13 +1,17 @@
+import type { MessageKey } from '../i18n/en';
 import type { CharacterRollLogEntry } from '../models/Character';
 import type { CombatState, SheetData } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
 import {
+  deathSaveState,
   recordDeathSave,
   resetDeathSaves,
   type D20Roll,
   type DeathSaveCounts,
   type DeathSaveOutcome,
+  type DeathSaveState,
 } from './combat';
+import { endConcentration } from './sheetConcentration';
 import { d20Formula } from './sheetDice';
 import { appendLogs, logMessage } from './sheetLog';
 import { DEATH_SAVE_KEYS } from './sheetText';
@@ -20,9 +24,14 @@ export function withDeathSaves(combat: CombatState, counts: DeathSaveCounts): Co
   };
 }
 
+/** At 0 hit points a character is Unconscious: nothing to do but death saves. */
+export function canAct(sheet: SheetData): boolean {
+  return sheet.character.hp.current > 0;
+}
+
 /** Temporary hit points go first. Damage that lands on a character already at
  *  0 is a failed death save; damage that takes the last hit point away starts
- *  the counts again. */
+ *  the counts again, and ends concentration. */
 export function applyDamage(
   sheet: SheetData,
   amount: number,
@@ -50,12 +59,14 @@ export function applyDamage(
     combat = withDeathSaves(combat, resetDeathSaves());
   }
 
-  return {
+  const damaged: SheetData = {
     ...sheet,
     character: { ...sheet.character, hp: { ...hp, temp, current } },
     combat,
     rollLog: appendLogs(sheet.rollLog, logs, now),
   };
+  if (current > 0) return damaged;
+  return endConcentration(damaged, t, now);
 }
 
 /** Healing a character from 0 starts the death-save counts again. */
@@ -132,4 +143,53 @@ export function applyDeathSave(
     combat: withDeathSaves(sheet.combat, outcome),
     rollLog: appendLogs(sheet.rollLog, [entry], now),
   };
+}
+
+/** The counts, and how they stand. */
+export function deathSaves(sheet: SheetData): DeathSaveCounts & { outcome: DeathSaveState } {
+  const counts = {
+    successes: sheet.combat.deathSaveSuccesses,
+    failures: sheet.combat.deathSaveFailures,
+  };
+  return { ...counts, outcome: deathSaveState(counts) };
+}
+
+/** Tapping a pip sets the count to it; tapping the last filled one empties it,
+ *  so a mistake can be taken back. */
+export function setDeathSaves(
+  sheet: SheetData,
+  result: 'success' | 'failure',
+  pip: number
+): SheetData {
+  const count = countOf(sheet, result);
+  if (pip <= count) {
+    let target = pip;
+    if (pip === count) {
+      target = pip - 1;
+    }
+    return adjustDeathSave(sheet, result, target - count);
+  }
+  let next = sheet;
+  for (let at = count; at < pip; at += 1) {
+    next = adjustDeathSave(next, result, 1);
+  }
+  return next;
+}
+
+function countOf(sheet: SheetData, result: 'success' | 'failure'): number {
+  if (result === 'success') {
+    return sheet.combat.deathSaveSuccesses;
+  }
+  return sheet.combat.deathSaveFailures;
+}
+
+const DEATH_NOTES: Record<DeathSaveState, MessageKey> = {
+  rolling: 'sheet.deathNote',
+  stable: 'sheet.deathStableNote',
+  dead: 'sheet.deathDeadNote',
+};
+
+/** What the death saves' outcome means. */
+export function deathNote(outcome: DeathSaveState): MessageKey {
+  return DEATH_NOTES[outcome];
 }

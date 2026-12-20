@@ -8,6 +8,8 @@ export function toCombatSave(sheet: SheetData): SheetCombatSave {
     inspiration: sheet.character.inspiration,
     rests: sheet.character.rests,
     items: sheet.character.items,
+    goldCp: sheet.character.goldCp,
+    coins: sheet.character.coins,
     resources: sheet.resources.map((resource) => ({
       resource: resource.ref,
       spent: resource.spent,

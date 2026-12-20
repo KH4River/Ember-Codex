@@ -2,234 +2,272 @@
   <p class="warning" role="alert">{{ message }}</p>
 }
 
-<section class="step">
-  <h3>{{ locale.t({ key: 'creation.equipment.startingPackages' }) }}</h3>
-  @if (manualFallback()) {
-    <p class="empty">
-      {{ locale.t({ key: 'creation.equipment.manualFallback' }) }}
-    </p>
-  } @else {
-    <p class="hint">
-      {{ locale.t({ key: 'creation.equipment.packageHint' }) }}
-    </p>
-    @if (classPackages().length > 0) {
-      <div class="package-group">
-        <h4>{{ locale.t({ key: 'creation.equipment.class' }) }}</h4>
-        <div class="package-list">
-          @for (pkg of classPackages(); track pkg.ref) {
-            <label class="package">
-              <input
-                type="radio"
-                name="class-package"
-                [checked]="isSelected(pkg.ref)"
-                (change)="selectPackage('class', pkg.ref)"
-              />
-              <span class="package-body">
-                <strong>{{ pkg.name }}</strong>
-                <span class="muted">{{ contentsLabel(pkg) }}</span>
-                <span class="muted">
-                  {{
-                    locale.t({
-                      key: 'creation.equipment.money',
-                      values: { money: moneyLabel(pkg) },
-                    })
-                  }}
-                </span>
-              </span>
-            </label>
-          }
-        </div>
-      </div>
-    }
-    @if (backgroundPackages().length > 0) {
-      <div class="package-group">
-        <h4>{{ locale.t({ key: 'creation.equipment.background' }) }}</h4>
-        <div class="package-list">
-          @for (pkg of backgroundPackages(); track pkg.ref) {
-            <label class="package">
-              <input
-                type="radio"
-                name="background-package"
-                [checked]="isSelected(pkg.ref)"
-                (change)="selectPackage('background', pkg.ref)"
-              />
-              <span class="package-body">
-                <strong>{{ pkg.name }}</strong>
-                <span class="muted">{{ contentsLabel(pkg) }}</span>
-                <span class="muted">
-                  {{
-                    locale.t({
-                      key: 'creation.equipment.money',
-                      values: { money: moneyLabel(pkg) },
-                    })
-                  }}
-                </span>
-              </span>
-            </label>
-          }
-        </div>
-      </div>
-    }
-  }
-</section>
-
-@if (missingPackages().length > 0) {
-  <p class="warning" role="status">
-    {{
-      locale.t({
-        key: 'creation.equipment.stillToChoose',
-        values: { packages: missingPackagesLabel() },
-      })
-    }}
-  </p>
-}
-
-@if (selectedChoices().length > 0) {
+<div class="column">
   <section class="step">
-    <h3>{{ locale.t({ key: 'creation.equipment.packageChoices' }) }}</h3>
-    @for (pkg of selectedPackages(); track pkg.ref) {
-      @for (entry of pkg.entries; track entry.entryNo) {
-        @if (entry.kind === 'choice') {
-          <div class="choice">
-            <p class="hint">
-              {{
-                locale.t({
-                  key: 'creation.equipment.chooseFrom',
-                  values: { package: pkg.name, quantity: entry.quantity ?? 0 },
-                })
-              }}
-            </p>
-            <div class="checklist">
-              @for (option of entry.from; track option.ref) {
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    [checked]="isChosen(pkg, entry, option.ref)"
-                    (change)="toggleChoice(pkg, entry, option.ref, $any($event.target).checked)"
-                  />
-                  {{ option.name }}
-                </label>
-              }
-            </div>
+    <h3>{{ locale.t({ key: 'creation.equipment.startingPackages' }) }}</h3>
+    @if (view().manualFallback) {
+      <p class="empty">
+        {{ locale.t({ key: 'creation.equipment.manualFallback' }) }}
+      </p>
+    } @else {
+      <p class="hint">
+        {{ locale.t({ key: 'creation.equipment.packageHint' }) }}
+      </p>
+      @for (notice of view().notices; track notice) {
+        <p class="empty">{{ notice }}</p>
+      }
+      @if (view().classPackages.length > 0) {
+        <div class="package-group">
+          <h4>{{ locale.t({ key: 'creation.equipment.class' }) }}</h4>
+          <div class="package-list">
+            @for (pkg of view().classPackages; track pkg.ref) {
+              <label class="package">
+                <input
+                  type="radio"
+                  name="class-package"
+                  [checked]="pkg.selected"
+                  (change)="selectPackage('class', pkg.ref)"
+                />
+                <span class="package-body">
+                  <strong>{{ pkg.name }}</strong>
+                  <span class="muted">{{ pkg.contents }}</span>
+                  <span class="muted">
+                    {{
+                      locale.t({
+                        key: 'creation.equipment.money',
+                        values: { money: pkg.money },
+                      })
+                    }}
+                  </span>
+                </span>
+              </label>
+            }
           </div>
-        }
+        </div>
+      }
+      @if (view().backgroundPackages.length > 0) {
+        <div class="package-group">
+          <h4>{{ locale.t({ key: 'creation.equipment.background' }) }}</h4>
+          <div class="package-list">
+            @for (pkg of view().backgroundPackages; track pkg.ref) {
+              <label class="package">
+                <input
+                  type="radio"
+                  name="background-package"
+                  [checked]="pkg.selected"
+                  (change)="selectPackage('background', pkg.ref)"
+                />
+                <span class="package-body">
+                  <strong>{{ pkg.name }}</strong>
+                  <span class="muted">{{ pkg.contents }}</span>
+                  <span class="muted">
+                    {{
+                      locale.t({
+                        key: 'creation.equipment.money',
+                        values: { money: pkg.money },
+                      })
+                    }}
+                  </span>
+                </span>
+              </label>
+            }
+          </div>
+        </div>
       }
     }
   </section>
-}
 
-<section class="step">
-  <h3>{{ locale.t({ key: 'creation.equipment.customPurchases' }) }}</h3>
-  <label class="toggle">
-    <input
-      type="checkbox"
-      [checked]="customAllowed()"
-      [disabled]="manualFallback()"
-      (change)="setCustomEquipment($any($event.target).checked)"
-    />
-    {{ locale.t({ key: 'creation.equipment.allowCustom' }) }}
-  </label>
-  <!-- Authoring is not a purchase preference: the button stands on its own. -->
-  <button mat-button type="button" (click)="newItem()">
-    {{ locale.t({ key: 'homebrew.newItem' }) }}
-  </button>
-  @if (customAllowed()) {
-    <p class="hint">
+  @if (view().missingLabel !== '') {
+    <p class="warning" role="status">
       {{
         locale.t({
-          key: 'creation.equipment.goldLeft',
-          values: { gold: goldLabel() },
+          key: 'creation.equipment.stillToChoose',
+          values: { packages: view().missingLabel },
         })
       }}
-    </p>
-    <input
-      class="filter"
-      type="search"
-      [placeholder]="locale.t({ key: 'creation.equipment.search' })"
-      [attr.aria-label]="locale.t({ key: 'creation.equipment.searchLabel' })"
-      [value]="itemFilter()"
-      (input)="itemFilter.set($any($event.target).value)"
-    />
-    @if (filteredItems().length === 0) {
-      <p class="empty">
-        {{
-          locale.t({
-            key: 'creation.equipment.noMatches',
-            values: { filter: itemFilter() },
-          })
-        }}
-      </p>
-    } @else {
-      <div class="checklist item-list">
-        @for (item of filteredItems(); track item.ref) {
-          <label class="item">
-            <span>
-              {{ item.name }}
-              <span class="muted">{{ moneyLabelFor(item) }}</span>
-            </span>
-            <input
-              type="number"
-              [min]="packageQuantity(item.ref)"
-              [attr.aria-label]="locale.t({ key: 'creation.equipment.quantityOf', values: { name: item.name } })"
-              [value]="totalQuantity(item.ref)"
-              (change)="setItemQuantity(item.ref, $any($event.target).value)"
-            />
-          </label>
-        }
-      </div>
-    }
-  } @else {
-    <p class="hint">
-      {{ locale.t({ key: 'creation.equipment.customOffHint' }) }}
     </p>
   }
-</section>
 
-<section class="step">
-  <h3>{{ locale.t({ key: 'creation.equipment.carried' }) }}</h3>
-  <p class="hint">
-    {{
-      locale.t({
-        key: 'creation.equipment.carriedHint',
-        values: { cap: attunementCap },
-      })
-    }}
-  </p>
-  @if (items().length === 0) {
-    <p class="empty">{{ locale.t({ key: 'creation.equipment.noneCarried' }) }}</p>
-  } @else {
+  @if (view().choices.length > 0) {
+    <section class="step">
+      <h3>{{ locale.t({ key: 'creation.equipment.packageChoices' }) }}</h3>
+      @for (choice of view().choices; track choice.key) {
+        <div class="choice">
+          <p class="hint">
+            {{
+              locale.t({
+                key: 'creation.equipment.chooseFrom',
+                values: { package: choice.packageName, quantity: choice.quantity },
+              })
+            }}
+          </p>
+          <div class="checklist">
+            @for (option of choice.options; track option.ref) {
+              <label class="toggle">
+                <input
+                  type="checkbox"
+                  [checked]="option.checked"
+                  (change)="toggleChoice(choice.pkg, choice.entryNo, option.ref, $any($event.target).checked)"
+                />
+                {{ option.name }}
+              </label>
+            }
+          </div>
+        </div>
+      }
+    </section>
+  }
+</div>
+
+<div class="column">
+  <section class="step">
+    <header class="carried-head">
+      <h3>{{ locale.t({ key: 'creation.equipment.carried' }) }}</h3>
+      <span class="attuned">
+        {{
+          locale.t({
+            key: 'creation.equipment.attunedCount',
+            values: { attuned: view().attunedCount, cap: attunementCap },
+          })
+        }}
+      </span>
+      <button matButton="filled" type="button" (click)="newItem()">
+        {{ locale.t({ key: 'homebrew.newItem' }) }}
+      </button>
+    </header>
     <p class="hint">
       {{
         locale.t({
-          key: 'creation.equipment.attunedCount',
-          values: { attuned: attunedCount(), cap: attunementCap },
+          key: 'creation.equipment.carriedHint',
+          values: { cap: attunementCap },
         })
       }}
     </p>
-    <div class="carried-list">
-      @for (entry of carriedItems(); track entry.item.item) {
-        <div class="carried">
-          <span class="carried-name">{{ entry.detail?.name ?? entry.item.item }}</span>
-          <label class="toggle">
-            <input
-              type="checkbox"
-              [checked]="entry.item.equipped"
-              (change)="setEquipped(entry.item.item, $any($event.target).checked)"
-            />
-            {{ locale.t({ key: 'creation.equipment.equipped' }) }}
-          </label>
-          @if (entry.detail?.requiresAttunement === true) {
+    @if (view().carried.length === 0) {
+      <p class="empty">{{ locale.t({ key: 'creation.equipment.noneCarried' }) }}</p>
+    } @else {
+      <div class="carried-list">
+        @for (row of view().carried; track row.ref) {
+          <div class="carried">
+            <span class="carried-name">{{ row.name }}</span>
             <label class="toggle">
               <input
                 type="checkbox"
-                [checked]="entry.item.attuned"
-                (change)="setAttuned(entry.item.item, $any($event.target).checked)"
+                [checked]="row.equipped"
+                (change)="setEquipped(row.ref, $any($event.target).checked)"
               />
-              {{ locale.t({ key: 'creation.equipment.attuned' }) }}
+              {{ locale.t({ key: 'creation.equipment.equipped' }) }}
             </label>
+            @if (row.attunable) {
+              <label class="toggle">
+                <input
+                  type="checkbox"
+                  [checked]="row.attuned"
+                  (change)="setAttuned(row.ref, $any($event.target).checked)"
+                />
+                {{ locale.t({ key: 'creation.equipment.attuned' }) }}
+              </label>
+            }
+          </div>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="step">
+    <header class="shop-head">
+      <h3>{{ locale.t({ key: 'creation.equipment.customPurchases' }) }}</h3>
+      @if (view().customAllowed) {
+        <span class="hint">
+          {{
+            locale.t({
+              key: 'creation.equipment.goldLeft',
+              values: { gold: view().gold },
+            })
+          }}
+        </span>
+      }
+    </header>
+    <label class="toggle">
+      <input
+        type="checkbox"
+        [checked]="view().customAllowed"
+        [disabled]="view().manualFallback"
+        (change)="setCustomEquipment($any($event.target).checked)"
+      />
+      {{ locale.t({ key: 'creation.equipment.allowCustom' }) }}
+    </label>
+    @if (view().customAllowed) {
+      <input
+        class="filter"
+        type="search"
+        [placeholder]="locale.t({ key: 'creation.equipment.search' })"
+        [attr.aria-label]="locale.t({ key: 'creation.equipment.searchLabel' })"
+        [value]="itemFilter()"
+        (input)="itemFilter.set($any($event.target).value)"
+      />
+      @if (view().groups.length === 0) {
+        <p class="empty">
+          {{
+            locale.t({
+              key: 'creation.equipment.noMatches',
+              values: { filter: itemFilter() },
+            })
+          }}
+        </p>
+      } @else {
+        <div class="item-list">
+          @for (group of view().groups; track group.type) {
+            <div class="category">
+              <button
+                class="category-head"
+                type="button"
+                [attr.aria-expanded]="isOpen(group.type)"
+                [disabled]="view().searching"
+                (click)="toggleGroup(group.type)"
+              >
+                <span>{{ group.label }}</span>
+                <span class="muted">{{ group.rows.length }}</span>
+                <span class="material-symbols-outlined" aria-hidden="true">
+                  {{ chevron(group.type) }}
+                </span>
+              </button>
+              @if (isOpen(group.type)) {
+                @for (item of group.rows; track item.ref) {
+                  <div class="item">
+                    <span class="item-name">
+                      {{ item.name }}
+                      <span class="muted">{{ item.price }}</span>
+                    </span>
+                    <button
+                      class="step-button"
+                      type="button"
+                      [attr.aria-label]="locale.t({ key: 'mobile.less' }) + ': ' + item.name"
+                      [disabled]="!item.removable"
+                      (click)="stepItem(item.ref, -1)"
+                    >
+                      &minus;
+                    </button>
+                    <span class="quantity">{{ item.quantity }}</span>
+                    <button
+                      class="step-button"
+                      type="button"
+                      [attr.aria-label]="locale.t({ key: 'mobile.more' }) + ': ' + item.name"
+                      (click)="stepItem(item.ref, 1)"
+                    >
+                      +
+                    </button>
+                  </div>
+                }
+              }
+            </div>
           }
         </div>
       }
-    </div>
-  }
-</section>
+    } @else {
+      <p class="hint">
+        {{ locale.t({ key: 'creation.equipment.customOffHint' }) }}
+      </p>
+    }
+  </section>
+</div>

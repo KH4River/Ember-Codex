@@ -2,10 +2,10 @@ import { Component, inject, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 
 import { LocaleService } from '@/locale/locale.service';
+import type { CreationMode } from '@/characters/creationSummary';
 
 /** How a new character enters the creation page. Step by step is the ordinary
  *  tabbed flow; the other two produce a level-1 character first. */
-export type CreationMode = 'step-by-step' | 'quick-build' | 'premade';
 
 /** The first step of a new character: pick a starting point before any of the
  *  creation tabs appear. */

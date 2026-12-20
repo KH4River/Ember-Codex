@@ -20,8 +20,11 @@
       <mat-form-field class="field" subscriptSizing="dynamic">
         <mat-label>{{ locale.t({ key: 'creation.class.label' }) }}</mat-label>
         <mat-select [value]="selected()" (selectionChange)="choose($event.value)">
+          <app-list-search #classSearch />
           @for (entry of classes(); track entry.ref) {
-            <mat-option [value]="entry.ref">{{ entry.name }}</mat-option>
+            <mat-option [value]="entry.ref" [hidden]="!classSearch.matches(entry.name)">
+              {{ entry.name }}
+            </mat-option>
           }
         </mat-select>
       </mat-form-field>
@@ -45,11 +48,15 @@
           [disabled]="subclasses().length === 0"
           (selectionChange)="chooseSubclass($event.value)"
         >
-          <mat-option [value]="null">
+          <app-list-search #subclassSearch />
+          <mat-option
+            [value]="null"
+            [hidden]="!subclassSearch.matches(locale.t({ key: 'creation.class.noSubclass' }))"
+          >
             {{ locale.t({ key: 'creation.class.noSubclass' }) }}
           </mat-option>
           @for (entry of subclasses(); track entry.ref) {
-            <mat-option [value]="entry.ref">
+            <mat-option [value]="entry.ref" [hidden]="!subclassSearch.matches(entry.name)">
               {{
                 locale.t({
                   key: 'creation.class.subclassOption',
@@ -65,6 +72,12 @@
     @if (subclassUnlockLevel(); as unlockLevel) {
       <p class="hint">
         {{ locale.t({ key: 'creation.class.unlock', values: { level: unlockLevel } }) }}
+      </p>
+    }
+
+    @if (heroNotice(); as hero) {
+      <p class="hint">
+        {{ locale.t({ key: 'creation.class.heroStart', values: { name: hero.name, level: hero.level } }) }}
       </p>
     }
   }

@@ -28,6 +28,21 @@ describe('the backup bundle', () => {
     await port.close();
   });
 
+  it('reports its progress across packs and characters', async () => {
+    const text = await api.exportBundle();
+    const target = await freshApi();
+    try {
+      await target.port.exec(SRD_SQL);
+      const percents: number[] = [];
+      await target.api.restoreBundle(text, 'en', (progress) => percents.push(progress.percent));
+      expect(percents.length).toBeGreaterThan(1);
+      expect(percents.at(-1)).toBe(100);
+      expect(Math.max(...percents)).toBe(100);
+    } finally {
+      await target.port.close();
+    }
+  });
+
   it('round-trips every character and installed pack into an empty database', async () => {
     const text = await api.exportBundle();
     const bundle = JSON.parse(text) as {

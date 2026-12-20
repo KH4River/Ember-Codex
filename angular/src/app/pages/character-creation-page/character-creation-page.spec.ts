@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { ClassChoice, SpellChoice } from '@/models/Character';
+import type { ClassChoice, ClassOptions, SpellChoice } from '@/models/Character';
+import { emptyContent } from '@/characters/creationSources';
+import type { CreationApi } from '@/characters/creationStore';
 import { CharactersService } from '@/characters/characters.service';
 
 import { CharacterCreationPage } from './character-creation-page';
@@ -10,11 +12,17 @@ import { CharacterCreationPage } from './character-creation-page';
  *  survive. */
 const pending = <T>(): Promise<T> => new Promise<T>(() => undefined);
 
-const pendingCharacters = {
+/** What the page reads; a test swaps in the rows it needs. */
+let characters: Partial<CreationApi> = {};
+
+const silent: Partial<CreationApi> = {
+  load: () => pending(),
   listOrigins: () => pending(),
   listClasses: () => pending(),
   listCreationContent: () => pending(),
   listPremades: () => pending(),
+  listClassOptions: () => pending(),
+  getSpeciesDetail: () => pending(),
 };
 
 const fighter: ClassChoice = {
@@ -76,18 +84,30 @@ describe('CharacterCreationPage', () => {
   let component: CharacterCreationPage;
   let fixture: ComponentFixture<CharacterCreationPage>;
 
+  /** The store's reads are plain promises, which stability does not wait for. */
+  async function settle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+  }
+
+  async function create(): Promise<void> {
+    fixture = TestBed.createComponent(CharacterCreationPage);
+    component = fixture.componentInstance;
+    await fixture.whenStable();
+    await settle();
+  }
+
   beforeEach(async () => {
+    localStorage.clear();
+    characters = { ...silent };
     await TestBed.configureTestingModule({
       imports: [CharacterCreationPage],
       providers: [
         provideRouter([]),
-        { provide: CharactersService, useValue: pendingCharacters },
+        { provide: CharactersService, useFactory: () => characters },
       ],
     }).compileComponents();
-
-    fixture = TestBed.createComponent(CharacterCreationPage);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
+    await create();
   });
 
   it('should create', () => {
@@ -130,6 +150,24 @@ describe('CharacterCreationPage', () => {
     expect(component.showSteps()).toBe(false);
   });
 
+  it('puts the build form away once it has made a character', async () => {
+    const element = fixture.nativeElement as HTMLElement;
+    component.chooseMode('quick-build');
+    fixture.detectChanges();
+    expect(element.querySelector('app-character-creator-quick-build')).not.toBeNull();
+
+    const store = component.store();
+    const live = store.state;
+    vi.spyOn(store, 'state').mockImplementation(() => ({ ...live(), hasGenerated: true }));
+    (component as unknown as { changes: { set(n: number): void } }).changes.set(-1);
+    fixture.detectChanges();
+    expect(element.querySelector('app-character-creator-quick-build')).toBeNull();
+
+    element.querySelector<HTMLElement>('.build-again')!.click();
+    fixture.detectChanges();
+    expect(element.querySelector('app-character-creator-quick-build')).not.toBeNull();
+  });
+
   it('skips the choice when editing a stored character', async () => {
     fixture.componentRef.setInput('uuid', 'stored-character');
     await fixture.whenStable();
@@ -138,13 +176,13 @@ describe('CharacterCreationPage', () => {
     expect(component.showSteps()).toBe(true);
   });
 
-  it('leaves out the spell section for a class that casts none', () => {
-    setClass(component, fighter);
+  it('leaves out the spell section for a class that casts none', async () => {
+    await setClass(fighter);
 
     expect(component.showsSpells(entryFor(fighter))).toBe(false);
   });
 
-  it('shows the spell section once the class has spells', () => {
+  it('shows the spell section once the class has spells', async () => {
     const wizard: ClassChoice = {
       ...fighter,
       ref: 'test/wizard',
@@ -157,12 +195,12 @@ describe('CharacterCreationPage', () => {
       weaponCategories: [],
       features: [],
     };
-    setClass(component, wizard);
+    await setClass(wizard);
 
     expect(component.showsSpells(entryFor(wizard))).toBe(true);
   });
 
-  it('offers another class list once the prepared pool opens', () => {
+  it('offers another class list once the prepared pool opens', async () => {
     const spell = (ref: string, level: number): SpellChoice => ({
       ref,
       name: ref,
@@ -190,8 +228,7 @@ describe('CharacterCreationPage', () => {
       spellcastingAbility: 'WIS',
       castingProgression: 'full',
     };
-    component.classes.set([bard, cleric]);
-    component.classOptions.set({
+    const lists: Record<string, ClassOptions> = {
       'test/bard': {
         feats: [],
         weapons: [],
@@ -203,7 +240,8 @@ describe('CharacterCreationPage', () => {
         weapons: [],
         spells: [spell('test/sacred-flame', 0), spell('test/guiding-bolt', 1)],
       },
-    });
+    };
+    await withClasses([bard, cleric], async (ref) => lists[ref]);
 
     const atNine = component.spellOptionsFor({ class: 'test/bard', level: 9, subclass: null });
     expect(atNine.spells.map((entry) => entry.ref)).not.toContain('test/guiding-bolt');
@@ -212,7 +250,7 @@ describe('CharacterCreationPage', () => {
     expect(atTen.spells.map((entry) => entry.ref)).toContain('test/guiding-bolt');
   });
 
-  it('keeps the spell section when a subclass grants a spell', () => {
+  it('keeps the spell section when a subclass grants a spell', async () => {
     const spellblade: ClassChoice = {
       ...fighter,
       subclasses: [
@@ -233,16 +271,12 @@ describe('CharacterCreationPage', () => {
         },
       ],
     };
-    setClass(component, spellblade);
-    component.character.update((character) => ({
-      ...character,
-      classes: [entryFor(spellblade, 'test/spellblade')],
-    }));
+    await setClass(spellblade, 'test/spellblade');
 
     expect(component.showsSpells(entryFor(spellblade, 'test/spellblade'))).toBe(true);
   });
 
-  it('shows the spell section when the chosen subclass casts', () => {
+  it('shows the spell section when the chosen subclass casts', async () => {
     const eldritchKnight: ClassChoice = {
       ...fighter,
       subclasses: [
@@ -261,8 +295,8 @@ describe('CharacterCreationPage', () => {
         },
       ],
     };
-    setClass(component, eldritchKnight);
-    component.character.update((character) => ({
+    await setClass(eldritchKnight);
+    component.store().edit((character) => ({
       ...character,
       classes: [{ class: eldritchKnight.ref, level: 3, subclass: 'test/eldritch-knight' }],
     }));
@@ -272,7 +306,7 @@ describe('CharacterCreationPage', () => {
   });
 
   it('names the unresolved choices on the save button', async () => {
-    component.character.update((character) => ({
+    component.store().edit((character) => ({
       ...character,
       startingOptions: ['test/missing-kit'],
     }));
@@ -284,45 +318,12 @@ describe('CharacterCreationPage', () => {
     expect(component.saveLabel()).toBe('Save with unresolved choices');
   });
 
-  it('keeps a soft finding out of the blockers until strict rules are on', async () => {
-    component.character.update((character) => ({
-      ...character,
-      startingOptions: ['test/missing-kit'],
-    }));
-    await fixture.whenStable();
-
-    expect(component.missing()).not.toContain(
-      'the starting package "test/missing-kit" is not installed',
-    );
-
-    component.creationRules.update((rules) => ({ ...rules, strictRules: true }));
-    await fixture.whenStable();
-
-    expect(component.missing()).toContain(
-      'the starting package "test/missing-kit" is not installed',
-    );
-  });
-
   it('labels a clean save plainly', () => {
     expect(component.saveLabel()).toBe('Save character');
   });
 
-  it('keeps the species Origin feat when the background feat changes', () => {
-    component.character.update((character) => ({
-      ...character,
-      originFeats: [{ feat: 'pack/tough', origin: 'species' }],
-    }));
-
-    component.updateOriginFeats([{ feat: 'pack/alert', origin: 'background' }]);
-
-    expect(component.character().originFeats).toEqual([
-      { feat: 'pack/tough', origin: 'species' },
-      { feat: 'pack/alert', origin: 'background' },
-    ]);
-  });
-
   it('writes a feature choice into the skill rows', async () => {
-    setClass(component, skillful);
+    await setClass(skillful);
 
     component.updateFeatureChoices([arcanaPick]);
     await fixture.whenStable();
@@ -334,272 +335,44 @@ describe('CharacterCreationPage', () => {
     });
   });
 
-  it('drops a feature choice and its projected skill when the class goes', async () => {
-    setClass(component, skillful);
-    component.updateFeatureChoices([arcanaPick]);
-    await fixture.whenStable();
-    const rogue: ClassChoice = { ...fighter, ref: 'test/rogue', name: 'Rogue', features: [] };
-    component.classes.set([skillful, rogue]);
 
-    component.updateClassAt(0, rogue);
-    await fixture.whenStable();
-
-    expect(component.character().featureChoices).toEqual([]);
-    expect(component.character().skills.map((entry) => entry.skill)).not.toContain(
-      'test/arcana',
-    );
-    expect(component.featureWarnings()).toEqual([]);
-  });
-
-  it('keeps a legal feature choice through a level change', async () => {
-    setClass(component, skillful);
-    component.updateFeatureChoices([arcanaPick]);
-    await fixture.whenStable();
-
-    component.updateClassLevelAt(0, 2);
-    await fixture.whenStable();
-
-    expect(component.character().featureChoices).toEqual([arcanaPick]);
-    expect(component.character().skills.map((entry) => entry.skill)).toContain(
-      'test/arcana',
-    );
-  });
-
-  it('raises expertise from a skill_expertise pick and lowers it again', async () => {
-    const expertiseClass: ClassChoice = {
-      ...fighter,
-      features: [
-        {
-          ref: 'test/expertise',
-          name: 'Expertise',
-          description: '',
-          level: 1,
-          grantedSpells: [],
-          choices: [
-            { key: 'expertise', kind: 'skill_expertise', choose: 1, counts: [], options: [] },
-          ],
-        },
-      ],
-    };
-    setClass(component, expertiseClass);
-    component.character.update((character) => ({
+  /** Installs the classes and lets the page read them. */
+  async function withClasses(
+    classes: ClassChoice[],
+    listClassOptions = async (_ref: string): Promise<ClassOptions> => ({
+      feats: [],
+      weapons: [],
+      spells: [],
+    }),
+  ): Promise<void> {
+    fixture.destroy();
+    localStorage.clear();
+    // The injector keeps the first object, so the rows go into it.
+    Object.assign(characters, {
+      listOrigins: async () => ({ species: [], backgrounds: [] }),
+      listClasses: async () => classes,
+      listCreationContent: async () => emptyContent(),
+      listPremades: async () => [],
+      listClassOptions,
+    });
+    await create();
+    component.store().edit((character) => ({
       ...character,
-      skills: [{ skill: 'test/stealth', proficient: true, expertise: false }],
+      classes: classes.map((entry) => entryFor(entry)),
     }));
-    const pick = {
-      feature: 'test/expertise',
-      choiceKey: 'expertise',
-      pickNo: 1,
-      payload: { skill: 'test/stealth' },
-    };
+    await settle();
+  }
 
-    component.updateFeatureChoices([pick]);
-    await fixture.whenStable();
-    expect(component.character().skills).toContainEqual({
-      skill: 'test/stealth',
-      proficient: true,
-      expertise: true,
-    });
-
-    component.updateFeatureChoices([]);
-    await fixture.whenStable();
-    expect(component.character().skills).toContainEqual({
-      skill: 'test/stealth',
-      proficient: true,
-      expertise: false,
-    });
-  });
-
-  it('opens the choices of the child feature an option names', async () => {
-    const child = {
-      ref: 'test/thaumaturge',
-      name: 'Thaumaturge',
-      description: '',
-      level: 1,
-      grantedSpells: [],
-      choices: [
-        { key: 'cantrip', kind: 'spell', choose: 1, counts: [], options: [] },
-      ],
-    };
-    const orderClass: ClassChoice = {
-      ...fighter,
-      features: [
-        {
-          ref: 'test/divine-order',
-          name: 'Divine Order',
-          description: '',
-          level: 1,
-          grantedSpells: [],
-          choices: [
-            {
-              key: 'order',
-              kind: 'feature_option',
-              choose: 1,
-              counts: [],
-              options: [
-                {
-                  kind: 'feature_option',
-                  ref: 'test/thaumaturge',
-                  name: 'Thaumaturge',
-                  description: null,
-                  text: null,
-                },
-              ],
-            },
-          ],
-          options: [child],
-        },
-      ],
-    };
-    setClass(component, orderClass);
-    const orderPick = {
-      feature: 'test/divine-order',
-      choiceKey: 'order',
-      pickNo: 1,
-      payload: { feature: 'test/thaumaturge' },
-    };
-
-    component.updateFeatureChoices([orderPick]);
-    await fixture.whenStable();
-    expect(component.featureWarnings()).toContainEqual(
-      expect.stringContaining('the choice "cantrip" on Thaumaturge needs 1 pick(s)'),
-    );
-
-    component.updateFeatureChoices([
-      orderPick,
-      {
-        feature: 'test/thaumaturge',
-        choiceKey: 'cantrip',
-        pickNo: 1,
-        payload: { spell: 'test/sacred-flame' },
-      },
-    ]);
-    await fixture.whenStable();
-    expect(component.featureWarnings()).toEqual([]);
-  });
-
-  it('projects a feature spell pick into the character cantrips', async () => {
-    const child = {
-      ref: 'test/thaumaturge',
-      name: 'Thaumaturge',
-      description: '',
-      level: 1,
-      grantedSpells: [],
-      choices: [
-        { key: 'cantrip', kind: 'spell', choose: 1, counts: [], options: [] },
-      ],
-    };
-    const orderClass: ClassChoice = {
-      ...fighter,
-      ref: 'test/cleric',
-      name: 'Cleric',
-      features: [
-        {
-          ref: 'test/divine-order',
-          name: 'Divine Order',
-          description: '',
-          level: 1,
-          grantedSpells: [],
-          choices: [
-            {
-              key: 'order',
-              kind: 'feature_option',
-              choose: 1,
-              counts: [],
-              options: [
-                {
-                  kind: 'feature_option',
-                  ref: 'test/thaumaturge',
-                  name: 'Thaumaturge',
-                  description: null,
-                  text: null,
-                },
-              ],
-            },
-          ],
-          options: [child],
-        },
-      ],
-    };
-    setClass(component, orderClass);
-    component.classOptions.set({
-      'test/cleric': {
-        feats: [],
-        weapons: [],
-        spells: [
-          {
-            ref: 'test/sacred-flame',
-            name: 'Sacred Flame',
-            level: 0,
-            school: 'evocation',
-            ritual: false,
-            concentration: false,
-            castingTime: '1 action',
-            range: '60 feet',
-            duration: 'Instantaneous',
-            components: 'V, S',
-            description: null,
-          },
-        ],
-      },
-    });
-    const orderPick = {
-      feature: 'test/divine-order',
-      choiceKey: 'order',
-      pickNo: 1,
-      payload: { feature: 'test/thaumaturge' },
-    };
-    const cantripPick = {
-      feature: 'test/thaumaturge',
-      choiceKey: 'cantrip',
-      pickNo: 1,
-      payload: { spell: 'test/sacred-flame' },
-    };
-
-    component.updateFeatureChoices([orderPick, cantripPick]);
-    await fixture.whenStable();
-
-    expect(component.character().cantrips).toEqual([
-      { spell: 'test/sacred-flame', class: 'test/cleric', granted: true },
-    ]);
-
-    component.updateFeatureChoices([orderPick]);
-    await fixture.whenStable();
-
-    expect(component.character().cantrips).toEqual([]);
-  });
-
-  it('does not offer a class feature above the class level', async () => {
-    const late: ClassChoice = {
-      ...fighter,
-      features: [
-        {
-          ref: 'test/capstone',
-          name: 'Capstone',
-          description: '',
-          level: 18,
-          grantedSpells: [],
-        },
-      ],
-    };
-    setClass(component, late);
-
-    expect(component.classTextFor(entryFor(late)).map((feature) => feature.ref)).toEqual([]);
-  });
+  async function setClass(choice: ClassChoice, subclass: string | null = null): Promise<void> {
+    await withClasses([choice]);
+    component.store().edit((character) => ({
+      ...character,
+      classes: [entryFor(choice, subclass)],
+    }));
+    await settle();
+  }
 });
 
 function entryFor(choice: ClassChoice, subclass: string | null = null) {
   return { class: choice.ref, level: 1, subclass };
 }
-
-function setClass(
-  component: CharacterCreationPage,
-  choice: ClassChoice,
-): void {
-  component.classes.set([choice]);
-  component.character.update((character) => ({
-    ...character,
-    classes: [entryFor(choice)],
-  }));
-}
-

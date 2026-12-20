@@ -1,3 +1,5 @@
+import { COIN_KINDS } from '../../characters/coins';
+import type { CoinKind, Coins } from '../../models/Character';
 import type { AdvantagePreference, RollKind, RollPreferences } from '../../models/Advantage';
 import type { DatabasePort } from '../DatabasePort';
 import type {
@@ -101,8 +103,26 @@ async function refOfMany(port: DatabasePort, table: string, id: number): Promise
 
 // ---- Listing and deleting ----
 
+type SummaryRow = Omit<CharacterSummary, 'classes'>;
+
+async function withClasses(port: DatabasePort, rows: SummaryRow[]): Promise<CharacterSummary[]> {
+  const taken = await port.all<{ uuid: string; name: string; level: number }>(
+    `SELECT c.uuid, cl.name, cc.level
+       FROM character_class cc
+       JOIN player_character c ON c.id = cc.character_id
+       JOIN class cl ON cl.id = cc.class_id
+      ORDER BY cc.level DESC, cl.name`,
+  );
+  return rows.map((row) => ({
+    ...row,
+    classes: taken
+      .filter((entry) => entry.uuid === row.uuid)
+      .map(({ name, level }) => ({ name, level })),
+  }));
+}
+
 export async function listCharacters(port: DatabasePort): Promise<CharacterSummary[]> {
-  return port.all<CharacterSummary>(
+  const rows = await port.all<SummaryRow>(
     `SELECT c.uuid, c.name, c.image_src AS imageSrc, c.image_alt_text AS imageAltText,
             sp.name AS species, b.name AS background,
             COALESCE(SUM(cc.level), 0) AS level
@@ -113,6 +133,7 @@ export async function listCharacters(port: DatabasePort): Promise<CharacterSumma
       GROUP BY c.id
       ORDER BY c.name, c.uuid`,
   );
+  return withClasses(port, rows);
 }
 
 export async function findCharacterId(
@@ -131,7 +152,7 @@ export async function getCharacterSummary(
   port: DatabasePort,
   uuid: string,
 ): Promise<CharacterSummary | undefined> {
-  return port.get<CharacterSummary>(
+  const row = await port.get<SummaryRow>(
     `SELECT c.uuid, c.name, c.image_src AS imageSrc, c.image_alt_text AS imageAltText,
             sp.name AS species, b.name AS background,
             COALESCE(SUM(cc.level), 0) AS level
@@ -143,6 +164,9 @@ export async function getCharacterSummary(
       GROUP BY c.id`,
     [uuid],
   );
+  if (!row) return undefined;
+  const [summary] = await withClasses(port, [row]);
+  return summary;
 }
 
 export async function deleteCharacter(port: DatabasePort, uuid: string): Promise<boolean> {
@@ -183,6 +207,7 @@ export async function writeCharacterRoot(
     character.identity.bonds,
     character.identity.flaws,
     character.goldCp,
+    ...COIN_KINDS.map((kind) => character.coins?.[kind] ?? 0),
   ];
 
   if (existingId !== undefined) {
@@ -194,6 +219,7 @@ export async function writeCharacterRoot(
               inspiration = ?, short_rest_count = ?, long_rest_count = ?,
               alignment = ?, appearance = ?, backstory = ?, personality_traits = ?,
               ideals = ?, bonds = ?, flaws = ?, gold_cp = ?,
+              coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
         WHERE id = ?`,
       [...values, existingId],
@@ -207,8 +233,9 @@ export async function writeCharacterRoot(
         species_id, variant_id, background_id,
         experience_points, hp_max, hp_current, hp_temp,
         inspiration, short_rest_count, long_rest_count,
-        alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
+        coin_pp, coin_gp, coin_ep, coin_sp, coin_cp)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [character.uuid, ...values],
   );
   const created = await findCharacterId(port, character.uuid);
@@ -478,11 +505,11 @@ async function writeClasses(
   characterId: number,
   resolved: ResolvedCharacter,
 ): Promise<void> {
-  for (const entry of resolved.classes) {
+  for (const [position, entry] of resolved.classes.entries()) {
     await port.run(
-      `INSERT INTO character_class (character_id, class_id, level, subclass_id)
-       VALUES (?, ?, ?, ?)`,
-      [characterId, entry.classId, entry.level, entry.subclassId],
+      `INSERT INTO character_class (character_id, class_id, level, subclass_id, position)
+       VALUES (?, ?, ?, ?, ?)`,
+      [characterId, entry.classId, entry.level, entry.subclassId, position],
     );
   }
 }
@@ -752,6 +779,11 @@ interface CharacterRootRow {
   bonds: string | null;
   flaws: string | null;
   gold_cp: number;
+  coin_pp: number;
+  coin_gp: number;
+  coin_ep: number;
+  coin_sp: number;
+  coin_cp: number;
 }
 
 export async function loadCharacter(
@@ -763,7 +795,8 @@ export async function loadCharacter(
             species_id, variant_id, background_id, experience_points,
             hp_max, hp_current, hp_temp, inspiration,
             short_rest_count, long_rest_count,
-            alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp
+            alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
+            coin_pp, coin_gp, coin_ep, coin_sp, coin_cp
        FROM player_character WHERE uuid = ?`,
     [uuid],
   );
@@ -808,6 +841,7 @@ export async function loadCharacter(
     cantrips: await readCantrips(port, id),
     items: await readItems(port, id),
     goldCp: root.gold_cp,
+    ...readCoins(root),
     startingOptions: await readStartingOptions(port, id),
     purchases: await readPurchases(port, id),
     conditions: await readConditions(port, id),
@@ -946,6 +980,7 @@ async function readFeatureChoices(
     invocation_owner: string | null;
     value_text: string | null;
     ability_bonus: number | null;
+    ability_max: number | null;
   }>(
     `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
             c.choice_key, c.pick_no,
@@ -957,7 +992,7 @@ async function readFeatureChoices(
             ab.code AS ability_code,
             of.slug AS option_feature_slug, ofo.slug AS option_feature_owner,
             inv.slug AS invocation_slug, invo.slug AS invocation_owner,
-            c.value_text, fc.ability_bonus
+            c.value_text, fc.ability_bonus, fc.ability_max
        FROM character_feature_choice c
        JOIN feature f ON f.id = c.feature_id
        LEFT JOIN source fo ON fo.id = f.source_id
@@ -1004,6 +1039,7 @@ async function readFeatureChoices(
     invocation_owner: string | null;
     value_text: string | null;
     ability_bonus: number | null;
+    ability_max: number | null;
   }>(
     `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
             c.choice_key, c.pick_no,
@@ -1015,7 +1051,7 @@ async function readFeatureChoices(
             ab.code AS ability_code,
             of.slug AS option_feature_slug, ofo.slug AS option_feature_owner,
             inv.slug AS invocation_slug, invo.slug AS invocation_owner,
-            c.value_text, fc.ability_bonus
+            c.value_text, fc.ability_bonus, fc.ability_max
        FROM character_feat_choice c
        JOIN feat f ON f.id = c.feat_id
        LEFT JOIN source fo ON fo.id = f.source_id
@@ -1046,6 +1082,7 @@ async function readFeatureChoices(
     pickNo: row.pick_no,
     payload: readChoicePayload(row),
     ...(row.ability_bonus === null ? {} : { bonus: row.ability_bonus }),
+    ...(row.ability_max === null ? {} : { bonusMax: row.ability_max }),
   }));
 }
 
@@ -1137,7 +1174,7 @@ async function readClasses(port: DatabasePort, characterId: number): Promise<Cha
        LEFT JOIN subclass sub ON sub.id = cc.subclass_id
        LEFT JOIN source subo ON subo.id = sub.source_id
       WHERE cc.character_id = ?
-      ORDER BY co.slug, cl.slug`,
+      ORDER BY cc.position, co.slug, cl.slug`,
     [characterId],
   );
   return rows.map((row) => ({
@@ -1560,4 +1597,11 @@ async function readSpellSlotSpends(
     shortRestGeneration: row.short_rest_generation,
     longRestGeneration: row.long_rest_generation,
   }));
+}
+
+/** Nothing for a character whose coins were never counted. */
+function readCoins(root: Record<`coin_${CoinKind}`, number>): { coins?: Coins } {
+  if (COIN_KINDS.every((kind) => root[`coin_${kind}`] === 0)) return {};
+  const coins = Object.fromEntries(COIN_KINDS.map((kind) => [kind, root[`coin_${kind}`]]));
+  return { coins: coins as Coins };
 }

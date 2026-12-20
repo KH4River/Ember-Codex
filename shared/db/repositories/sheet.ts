@@ -1,3 +1,4 @@
+import { COIN_KINDS } from '../../characters/coins';
 import { writeRollPreferences } from './characters';
 import { message, text, type DisplayText } from '../../i18n/messages';
 import type { DatabasePort } from '../DatabasePort';
@@ -166,6 +167,11 @@ interface FeatureOwnerRow {
   free_cast: 'at_will' | 'short_rest' | 'long_rest' | null;
   free_cast_resource_slug: string | null;
   free_cast_resource_owner: string | null;
+  replaces_slug: string | null;
+  replaces_owner: string | null;
+  expands_slug: string | null;
+  expands_owner: string | null;
+  expands_name: string | null;
   metamagic: number;
   class_slug: string | null;
   class_owner: string | null;
@@ -207,6 +213,8 @@ async function readOwnedFeatures(
             sp.slug AS species_slug, spo.slug AS species_owner, sp.name AS species_name,
             v.slug AS variant_slug, vo.slug AS variant_owner, v.name AS variant_name,
             b.slug AS background_slug, bo.slug AS background_owner, b.name AS background_name,
+            rf.slug AS replaces_slug, rfo.slug AS replaces_owner,
+            xf.slug AS expands_slug, xfo.slug AS expands_owner, xf.name AS expands_name,
             EXISTS (
               SELECT 1 FROM feature_choice_option o
                WHERE o.option_feature_id = f.id
@@ -229,7 +237,11 @@ async function readOwnedFeatures(
        LEFT JOIN species_variant v ON v.id = f.variant_id
        LEFT JOIN source vo ON vo.id = v.source_id
        LEFT JOIN background b ON b.id = f.background_id
-       LEFT JOIN source bo ON bo.id = b.source_id`,
+       LEFT JOIN source bo ON bo.id = b.source_id
+       LEFT JOIN feature rf ON rf.id = f.replaces_feature_id
+       LEFT JOIN source rfo ON rfo.id = rf.source_id
+       LEFT JOIN feature xf ON xf.id = f.expands_feature_id
+       LEFT JOIN source xfo ON xfo.id = xf.source_id`,
   );
 
   const classLevels = new Map<Ref, number>();
@@ -245,6 +257,7 @@ async function readOwnedFeatures(
   }
 
   const owned: OwnedFeatures = { levels: new Map(), contents: [] };
+  const replaced = new Set<Ref>();
   for (const row of rows) {
     const ref = reference(row.owner, row.slug);
     if (row.option_child === 1 && !picked.has(ref)) continue;
@@ -272,6 +285,7 @@ async function readOwnedFeatures(
     if (reached === null) continue;
     if (row.level !== null && row.level > reached) continue;
     owned.levels.set(ref, reached);
+    if (row.replaces_slug !== null) replaced.add(reference(row.replaces_owner, row.replaces_slug));
     const owner = featureOwner(row);
     if (owner === null) continue;
     owned.contents.push({
@@ -292,9 +306,36 @@ async function readOwnedFeatures(
             ),
           }),
       ...(row.metamagic === 1 ? { metamagic: true } : {}),
+      ...expansionOf(row),
     });
   }
-  return owned;
+  return withoutReplaced(owned, replaced);
+}
+
+/** A feature a reached subclass feature replaces is not owned: nothing it
+ *  carries (text, pool, action, effect) reaches the sheet. */
+function withoutReplaced(owned: OwnedFeatures, replaced: ReadonlySet<Ref>): OwnedFeatures {
+  const levels = new Map(owned.levels);
+  for (const ref of replaced) levels.delete(ref);
+  const contents = owned.contents
+    .filter((content) => !replaced.has(content.ref))
+    .map((content) => withOwnedExpansion(content, levels));
+  return { levels, contents };
+}
+
+/** A feature names what it expands only once the character has that feature. */
+function withOwnedExpansion(
+  content: SheetFeatureContent,
+  levels: ReadonlyMap<Ref, number>,
+): SheetFeatureContent {
+  if (content.expands === undefined || levels.has(content.expands.ref)) return content;
+  const { expands: _unreached, ...rest } = content;
+  return rest;
+}
+
+function expansionOf(row: FeatureOwnerRow): Pick<SheetFeatureContent, 'expands'> {
+  if (row.expands_slug === null || row.expands_name === null) return {};
+  return { expands: { ref: reference(row.expands_owner, row.expands_slug), name: row.expands_name } };
 }
 
 function featureOwner(row: FeatureOwnerRow): {
@@ -1817,13 +1858,18 @@ async function readSheetTraining(
        LEFT JOIN source o ON o.id = l.source_id`,
   );
 
+  const added = await readAddedClassTraining(port, character);
+  const ownsInFull = (ref: string): boolean => ownsClass(ref) && !added.classes.has(ref);
+
   return {
     armourTypes: unique([
-      ...collectTraining(classArmour, ownsClass),
+      ...collectTraining(classArmour, ownsInFull),
+      ...added.armourTypes,
       ...collectTraining(featureArmour, ownsFeature),
     ]),
     weaponCategories: unique([
-      ...collectTraining(classWeapons, ownsClass),
+      ...collectTraining(classWeapons, ownsInFull),
+      ...added.weaponCategories,
       ...collectTraining(featureWeapons, ownsFeature),
     ]),
     tools: collectChoices(
@@ -1834,6 +1880,45 @@ async function readSheetTraining(
       languageRows,
       character.languages.map((entry) => entry.language),
     ),
+  };
+}
+
+/** The classes after the first that state what multiclassing gives, and the
+ *  training that gives. */
+async function readAddedClassTraining(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<{
+  classes: ReadonlySet<string>;
+  armourTypes: ArmourType[];
+  weaponCategories: WeaponCategory[];
+}> {
+  const taken = new Set(character.classes.slice(1).map((entry) => entry.class));
+  const declared = await port.all<{ ref: string }>(
+    `SELECT COALESCE(o.slug || '/', '') || c.slug AS ref
+       FROM class_multiclass_traits t
+       JOIN class c ON c.id = t.class_id
+       LEFT JOIN source o ON o.id = c.source_id`,
+  );
+  const classes = new Set(declared.map((row) => row.ref).filter((ref) => taken.has(ref)));
+  const armour = await port.all<TrainingRow<ArmourType>>(
+    `SELECT COALESCE(o.slug || '/', '') || c.slug AS ref, t.armour_type AS value
+       FROM class_multiclass_armour_type t
+       JOIN class c ON c.id = t.class_id
+       LEFT JOIN source o ON o.id = c.source_id`,
+  );
+  const weapons = await port.all<TrainingRow<WeaponCategory>>(
+    `SELECT COALESCE(o.slug || '/', '') || c.slug AS ref, wc.code AS value
+       FROM class_multiclass_weapon_category t
+       JOIN class c ON c.id = t.class_id
+       JOIN weapon_category wc ON wc.id = t.category_id
+       LEFT JOIN source o ON o.id = c.source_id`,
+  );
+  const owns = (ref: string): boolean => classes.has(ref);
+  return {
+    classes,
+    armourTypes: collectTraining(armour, owns),
+    weaponCategories: collectTraining(weapons, owns),
   };
 }
 
@@ -1981,6 +2066,8 @@ async function readActions(
     bonus_class_owner: string | null;
     note: string | null;
     text: string | null;
+    skill_slug: string | null;
+    skill_owner: string | null;
   }>(
     `SELECT st.id, st.action_id, st.step_no, st.kind, ab.code AS ability,
             st.proficient, st.bonus, st.label, st.dc,
@@ -1996,8 +2083,10 @@ async function readActions(
             bo.kind AS bonus_kind, bo.amount AS bonus_amount,
             bao.code AS bonus_ability, bc.slug AS bonus_class_slug,
             bco.slug AS bonus_class_owner,
-            st.note, st.text
+            st.note, st.text, sk.slug AS skill_slug, sko.slug AS skill_owner
        FROM ability_action_step st
+       LEFT JOIN skill sk ON sk.id = st.skill_id
+       LEFT JOIN source sko ON sko.id = sk.source_id
        LEFT JOIN ability ab ON ab.id = st.ability_id
        LEFT JOIN ability ama ON ama.id = st.amount_ability_id
        LEFT JOIN class amc ON amc.id = st.amount_class_id
@@ -2216,6 +2305,8 @@ async function readActions(
                 ? null
                 : reference(step.resource_owner, step.resource_slug),
             amount: step.amount,
+            skill:
+              step.skill_slug === null ? null : reference(step.skill_owner, step.skill_slug),
             amountKind: step.amount_kind,
             amountAbility: step.amount_ability,
             amountClass:
@@ -2450,14 +2541,9 @@ async function readRollLog(
   port: DatabasePort,
   characterId: number,
 ): Promise<CharacterRollLogEntry[]> {
-  // Expired rows are session history with no owner left; drop them when the
-  // sheet opens so a long-lived database does not accumulate them.
+  // Expired rows are only hidden here, so opening a sheet writes nothing. The
+  // next save removes them.
   const cutoff = new Date(Date.now() - ROLL_LOG_TTL_MS).toISOString();
-  await port.run(
-    `DELETE FROM character_roll_log
-      WHERE character_id = ? AND julianday(created_at) < julianday(?)`,
-    [characterId, cutoff],
-  );
   const rows = await port.all<{
     id: number;
     createdAt: string;
@@ -2530,7 +2616,8 @@ export async function saveCombatState(
     await port.run(
       `UPDATE player_character
           SET hp_max = ?, hp_current = ?, hp_temp = ?, inspiration = ?,
-              short_rest_count = ?, long_rest_count = ?,
+              short_rest_count = ?, long_rest_count = ?, gold_cp = ?,
+              coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
         WHERE id = ?`,
       [
@@ -2540,6 +2627,8 @@ export async function saveCombatState(
         state.inspiration ? 1 : 0,
         state.rests.short,
         state.rests.long,
+        state.goldCp,
+        ...COIN_KINDS.map((kind) => state.coins?.[kind] ?? 0),
         characterId,
       ],
     );

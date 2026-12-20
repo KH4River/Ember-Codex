@@ -864,7 +864,7 @@ function spellCosts(
   caster: SheetClassContent | undefined,
 ): ActionCost[] {
   if (spell.level === 0) return [];
-  if (spell.granted || spell.ritual) return [];
+  if (spell.granted) return [];
   const pool = caster?.castingProgression === 'pact' ? 'pact' : 'spellcasting';
   const label =
     pool === 'pact'

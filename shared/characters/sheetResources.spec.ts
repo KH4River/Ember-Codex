@@ -16,6 +16,8 @@ import {
   spendSlot,
   spendUse,
   stepAmount,
+  pips,
+  usesText,
 } from './sheetResources';
 
 const resource = (overrides: Partial<SheetResource> = {}): SheetResource => ({
@@ -286,5 +288,27 @@ describe('purity', () => {
   it('reads no ambient randomness or clock', () => {
     const source = readFileSync(new URL('./sheetResources.ts', import.meta.url), 'utf8');
     expect(source).not.toMatch(/Math\.random|Date\.now|new Date/);
+  });
+});
+
+describe('pips', () => {
+  it('marks the spent pips first, and a press reverses its pip', () => {
+    expect(pips(3, 1)).toEqual([
+      { used: true, change: -1 },
+      { used: false, change: 1 },
+      { used: false, change: 1 },
+    ]);
+  });
+
+  it('has a pip per use however far the pool is overspent', () => {
+    expect(pips(2, 9).map((pip) => pip.used)).toEqual([true, true]);
+  });
+
+  it('has no pips without a maximum', () => {
+    expect(pips(0, 1)).toEqual([]);
+  });
+
+  it('says what is left of the maximum', () => {
+    expect(usesText(3, 1)).toBe('2/3');
   });
 });

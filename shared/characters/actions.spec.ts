@@ -737,7 +737,7 @@ describe('derived actions', () => {
     expect(spellCastAt(cantrip, 2)).toBe(cantrip);
   });
 
-  it('spends nothing for a cantrip, a ritual or a granted spell', () => {
+  it('spends a slot for a ritual spell cast normally, none for a cantrip or a grant', () => {
     const derived = deriveActions(
       input({
         classes: [mage()],
@@ -751,7 +751,7 @@ describe('derived actions', () => {
 
     expect(
       derived.filter((entry) => entry.group === 'magic').map((entry) => entry.costs.length),
-    ).toEqual([0, 0, 0]);
+    ).toEqual([0, 1, 0]);
   });
 
   it('casts a spell the character picked for a free-cast feature without a slot', () => {

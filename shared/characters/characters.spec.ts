@@ -131,6 +131,25 @@ describe('saving and loading a character', () => {
     );
   });
 
+  it('keeps the classes in the order they were taken', async () => {
+    const rogueFirst: Character = {
+      ...characterFixture,
+      rules: { ...characterFixture.rules, obeyMulticlassRequirements: false },
+      classes: [
+        { class: 'my-homebrew/rogue', level: 1, subclass: null },
+        { class: 'my-homebrew/fighter', level: 4, subclass: 'my-homebrew/champion' },
+      ],
+      spells: [],
+      cantrips: [],
+      grantedSpells: [],
+      spellSlotSpends: [],
+    };
+
+    await saveCharacter(port, rogueFirst);
+
+    expect((await loadCharacter(port, rogueFirst.uuid))?.classes).toEqual(rogueFirst.classes);
+  });
+
   it('lists a saved character with its species, background and total level', async () => {
     await saveCharacter(port, characterFixture);
 
@@ -143,6 +162,10 @@ describe('saving and loading a character', () => {
         species: 'Elf',
         background: 'Wayfarer',
         level: 5,
+        classes: [
+          { name: 'Fighter', level: 4 },
+          { name: 'Star Priest', level: 1 },
+        ],
       },
     ]);
   });
@@ -174,6 +197,7 @@ describe('saving and loading a character', () => {
     await port.exec(`
       INSERT INTO feat_choice (feat_id, choice_key, kind, choose, ability_bonus)
       VALUES ((SELECT id FROM feat WHERE slug = 'alert'), 'ability', 'ability', 1, 1);
+      UPDATE feat_choice SET ability_max = 30 WHERE choice_key = 'ability';
     `);
     const character: Character = {
       ...characterFixture,
@@ -198,6 +222,7 @@ describe('saving and loading a character', () => {
       choiceKey: 'ability',
       payload: { ability: 'DEX' },
       bonus: 1,
+      bonusMax: 30,
     });
     expect(await countRows('character_feat_choice')).toBe(1);
   });

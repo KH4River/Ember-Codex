@@ -6,11 +6,14 @@ import { renderDisplay, text, translate, type DisplayText } from '../i18n/messag
 import type { ActionCost, ActiveEffect, SheetData } from '../models/Sheet';
 import { action, concentrating, deepFreeze, sheetWith, spell, step } from '../testing/sheet-fixture';
 import {
+  addCondition,
   applyAction,
   applyCost,
   applyEffect,
   endConcentration,
+  endEffect,
   endTurn,
+  removeCondition,
   resetTurns,
   withAppliedCondition,
   withConcentrationDuration,
@@ -174,6 +177,50 @@ describe('withAppliedCondition', () => {
 
   it('changes nothing for a step with no condition', () => {
     expect(withAppliedCondition(rows, null, 4)).toEqual(rows);
+  });
+});
+
+describe('editing status', () => {
+  it('adds a condition once, with no duration', () => {
+    const once = addCondition(deepFreeze(sheetWith()), 'srd/poisoned');
+    const twice = addCondition(deepFreeze(once), 'srd/poisoned');
+    expect(twice.conditions).toEqual([
+      { condition: 'srd/poisoned', remainingRounds: null, severity: 1 },
+    ]);
+  });
+
+  it('removes only the condition named', () => {
+    const sheet = deepFreeze(addCondition(addCondition(sheetWith(), 'srd/poisoned'), 'srd/prone'));
+    expect(removeCondition(sheet, 'srd/poisoned').conditions.map((entry) => entry.condition)).toEqual([
+      'srd/prone',
+    ]);
+  });
+
+  it('ends one effect and logs it', () => {
+    const sheet = deepFreeze(
+      sheetWith({ activeEffects: [effect({ id: 1, name: 'Rage' }), effect({ id: 2, name: 'Haste' })] }),
+    );
+    const next = endEffect(sheet, 1, english, now);
+    expect(next.activeEffects.map((entry) => entry.id)).toEqual([2]);
+    expect(next.rollLog[0].values).toEqual({ name: 'Rage' });
+  });
+
+  it('ends the concentration with a concentration effect', () => {
+    const sheet = deepFreeze(
+      sheetWith({
+        concentration: concentrating('Bless'),
+        activeEffects: [effect({ id: 1, name: 'Bless', concentration: true })],
+      }),
+    );
+    const next = endEffect(sheet, 1, english, now);
+    expect(next.concentration).toBeNull();
+    expect(next.activeEffects).toEqual([]);
+    expect(next.rollLog[0].messageKey).toBe('sheet.log.endedConcentration');
+  });
+
+  it('changes nothing for an effect it does not hold', () => {
+    const sheet = deepFreeze(sheetWith({ activeEffects: [effect({ id: 1 })] }));
+    expect(endEffect(sheet, 9, english, now)).toBe(sheet);
   });
 });
 

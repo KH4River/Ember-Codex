@@ -14,6 +14,7 @@ import type {
   SubclassChoice,
 } from '../models/Character';
 import type { AbilityCode, Ref } from '../models/ContentPack';
+import { classFeaturesKept } from './creationReplacement';
 
 type Translate = (message: MessageRef) => string;
 
@@ -140,7 +141,7 @@ export function buildSpellPlan(
     ),
     maxSpellLevel,
     spellbook: declaresSpellbook([
-      ...(choice.features ?? []),
+      ...classFeaturesKept(choice, subclass ?? null, level),
       ...(subclass?.features ?? []),
     ]),
     slots,

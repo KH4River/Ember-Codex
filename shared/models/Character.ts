@@ -50,7 +50,7 @@ export const ABILITY_CODES = [
   'CHA',
 ] as const satisfies readonly AbilityCode[];
 
-/** What the summary card shows. The image is a URL or path, never a blob. */
+/** What the summary card shows. The image is a URL, a path or a small data URL, never a file's bytes. */
 export interface CharacterBaseData {
   name: string;
   imgSrc: string;
@@ -170,6 +170,8 @@ export interface CharacterFeatureChoice {
   payload: CharacterFeatureChoicePayload;
   /** An `ability` pick's content bonus, read back from the choice. */
   bonus?: number;
+  /** How high that bonus may take the score, when the choice says. */
+  bonusMax?: number;
 }
 
 /** character_tool */
@@ -319,6 +321,10 @@ export interface CharacterRollLogEntry {
   sourceName: string | null;
 }
 
+export type CoinKind = 'pp' | 'gp' | 'ep' | 'sp' | 'cp';
+
+export type Coins = Record<CoinKind, number>;
+
 /** One row of every character table, in the portable reference form. */
 export interface Character {
   uuid: string;
@@ -351,6 +357,8 @@ export interface Character {
   cantrips: CharacterCantrip[];
   items: CharacterItem[];
   goldCp: number;
+  /** How `goldCp` is held. Absent until the player has counted coins. */
+  coins?: Coins;
   startingOptions: Ref[];
   purchases: CharacterPurchase[];
   conditions: CharacterCondition[];
@@ -368,6 +376,8 @@ export interface CharacterSummary {
   species: string;
   background: string;
   level: number;
+  /** Highest level first. */
+  classes: { name: string; level: number }[];
 }
 
 /** class_grant_kind.code. A pack may add a mechanic by seeding the vocabulary;
@@ -430,6 +440,8 @@ export interface SpellChoice extends ContentChoice {
   castingTime: string;
   range: string;
   duration: string;
+  /** The classes whose lists hold the spell, when the list is built from several. */
+  classes?: Ref[];
   /** "V, S, M" in that order; empty when the spell needs no component. */
   components: string;
   description: string | null;
@@ -479,6 +491,7 @@ export interface ItemDetail extends ContentChoice {
   weight: number;
   costCp: number;
   requiresAttunement: boolean;
+  ammunition: boolean;
   /** The pack's prose, or the description a player typed. Null when neither. */
   description: string | null;
   weapon: WeaponChoice | null;
@@ -496,6 +509,9 @@ export interface GrantedSpellChoice {
 export interface FeatureDetail extends ContentChoice {
   description: string;
   level: number | null;
+  /** The class feature this subclass feature takes the place of once its level
+   *  is reached. Absent on any other feature. */
+  replaces?: Ref;
   grantedSpells: GrantedSpellChoice[];
   /** Absent on a detail read before the choice tables existed. */
   choices?: FeatureChoiceDetail[];
@@ -525,6 +541,8 @@ export interface FeatureChoiceDetail {
   options: FeatureChoiceOption[];
   /** A spell choice's list; null means the owning class's. */
   pool?: 'class_spell' | 'spellbook' | 'any_class' | null;
+  /** A spell choice that reads this class's list, whichever pack adds to it. */
+  spellClass?: Ref;
   minSpellLevel?: number | null;
   maxSpellLevel?: number | null;
   /** An `ability` choice's score increase and the cap it respects. */
@@ -541,6 +559,9 @@ export interface SubclassChoice {
   ref: Ref;
   name: string;
   unlockLevel: number;
+  /** The level the subclass is usually taken from, when the pack names one.
+   *  Creation says so below it and never blocks. */
+  recommendedLevel?: number;
   skills: ContentChoice[];
   tools: ContentChoice[];
   /** Spells the subclass's features grant outright, so the class block can
@@ -569,6 +590,15 @@ export interface MulticlassPrereq {
   from: AbilityCode[];
 }
 
+/** The part of a class's proficiencies it grants when it is not the first. */
+export interface MulticlassTraits {
+  tools: ContentChoice[];
+  skillChoice: ProficiencyChoice | null;
+  toolChoice: ProficiencyChoice | null;
+  armourTypes: ArmourType[];
+  weaponCategories: WeaponCategory[];
+}
+
 export interface ClassChoice {
   ref: Ref;
   name: string;
@@ -592,6 +622,7 @@ export interface ClassChoice {
   /** Weapon categories the class is trained with. */
   weaponCategories: WeaponCategory[];
   armourTypes: ArmourType[];
+  multiclass?: MulticlassTraits | null;
   /** Empty means the class has no multiclass requirement. */
   multiclassPrereqs: MulticlassPrereq[];
   /** Null for a class that casts no spells. */
@@ -656,6 +687,8 @@ export interface ContentChoice {
 
 /** A pool plus the number the player must choose from it. */
 export interface ProficiencyChoice {
+  /** Set only where fewer than `choose` picks are accepted. */
+  atLeast?: number;
   choose: number;
   from: ContentChoice[];
 }

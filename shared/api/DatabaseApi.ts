@@ -1,5 +1,14 @@
 import type { Ability } from '../models/Ability';
-import type { Character, CharacterSummary, ClassChoice, ClassOptions, CreationContent, OriginChoices, PremadeChoice, SpeciesDetail } from '../models/Character';
+import type {
+  Character,
+  CharacterSummary,
+  ClassChoice,
+  ClassOptions,
+  CreationContent,
+  OriginChoices,
+  PremadeChoice,
+  SpeciesDetail,
+} from '../models/Character';
 import type { SheetCombatSave, SheetData } from '../models/Sheet';
 import type { Ref } from '../models/ContentPack';
 import type { Locale } from '../i18n/messages';
@@ -80,7 +89,11 @@ export interface DatabaseApi {
   /** Every character and every installed pack as one JSON bundle. */
   exportBundle(): Promise<string>;
   /** Restores a bundle through the same importers the single-item files use. */
-  restoreBundle(contents: string, locale?: Locale): Promise<BundleRestoreResult>;
+  restoreBundle(
+    contents: string,
+    locale?: Locale,
+    onProgress?: ImportProgressHandler,
+  ): Promise<BundleRestoreResult>;
   listOrigins(): Promise<OriginChoices>;
   listClasses(): Promise<ClassChoice[]>;
   listCreationContent(): Promise<CreationContent>;

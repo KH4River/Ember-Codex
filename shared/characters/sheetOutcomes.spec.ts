@@ -105,6 +105,8 @@ describe('d20 steps', () => {
     const out = rollsFor(sheet(), strike, save, 'normal', none, envWith());
     expect(out.entries[0]).toMatchObject({ messageKey: 'sheet.log.save', kind: 'save' });
     expect(out.entries[0].detail).toContain('14');
+    expect(out.entries[0]).toMatchObject({ formula: null, total: null });
+    expect(out.display).toBeNull();
   });
 
   it('logs a check as a check', () => {
@@ -123,13 +125,13 @@ describe('riders', () => {
   const once = sheetEffect({
     name: 'Smite',
     rollModifiers: [
-      rider({ id: 4, scope: 'save', kind: 'flat', amount: 2, limit: 'turn' }),
-      rider({ id: 5, scope: 'save', kind: 'dice', amount: 0, dice: '1d4', damageType: 'srd-5.2.1/fire' }),
+      rider({ id: 4, scope: 'ability_check', kind: 'flat', amount: 2, limit: 'turn' }),
+      rider({ id: 5, scope: 'ability_check', kind: 'dice', amount: 0, dice: '1d4', damageType: 'srd-5.2.1/fire' }),
     ],
   });
 
   it('adds a flat rider and a dice rider to the total and names both', () => {
-    const save = step({ kind: 'save', ability: 'DEX' });
+    const save = step({ kind: 'check', ability: 'DEX' });
     const out = rollsFor(sheet({ effects: [once] }), strike, save, 'normal', none, envWith());
     const plain = rollsFor(sheet(), strike, save, 'normal', none, envWith());
     expect(out.entries[0].total).toBe((plain.entries[0].total ?? 0) + 2 + 3);
@@ -137,7 +139,7 @@ describe('riders', () => {
   });
 
   it('hands back the spent set only after the roll, and leaves the input alone', () => {
-    const save = step({ kind: 'save', ability: 'DEX' });
+    const save = step({ kind: 'check', ability: 'DEX' });
     const out = rollsFor(sheet({ effects: [once] }), strike, save, 'normal', none, envWith());
     expect([...out.spent.turn]).toEqual([4]);
     expect(none.turn.size).toBe(0);
@@ -454,5 +456,33 @@ describe('purity', () => {
   it('reads no ambient randomness or clock', () => {
     const source = readFileSync(new URL('./sheetOutcomes.ts', import.meta.url), 'utf8');
     expect(source).not.toMatch(/Math\.random|Date\.now|new Date/);
+  });
+});
+
+describe('the bonus a check row rolls', () => {
+  const athletics = { skill: 'test/athletics', proficient: true, expertise: false };
+  const trainedIn = (expertise: boolean) => ({
+    ...sheet().character,
+    skills: [{ ...athletics, expertise }],
+  });
+  const total = (overrides: Partial<SheetData>, skill: string | null): number => {
+    const check = step({ kind: 'check', ability: 'STR', skill });
+    return rollsFor(sheet(overrides), strike, check, 'normal', none, envWith()).entries[0].total!;
+  };
+
+  it('takes no proficiency from the saving throw of its ability', () => {
+    const trained = sheet().character;
+    const character = {
+      ...trained,
+      abilities: [{ ability: 'STR' as const, base: 10, proficient: true }],
+    };
+
+    expect(total({ character }, null)).toBe(11);
+  });
+
+  it('adds proficiency from the skill it names, and twice with expertise', () => {
+    expect(total({ character: trainedIn(false) }, 'test/athletics')).toBe(14);
+    expect(total({ character: trainedIn(true) }, 'test/athletics')).toBe(17);
+    expect(total({ character: trainedIn(false) }, null)).toBe(11);
   });
 });

@@ -11,7 +11,7 @@
 
 .options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
 }
 
@@ -20,14 +20,19 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem 1.15rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-raised);
+  min-height: 16rem;
+  padding: 1.5rem;
+}
+
+.option .material-symbols-outlined {
+  display: block;
+  margin-block-end: 0.75rem;
+  color: var(--mat-sys-primary);
+  font-size: 2rem;
 }
 
 .option h3 {
-  font: var(--mat-sys-title-small);
+  font: var(--mat-sys-title-large);
   margin-block-end: 0.35rem;
 }
 

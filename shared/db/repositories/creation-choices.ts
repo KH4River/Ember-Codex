@@ -20,6 +20,7 @@ import type {
   PreparedCount,
   PremadeChoice,
   ProficiencyChoice,
+  MulticlassTraits,
   ProficiencyPlan,
   SpeciesChoice,
   SpeciesDetail,
@@ -197,11 +198,12 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
     OwnedRow & {
       class_id: number;
       unlock_level: number;
+      recommended_level: number | null;
       spellcasting_ability: AbilityCode | null;
       casting_progression: CastingProgression;
     }
   >(
-    `SELECT s.id, s.slug, s.name, s.class_id, s.unlock_level,
+    `SELECT s.id, s.slug, s.name, s.class_id, s.unlock_level, s.recommended_level,
             a.code AS spellcasting_ability, s.casting_progression, o.slug AS owner
        FROM subclass s
        LEFT JOIN ability a ON a.id = s.spellcasting_ability_id
@@ -278,6 +280,7 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
   const progression = await readClassProgression(port);
   const subclassProgression = await readSubclassProgression(port);
   const featureRead = await readFeatures(port);
+  const multiclassTraits = await readMulticlassTraits(port);
 
   return classRows.map((row) => {
     const subclasses: SubclassChoice[] = [];
@@ -287,6 +290,7 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
         ref: reference(subclass.owner, subclass.slug),
         name: subclass.name,
         unlockLevel: subclass.unlock_level,
+        recommendedLevel: subclass.recommended_level ?? undefined,
         skills: subclassSkills
           .filter((entry) => entry.owner_id === subclass.id)
           .map(contentChoice),
@@ -338,6 +342,7 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
       multiclassPrereqs: [
         ...(progression.multiclassPrereqs.get(row.id)?.values() ?? []),
       ],
+      multiclass: multiclassTraits.get(row.id) ?? null,
       spellcastingAbility: row.spellcasting_ability,
       castingProgression: row.casting_progression,
       features: featuresFor(featureRead.features, 'class', row.id),
@@ -498,6 +503,109 @@ async function readClassProgression(port: DatabasePort): Promise<ClassProgressio
   return progression;
 }
 
+async function readMulticlassTraits(
+  port: DatabasePort,
+): Promise<Map<number, MulticlassTraits>> {
+  const declared = await port.all<{ class_id: number }>(
+    'SELECT class_id FROM class_multiclass_traits',
+  );
+  const traits = new Map<number, MulticlassTraits>();
+  for (const row of declared) {
+    traits.set(row.class_id, {
+      tools: [],
+      skillChoice: null,
+      toolChoice: null,
+      armourTypes: [],
+      weaponCategories: [],
+    });
+  }
+  await readMulticlassTools(port, traits);
+  await readMulticlassChoices(port, traits);
+  await readMulticlassTraining(port, traits);
+  return traits;
+}
+
+async function readMulticlassTools(
+  port: DatabasePort,
+  traits: ReadonlyMap<number, MulticlassTraits>,
+): Promise<void> {
+  const rows = await port.all<{
+    class_id: number;
+    slug: string;
+    name: string;
+    owner: string | null;
+  }>(
+    `SELECT c.class_id, t.slug, t.name, o.slug AS owner
+       FROM class_multiclass_tool c
+       JOIN tool t ON t.id = c.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      ORDER BY o.slug, t.slug`,
+  );
+  for (const row of rows) {
+    traits.get(row.class_id)?.tools.push({ ref: reference(row.owner, row.slug), name: row.name });
+  }
+}
+
+async function readMulticlassChoices(
+  port: DatabasePort,
+  traits: ReadonlyMap<number, MulticlassTraits>,
+): Promise<void> {
+  const skills = await port.all<ClassChoiceRows & { slug: string; owner: string | null }>(
+    `SELECT c.class_id AS classId, r.choose, t.slug, t.name, o.slug AS owner
+       FROM class_multiclass_skill_choice c
+       JOIN class_multiclass_skill_choice_rule r ON r.class_id = c.class_id
+       JOIN skill t ON t.id = c.skill_id
+       LEFT JOIN source o ON o.id = t.source_id
+      ORDER BY o.slug, t.slug`,
+  );
+  const tools = await port.all<ClassChoiceRows & { slug: string; owner: string | null }>(
+    `SELECT c.class_id AS classId, r.choose, t.slug, t.name, o.slug AS owner
+       FROM class_multiclass_tool_choice c
+       JOIN class_multiclass_tool_choice_rule r ON r.class_id = c.class_id
+       JOIN tool t ON t.id = c.tool_id
+       LEFT JOIN source o ON o.id = t.source_id
+      ORDER BY o.slug, t.slug`,
+  );
+  for (const [classId, entry] of traits) {
+    entry.skillChoice = multiclassChoice(skills, classId);
+    entry.toolChoice = multiclassChoice(tools, classId);
+  }
+}
+
+function multiclassChoice(
+  rows: readonly (ClassChoiceRows & { slug: string; owner: string | null })[],
+  classId: number,
+): ProficiencyChoice | null {
+  const own = rows.filter((row) => row.classId === classId);
+  const first = own[0];
+  if (first === undefined) return null;
+  return {
+    choose: first.choose,
+    from: own.map((row) => ({ ref: reference(row.owner, row.slug), name: row.name })),
+  };
+}
+
+async function readMulticlassTraining(
+  port: DatabasePort,
+  traits: ReadonlyMap<number, MulticlassTraits>,
+): Promise<void> {
+  const armour = await port.all<{ class_id: number; armour_type: ArmourType }>(
+    'SELECT class_id, armour_type FROM class_multiclass_armour_type ORDER BY armour_type',
+  );
+  for (const row of armour) {
+    traits.get(row.class_id)?.armourTypes.push(row.armour_type);
+  }
+  const weapons = await port.all<{ class_id: number; code: WeaponCategory }>(
+    `SELECT c.class_id, wc.code
+       FROM class_multiclass_weapon_category c
+       JOIN weapon_category wc ON wc.id = c.category_id
+      ORDER BY wc.code`,
+  );
+  for (const row of weapons) {
+    traits.get(row.class_id)?.weaponCategories.push(row.code);
+  }
+}
+
 async function readSubclassProgression(
   port: DatabasePort,
 ): Promise<SubclassProgression> {
@@ -623,6 +731,7 @@ interface FeatureRow {
   classId: number | null;
   subclassId: number | null;
   parentId: number | null;
+  replaces: Ref | null;
   grantedSpells: GrantedSpellChoice[];
   choices: FeatureChoiceDetail[];
   armourTypes: ArmourType[];
@@ -636,8 +745,11 @@ interface FeatureRead {
 }
 
 function featureDetail(row: FeatureRow): FeatureDetail {
+  let replaces: Ref | undefined;
+  if (row.replaces !== null) replaces = row.replaces;
   return {
     ref: row.ref,
+    replaces,
     name: row.name,
     description: row.description,
     level: row.level,
@@ -657,6 +769,11 @@ function languagesOf(
   return dedupeChoices(rows.flatMap((row) => languages.get(row.id) ?? []));
 }
 
+function replacedRef(owner: string | null, slug: string | null): Ref | null {
+  if (slug === null) return null;
+  return reference(owner, slug);
+}
+
 async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
   const rows = await port.all<
     OwnedRow & {
@@ -668,12 +785,17 @@ async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
       class_id: number | null;
       subclass_id: number | null;
       parent_feature_id: number | null;
+      replaces_slug: string | null;
+      replaces_owner: string | null;
     }
   >(
     `SELECT f.id, f.slug, f.name, f.description, f.level, f.species_id,
             f.variant_id, f.background_id, f.class_id, f.subclass_id,
-            f.parent_feature_id, o.slug AS owner
+            f.parent_feature_id, o.slug AS owner,
+            rf.slug AS replaces_slug, rfo.slug AS replaces_owner
        FROM feature f LEFT JOIN source o ON o.id = f.source_id
+       LEFT JOIN feature rf ON rf.id = f.replaces_feature_id
+       LEFT JOIN source rfo ON rfo.id = rf.source_id
       ORDER BY o.slug, f.slug`,
   );
   const [grantedSpells, languages, choices, armourTypes, weaponCategories] =
@@ -697,6 +819,7 @@ async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
     classId: row.class_id,
     subclassId: row.subclass_id,
     parentId: row.parent_feature_id,
+    replaces: replacedRef(row.replaces_owner, row.replaces_slug),
     grantedSpells: grantedSpells.get(row.id) ?? [],
     choices: choices.get(row.id) ?? [],
     armourTypes: armourTypes.get(row.id) ?? [],
@@ -744,6 +867,14 @@ async function readFeatureChoices(
   return readChoices(port, FEATURE_CHOICE_TABLES);
 }
 
+function spellClassOf(choice: {
+  class_slug: string | null;
+  class_owner: string | null;
+}): Pick<FeatureChoiceDetail, 'spellClass'> {
+  if (choice.class_slug === null) return {};
+  return { spellClass: reference(choice.class_owner, choice.class_slug) };
+}
+
 async function readFeatChoices(
   port: DatabasePort,
 ): Promise<Map<number, FeatureChoiceDetail[]>> {
@@ -768,12 +899,17 @@ async function readChoices(
     ability_max: number | null;
     count_basis: 'level' | 'proficiency';
     ritual_only: number;
+    class_slug: string | null;
+    class_owner: string | null;
   }>(
-    `SELECT id, ${tables.owner} AS owner_id, choice_key AS key, kind, choose,
-            pool_kind AS pool, pool_any_class, min_spell_level, max_spell_level,
-            ability_bonus, ability_max, count_basis, ritual_only
-       FROM ${tables.choice}
-      ORDER BY choice_key`,
+    `SELECT ch.id, ch.${tables.owner} AS owner_id, ch.choice_key AS key, ch.kind, ch.choose,
+            ch.pool_kind AS pool, ch.pool_any_class, ch.min_spell_level, ch.max_spell_level,
+            ch.ability_bonus, ch.ability_max, ch.count_basis, ch.ritual_only,
+            c.slug AS class_slug, co.slug AS class_owner
+       FROM ${tables.choice} ch
+       LEFT JOIN class c ON c.id = ch.spell_class_id
+       LEFT JOIN source co ON co.id = c.source_id
+      ORDER BY ch.choice_key`,
   );
   const counts = await port.all<{ choice_id: number; level: number; count: number }>(
     `SELECT choice_id, level, count FROM ${tables.count} ORDER BY level`,
@@ -791,6 +927,7 @@ async function readChoices(
         .map((entry) => ({ level: entry.level, count: entry.count })),
       options: options.get(choice.id) ?? [],
       pool: choice.pool_any_class === 1 ? 'any_class' : choice.pool,
+      ...spellClassOf(choice),
       minSpellLevel: choice.min_spell_level,
       maxSpellLevel: choice.max_spell_level,
       abilityBonus: choice.ability_bonus,
@@ -809,14 +946,19 @@ async function readChoiceOptions(
   const rows = await port.all<{
     choice_id: number;
     skill_slug: string | null;
+    skill_name: string | null;
     skill_owner: string | null;
     tool_slug: string | null;
+    tool_name: string | null;
     tool_owner: string | null;
     language_slug: string | null;
+    language_name: string | null;
     language_owner: string | null;
     feat_slug: string | null;
+    feat_name: string | null;
     feat_owner: string | null;
     spell_slug: string | null;
+    spell_name: string | null;
     spell_owner: string | null;
     ability_code: AbilityCode | null;
     option_feature_slug: string | null;
@@ -834,11 +976,11 @@ async function readChoiceOptions(
     option_text: string | null;
   }>(
     `SELECT o.choice_id,
-            s.slug AS skill_slug, so.slug AS skill_owner,
-            t.slug AS tool_slug, too.slug AS tool_owner,
-            l.slug AS language_slug, lo.slug AS language_owner,
-            ft.slug AS feat_slug, fto.slug AS feat_owner,
-            sp.slug AS spell_slug, spo.slug AS spell_owner,
+            s.slug AS skill_slug, s.name AS skill_name, so.slug AS skill_owner,
+            t.slug AS tool_slug, t.name AS tool_name, too.slug AS tool_owner,
+            l.slug AS language_slug, l.name AS language_name, lo.slug AS language_owner,
+            ft.slug AS feat_slug, ft.name AS feat_name, fto.slug AS feat_owner,
+            sp.slug AS spell_slug, sp.name AS spell_name, spo.slug AS spell_owner,
             ab.code AS ability_code,
             of.slug AS option_feature_slug, of.name AS option_feature_name,
             ofo.slug AS option_feature_owner, of.description AS option_feature_description,
@@ -877,14 +1019,19 @@ async function readChoiceOptions(
 
 function choiceOption(row: {
   skill_slug: string | null;
+  skill_name: string | null;
   skill_owner: string | null;
   tool_slug: string | null;
+  tool_name: string | null;
   tool_owner: string | null;
   language_slug: string | null;
+  language_name: string | null;
   language_owner: string | null;
   feat_slug: string | null;
+  feat_name: string | null;
   feat_owner: string | null;
   spell_slug: string | null;
+  spell_name: string | null;
   spell_owner: string | null;
   ability_code: AbilityCode | null;
   option_feature_slug: string | null;
@@ -905,7 +1052,7 @@ function choiceOption(row: {
     return {
       kind: 'skill',
       ref: reference(row.skill_owner, row.skill_slug),
-      name: row.skill_slug,
+      name: row.skill_name ?? row.skill_slug,
       description: null,
       text: null,
     };
@@ -914,7 +1061,7 @@ function choiceOption(row: {
     return {
       kind: 'tool',
       ref: reference(row.tool_owner, row.tool_slug),
-      name: row.tool_slug,
+      name: row.tool_name ?? row.tool_slug,
       description: null,
       text: null,
     };
@@ -923,7 +1070,7 @@ function choiceOption(row: {
     return {
       kind: 'language',
       ref: reference(row.language_owner, row.language_slug),
-      name: row.language_slug,
+      name: row.language_name ?? row.language_slug,
       description: null,
       text: null,
     };
@@ -932,7 +1079,7 @@ function choiceOption(row: {
     return {
       kind: 'origin_feat',
       ref: reference(row.feat_owner, row.feat_slug),
-      name: row.feat_slug,
+      name: row.feat_name ?? row.feat_slug,
       description: null,
       text: null,
     };
@@ -941,7 +1088,7 @@ function choiceOption(row: {
     return {
       kind: 'spell',
       ref: reference(row.spell_owner, row.spell_slug),
-      name: row.spell_slug,
+      name: row.spell_name ?? row.spell_slug,
       description: null,
       text: null,
     };
@@ -1149,6 +1296,7 @@ interface ItemRow extends OwnedRow {
   baseAc: number | null;
   maxDexBonus: number | null;
   stealthDisadvantage: number | null;
+  ammunition: number;
 }
 
 async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
@@ -1158,10 +1306,12 @@ async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
             o.slug AS owner,
             a.armour_type AS armourType, a.base_ac AS baseAc,
             a.max_dex_bonus AS maxDexBonus,
-            a.stealth_disadvantage AS stealthDisadvantage
+            a.stealth_disadvantage AS stealthDisadvantage,
+            am.item_id IS NOT NULL AS ammunition
        FROM item i
        LEFT JOIN source o ON o.id = i.source_id
        LEFT JOIN armour a ON a.item_id = i.id
+       LEFT JOIN ammunition am ON am.item_id = i.id
       ORDER BY i.name COLLATE NOCASE, o.slug, i.slug`,
   );
   const weapons = await readWeapons(port);
@@ -1172,6 +1322,7 @@ async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
     weight: row.weight,
     costCp: row.costCp,
     requiresAttunement: row.requiresAttunement === 1,
+    ammunition: row.ammunition === 1,
     description: row.description,
     weapon: weapons.get(row.id) ?? null,
     armour: armourChoice(row),

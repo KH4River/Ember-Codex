@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 
+import { EN } from '../i18n/en';
+import { translate } from '../i18n/messages';
 import { seededRandom } from './combat';
 import {
   d20Dice,
@@ -9,6 +11,7 @@ import {
   randomFace,
   tumbles,
   type RollLine,
+  spokenPair,
 } from './sheetDice';
 
 const line: RollLine = {
@@ -94,5 +97,15 @@ describe('sheetDice.ts', () => {
   it('holds no ambient randomness', () => {
     const source = readFileSync(new URL('./sheetDice.ts', import.meta.url), 'utf8');
     expect(source).not.toContain('Math.random');
+  });
+});
+
+describe('spokenPair', () => {
+  it('says which face counted', () => {
+    const dice = [
+      { sides: 20, value: 4, counted: false },
+      { sides: 20, value: 15, counted: true },
+    ];
+    expect(spokenPair(dice, (message) => translate(EN, message))).toBe('kept 15, other 4');
   });
 });

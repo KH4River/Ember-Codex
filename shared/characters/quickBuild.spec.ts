@@ -6,11 +6,13 @@ import type {
   ItemDetail,
   WeaponChoice,
 } from '../models/Character';
+import { EN } from '../i18n/en';
+import { translate, type MessageRef } from '../i18n/messages';
 
 import { abilityScoreProblems } from './abilityScores';
 import { buildGrantPlan, grantPlanProblems } from './grants';
 import { buildProficiencyPlanFor, proficiencyProblems } from './proficiencies';
-import { quickBuildCharacter } from './quickBuild';
+import { canQuickBuild, quickBuildCharacter, quickBuildNeeds } from './quickBuild';
 
 const longsword: WeaponChoice = {
   ref: 'pack/longsword',
@@ -38,6 +40,7 @@ const chainShirt: ItemDetail = {
   weight: 20,
   costCp: 5000,
   requiresAttunement: false,
+  ammunition: false,
   description: null,
   weapon: null,
   armour: {
@@ -361,6 +364,39 @@ describe('Quick Build', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('leaves choices a later level opens unanswered', () => {
+    const tactic = (ref: string, level: number) => ({
+      ref,
+      name: ref,
+      description: '',
+      level,
+      grantedSpells: [],
+      choices: [{ key: 'k', kind: 'language', choose: 1, counts: [], options: [] }],
+    });
+    const later: ClassChoice = {
+      ...fighter,
+      features: [tactic('pack/first', 1), tactic('pack/eighteenth', 18)],
+    };
+
+    const result = quickBuildCharacter(
+      {
+        uuid: '8b1f0000-0000-4000-8000-000000000006',
+        name: 'Thia',
+        classRef: 'pack/fighter',
+        speciesRef: 'pack/human',
+      },
+      {
+        classes: [later],
+        content: { ...content, languages: [{ ref: 'pack/elvish', name: 'Elvish' }] },
+        options,
+      },
+    );
+
+    expect(result!.character.featureChoices.map((choice) => choice.feature)).toEqual([
+      'pack/first',
+    ]);
+  });
+
   it('returns nothing for a class the sources do not contain', () => {
     expect(
       quickBuildCharacter(
@@ -373,5 +409,16 @@ describe('Quick Build', () => {
         { classes: [fighter], content, options },
       ),
     ).toBeNull();
+  });
+});
+
+describe('quickBuildNeeds', () => {
+  const t = (message: MessageRef): string => translate(EN, message);
+
+  it('asks for name, class and species', () => {
+    const nothing = { classRef: '', speciesRef: '' };
+    expect(quickBuildNeeds('  ', nothing, t)).toHaveLength(3);
+    expect(canQuickBuild('  ', nothing)).toBe(false);
+    expect(canQuickBuild('Ada', { classRef: 'c', speciesRef: 's' })).toBe(true);
   });
 });
