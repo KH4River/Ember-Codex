@@ -867,6 +867,61 @@ describe('pack validation', () => {
       expect(await problemsFoundIn(file)).toEqual([]);
     });
 
+    describe('a feature added to a subclass another pack declares', () => {
+      const installHero = async () => {
+        await port.run(
+          `INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'ranger', 'Ranger', 10, 'half')`,
+          [srdPackId],
+        );
+        await port.run(
+          `INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'rogue', 'Rogue', 8, 'none')`,
+          [srdPackId],
+        );
+        await port.run(
+          `INSERT INTO feature (source_id, slug, name, description, level, class_id)
+           VALUES (?, 'roving', 'Roving', 'x', 6, (SELECT id FROM class WHERE slug = 'ranger'))`,
+          [srdPackId],
+        );
+        await port.run(
+          `INSERT INTO feature (source_id, slug, name, description, level, class_id)
+           VALUES (?, 'cunning-action', 'Cunning Action', 'x', 2, (SELECT id FROM class WHERE slug = 'rogue'))`,
+          [srdPackId],
+        );
+        await port.run(
+          `INSERT INTO subclass (source_id, slug, name, class_id, unlock_level)
+           VALUES (?, 'beast-master', 'Beast Master', (SELECT id FROM class WHERE slug = 'ranger'), 3)`,
+          [srdPackId],
+        );
+      };
+      const extending = (subclass: string, features: ReturnType<typeof aFeature>[]) => ({
+        ...aPackFile(),
+        subclassFeatures: [{ subclass, features }],
+      });
+
+      it('accepts a replacement of a feature of the subclass class gained no earlier', async () => {
+        await installHero();
+        const file = extending('srd-5.2.1/beast-master', [aFeature('pet-specialization', 6, 'srd-5.2.1/roving')]);
+
+        expect(await problemsFoundIn(file)).toEqual([]);
+      });
+
+      it('refuses a subclass nobody declares', async () => {
+        const problems = await problemsFoundIn(extending('srd-5.2.1/no-such', [aFeature('pet-specialization', 6)]));
+
+        expect(problems).toHaveLength(1);
+        expect(problems[0]).toContain('no-such');
+      });
+
+      it('refuses a replacement of a feature of another class', async () => {
+        await installHero();
+        const file = extending('srd-5.2.1/beast-master', [aFeature('pet-specialization', 6, 'srd-5.2.1/cunning-action')]);
+
+        expect(await problemsFoundIn(file)).toEqual([
+          'subclassFeatures[0].features[0] "pet-specialization": "srd-5.2.1/cunning-action" is not a feature of the class srd-5.2.1/ranger',
+        ]);
+      });
+    });
+
     it('refuses a feature of another pack that belongs to a different class', async () => {
       await port.run(
         `INSERT INTO class (source_id, slug, name, hit_die, casting_progression) VALUES (?, 'paladin', 'Paladin', 10, 'half')`,

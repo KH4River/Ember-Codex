@@ -127,6 +127,8 @@ export interface PackFile {
   /** Subclasses for a class another pack already declares. The class ref may be
    *  this pack's own key or `other-pack/class`. */
   subclasses?: PackSubclassEntry[];
+  /** Features this pack adds to a subclass another pack already declares. */
+  subclassFeatures?: PackSubclassFeatures[];
   feats?: PackFeat[];
   spells?: PackSpell[];
   effects?: PackEffect[];
@@ -391,6 +393,14 @@ export interface PackSubclass {
 /** A subclass for a class this pack does not declare; `class` is a ref. */
 export interface PackSubclassEntry extends PackSubclass {
   class: Ref;
+}
+
+/** Features this pack gives to a subclass it does not declare; `subclass` is a
+ *  ref to an installed subclass. They may replace or expand a feature of that
+ *  subclass's own class, as a feature the subclass declares itself may. */
+export interface PackSubclassFeatures {
+  subclass: Ref;
+  features: PackFeature[];
 }
 
 // ---- Features ----

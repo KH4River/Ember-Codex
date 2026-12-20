@@ -70,6 +70,7 @@ const TOP_LEVEL_KEYS = [
   'backgrounds',
   'classes',
   'subclasses',
+  'subclassFeatures',
   'feats',
   'spells',
   'effects',
@@ -301,6 +302,15 @@ function collectEveryReference(file: PackFile): readonly ReferenceSite[] {
       `subclasses[${index}].class`,
     );
     collectSubclass(references, subclass, `subclasses[${index}]`);
+  }
+  for (const [index, extension] of (file.subclassFeatures ?? []).entries()) {
+    references.addPackReference(
+      'subclass',
+      extension.subclass,
+      { table: 'subclass', key: extension.subclass },
+      `subclassFeatures[${index}].subclass`,
+    );
+    collectFeatures(references, extension.features, `subclassFeatures[${index}].features`);
   }
   for (const [index, feat] of (file.feats ?? []).entries()) {
     collectFeat(references, feat, index);
@@ -1133,6 +1143,9 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
   for (const subclass of file.subclasses ?? []) {
     add('subclass', subclass.key);
     addFeatures(subclass.features);
+  }
+  for (const extension of file.subclassFeatures ?? []) {
+    addFeatures(extension.features);
   }
   for (const entry of file.feats ?? []) {
     add('feat', entry.key);

@@ -919,6 +919,9 @@ function collectFeatures(file: PackFile): FeatureEntry[] {
   for (const subclass of file.subclasses ?? []) {
     add(subclass.features, 'subclass_id', subclass.key);
   }
+  for (const extension of file.subclassFeatures ?? []) {
+    add(extension.features, 'subclass_id', extension.subclass);
+  }
   return entries;
 }
 
@@ -991,6 +994,20 @@ async function upsertFeature(
   );
 }
 
+/** A subclass another pack declares gets this pack's features: its id is
+ *  known by the ref the pack names it with. */
+async function findExtendedSubclasses(
+  port: ImportSession,
+  file: PackFile,
+  sourceId: number,
+  ids: PackIds,
+): Promise<void> {
+  for (const extension of file.subclassFeatures ?? []) {
+    const id = await requiredReference(port, 'subclass', extension.subclass, sourceId);
+    ids.subclasses.set(extension.subclass, id);
+  }
+}
+
 async function writeContent(
   port: ImportSession,
   file: PackFile,
@@ -1010,6 +1027,9 @@ async function writeContent(
   );
   await progress.step(t({ key: 'pack.progress.classes' }), () =>
     writeClasses(port, file, sourceId, ids),
+  );
+  await progress.step(t({ key: 'pack.progress.classes' }), () =>
+    findExtendedSubclasses(port, file, sourceId, ids),
   );
   await progress.step(t({ key: 'pack.progress.feats' }), () =>
     writeFeats(port, file, sourceId, ids),

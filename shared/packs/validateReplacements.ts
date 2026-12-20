@@ -67,6 +67,12 @@ export async function replacementProblems(
     const atPath = `subclasses[${index}]`;
     problems.push(...(await subclassProblems(port, file, subclass, owner, atPath, declared, t)));
   }
+  for (const [index, extension] of (file.subclassFeatures ?? []).entries()) {
+    const owner = await ownerOfInstalledSubclass(port, extension.subclass);
+    const atPath = `subclassFeatures[${index}]`;
+    const links = { features: extension.features };
+    problems.push(...(await subclassProblems(port, file, links, owner, atPath, declared, t)));
+  }
   return problems;
 }
 
@@ -113,6 +119,9 @@ function featuresThatMayNotReplace(file: PackFile, t: Translate): string[] {
   for (const [index, subclass] of (file.subclasses ?? []).entries()) {
     check(subclass.features, `subclasses[${index}].features`, true);
   }
+  for (const [index, extension] of (file.subclassFeatures ?? []).entries()) {
+    check(extension.features, `subclassFeatures[${index}].features`, true);
+  }
   for (const [index, species] of (file.species ?? []).entries()) {
     check(species.features, `species[${index}].features`, false);
     for (const [variantIndex, variant] of (species.variants ?? []).entries()) {
@@ -142,10 +151,36 @@ async function ownerOfDetached(
   return { where: 'database', id: null, name: classRef };
 }
 
+/** The class of an installed subclass another pack declares. */
+async function ownerOfInstalledSubclass(
+  port: DatabasePort,
+  subclassRef: string,
+): Promise<SubclassClass> {
+  const found = await resolveReference(port, 'subclass', subclassRef, null);
+  if (!found.found) return { where: 'database', id: null, name: subclassRef };
+  const row = await port.get<{ class_id: number; source_slug: string; class_slug: string }>(
+    `SELECT c.id AS class_id, cs.slug AS source_slug, c.slug AS class_slug
+       FROM subclass s
+       JOIN class c ON c.id = s.class_id
+       JOIN source cs ON cs.id = c.source_id
+      WHERE s.id = ?`,
+    [found.id],
+  );
+  return {
+    where: 'database',
+    id: row!.class_id,
+    name: `${row!.source_slug}/${row!.class_slug}`,
+  };
+}
+
+/** What the replacement rules read of a subclass: the features it declares and,
+ *  for a subclass this pack declares, the level it is recommended at. */
+type SubclassLinks = Pick<PackSubclass, 'features' | 'recommendedLevel'>;
+
 async function subclassProblems(
   port: DatabasePort,
   file: PackFile,
-  subclass: PackSubclass,
+  subclass: SubclassLinks,
   owner: SubclassClass,
   atPath: string,
   declared: ReadonlyMap<string, DeclaredClassFeature>,

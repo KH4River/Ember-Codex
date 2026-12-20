@@ -2,6 +2,7 @@ import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
 import { exportPack } from './exportPack';
+import { removePack } from './removePack';
 import { importPack, PackImportError } from './importPack';
 import { PackValidationError } from './validatePack';
 import { SRD_SQL, packFixture } from '../testing/pack-fixture';
@@ -1263,6 +1264,96 @@ describe('importing a pack', () => {
       expect((await featureRow('heroic-stand'))!.replaces_feature_id).toBe(replaced!.id);
       const exported = JSON.parse(await exportPack(port, 'hero-pack'));
       expect(exported.subclasses[0].features[0].replaces).toBe('base-pack/second-wind');
+    });
+  });
+
+  describe('features added to a subclass another pack declares', () => {
+    const base = (): PackFile => ({
+      ...anEnvelope('base-pack'),
+      classes: [
+        {
+          key: 'ranger',
+          name: 'Ranger',
+          hitDie: 10,
+          spellcastingAbility: null,
+          castingProgression: 'none',
+          weaponCategories: [],
+          slotRecovery: null,
+          features: [{ key: 'roving', name: 'Roving', description: 'Move.', level: 6 }],
+          subclasses: [{ key: 'beast-master', name: 'Beast Master', unlockLevel: 3 }],
+        },
+      ],
+    });
+    const extension = (): PackFile => ({
+      ...anEnvelope('hero-pack'),
+      subclassFeatures: [
+        {
+          subclass: 'base-pack/beast-master',
+          features: [
+            {
+              key: 'pet-specialization',
+              name: 'Pet Specialization',
+              description: 'Pet.',
+              level: 6,
+              replaces: 'base-pack/roving',
+            },
+          ],
+        },
+      ],
+    });
+    const petRow = () =>
+      port.get<{ subclass_id: number | null; replaces_feature_id: number | null; source_slug: string }>(
+        `SELECT f.subclass_id, f.replaces_feature_id, s.slug AS source_slug
+           FROM feature f JOIN source s ON s.id = f.source_id WHERE f.slug = 'pet-specialization'`,
+      );
+
+    it('attaches the feature to the subclass and keeps its replacement', async () => {
+      await importPack(port, base());
+
+      await importPack(port, extension());
+
+      const subclass = await port.get<{ id: number }>("SELECT id FROM subclass WHERE slug = 'beast-master'");
+      const roving = await port.get<{ id: number }>("SELECT id FROM feature WHERE slug = 'roving'");
+      expect(await petRow()).toEqual({
+        subclass_id: subclass!.id,
+        replaces_feature_id: roving!.id,
+        source_slug: 'hero-pack',
+      });
+    });
+
+    it('exports the feature under subclassFeatures, not under the subclass of the other pack', async () => {
+      await importPack(port, base());
+      await importPack(port, extension());
+
+      const exported = JSON.parse(await exportPack(port, 'hero-pack'));
+
+      expect(exported.subclassFeatures).toEqual([
+        {
+          subclass: 'base-pack/beast-master',
+          features: [expect.objectContaining({ key: 'pet-specialization', replaces: 'base-pack/roving' })],
+        },
+      ]);
+      expect(JSON.parse(await exportPack(port, 'base-pack')).classes[0].subclasses[0].features).toBeUndefined();
+    });
+
+    it('is stable when imported again', async () => {
+      await importPack(port, base());
+      await importPack(port, extension());
+      const before = await petRow();
+
+      await importPack(port, extension());
+
+      expect(await petRow()).toEqual(before);
+    });
+
+    it('goes away with the pack that added it, and the subclass stays', async () => {
+      await importPack(port, base());
+      await importPack(port, extension());
+
+      await removePack(port, 'hero-pack');
+
+      expect(await petRow()).toBeUndefined();
+      expect(await port.get("SELECT id FROM subclass WHERE slug = 'beast-master'")).toBeDefined();
     });
   });
 

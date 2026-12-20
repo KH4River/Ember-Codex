@@ -47,6 +47,7 @@ import type {
   PackStartingEquipment,
   PackSubclass,
   PackSubclassEntry,
+  PackSubclassFeatures,
   SubclassCasting,
   PackTool,
   PackToolRef,
@@ -147,6 +148,7 @@ export async function exportPack(
     backgrounds: orAbsent(await backgrounds(pack)),
     classes: orAbsent(await classes(pack)),
     subclasses: orAbsent(await detachedSubclasses(pack)),
+    subclassFeatures: orAbsent(await extendedSubclasses(pack)),
     feats: orAbsent(await feats(pack)),
     spells: orAbsent(await spells(pack)),
     effects: orAbsent(await unlinkedEffects(pack)),
@@ -1392,6 +1394,28 @@ async function detachedSubclasses(pack: Pack): Promise<PackSubclassEntry[]> {
     result.push({
       ...(await subclassEntry(pack, row)),
       class: reference(pack, { slug: row.class_slug, owner: row.class_owner }),
+    });
+  }
+  return result;
+}
+
+/** The features this pack gives to subclasses another pack declares. */
+async function extendedSubclasses(pack: Pack): Promise<PackSubclassFeatures[]> {
+  const rows = await pack.port.all<{ id: number; slug: string; owner: string }>(
+    `SELECT DISTINCT s.id, s.slug, so.slug AS owner
+       FROM feature f
+       JOIN subclass s ON s.id = f.subclass_id
+       JOIN source so ON so.id = s.source_id
+      WHERE f.source_id = ? AND s.source_id <> ?
+      ORDER BY so.slug, s.slug`,
+    [pack.sourceId, pack.sourceId],
+  );
+
+  const result: PackSubclassFeatures[] = [];
+  for (const row of rows) {
+    result.push({
+      subclass: reference(pack, { slug: row.slug, owner: row.owner }),
+      features: await ownerFeatures(pack, 'subclass_id', row.id),
     });
   }
   return result;

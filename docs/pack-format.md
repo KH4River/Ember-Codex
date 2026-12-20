@@ -186,6 +186,30 @@ existing class, so the app shows it under that class and the class list stays
 free of duplicates. The subclass is validated and imported exactly like a
 nested one.
 
+### Features for a subclass another pack declares
+
+A pack can give features to a subclass it does not own, such as a class
+specialization for a subclass of the base book. The features sit at the top
+level beside the reference to the subclass:
+
+```json
+"subclassFeatures": [
+  {
+    "subclass": "base-pack/beast-master",
+    "features": [
+      { "key": "pet-specialization", "name": "Pet Specialization", "description": "...",
+        "level": 6, "replaces": "base-pack/roving" }
+    ]
+  }
+]
+```
+
+`subclass` names an installed subclass; the import refuses a pack whose
+subclass is not installed. The features belong to the importing pack and are
+removed with it, and the subclass stays. They follow the rules of a feature the
+subclass declares itself: `replaces` and `expands` may name a feature of the
+subclass's own class.
+
 ## Features
 
 A feature belongs to whichever collection it is nested in: a class, a subclass,
