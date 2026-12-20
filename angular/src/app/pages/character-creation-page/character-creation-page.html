@@ -244,6 +244,19 @@
                 </section>
               }
 
+              @if (character().classes.length > 0) {
+                <app-character-creator-proficiencies
+                  [content]="content()"
+                  [plan]="proficiencyPlan()"
+                  [skills]="character().skills"
+                  [tools]="character().tools"
+                  [ownedSkills]="ownedProficiencies().skills"
+                  [ownedTools]="ownedProficiencies().tools"
+                  (skillsChanged)="updateSkills($event)"
+                  (toolsChanged)="updateTools($event)"
+                />
+              }
+
               <div class="class-actions">
                 @if (character().classes.length > 0) {
                   <button
@@ -401,16 +414,9 @@
             <div class="tab-panel">
               <app-character-creator-details
                 [content]="content()"
-                [plan]="proficiencyPlan()"
-                [skills]="character().skills"
-                [tools]="character().tools"
                 [languages]="character().languages"
                 [identity]="character().identity"
                 [conditions]="character().conditions"
-                [ownedSkills]="ownedProficiencies().skills"
-                [ownedTools]="ownedProficiencies().tools"
-                (skillsChanged)="updateSkills($event)"
-                (toolsChanged)="updateTools($event)"
                 (languagesChanged)="updateLanguages($event)"
                 (identityChanged)="updateIdentity($event)"
                 (conditionsChanged)="updateConditions($event)"

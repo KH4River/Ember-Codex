@@ -120,6 +120,7 @@ const FINISHED: Record<CreationStepId, (sheet: CreationSheet, t: Translate) => b
       ...grantProblems(sheet, t),
       ...spellProblems(sheet, t),
       ...multiclassProblems(sheet, t),
+      ...proficiencyFindings(sheet, t),
     ].length === 0,
   origin: ({ character }) =>
     character.species !== '' &&
@@ -129,8 +130,7 @@ const FINISHED: Record<CreationStepId, (sheet: CreationSheet, t: Translate) => b
     abilityScoreProblems(character, rules.abilityMethod, t).length === 0,
   gear: ({ character, content }, t) =>
     character.classes.length > 0 && equipmentProblems(character, content, t).length === 0,
-  details: (sheet, t) =>
-    sheet.character.name.trim() !== '' && proficiencyFindings(sheet, t).length === 0,
+  details: ({ character }) => character.name.trim() !== '',
 };
 
 /** The steps the list ticks. */

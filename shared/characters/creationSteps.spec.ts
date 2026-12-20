@@ -16,6 +16,7 @@ import {
   startPosition,
 } from './creationSteps';
 import { emptyCharacter } from './emptyCharacter';
+import type { ClassChoice } from '../models/Character';
 
 const t = (message: MessageRef): string => translate(EN, message);
 
@@ -80,6 +81,47 @@ describe('creation steps', () => {
     expect(done.has('origin')).toBe(false);
     expect(done.has('gear')).toBe(false);
     expect(done.has('details')).toBe(false);
+  });
+
+  it('asks for the class skills in the class step, not in the details', () => {
+    const scout = {
+      ref: 'test/scout',
+      name: 'Scout',
+      hitDie: 8,
+      savingThrows: ['DEX', 'INT'],
+      skills: [],
+      tools: [],
+      skillChoice: { choose: 2, from: [{ ref: 'test/stealth', name: 'Stealth' }, { ref: 'test/nature', name: 'Nature' }] },
+      toolChoice: null,
+      subclasses: [],
+      grantSlots: [],
+      cantripCounts: [],
+      preparedCounts: [],
+      spellSlots: [],
+      armourTypes: [],
+      weaponCategories: [],
+      multiclassPrereqs: [],
+      features: [],
+    } as unknown as ClassChoice;
+    const character = {
+      ...sheet.character,
+      name: 'Rin',
+      classes: [{ class: scout.ref, level: 1, subclass: null }],
+    };
+    const open = finishedSteps({ ...sheet, classes: [scout], character }, t);
+    const answered = {
+      ...character,
+      skills: ['test/stealth', 'test/nature'].map((skill) => ({
+        skill,
+        proficient: true,
+        expertise: false,
+      })),
+    };
+    const done = finishedSteps({ ...sheet, classes: [scout], character: answered }, t);
+
+    expect(open.has('class')).toBe(false);
+    expect(open.has('details')).toBe(true);
+    expect(done.has('class')).toBe(true);
   });
 
   it('ticks the origin once species, background and bonuses are set', () => {

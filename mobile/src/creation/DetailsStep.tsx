@@ -13,7 +13,6 @@ import { useAppearance } from '../ui/appearance';
 import { Dropdown } from '../ui/Dropdown';
 import { PortraitField } from '../ui/PortraitField';
 import { Hint, TextField, TickRow } from './parts';
-import { Proficiencies } from './Proficiencies';
 import type { StepProps } from './useCreation';
 
 type Field = [keyof CharacterIdentity, MessageKey];
@@ -56,9 +55,6 @@ export function DetailsStep({ store, state }: StepProps) {
         <Fields store={store} state={state} fields={BACKSTORY} multiline />
       </Dropdown>
       <Languages store={store} state={state} group={group('languages')} />
-      <Dropdown title={t('mobile.skillsTools')} {...group('skills')}>
-        <Proficiencies store={store} state={state} />
-      </Dropdown>
       <Conditions store={store} state={state} group={group('conditions')} />
     </>
   );

@@ -1136,7 +1136,6 @@ export const ES = {
   'mobile.notCaster': 'no lanza conjuros',
   'mobile.choices': 'Elecciones',
   'mobile.skillsProficiencies': 'Habilidades y competencias',
-  'mobile.skillsTools': 'Habilidades y herramientas',
   'mobile.personality': 'Personalidad',
   'mobile.needsClass': 'Elige primero una clase: de ella sale el equipo inicial.',
   'mobile.toChoose': 'por elegir',

@@ -8,6 +8,7 @@ import { CharacterCreatorBackground } from '@/components/character-creator-backg
 import { CharacterCreatorClassSelector } from '@/components/character-creator-class-selector/character-creator-class-selector';
 import { CharacterCreatorClassFeatures } from '@/components/character-creator-class-features/character-creator-class-features';
 import { CharacterCreatorDetails } from '@/components/character-creator-details/character-creator-details';
+import { CharacterCreatorProficiencies } from '@/components/character-creator-proficiencies/character-creator-proficiencies';
 import { CharacterCreatorEquipment } from '@/components/character-creator-equipment/character-creator-equipment';
 import { CharacterCreatorFeatureChoices } from '@/components/character-creator-feature-choices/character-creator-feature-choices';
 import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
@@ -87,6 +88,7 @@ import { SidePanel } from '@/components/side-panel/side-panel';
     CharacterCreatorAbilities,
     CharacterCreatorEquipment,
     CharacterCreatorDetails,
+    CharacterCreatorProficiencies,
     CharacterCreatorSpells,
     CharacterCreatorFeatureChoices,
     CharacterCreatorClassFeatures,

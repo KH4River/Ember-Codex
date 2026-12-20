@@ -1130,7 +1130,6 @@ export const EN = {
   'mobile.notCaster': 'not a caster',
   'mobile.choices': 'Choices',
   'mobile.skillsProficiencies': 'Skills and proficiencies',
-  'mobile.skillsTools': 'Skills and tools',
   'mobile.personality': 'Personality',
   'mobile.needsClass': 'Choose a class first: starting equipment comes from it.',
   'mobile.toChoose': 'to choose',
