@@ -93,7 +93,7 @@ describe('HomebrewItemForm', () => {
     const fixture = await open();
 
     expect(element(fixture, 'input[placeholder="1d8"]')).toBeNull();
-    element(fixture, 'fieldset input[type="checkbox"]').click();
+    element(fixture, 'fieldset button[role="switch"]').click();
     await fixture.whenStable();
 
     expect(element(fixture, 'input[placeholder="1d8"]')).not.toBeNull();
@@ -134,7 +134,7 @@ describe('HomebrewItemForm', () => {
     expect(button(fixture, '+ Regain')).toBeUndefined();
     expect(button(fixture, '+ Damage')).toBeDefined();
 
-    const full = element(fixture, '.full-toggle input') as HTMLInputElement;
+    const full = element(fixture, '.full-toggle button[role="switch"]') as HTMLButtonElement;
     full.click();
     await fixture.whenStable();
 
@@ -175,7 +175,7 @@ describe('HomebrewItemForm', () => {
 
   it('starts the page form again empty after a save', async () => {
     const fixture = await open();
-    const full = () => element(fixture, '.full-toggle input') as HTMLInputElement;
+    const full = () => element(fixture, '.full-toggle button[role="switch"]') as HTMLButtonElement;
     const name = () => element(fixture, 'input[type="text"]') as HTMLInputElement;
     full().click();
     await typeName(fixture, 'Rusty Key');
@@ -184,7 +184,7 @@ describe('HomebrewItemForm', () => {
     await fixture.whenStable();
 
     expect(name().value).toBe('');
-    expect(full().checked).toBe(false);
+    expect(full().getAttribute('aria-checked')).toBe('false');
   });
 
   it('closes its dialog with the item it wrote', async () => {
@@ -203,7 +203,7 @@ describe('HomebrewItemForm', () => {
   it('can submit a weapon with no range', async () => {
     const fixture = await open();
     await typeName(fixture, 'Stick');
-    element(fixture, 'fieldset input[type="checkbox"]').click();
+    element(fixture, 'fieldset button[role="switch"]').click();
     await fixture.whenStable();
 
     (element(fixture, 'form') as HTMLFormElement).requestSubmit();
