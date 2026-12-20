@@ -53,20 +53,23 @@
           @for (row of view().cantrips; track row.spell.ref) {
             @let spell = row.spell;
             <div class="spell-row">
-              <input
-                type="checkbox"
-                [checked]="row.checked"
-                [attr.aria-label]="spell.name"
-                [disabled]="row.disabled"
-                (change)="toggleCantrip(spell.ref, $any($event.target).checked)"
-              />
+              <label class="spell-pick">
+                <input
+                  type="checkbox"
+                  [checked]="row.checked"
+                  [attr.aria-label]="spell.name"
+                  [disabled]="row.disabled"
+                  (change)="toggleCantrip(spell.ref, $any($event.target).checked)"
+                />
+                <span class="spell-name">{{ spell.name }}</span>
+              </label>
               <button
                 type="button"
                 class="spell-head"
+                [attr.aria-label]="spell.name"
                 [attr.aria-expanded]="isExpanded('cantrip', spell.ref)"
                 (click)="toggle('cantrip', spell.ref)"
               >
-                <span class="spell-name">{{ spell.name }}</span>
                 @if (spell.concentration) {
                   <span class="spell-tag">
                     {{ locale.t({ key: 'creation.spells.concentration' }) }}
@@ -170,20 +173,23 @@
             @for (row of group.rows; track row.spell.ref) {
               @let spell = row.spell;
               <div class="spell-row">
-                <input
-                  type="checkbox"
-                  [checked]="row.checked"
-                  [attr.aria-label]="spell.name"
-                  [disabled]="row.disabled"
-                  (change)="toggleSpell(spell.ref, $any($event.target).checked)"
-                />
+                <label class="spell-pick">
+                  <input
+                    type="checkbox"
+                    [checked]="row.checked"
+                    [attr.aria-label]="spell.name"
+                    [disabled]="row.disabled"
+                    (change)="toggleSpell(spell.ref, $any($event.target).checked)"
+                  />
+                  <span class="spell-name">{{ spell.name }}</span>
+                </label>
                 <button
                   type="button"
                   class="spell-head"
+                  [attr.aria-label]="spell.name"
                   [attr.aria-expanded]="isExpanded('prepared', spell.ref)"
                   (click)="toggle('prepared', spell.ref)"
                 >
-                  <span class="spell-name">{{ spell.name }}</span>
                   @if (spell.concentration) {
                     <span class="spell-tag">
                       {{ locale.t({ key: 'creation.spells.concentration' }) }}
