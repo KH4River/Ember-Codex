@@ -251,6 +251,36 @@ describe('pack validation', () => {
       );
     });
 
+    it('keeps a recovery level inside the twenty levels', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            features: [
+              {
+                key: 'focus',
+                name: 'Focus',
+                description: '',
+                level: 1,
+                resources: [
+                  {
+                    key: 'focus-points',
+                    name: 'Focus Points',
+                    max: [{ kind: 'constant', amount: 2 }],
+                    recovery: [{ event: 'short_rest', fromLevel: 21 }],
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      };
+
+      expect(packWarnings(file)).toContainEqual(
+        expect.stringContaining('recovery[0].fromLevel must be between 1 and 20'),
+      );
+    });
+
     it('names an unknown subclass casting progression', () => {
       const file: PackFile = {
         ...aPackFile(),

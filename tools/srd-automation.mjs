@@ -319,6 +319,7 @@ export function applySrdAutomation(pack, locale = 'en') {
   }
 
   addEquipmentThePackLeavesOut(pack);
+  addFontOfInspirationRecovery(pack);
   return pack;
 }
 
@@ -343,6 +344,16 @@ function addEquipmentThePackLeavesOut(pack) {
     const daggers = entries.findIndex((entry) => entry.item === 'dagger');
     entries.splice(daggers + 1, 0, { choose: 1, from });
   }
+}
+
+/** Font of Inspiration (Bard level 5) lets Bardic Inspiration come back on a
+ *  Short Rest as well as a Long Rest. The pool carries the later recovery. */
+function addFontOfInspirationRecovery(pack) {
+  const bard = (pack.classes ?? []).find((entry) => entry.key === 'bard');
+  const feature = (bard?.features ?? []).find((entry) => entry.key === 'bard-bardic-inspiration');
+  const pool = feature?.resources?.[0];
+  if (!pool || pool.recovery.some((entry) => entry.event === 'short_rest')) return;
+  pool.recovery.push({ event: 'short_rest', fromLevel: 5 });
 }
 
 function makeTables(s) {

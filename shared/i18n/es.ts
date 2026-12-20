@@ -1662,6 +1662,7 @@ export const ES = {
   'pack.multiclass.minScore': '{path}.minScore debe estar entre 1 y 20',
   'pack.multiclass.fromRepeat': '{path}.from repite una característica',
   'pack.warning.levelRange': '{path}.level debe estar entre 1 y 20',
+  'pack.warning.fromLevelRange': '{path}.fromLevel debe estar entre 1 y 20',
   'pack.warning.negativeMinimum': '{path}.minimum no puede ser negativo',
   'pack.warning.negativeMax': '{path}.max no puede ser negativo',
   'pack.warning.negativeCount': '{path}.count no puede ser negativo',

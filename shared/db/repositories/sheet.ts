@@ -1161,7 +1161,10 @@ async function readResourceDetails(
     resource_id: number;
     event: PackResourceRecovery['event'];
     amount: number | null;
-  }>('SELECT resource_id, event, amount FROM resource_recovery ORDER BY resource_id, event');
+    from_level: number;
+  }>(
+    'SELECT resource_id, event, amount, from_level FROM resource_recovery ORDER BY resource_id, event',
+  );
   const recoveryTerms = await port.all<{
     resource_id: number;
     event: PackResourceRecovery['event'];
@@ -1239,11 +1242,13 @@ async function readResourceDetails(
                     : reference(term.class_owner, term.class_slug),
                 note: term.note ?? undefined,
               }));
-            return {
+            const recovery: PackResourceRecovery = {
               event: entry.event,
               amount: terms.length > 0 ? undefined : entry.amount ?? undefined,
               terms: terms.length > 0 ? terms : undefined,
             };
+            if (entry.from_level > 1) recovery.fromLevel = entry.from_level;
+            return recovery;
           }),
         manual: resourceTerms.some((term) => term.kind === 'manual'),
       },

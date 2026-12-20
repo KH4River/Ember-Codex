@@ -1575,8 +1575,8 @@ async function writeResource(
   await port.run('DELETE FROM resource_recovery_term WHERE resource_id = ?', [resourceId]);
   for (const recovery of resource.recovery) {
     await port.run(
-      'INSERT INTO resource_recovery (resource_id, event, amount) VALUES (?, ?, ?)',
-      [resourceId, recovery.event, recovery.amount ?? null],
+      'INSERT INTO resource_recovery (resource_id, event, amount, from_level) VALUES (?, ?, ?, ?)',
+      [resourceId, recovery.event, recovery.amount ?? null, recovery.fromLevel ?? 1],
     );
     for (const [index, term] of (recovery.terms ?? []).entries()) {
       const abilityId =

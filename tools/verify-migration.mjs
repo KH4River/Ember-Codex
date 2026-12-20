@@ -506,6 +506,18 @@ expect('spell_class_id points at class',
   db.prepare('PRAGMA foreign_key_list(feat_choice)').all()
     .filter((row) => row.from === 'spell_class_id').map((row) => row.table), ['class']);
 
+// 073 lets a recovery start at an owner level; every existing row is level 1.
+ins(`INSERT INTO resource (source_id, slug, name) VALUES (?, 'inspiration-pool', 'Inspiration Pool')`, src);
+const inspiration = idOf('resource', 'inspiration-pool');
+ins(`INSERT INTO resource_recovery (resource_id, event) VALUES (?, 'long_rest')`, inspiration);
+expect('a recovery applies from level 1 unless it says otherwise',
+  q(`SELECT from_level FROM resource_recovery WHERE resource_id = ?`, inspiration).from_level, 1);
+ins(`INSERT INTO resource_recovery (resource_id, event, from_level) VALUES (?, 'short_rest', 5)`, inspiration);
+expect('a recovery can start at level 5',
+  q(`SELECT from_level FROM resource_recovery WHERE resource_id = ? AND event = 'short_rest'`, inspiration).from_level, 5);
+expectFail('a recovery level above 20 is refused', () =>
+  ins(`INSERT INTO resource_recovery (resource_id, event, from_level) VALUES (?, 'turn_start', 21)`, inspiration));
+
 ins(`INSERT INTO species (source_id, slug, name, size, speed) VALUES (?, 'human', 'Human', 'medium', 30)`, src);
 const human = idOf('species', 'human');
 ins(`INSERT INTO species_variant (source_id, slug, species_id, variant_kind, name)

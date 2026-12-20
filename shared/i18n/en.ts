@@ -1652,6 +1652,7 @@ export const EN = {
   'pack.multiclass.minScore': '{path}.minScore must be between 1 and 20',
   'pack.multiclass.fromRepeat': '{path}.from repeats an ability',
   'pack.warning.levelRange': '{path}.level must be between 1 and 20',
+  'pack.warning.fromLevelRange': '{path}.fromLevel must be between 1 and 20',
   'pack.warning.negativeMinimum': '{path}.minimum cannot be negative',
   'pack.warning.negativeMax': '{path}.max cannot be negative',
   'pack.warning.negativeCount': '{path}.count cannot be negative',

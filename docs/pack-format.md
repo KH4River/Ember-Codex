@@ -500,7 +500,10 @@ breakpoints (Second Wind 2 at Fighter 1, 3 at 4, 4 at 10) are not a formula.
 feature and the character level for a species or background feature.
 
 `recovery.event` is `short_rest`, `long_rest`, `turn_start`, `initiative` or
-`manual`; omit `amount` for "all". A long rest refreshes only the resources
+`manual`; omit `amount` for "all". `fromLevel` (1 to 20, default 1) makes a recovery
+apply only from that owner level: Bardic Inspiration lists a `long_rest`
+recovery and a `short_rest` one with `fromLevel: 5`, because Font of
+Inspiration adds the Short Rest at level 5. A long rest refreshes only the resources
 that list `long_rest`.
 
 A resource belongs to a character through its class or the feature that grants

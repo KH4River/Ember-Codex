@@ -176,7 +176,9 @@ export function recovered(
   event: 'short_rest' | 'long_rest',
   context: ResourceContext,
 ): number {
-  const recovery = resource.recovery.find((entry) => entry.event === event);
+  const recovery = resource.recovery.find(
+    (entry) => entry.event === event && (entry.fromLevel ?? 1) <= resource.level,
+  );
   if (recovery === undefined) return resource.spent;
   const amount = recoveryTotal(recovery, context);
   if (amount === null) return 0;

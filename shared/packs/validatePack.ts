@@ -1489,6 +1489,13 @@ function collectResourceWarnings(
     ) {
       warnings.push(t({ key: 'pack.warning.negativeMinimum', values: { path: at } }));
     }
+    for (const [recoveryIndex, recovery] of resource.recovery.entries()) {
+      const from = recovery.fromLevel;
+      if (from !== undefined && (!Number.isInteger(from) || from < 1 || from > 20)) {
+        const recoveryAt = `${at}.recovery[${recoveryIndex}]`;
+        warnings.push(t({ key: 'pack.warning.fromLevelRange', values: { path: recoveryAt } }));
+      }
+    }
     const seen = new Set<number>();
     for (const [rowIndex, row] of (resource.maxByLevel ?? []).entries()) {
       const rowAt = `${at}.maxByLevel[${rowIndex}]`;

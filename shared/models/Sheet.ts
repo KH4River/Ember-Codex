@@ -56,6 +56,8 @@ export type ResourceRecoveryEvent =
 
 export interface PackResourceRecovery {
   event: ResourceRecoveryEvent;
+  /** The owner level this recovery applies from. Omitted means every level. */
+  fromLevel?: number;
   /** Omitted means all. Ignored when `terms` is present. */
   amount?: number;
   /** A term sum: Sorcerous Restoration is half the Sorcerer level. */

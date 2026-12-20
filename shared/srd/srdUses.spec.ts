@@ -8,7 +8,7 @@ import { SRD_PACK_ES_JSON } from './srdPackEs';
  *  feature that names uses or a rest recovery and has neither is a gap. */
 
 interface Modelled {
-  resources?: { key: string }[];
+  resources?: { key: string; recovery?: { event: string; fromLevel?: number }[] }[];
   freeSpells?: { resource?: string }[];
   freeCastResource?: string;
   [field: string]: unknown;
@@ -53,13 +53,14 @@ const NOT_A_POOL = [
   'druid-archdruid',
   // "2d4 Long Rests" has no format.
   'cleric-greater-divine-intervention',
+  // Changes when Bardic Inspiration recovers; the pool carries the recovery.
+  'bard-font-of-inspiration',
 ];
 
 /** The features still to model, removed from this list as each one gets its
  *  resource. The test fails when the list and the pack disagree either way. */
 const STILL_TO_MODEL = [
   'barbarian-persistent-rage',
-  'bard-font-of-inspiration',
   'circle-of-the-land-natural-recovery',
   'draconic-ancestor-black-draconic-breath-weapon-acid',
   'draconic-ancestor-blue-draconic-breath-weapon-lightning',
@@ -151,6 +152,21 @@ describe('the SRD features that limit their uses', () => {
     const named = unmodelled(english);
 
     expect(NOT_A_POOL.filter((key) => !named.includes(key))).toEqual([]);
+  });
+
+  it.each([
+    ['English', english],
+    ['Spanish', spanish],
+  ])('lets a Bard recover Bardic Inspiration on a Short Rest from level 5 in the %s pack', (_n, pack) => {
+    const feature = featuresOf(pack).find((entry) => entry.key === 'bard-bardic-inspiration');
+    const recovery = feature?.resources?.[0]?.recovery;
+
+    expect(recovery).toEqual(
+      expect.arrayContaining([
+        { event: 'long_rest' },
+        { event: 'short_rest', fromLevel: 5 },
+      ]),
+    );
   });
 
   it('gives the Spanish pack the same resources on the same features', () => {

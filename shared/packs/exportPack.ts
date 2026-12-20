@@ -168,6 +168,12 @@ function orAbsent<T>(rows: T[]): T[] | undefined {
   return rows;
 }
 
+/** A recovery from level 1 is every level, which the file leaves unsaid. */
+function startsAfterFirst(level: number): number | undefined {
+  if (level > 1) return level;
+  return undefined;
+}
+
 /** A nullable column crosses the file only when it holds a value. */
 function orUndefined<T>(value: T | null): T | undefined {
   if (value === null) return undefined;
@@ -2203,9 +2209,11 @@ async function resourceRecovery(
   const rows = await pack.port.all<{
     event: PackResource['recovery'][number]['event'];
     amount: number | null;
-  }>('SELECT event, amount FROM resource_recovery WHERE resource_id = ? ORDER BY event', [
-    resourceId,
-  ]);
+    from_level: number;
+  }>(
+    'SELECT event, amount, from_level FROM resource_recovery WHERE resource_id = ? ORDER BY event',
+    [resourceId],
+  );
   const terms = await pack.port.all<{
     event: PackResource['recovery'][number]['event'];
     kind: PackResource['max'][number]['kind'];
@@ -2230,6 +2238,7 @@ async function resourceRecovery(
     const eventTerms = terms.filter((term) => term.event === row.event);
     return {
       event: row.event,
+      fromLevel: startsAfterFirst(row.from_level),
       amount: eventTerms.length > 0 ? undefined : row.amount ?? undefined,
       terms: orAbsent(
         eventTerms.map((term) => ({

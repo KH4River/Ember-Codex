@@ -217,6 +217,19 @@ describe('recovered', () => {
     expect(recovered(longOnly, 'short_rest', context)).toBe(3);
   });
 
+  it('waits for the level a recovery names', () => {
+    const inspiration = (level: number) =>
+      resource({
+        spent: 3,
+        level,
+        recovery: [{ event: 'long_rest' }, { event: 'short_rest', fromLevel: 5 }],
+      });
+
+    expect(recovered(inspiration(4), 'short_rest', context)).toBe(3);
+    expect(recovered(inspiration(5), 'short_rest', context)).toBe(0);
+    expect(recovered(inspiration(4), 'long_rest', context)).toBe(0);
+  });
+
   it('reads a half-level term', () => {
     const halved = resource({
       spent: 4,
