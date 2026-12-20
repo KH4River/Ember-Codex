@@ -77,8 +77,8 @@ test('the character list shows the saved characters and the backup controls', as
   await page.goto(`${APP_URL}/#/characters`);
 
   await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'E2E Fighter', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'E2E Wizard', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^E2E Fighter / })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^E2E Wizard / })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Back up everything' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Restore a backup' })).toBeVisible();
 });
@@ -106,7 +106,7 @@ test('a level-1 wizard shows Fire Bolt and Magic Missile', async () => {
 
 test('the sheet cards render for the wizard', async () => {
   const views: [string, string[]][] = [
-    ['overview', ['Abilities', 'Passives']],
+    ['overview', ['Saving throws', 'Passives']],
     ['actions', ['Actions']],
     ['spells', ['Spells']],
     ['inventory', ['Inventory']],
