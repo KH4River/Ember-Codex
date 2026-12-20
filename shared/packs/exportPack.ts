@@ -21,6 +21,7 @@ import type {
   PackEffectSpeed,
   PackFeat,
   PackFeature,
+  PackFreeSpell,
   PackFeatureChoice,
   PackFeatureChoiceOption,
   PackFeaturePrereqGroup,
@@ -695,17 +696,16 @@ async function metamagics(pack: Pack): Promise<PackMetamagic[]> {
   }));
 }
 
-async function featureFreeSpells(
-  pack: Pack,
-  featureId: number,
-): Promise<NonNullable<PackFeature['freeSpells']>> {
-  const rows = await pack.port.all<{
-    slug: string;
-    owner: string | null;
-    interval: 'short_rest' | 'long_rest';
-    resource_slug: string | null;
-    resource_owner: string | null;
-  }>(
+interface FreeSpellRow {
+  slug: string;
+  owner: string | null;
+  interval: 'short_rest' | 'long_rest';
+  resource_slug: string | null;
+  resource_owner: string | null;
+}
+
+async function featureFreeSpells(pack: Pack, featureId: number): Promise<PackFreeSpell[]> {
+  const rows = await pack.port.all<FreeSpellRow>(
     `SELECT sp.slug, o.slug AS owner, sfc.interval,
             r.slug AS resource_slug, ro.slug AS resource_owner
        FROM spell_free_cast sfc
@@ -717,6 +717,26 @@ async function featureFreeSpells(
       ORDER BY sp.slug`,
     [featureId],
   );
+  return freeSpells(pack, rows);
+}
+
+async function featFreeSpells(pack: Pack, featId: number): Promise<PackFreeSpell[]> {
+  const rows = await pack.port.all<FreeSpellRow>(
+    `SELECT sp.slug, o.slug AS owner, ffc.interval,
+            r.slug AS resource_slug, ro.slug AS resource_owner
+       FROM feat_free_cast ffc
+       JOIN spell sp ON sp.id = ffc.spell_id
+       LEFT JOIN source o ON o.id = sp.source_id
+       LEFT JOIN resource r ON r.id = ffc.resource_id
+       LEFT JOIN source ro ON ro.id = r.source_id
+      WHERE ffc.feat_id = ?
+      ORDER BY sp.slug`,
+    [featId],
+  );
+  return freeSpells(pack, rows);
+}
+
+function freeSpells(pack: Pack, rows: readonly FreeSpellRow[]): PackFreeSpell[] {
   return rows.map((row) => ({
     spell: reference(pack, { slug: row.slug, owner: row.owner }),
     interval: row.interval,
@@ -1571,6 +1591,8 @@ async function feats(pack: Pack): Promise<PackFeat[]> {
       prereqText: orUndefined(row.prereq_text),
       effects: orAbsent(await junctionEffects(pack, 'feat_effect', row.id)),
       choices: orAbsent(await featChoices(pack, row.id)),
+      resources: orAbsent(await resources(pack, 'feat_id', row.id)),
+      freeSpells: orAbsent(await featFreeSpells(pack, row.id)),
     });
   }
   return result;
@@ -2131,7 +2153,7 @@ async function invocationEffects(pack: Pack, invocationId: number): Promise<Pack
 
 async function resources(
   pack: Pack,
-  owner: 'class_id' | 'feature_id',
+  owner: 'class_id' | 'feature_id' | 'feat_id',
   ownerId: number,
 ): Promise<PackResource[]> {
   const rows = await pack.port.all<{

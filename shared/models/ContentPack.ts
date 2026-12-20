@@ -440,12 +440,15 @@ export interface PackFeature {
   freeCast?: 'at_will' | 'short_rest' | 'long_rest';
   freeCastResource?: Ref;
   /** Fixed spells this feature casts without a slot at a rest boundary. */
-  freeSpells?: {
-    spell: Ref;
-    interval: 'short_rest' | 'long_rest';
-    /** The one-use pool; omitted for an at-will free cast. */
-    resource?: Ref;
-  }[];
+  freeSpells?: PackFreeSpell[];
+}
+
+/** A fixed spell cast without a slot at a rest boundary. */
+export interface PackFreeSpell {
+  spell: Ref;
+  interval: 'short_rest' | 'long_rest';
+  /** The one-use pool; omitted for an at-will free cast. */
+  resource?: Ref;
 }
 
 export interface PackFeatureChoice {
@@ -503,6 +506,10 @@ export interface PackFeat {
   effects?: PackEffect[];
   /** The picks the feat opens: an ability increase, a ritual list, a skill. */
   choices?: PackFeatureChoice[];
+  /** Pools of limited uses the feat grants. */
+  resources?: PackResource[];
+  /** Fixed spells the feat casts without a slot at a rest boundary. */
+  freeSpells?: PackFreeSpell[];
 }
 
 /** One group is one prerequisite: `choose` of `from` must be present. */

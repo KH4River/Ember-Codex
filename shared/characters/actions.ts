@@ -716,7 +716,7 @@ function freeSpellFor(
 ): FreeCastUse | null {
   const free = (input.spellFreeCasts ?? []).find((entry) => entry.spell === spell.ref);
   if (free === undefined) return null;
-  const owned = (input.features ?? []).some((entry) => entry.ref === free.feature);
+  const owned = free.feat === true || (input.features ?? []).some((entry) => entry.ref === free.feature);
   if (!owned) return null;
   return { interval: free.interval, resource: free.resource ?? null };
 }

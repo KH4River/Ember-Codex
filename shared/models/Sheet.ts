@@ -282,6 +282,8 @@ export interface CombatState {
 export interface ResourceDetail extends ContentChoice {
   classRef: Ref | null;
   featureRef: Ref | null;
+  /** The feat that grants the pool, when no class or feature does. */
+  featRef?: Ref;
   terms: PackResourceTerm[];
   /** The content's uses table, empty when the max comes from the terms. */
   maxByLevel: { level: number; max: number }[];
@@ -750,7 +752,10 @@ export interface SheetMetamagicContent {
 
 /** A fixed spell a feature casts without a slot at a rest boundary. */
 export interface SheetSpellFreeCast {
+  /** The feature that grants the cast; the feat's own ref when `feat` is set. */
   feature: Ref;
+  /** The cast belongs to a feat the character already holds. */
+  feat?: true;
   spell: Ref;
   interval: 'short_rest' | 'long_rest';
   /** The one-use pool; null for an at-will free cast. */

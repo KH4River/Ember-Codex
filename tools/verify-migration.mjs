@@ -798,6 +798,20 @@ ins(`INSERT INTO spell (source_id, slug, name, spell_level, school, casting_time
 const swa = idOf('spell', 'speak-with-animals');
 ins(`INSERT INTO spell (source_id, slug, name, spell_level, school, casting_time, spell_range, duration) VALUES (?, 'prestidigitation', 'Prestidigitation', 0, 'transmutation', '1 action', 'Self', '1 hour')`, src);
 const prest = idOf('spell', 'prestidigitation');
+
+// 074 lets a feat own a pool of uses and cast a fixed spell without a slot.
+ins(`INSERT INTO resource (source_id, slug, name, feat_id) VALUES (?, 'alert-pool', 'Alert Pool', ?)`, src, alert);
+const alertPool = idOf('resource', 'alert-pool');
+expect('a resource can name the feat that grants it',
+  q(`SELECT feat_id FROM resource WHERE id = ?`, alertPool).feat_id, alert);
+ins(`INSERT INTO feat_free_cast (feat_id, spell_id, interval, resource_id) VALUES (?, ?, 'long_rest', ?)`, alert, swa, alertPool);
+expect('a feat casts a fixed spell once until a rest',
+  q(`SELECT interval, resource_id FROM feat_free_cast WHERE feat_id = ?`, alert), { interval: 'long_rest', resource_id: alertPool });
+expectFail('a feat free cast refuses an unknown interval', () =>
+  ins(`INSERT INTO feat_free_cast (feat_id, spell_id, interval) VALUES (?, ?, 'turn')`, alert, prest));
+db.prepare('DELETE FROM resource WHERE id = ?').run(alertPool);
+expect('removing the pool leaves the free cast with no pool',
+  q(`SELECT resource_id FROM feat_free_cast WHERE feat_id = ?`, alert).resource_id, null);
 ins(`INSERT INTO feature (source_id, slug, name, description, variant_id) VALUES (?, 'speak-with-small-beasts', 'Speak With Small Beasts', 'x', ?)`, src, highElf);
 const lineageFeat = idOf('feature', 'speak-with-small-beasts');
 ins(`INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable) VALUES (?, ?, NULL, 0)`, lineageFeat, swa);

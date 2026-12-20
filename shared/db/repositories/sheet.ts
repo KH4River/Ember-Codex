@@ -85,7 +85,10 @@ export async function loadSheet(
     spells,
   );
   const metamagics = await readMetamagics(port);
-  const spellFreeCasts = await readSpellFreeCasts(port);
+  const spellFreeCasts = [
+    ...(await readSpellFreeCasts(port)),
+    ...(await readFeatFreeCasts(port, ownedFeatRefs(character))),
+  ];
   const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
   const resources = await readResources(port, id, character, owned.levels);
   const derived = deriveActions({
@@ -515,6 +518,46 @@ async function readSpellFreeCasts(port: DatabasePort): Promise<SheetSpellFreeCas
         ? null
         : reference(row.resource_owner, row.resource_slug),
   }));
+}
+
+/** The fixed spells the feats the character holds cast without a slot. */
+async function readFeatFreeCasts(
+  port: DatabasePort,
+  heldFeats: ReadonlySet<Ref>,
+): Promise<SheetSpellFreeCast[]> {
+  const rows = await port.all<{
+    feat_source: string | null;
+    feat_slug: string;
+    spell_source: string | null;
+    spell_slug: string;
+    interval: 'short_rest' | 'long_rest';
+    resource_slug: string | null;
+    resource_owner: string | null;
+  }>(
+    `SELECT fs.slug AS feat_source, f.slug AS feat_slug,
+            ss.slug AS spell_source, s.slug AS spell_slug, ffc.interval,
+            r.slug AS resource_slug, ro.slug AS resource_owner
+       FROM feat_free_cast ffc
+       JOIN feat f ON f.id = ffc.feat_id
+       LEFT JOIN source fs ON fs.id = f.source_id
+       JOIN spell s ON s.id = ffc.spell_id
+       LEFT JOIN source ss ON ss.id = s.source_id
+       LEFT JOIN resource r ON r.id = ffc.resource_id
+       LEFT JOIN source ro ON ro.id = r.source_id
+      ORDER BY f.slug, s.slug`,
+  );
+  return rows
+    .filter((row) => heldFeats.has(reference(row.feat_source, row.feat_slug)))
+    .map((row) => ({
+      feature: reference(row.feat_source, row.feat_slug),
+      feat: true,
+      spell: reference(row.spell_source, row.spell_slug),
+      interval: row.interval,
+      resource:
+        row.resource_slug === null
+          ? null
+          : reference(row.resource_owner, row.resource_slug),
+    }));
 }
 
 async function readSheetEffects(
@@ -1083,10 +1126,7 @@ async function readResources(
     .filter((detail) => ownsResource(character, detail.resource, ownedFeatures))
     .map((detail) => {
       const row = byId.get(detail.id);
-      const level =
-        detail.resource.classRef !== null
-          ? classLevels.get(detail.resource.classRef) ?? 0
-          : ownedFeatures.get(detail.resource.featureRef ?? '') ?? 0;
+      const level = resourceOwnerLevel(character, detail.resource, classLevels, ownedFeatures);
       return {
         ...detail.resource,
         level,
@@ -1098,8 +1138,23 @@ async function readResources(
     });
 }
 
-/** A resource belongs to a character through its class or through the feature
- *  that grants it. A pack-level row with neither is nobody's. */
+/** The level a resource's uses table is read at: the class level for a class
+ *  pool, the character level for a feat's, the feature's reach otherwise. */
+function resourceOwnerLevel(
+  character: SheetData['character'],
+  resource: ResourceDetail,
+  classLevels: ReadonlyMap<Ref, number>,
+  ownedFeatures: ReadonlyMap<Ref, number>,
+): number {
+  if (resource.classRef !== null) return classLevels.get(resource.classRef) ?? 0;
+  if (resource.featRef !== undefined) {
+    return character.classes.reduce((sum, entry) => sum + entry.level, 0);
+  }
+  return ownedFeatures.get(resource.featureRef ?? '') ?? 0;
+}
+
+/** A resource belongs to a character through its class, the feature that
+ *  grants it, or a feat it holds. A pack-level row with none is nobody's. */
 function ownsResource(
   character: SheetData['character'],
   resource: ResourceDetail,
@@ -1109,6 +1164,7 @@ function ownsResource(
     return character.classes.some((entry) => entry.class === resource.classRef);
   }
   if (resource.featureRef !== null) return ownedFeatures.has(resource.featureRef);
+  if (resource.featRef !== undefined) return ownedFeatRefs(character).has(resource.featRef);
   return false;
 }
 
@@ -1121,6 +1177,8 @@ interface ResourceDetailRow {
   class_owner: string | null;
   feature_slug: string | null;
   feature_owner: string | null;
+  feat_slug: string | null;
+  feat_owner: string | null;
   max_minimum: number | null;
 }
 
@@ -1130,13 +1188,16 @@ async function readResourceDetails(
   const rows = await port.all<ResourceDetailRow>(
     `SELECT r.id, r.slug, r.name, o.slug AS owner, r.max_minimum,
             c.slug AS class_slug, co.slug AS class_owner,
-            f.slug AS feature_slug, fo.slug AS feature_owner
+            f.slug AS feature_slug, fo.slug AS feature_owner,
+            ft.slug AS feat_slug, fto.slug AS feat_owner
        FROM resource r
        LEFT JOIN source o ON o.id = r.source_id
        LEFT JOIN class c ON c.id = r.class_id
        LEFT JOIN source co ON co.id = c.source_id
        LEFT JOIN feature f ON f.id = r.feature_id
        LEFT JOIN source fo ON fo.id = f.source_id
+       LEFT JOIN feat ft ON ft.id = r.feat_id
+       LEFT JOIN source fto ON fto.id = ft.source_id
       ORDER BY r.display_order, r.slug`,
   );
   const terms = await port.all<{
@@ -1219,6 +1280,9 @@ async function readResourceDetails(
           row.feature_slug === null
             ? null
             : reference(row.feature_owner, row.feature_slug),
+        ...(row.feat_slug === null
+          ? {}
+          : { featRef: reference(row.feat_owner, row.feat_slug) }),
         terms: resourceTerms,
         maxByLevel: maxByLevel
           .filter((entry) => entry.resource_id === row.id)

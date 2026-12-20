@@ -775,6 +775,7 @@ function collectFeat(references: ReferenceCollector, feat: PackFeat, index: numb
   for (const [effectIndex, effect] of (feat.effects ?? []).entries()) {
     collectEffect(references, effect, heldBy, `${atPath}.effects[${effectIndex}]`);
   }
+  collectResources(references, feat.resources, heldBy, atPath);
   for (const [groupIndex, group] of (feat.featurePrereqs ?? []).entries()) {
     references.addPackReferences(
       'feature',
@@ -1458,6 +1459,9 @@ function resourceWarnings(file: PackFile, t: Translate): string[] {
       `backgrounds[${index}].features`,
       t,
     );
+  }
+  for (const [index, feat] of (file.feats ?? []).entries()) {
+    collectResourceWarnings(feat.resources ?? [], warnings, `feats[${index}].resources`, t);
   }
   return warnings;
 }

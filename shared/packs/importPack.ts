@@ -1465,6 +1465,31 @@ async function writeFeatureFreeCastResource(
   for (const background of file.backgrounds ?? []) {
     for (const feature of background.features ?? []) await visit(feature);
   }
+  for (const feat of file.feats ?? []) {
+    await writeFeatFreeSpells(port, sourceId, ids, feat);
+  }
+}
+
+async function writeFeatFreeSpells(
+  port: ImportSession,
+  sourceId: number,
+  ids: PackIds,
+  feat: PackFeat,
+): Promise<void> {
+  const featId = ids.feats.get(feat.key)!;
+  await port.run('DELETE FROM feat_free_cast WHERE feat_id = ?', [featId]);
+  for (const free of feat.freeSpells ?? []) {
+    const spellId = await requiredReference(port, 'spell', free.spell, sourceId);
+    const resourceId =
+      free.resource === undefined
+        ? null
+        : await requiredReference(port, 'resource', free.resource, sourceId);
+    await port.run(
+      `INSERT INTO feat_free_cast (feat_id, spell_id, interval, resource_id)
+       VALUES (?, ?, ?, ?)`,
+      [featId, spellId, free.interval, resourceId],
+    );
+  }
 }
 
 async function writeMetamagics(
@@ -1508,17 +1533,27 @@ async function writeResources(
     const classId = ids.classes.get(classEntry.key)!;
     for (const resource of classEntry.resources ?? []) {
       order += 1;
-      await writeResource(port, sourceId, ids, resource, order, classId, null);
+      await writeResource(port, sourceId, ids, resource, order, { classId });
     }
   }
   for (const entry of features) {
     const featureId = ids.features.get(entry.feature.key)!;
     for (const resource of entry.feature.resources ?? []) {
       order += 1;
-      await writeResource(port, sourceId, ids, resource, order, null, featureId);
+      await writeResource(port, sourceId, ids, resource, order, { featureId });
+    }
+  }
+  for (const feat of file.feats ?? []) {
+    const featId = ids.feats.get(feat.key)!;
+    for (const resource of feat.resources ?? []) {
+      order += 1;
+      await writeResource(port, sourceId, ids, resource, order, { featId });
     }
   }
 }
+
+/** The one owner a resource hangs from. */
+type ResourceOwner = { classId: number } | { featureId: number } | { featId: number };
 
 async function writeResource(
   port: ImportSession,
@@ -1526,16 +1561,22 @@ async function writeResource(
   ids: PackIds,
   resource: PackResource,
   order: number,
-  classId: number | null,
-  featureId: number | null,
+  owner: ResourceOwner,
 ): Promise<void> {
   const resourceId = await upsert(
     port,
     'resource',
     sourceId,
     resource.key,
-    ['name', 'class_id', 'feature_id', 'display_order', 'max_minimum'],
-    [resource.name, classId, featureId, order, resource.minimum ?? null],
+    ['name', 'class_id', 'feature_id', 'feat_id', 'display_order', 'max_minimum'],
+    [
+      resource.name,
+      'classId' in owner ? owner.classId : null,
+      'featureId' in owner ? owner.featureId : null,
+      'featId' in owner ? owner.featId : null,
+      order,
+      resource.minimum ?? null,
+    ],
   );
   ids.resources.set(resource.key, resourceId);
 
