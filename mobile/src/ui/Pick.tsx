@@ -17,7 +17,7 @@ export interface PickOption {
   hint?: string;
 }
 
-/** One line of a single choice: the name and a radio mark. */
+/** One line of a single choice: a filled row is the pick, with no mark beside it. */
 export function OptionRow({
   label,
   hint,
@@ -32,25 +32,24 @@ export function OptionRow({
   onPress: () => void;
 }) {
   const { palette } = useAppearance();
-  let mark = 'radio_button_unchecked';
-  let ink = palette.muted;
+  let face = { backgroundColor: 'transparent', borderColor: palette.line };
+  let ink = palette.text;
+  let hintInk = palette.muted;
   if (selected) {
-    mark = 'radio_button_checked';
-    ink = palette.primary;
+    face = { backgroundColor: palette.selected, borderColor: palette.selected };
+    ink = palette.onSelected;
+    hintInk = palette.onSelected;
   }
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ checked: selected, disabled }}
       disabled={disabled}
-      style={[styles.option, disabled && styles.disabled]}
+      style={[styles.option, face, disabled && styles.disabled]}
       onPress={onPress}
     >
-      <View style={styles.words}>
-        <Text style={[styles.text, { color: palette.text }]}>{label}</Text>
-        {hint !== undefined && <Text style={{ color: palette.muted }}>{hint}</Text>}
-      </View>
-      <Icon name={mark} color={ink} />
+      <Text style={[styles.text, { color: ink }]}>{label}</Text>
+      {hint !== undefined && <Text style={{ color: hintInk }}>{hint}</Text>}
     </Pressable>
   );
 }
@@ -127,7 +126,7 @@ const styles = StyleSheet.create({
   },
   words: { flex: 1 },
   caption: { fontSize: 12 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
+  option: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderRadius: 12 },
   label: { flex: 1, fontSize: 16 },
   text: { fontSize: 16 },
   disabled: { opacity: 0.4 },

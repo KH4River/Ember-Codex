@@ -92,8 +92,8 @@ const styles = StyleSheet.create({
   /** Under the words, so a long description keeps the whole line's width. */
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 4 },
   names: { flex: 1, paddingVertical: 4 },
-  name: { fontSize: 15 },
-  detail: { fontSize: 13 },
+  name: { fontSize: 14 },
+  detail: { fontSize: 12 },
   value: { fontSize: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

@@ -36,7 +36,7 @@ export function TextBody({ info }: { info: SheetInfo }) {
 }
 
 const styles = StyleSheet.create({
-  name: { fontSize: 18, fontWeight: '500' },
+  name: { fontSize: 16, fontWeight: '500' },
   label: { fontSize: 12, fontWeight: '500' },
   body: { fontSize: 14, lineHeight: 20 },
 });

@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 
 import type { ItemEdit } from '@/characters/itemDraft';
 import { itemFields } from '@/characters/itemFields';
@@ -20,7 +21,13 @@ import { LocaleService } from '@/locale/locale.service';
  *  closes a window it did not open. */
 @Component({
   selector: 'app-homebrew-item-form',
-  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule, NgTemplateOutlet],
+  imports: [
+    MatButtonModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatSlideToggleModule,
+    NgTemplateOutlet,
+  ],
   templateUrl: './homebrew-item-form.html',
   styleUrl: './homebrew-item-form.scss',
 })
@@ -85,10 +92,6 @@ export class HomebrewItemForm {
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;
-  }
-
-  protected checkedOf(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
   }
 }
 

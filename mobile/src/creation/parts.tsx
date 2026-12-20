@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 8,
   },
-  sideText: { fontSize: 15, textAlign: 'center' },
+  sideText: { fontSize: 14, textAlign: 'center' },
   disabled: { opacity: 0.4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   label: { flex: 1, fontSize: 16 },

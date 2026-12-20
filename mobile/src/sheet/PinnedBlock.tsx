@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
   step: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
   hpCentre: { flex: 1, alignItems: 'center', paddingVertical: 4 },
   hpValue: { fontSize: 28, fontVariant: ['tabular-nums'] },
-  hpMax: { fontSize: 18 },
+  hpMax: { fontSize: 16 },
   note: { fontSize: 12, fontVariant: ['tabular-nums'] },
   centred: { flexShrink: 1, textAlign: 'center' },
   caption: { flexDirection: 'row', alignItems: 'center', gap: 2 },

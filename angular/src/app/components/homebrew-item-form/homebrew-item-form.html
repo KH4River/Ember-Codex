@@ -4,10 +4,9 @@
   }
   <p class="hint">{{ locale.t({ key: 'homebrew.itemForm.hint' }) }}</p>
 
-  <label class="toggle full-toggle">
-    <input type="checkbox" [checked]="full()" (change)="setFull(checkedOf($event))" />
+  <mat-slide-toggle class="full-toggle" [checked]="full()" (change)="setFull($event.checked)">
     {{ locale.t({ key: 'homebrew.itemForm.full' }) }}
-  </label>
+  </mat-slide-toggle>
 
   <div class="grid">
     @for (field of fields().basics; track field.label) {
@@ -158,14 +157,9 @@
 <ng-template #fieldView let-field>
   @switch (field.kind) {
     @case ('toggle') {
-      <label class="toggle">
-        <input
-          type="checkbox"
-          [checked]="field.value"
-          (change)="edit(field.change(checkedOf($event)))"
-        />
+      <mat-slide-toggle [checked]="field.value" (change)="edit(field.change($event.checked))">
         {{ field.label }}
-      </label>
+      </mat-slide-toggle>
     }
     @case ('choice') {
       <mat-form-field subscriptSizing="dynamic" [class.wide]="field.wide">

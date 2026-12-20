@@ -106,9 +106,9 @@ function Features({
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 18, fontWeight: '500' },
+  title: { fontSize: 16, fontWeight: '500' },
   dice: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  words: { flex: 1, fontSize: 15 },
+  words: { flex: 1, fontSize: 14 },
   hint: { fontSize: 12 },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
 });

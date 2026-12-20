@@ -121,6 +121,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   extra: { alignItems: 'center', gap: 4 },
-  working: { fontSize: 18, fontVariant: ['tabular-nums'] },
-  total: { fontSize: 32, fontWeight: '700' },
+  working: { fontSize: 16, fontVariant: ['tabular-nums'] },
+  total: { fontSize: 32, fontWeight: '500' },
 });

@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 999,
   },
-  scoreText: { fontSize: 17, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  scoreText: { fontSize: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   columns: { flexDirection: 'row', gap: 8 },
   column: { flex: 1, gap: 8 },
   save: {
@@ -229,10 +229,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   saveName: { flex: 1, fontSize: 14 },
-  bonus: { fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  bonus: { fontSize: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   group: { paddingTop: 4 },
   groupHead: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
-  groupName: { fontSize: 15, fontWeight: '500' },
+  groupName: { fontSize: 16, fontWeight: '500' },
   skill: {
     minHeight: 48,
     flexDirection: 'row',
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderTopWidth: 1,
   },
-  skillName: { flex: 1, fontSize: 15 },
+  skillName: { flex: 1, fontSize: 14 },
   dotOuter: {
     width: 16,
     height: 16,

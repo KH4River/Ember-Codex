@@ -91,6 +91,38 @@
   text-transform: uppercase;
 }
 
+/* A pick is a pill and its colour is the state; the input is only for the keyboard. */
+.spell-pick {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.spell-pick:has(input:checked) {
+  border-color: var(--mat-sys-primary);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.spell-pick:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.spell-pick:has(input:focus-visible) {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+.spell-pick input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .spell-head {
   display: flex;
   flex: 1 1 auto;

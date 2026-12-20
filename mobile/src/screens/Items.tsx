@@ -89,5 +89,5 @@ const styles = StyleSheet.create({
   screen: { padding: 16, gap: 12 },
   title: { fontSize: 24 },
   field: { minHeight: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 16 },
-  heading: { fontSize: 15, fontWeight: '500' },
+  heading: { fontSize: 16, fontWeight: '500' },
 });

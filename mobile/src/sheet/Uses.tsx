@@ -62,8 +62,8 @@ const styles = StyleSheet.create({
   pool: { width: '100%' },
   dots: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
   maximum: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' },
-  name: { fontSize: 13 },
-  count: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  name: { fontSize: 12 },
+  count: { fontSize: 12, fontVariant: ['tabular-nums'] },
   hit: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   pip: { width: 20, height: 20, borderRadius: 10, borderWidth: 2 },
 });

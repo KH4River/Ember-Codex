@@ -100,5 +100,5 @@ export function Section({
 
 const styles = StyleSheet.create({
   section: { gap: 8 },
-  title: { fontSize: 13, fontWeight: '500' },
+  title: { fontSize: 12, fontWeight: '500' },
 });

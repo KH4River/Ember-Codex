@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   head: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 16 },
   back: { width: 48, height: 48, marginLeft: -12, justifyContent: 'center', paddingLeft: 12 },
-  title: { flex: 1, fontSize: 20 },
+  title: { flex: 1, fontSize: 22 },
   body: { padding: 16, gap: 8 },
   block: { gap: 8 },
   preview: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 2 },
