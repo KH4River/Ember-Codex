@@ -61,6 +61,8 @@ const STRINGS = {
     contactPatron: 'Contact Patron',
     magicalCunning: 'Magical Cunning',
     wholenessOfBody: 'Wholeness of Body',
+    greaterDivineIntervention: 'Greater Divine Intervention',
+    wishWait: 'Divine Intervention waits for the rolled long rests; this pool counts them.',
   },
   es: {
     persistentRage: 'Furia persistente',
@@ -91,6 +93,8 @@ const STRINGS = {
     contactPatron: 'Contactar con el patrón',
     magicalCunning: 'Astucia mágica',
     wholenessOfBody: 'Integridad corporal',
+    greaterDivineIntervention: 'Intervención divina mayor',
+    wishWait: 'La Intervención divina espera los descansos largos tirados; esta reserva los cuenta.',
   },
 };
 
@@ -121,6 +125,24 @@ function usesTable(s) {
           rounding: 'up',
           maxSlotLevel: 5,
         },
+      }],
+    },
+    'cleric-greater-divine-intervention': {
+      resources: [{
+        key: 'greater-divine-intervention',
+        name: s.greaterDivineIntervention,
+        max: [{ kind: 'constant', amount: 1 }],
+        recovery: [{ event: 'long_rest', restDice: '2d4' }],
+      }],
+      actions: [{
+        key: 'greater-divine-intervention',
+        name: s.greaterDivineIntervention,
+        activation: 'manual',
+        costs: [
+          { kind: 'resource', resource: 'divine-intervention', amount: 1 },
+          { kind: 'resource', resource: 'greater-divine-intervention', amount: 1 },
+        ],
+        steps: [{ kind: 'note', text: s.wishWait }],
       }],
     },
     'draconic-sorcery-dragon-companion': {

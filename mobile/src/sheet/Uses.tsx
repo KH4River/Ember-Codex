@@ -6,7 +6,7 @@ import {
   type TrackerRow,
 } from '../../../shared/characters/sheetResources';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
-import { resourcePipLabel } from '../../../shared/characters/sheetText';
+import { resourcePipLabel, restsLeftLabel } from '../../../shared/characters/sheetText';
 import { useAppearance } from '../ui/appearance';
 import { Stepper } from './parts';
 
@@ -42,6 +42,11 @@ function Pool({ row, named, store }: { row: TrackerRow; named: boolean; store: S
           </Pressable>
         ))}
         <Text style={[styles.count, { color: palette.muted }]}>{row.text}</Text>
+        {row.restsLeft !== null && (
+          <Text style={[styles.count, { color: palette.muted }]}>
+            {restsLeftLabel(row.restsLeft, translate)}
+          </Text>
+        )}
       </View>
       {row.typed && (
         <View style={styles.maximum}>

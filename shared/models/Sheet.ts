@@ -62,6 +62,9 @@ export interface PackResourceRecovery {
   amount?: number;
   /** A term sum: Sorcerous Restoration is half the Sorcerer level. */
   terms?: PackResourceTerm[];
+  /** Dice for the number of long rests the use waits for after it is spent:
+   *  `1d4`, or `2d4`. Only a `long_rest` recovery carries it. */
+  restDice?: string;
 }
 
 export type RestTrigger = 'short_rest' | 'long_rest' | 'initiative';
@@ -232,6 +235,7 @@ export interface CharacterResource {
   maxOverride: number | null;
   shortRestGeneration: number;
   longRestGeneration: number;
+  restsLeft?: number | null;
 }
 
 /** A feature action's own uses, on the same generation counters as a resource. */
@@ -301,6 +305,8 @@ export interface SheetResource extends ResourceDetail {
   maxOverride: number | null;
   shortRestGeneration: number;
   longRestGeneration: number;
+  /** The long rests a spent use still waits for; null until the roll is made. */
+  restsLeft?: number | null;
 }
 
 export interface ActionCost {

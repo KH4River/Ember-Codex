@@ -812,6 +812,21 @@ expectFail('a feat free cast refuses an unknown interval', () =>
 db.prepare('DELETE FROM resource WHERE id = ?').run(alertPool);
 expect('removing the pool leaves the free cast with no pool',
   q(`SELECT resource_id FROM feat_free_cast WHERE feat_id = ?`, alert).resource_id, null);
+
+// 075 lets a long-rest recovery wait a rolled number of rests.
+ins(`INSERT INTO resource (source_id, slug, name) VALUES (?, 'lethargy', 'Lethargy')`, src);
+const lethargy = idOf('resource', 'lethargy');
+accepts('a long-rest recovery names the dice it waits on', () =>
+  ins(`INSERT INTO resource_recovery (resource_id, event, rest_dice) VALUES (?, 'long_rest', '1d4')`, lethargy));
+expectFail('a short-rest recovery cannot wait on rest dice', () =>
+  ins(`INSERT INTO resource_recovery (resource_id, event, rest_dice) VALUES (?, 'short_rest', '1d4')`, lethargy));
+expectFail('rest dice must look like dice', () =>
+  ins(`INSERT INTO resource_recovery (resource_id, event, rest_dice) VALUES (?, 'turn_start', 'many')`, lethargy));
+ins(`INSERT INTO character_resource (character_id, resource_id, spent, rests_left) VALUES (?, ?, 1, 2)`, pc, lethargy);
+expect('a character keeps the rests a spent use waits for',
+  q(`SELECT rests_left FROM character_resource WHERE character_id = ? AND resource_id = ?`, pc, lethargy).rests_left, 2);
+expectFail('the rests left cannot be negative', () =>
+  db.prepare('UPDATE character_resource SET rests_left = -1 WHERE resource_id = ?').run(lethargy));
 ins(`INSERT INTO feature (source_id, slug, name, description, variant_id) VALUES (?, 'speak-with-small-beasts', 'Speak With Small Beasts', 'x', ?)`, src, highElf);
 const lineageFeat = idOf('feature', 'speak-with-small-beasts');
 ins(`INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable) VALUES (?, ?, NULL, 0)`, lineageFeat, swa);

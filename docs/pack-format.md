@@ -505,7 +505,10 @@ feature and the character level for a species or background feature.
 `manual`; omit `amount` for "all". `fromLevel` (1 to 20, default 1) makes a recovery
 apply only from that owner level: Bardic Inspiration lists a `long_rest`
 recovery and a `short_rest` one with `fromLevel: 5`, because Font of
-Inspiration adds the Short Rest at level 5. A long rest refreshes only the resources
+Inspiration adds the Short Rest at level 5. A `long_rest` recovery may add `restDice` (`1d4`, `2d4`) for a use that
+returns only after that many Long Rests: the first Long Rest after the use is
+spent rolls the number and counts as one of them. The roll is written in the
+roll log. A long rest refreshes only the resources
 that list `long_rest`.
 
 A resource belongs to a character through its class or the feature that grants

@@ -281,6 +281,43 @@ describe('pack validation', () => {
       );
     });
 
+    it('names rest dice that are not dice', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            features: [
+              {
+                key: 'focus',
+                name: 'Focus',
+                description: '',
+                level: 1,
+                resources: [
+                  {
+                    key: 'focus-points',
+                    name: 'Focus Points',
+                    max: [{ kind: 'constant', amount: 1 }],
+                    recovery: [
+                      { event: 'long_rest', restDice: 'many' },
+                      { event: 'short_rest', restDice: '1d4' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      };
+
+      const warnings = packWarnings(file);
+      expect(warnings).toContainEqual(
+        expect.stringContaining('recovery[0].restDice must be dice such as 1d4'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('recovery[1].restDice only belongs to a long rest'),
+      );
+    });
+
     it('names an unknown subclass casting progression', () => {
       const file: PackFile = {
         ...aPackFile(),

@@ -267,6 +267,10 @@ export function resourcePipLabel(name: string, pip: Pip, t: Translate): string {
   return t({ key: 'sheet.resource.spendOne', values: { name } });
 }
 
+export function restsLeftLabel(count: number, t: Translate): string {
+  return t({ key: 'sheet.restsLeft', values: { count } });
+}
+
 export function slotPipLabel(level: number, pip: Pip, t: Translate): string {
   if (pip.used) return t({ key: 'sheet.slot.regain', values: { level } });
   return t({ key: 'sheet.slot.spend', values: { level } });

@@ -460,7 +460,7 @@ export function rollFlow(
     longRest(): void {
       if (store.state().sheet === null) return;
       beginRest('longRest');
-      store.update((past) => longRest(past, env.t, env.now));
+      store.update((past) => longRest(past, env.t, env.now, env.random));
       settle();
     },
     deathSave(): void {

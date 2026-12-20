@@ -1114,8 +1114,10 @@ async function readResources(
     max_override: number | null;
     short_rest_generation: number;
     long_rest_generation: number;
+    rests_left: number | null;
   }>(
-    `SELECT resource_id, spent, max_override, short_rest_generation, long_rest_generation
+    `SELECT resource_id, spent, max_override, short_rest_generation, long_rest_generation,
+            rests_left
        FROM character_resource WHERE character_id = ?`,
     [characterId],
   );
@@ -1134,6 +1136,7 @@ async function readResources(
         maxOverride: row?.max_override ?? null,
         shortRestGeneration: row?.short_rest_generation ?? 0,
         longRestGeneration: row?.long_rest_generation ?? 0,
+        ...(row?.rests_left == null ? {} : { restsLeft: row.rests_left }),
       };
     });
 }
@@ -1223,8 +1226,10 @@ async function readResourceDetails(
     event: PackResourceRecovery['event'];
     amount: number | null;
     from_level: number;
+    rest_dice: string | null;
   }>(
-    'SELECT resource_id, event, amount, from_level FROM resource_recovery ORDER BY resource_id, event',
+    `SELECT resource_id, event, amount, from_level, rest_dice
+       FROM resource_recovery ORDER BY resource_id, event`,
   );
   const recoveryTerms = await port.all<{
     resource_id: number;
@@ -1312,6 +1317,7 @@ async function readResourceDetails(
               terms: terms.length > 0 ? terms : undefined,
             };
             if (entry.from_level > 1) recovery.fromLevel = entry.from_level;
+            if (entry.rest_dice !== null) recovery.restDice = entry.rest_dice;
             return recovery;
           }),
         manual: resourceTerms.some((term) => term.kind === 'manual'),
@@ -2726,8 +2732,9 @@ export async function saveCombatState(
       if (resourceId === undefined) continue;
       await port.run(
         `INSERT INTO character_resource
-           (character_id, resource_id, spent, max_override, short_rest_generation, long_rest_generation)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+           (character_id, resource_id, spent, max_override, short_rest_generation,
+            long_rest_generation, rests_left)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
           characterId,
           resourceId,
@@ -2735,6 +2742,7 @@ export async function saveCombatState(
           resource.maxOverride,
           resource.shortRestGeneration,
           resource.longRestGeneration,
+          resource.restsLeft ?? null,
         ],
       );
     }

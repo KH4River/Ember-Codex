@@ -54,7 +54,7 @@ const permissivePack: PackFile = {
                 { level: 1, max: 3 },
                 { level: 5, max: 4 },
               ],
-              recovery: [{ event: 'short_rest' }, { event: 'long_rest', fromLevel: 5 }],
+              recovery: [{ event: 'short_rest' }, { event: 'long_rest', fromLevel: 5, restDice: '1d4' }],
             },
           ],
         },
@@ -158,7 +158,7 @@ describe('a pack the app has no code for', () => {
     ]);
     expect(cards.level).toBe(1);
     expect(cards.recovery).toEqual([
-      { event: 'long_rest', fromLevel: 5 },
+      { event: 'long_rest', fromLevel: 5, restDice: '1d4' },
       { event: 'short_rest' },
     ]);
 
@@ -174,7 +174,7 @@ describe('a pack the app has no code for', () => {
       { level: 5, max: 4 },
     ]);
     expect(exportedCards.recovery).toEqual([
-      { event: 'long_rest', fromLevel: 5 },
+      { event: 'long_rest', fromLevel: 5, restDice: '1d4' },
       { event: 'short_rest' },
     ]);
 

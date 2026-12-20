@@ -52,8 +52,6 @@ const NOT_A_POOL = [
   'evoker-overchannel',
   // The recovery is passive and the rest is a conversion.
   'druid-archdruid',
-  // "2d4 Long Rests" has no format.
-  'cleric-greater-divine-intervention',
   // Changes when Bardic Inspiration recovers; the pool carries the recovery.
   'bard-font-of-inspiration',
   // The lineage's own features carry the free casts, one per variant.
@@ -173,6 +171,28 @@ describe('the class and subclass uses', () => {
       );
 
       expect(restore).toMatchObject({ costs: [expect.objectContaining(cost)] });
+    }
+  });
+
+  it('makes Wish through Divine Intervention wait 2d4 Long Rests', () => {
+    for (const pack of [english, spanish]) {
+      const feature = featureNamed(pack, 'cleric-greater-divine-intervention');
+
+      expect(feature.resources).toEqual([
+        expect.objectContaining({
+          key: 'greater-divine-intervention',
+          max: [{ kind: 'constant', amount: 1 }],
+          recovery: [{ event: 'long_rest', restDice: '2d4' }],
+        }),
+      ]);
+      expect(feature.actions).toEqual([
+        expect.objectContaining({
+          costs: [
+            expect.objectContaining({ resource: 'divine-intervention' }),
+            expect.objectContaining({ resource: 'greater-divine-intervention' }),
+          ],
+        }),
+      ]);
     }
   });
 

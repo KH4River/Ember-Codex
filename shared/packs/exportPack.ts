@@ -2232,8 +2232,10 @@ async function resourceRecovery(
     event: PackResource['recovery'][number]['event'];
     amount: number | null;
     from_level: number;
+    rest_dice: string | null;
   }>(
-    'SELECT event, amount, from_level FROM resource_recovery WHERE resource_id = ? ORDER BY event',
+    `SELECT event, amount, from_level, rest_dice FROM resource_recovery
+      WHERE resource_id = ? ORDER BY event`,
     [resourceId],
   );
   const terms = await pack.port.all<{
@@ -2261,6 +2263,7 @@ async function resourceRecovery(
     return {
       event: row.event,
       fromLevel: startsAfterFirst(row.from_level),
+      restDice: orUndefined(row.rest_dice),
       amount: eventTerms.length > 0 ? undefined : row.amount ?? undefined,
       terms: orAbsent(
         eventTerms.map((term) => ({

@@ -16,6 +16,7 @@ export function toCombatSave(sheet: SheetData): SheetCombatSave {
       maxOverride: resource.maxOverride,
       shortRestGeneration: resource.shortRestGeneration,
       longRestGeneration: resource.longRestGeneration,
+      ...(resource.restsLeft == null ? {} : { restsLeft: resource.restsLeft }),
     })),
     activeEffects: sheet.activeEffects,
     concentration: sheet.concentration,

@@ -301,6 +301,19 @@ describe('sheet repository', () => {
     expect(halfSheet?.resources[0].maxByLevel).toEqual([{ level: 5, max: 4 }]);
   });
 
+  it('keeps the long rests a spent resource still waits for', async () => {
+    await saveCharacter(port, characterFixture);
+    await saveCombatState(
+      port,
+      characterFixture.uuid,
+      combatSave({ resources: [{ ...ki, restsLeft: 2 }] }),
+    );
+
+    const sheet = await loadSheet(port, characterFixture.uuid);
+
+    expect(sheet?.resources[0].restsLeft).toBe(2);
+  });
+
   it('reports a spent resource against the pack maximum, unclamped', async () => {
     await saveCharacter(port, characterFixture);
     await saveCombatState(port, characterFixture.uuid, combatSave({ resources: [ki] }));

@@ -11,6 +11,8 @@ import {
   recoveryTotal,
   resourceMax as termsMax,
   resourceTotal,
+  rollDice,
+  type RandomSource,
   type ResourceContext,
 } from './combat';
 import { effectiveAbilityScore, liveEffects, proficiencyBonusFor } from './derive';
@@ -185,6 +187,33 @@ export function recovered(
   return Math.max(0, resource.spent - amount);
 }
 
+export interface LongRestResult {
+  spent: number;
+  restsLeft: number | null;
+  /** The roll that set the wait, when this rest made one. */
+  rolled: number | null;
+}
+
+/** What a long rest leaves of a pool whose use waits for a number of rests.
+ *  The first long rest after the use rolls the wait and counts as one of the
+ *  rests; the use returns when none are left. */
+export function afterLongRest(
+  resource: SheetResource,
+  restDice: string,
+  random: RandomSource,
+): LongRestResult {
+  if (resource.spent === 0) return { spent: 0, restsLeft: null, rolled: null };
+  let rolled: number | null = null;
+  let waiting = resource.restsLeft ?? null;
+  if (waiting === null) {
+    rolled = rollDice(restDice, random)?.total ?? 1;
+    waiting = rolled;
+  }
+  const left = waiting - 1;
+  if (left <= 0) return { spent: 0, restsLeft: null, rolled };
+  return { spent: resource.spent, restsLeft: left, rolled };
+}
+
 /** A step's amount: a constant or a term such as half a class level. */
 export function stepAmount(step: ActionStep, context: ResourceContext): number {
   if (step.amountKind === null || step.amountKind === undefined) return step.amount ?? 0;
@@ -224,6 +253,8 @@ export interface TrackerRow {
   spent: number;
   pips: Pip[];
   text: string;
+  /** The long rests a spent use still waits for; null when none is rolled. */
+  restsLeft: number | null;
 }
 
 /** Every pool of limited uses the character has, as both apps draw it. */
@@ -236,6 +267,7 @@ export function trackerRows(sheet: SheetData): TrackerRow[] {
       max,
       typed: resource.manual || max === null,
       spent: resource.spent,
+      restsLeft: resource.restsLeft ?? null,
     };
     if (max === null) return { ...row, pips: [], text: '' };
     return { ...row, pips: pips(max, resource.spent), text: usesText(max, resource.spent) };

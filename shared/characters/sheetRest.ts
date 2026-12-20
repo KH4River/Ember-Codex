@@ -3,8 +3,10 @@ import type {
   CharacterActionUse,
   RestTrigger,
   SheetData,
+  SheetResource,
   SheetSlotRestore,
 } from '../models/Sheet';
+import type { CharacterRollLogEntry } from '../models/Character';
 import type { Translate } from '../packs/diagnostics';
 import { resetDeathSaves, type RandomSource } from './combat';
 import { randomFace, type RollDie } from './sheetDice';
@@ -14,6 +16,7 @@ import type { SheetStore } from './sheetStore';
 import { withDeathSaves } from './sheetHp';
 import {
   adjustResource,
+  afterLongRest,
   recovered,
   resourceContext,
   slotBudget,
@@ -72,8 +75,36 @@ export function shortRest(sheet: SheetData): SheetData {
 
 /** A long rest restores hit points, every use and slot, and ends what lasts
  *  until a rest, concentration included. */
-export function longRest(sheet: SheetData, t: Translate, now: () => number): SheetData {
+export function longRest(
+  sheet: SheetData,
+  t: Translate,
+  now: () => number,
+  random: RandomSource,
+): SheetData {
   const context = resourceContext(sheet);
+  const waits: CharacterRollLogEntry[] = [];
+  const resources = sheet.resources.map((resource) => {
+    const restDice = longRestDice(resource);
+    if (restDice === null) {
+      return {
+        ...resource,
+        spent: recovered(resource, 'long_rest', context),
+        restsLeft: null,
+        longRestGeneration: resource.longRestGeneration + 1,
+      };
+    }
+    const result = afterLongRest(resource, restDice, random);
+    if (result.rolled !== null) {
+      const values = { name: resource.name, dice: restDice, roll: result.rolled };
+      waits.push(logMessage({ key: 'sheet.log.restWait', values }, 'other', t, now));
+    }
+    return {
+      ...resource,
+      spent: result.spent,
+      restsLeft: result.restsLeft,
+      longRestGeneration: resource.longRestGeneration + 1,
+    };
+  });
   return {
     ...sheet,
     character: {
@@ -81,11 +112,7 @@ export function longRest(sheet: SheetData, t: Translate, now: () => number): She
       rests: { ...sheet.character.rests, long: sheet.character.rests.long + 1 },
       hp: { ...sheet.character.hp, current: sheet.character.hp.max, temp: 0 },
     },
-    resources: sheet.resources.map((resource) => ({
-      ...resource,
-      spent: recovered(resource, 'long_rest', context),
-      longRestGeneration: resource.longRestGeneration + 1,
-    })),
+    resources,
     uses: sheet.uses.map((use) => ({
       ...use,
       usesSpent: 0,
@@ -104,8 +131,21 @@ export function longRest(sheet: SheetData, t: Translate, now: () => number): She
       ),
       sheet.concentration,
     ),
-    rollLog: appendLogs(sheet.rollLog, [logMessage({ key: 'sheet.log.longRest' }, 'other', t, now)], now),
+    rollLog: appendLogs(
+      sheet.rollLog,
+      [logMessage({ key: 'sheet.log.longRest' }, 'other', t, now), ...waits],
+      now,
+    ),
   };
+}
+
+/** The dice a pool's long-rest recovery waits on, when it has them and the
+ *  owner has reached the level that recovery starts at. */
+function longRestDice(resource: SheetResource): string | null {
+  const recovery = resource.recovery.find(
+    (entry) => entry.event === 'long_rest' && (entry.fromLevel ?? 1) <= resource.level,
+  );
+  return recovery?.restDice ?? null;
 }
 
 /** The hit dice a short rest spends, each healing its roll plus the modifier

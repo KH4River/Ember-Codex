@@ -1499,6 +1499,16 @@ function collectResourceWarnings(
         const recoveryAt = `${at}.recovery[${recoveryIndex}]`;
         warnings.push(t({ key: 'pack.warning.fromLevelRange', values: { path: recoveryAt } }));
       }
+      const dice = recovery.restDice;
+      if (dice !== undefined) {
+        const diceAt = `${at}.recovery[${recoveryIndex}]`;
+        if (!/^[1-9]\d*d[1-9]\d*$/.test(dice)) {
+          warnings.push(t({ key: 'pack.warning.restDiceFormat', values: { path: diceAt } }));
+        }
+        if (recovery.event !== 'long_rest') {
+          warnings.push(t({ key: 'pack.warning.restDiceEvent', values: { path: diceAt } }));
+        }
+      }
     }
     const seen = new Set<number>();
     for (const [rowIndex, row] of (resource.maxByLevel ?? []).entries()) {
