@@ -168,7 +168,7 @@ function Key({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
   readout: {
-    fontSize: 40,
+    fontSize: 36,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },

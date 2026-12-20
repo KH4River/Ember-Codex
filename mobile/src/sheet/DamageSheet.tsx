@@ -44,5 +44,5 @@ export function DamageSheet({
 }
 
 const styles = StyleSheet.create({
-  name: { fontSize: 18, fontWeight: '500' },
+  name: { fontSize: 16, fontWeight: '500' },
 });

@@ -229,7 +229,7 @@ function Choices<T extends string | number>({
 }
 
 const styles = StyleSheet.create({
-  name: { fontSize: 18, fontWeight: '500' },
+  name: { fontSize: 16, fontWeight: '500' },
   title: { fontSize: 12, fontWeight: '500', paddingBottom: 4 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   metamagics: { gap: 8 },

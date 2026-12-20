@@ -186,7 +186,7 @@ function RollDefaults() {
 const styles = StyleSheet.create({
   screen: { padding: 16, gap: 12 },
   title: { fontSize: 24 },
-  hint: { fontSize: 13, paddingBottom: 8 },
+  hint: { fontSize: 12, paddingBottom: 8 },
   segments: { flexDirection: 'row', gap: 8 },
   segment: { flex: 1 },
   themes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

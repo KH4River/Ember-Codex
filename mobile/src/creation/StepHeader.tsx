@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderBottomWidth: 1,
   },
-  name: { flex: 1, fontSize: 20 },
+  name: { flex: 1, fontSize: 22 },
   entry: {
     flexDirection: 'row',
     alignItems: 'center',

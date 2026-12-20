@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: 8 },
   tile: { flex: 1, borderWidth: 1, borderRadius: 12, padding: 12 },
   label: { fontSize: 12 },
-  value: { fontSize: 18, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  value: { fontSize: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   question: { fontSize: 16 },
   newItem: {
     minHeight: 48,
