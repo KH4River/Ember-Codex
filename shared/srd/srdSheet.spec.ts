@@ -107,6 +107,28 @@ describe('the limited uses on the sheet of an SRD character', () => {
     expect(sheet.actions.map((entry) => entry.ref)).toContain('srd-5.2.1/arcane-recovery');
   });
 
+  it.each([
+    ['Ranger', 'srd-5.2.1/ranger', 1, ['stealth', 'survival', 'perception'], 'hunters-mark'],
+    ['Paladin', 'srd-5.2.1/paladin', 2, ['athletics', 'persuasion'], 'divine-smite'],
+    ['Paladin', 'srd-5.2.1/paladin', 5, ['athletics', 'persuasion'], 'find-steed'],
+    ['Warlock', 'srd-5.2.1/warlock', 9, ['arcana', 'history'], 'contact-other-plane'],
+  ])('keeps the spell a %s free cast belongs to on the sheet (level %d)', async (name, classRef, level, skills, spell) => {
+    const sheet = await sheetOf(name, 'srd-5.2.1/human', null, classRef, level, skills);
+
+    expect(sheet.spells.map((entry) => entry.ref)).toContain(`srd-5.2.1/${spell}`);
+    expect((sheet.spellFreeCasts ?? []).map((entry) => entry.spell)).toContain(`srd-5.2.1/${spell}`);
+  });
+
+  it('keeps the Draconic Spells on the sheet from the level that lists them', async () => {
+    const atNine = await sheetOf('Sorcerer', 'srd-5.2.1/human', null, 'srd-5.2.1/sorcerer', 9, ['arcana', 'persuasion'], 'srd-5.2.1/draconic-sorcery');
+    const atFour = await sheetOf('Sorcerer', 'srd-5.2.1/human', null, 'srd-5.2.1/sorcerer', 4, ['arcana', 'persuasion'], 'srd-5.2.1/draconic-sorcery');
+    const refs = (sheet: SheetData) => sheet.spells.map((entry) => entry.ref);
+
+    expect(refs(atNine)).toEqual(expect.arrayContaining(['srd-5.2.1/summon-dragon', 'srd-5.2.1/legend-lore']));
+    expect(refs(atFour)).toEqual(expect.arrayContaining(['srd-5.2.1/alter-self', 'srd-5.2.1/dragons-breath']));
+    expect(refs(atFour)).not.toContain('srd-5.2.1/fear');
+  });
+
   it('casts the level 3 Tiefling legacy spell once without a slot at character level 5', async () => {
     const sheet = await sheetOf(
       'Tiefling',

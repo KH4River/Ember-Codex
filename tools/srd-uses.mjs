@@ -23,6 +23,12 @@ const byAbility = (key, name, ability) => ({
 /** A spell the feature casts without a slot, once until a Long Rest. */
 const freeCast = (spell, resource) => [{ spell, interval: 'long_rest', resource }];
 
+/** A spell the feature says the character always has prepared. */
+const alwaysPrepared = (spell, grantLevel) => [{ spell, grantLevel, replaceable: false }];
+
+const alwaysPreparedAt = (grantLevel, spells) =>
+  spells.flatMap((spell) => alwaysPrepared(spell, grantLevel));
+
 const restore = (key, name, costs, resource) => ({
   key,
   name,
@@ -224,9 +230,21 @@ function usesTable(s) {
         recovery: [{ event: 'short_rest', amount: 1 }, { event: 'long_rest' }],
       }],
     },
+    'draconic-sorcery-draconic-spells': {
+      grantedSpells: [
+        ...alwaysPreparedAt(3, ['alter-self', 'chromatic-orb', 'command', 'dragons-breath']),
+        ...alwaysPreparedAt(5, ['fear', 'fly']),
+        ...alwaysPreparedAt(7, ['arcane-eye', 'charm-monster']),
+        ...alwaysPreparedAt(9, ['legend-lore', 'summon-dragon']),
+      ],
+    },
+    'paladin-paladins-smite': {
+      grantedSpells: alwaysPrepared('divine-smite', 2),
+    },
     'paladin-faithful-steed': {
       resources: [once('faithful-steed', s.faithfulSteed)],
       freeSpells: freeCast('find-steed', 'faithful-steed'),
+      grantedSpells: alwaysPrepared('find-steed', 5),
     },
     'path-of-the-berserker-intimidating-presence': {
       resources: [once('intimidating-presence', s.intimidatingPresence)],
@@ -252,6 +270,7 @@ function usesTable(s) {
         recovery: [{ event: 'long_rest' }],
       }],
       freeSpells: freeCast('hunters-mark', 'favored-enemy'),
+      grantedSpells: alwaysPrepared('hunters-mark', 1),
     },
     'ranger-natures-veil': {
       resources: [byAbility('natures-veil', s.naturesVeil, 'WIS')],
@@ -270,6 +289,7 @@ function usesTable(s) {
     'warlock-contact-patron': {
       resources: [once('contact-patron', s.contactPatron)],
       freeSpells: freeCast('contact-other-plane', 'contact-patron'),
+      grantedSpells: alwaysPrepared('contact-other-plane', 9),
     },
     'warlock-magical-cunning': {
       actions: [{
