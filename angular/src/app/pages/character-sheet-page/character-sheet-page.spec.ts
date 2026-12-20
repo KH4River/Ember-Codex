@@ -2601,6 +2601,50 @@ describe('CharacterSheetPage', () => {
     expect(component.actionUses(rage)).toBe('2/3');
   });
 
+  it('says how many long rests a spent use still waits for', async () => {
+    open();
+    const wish = action({
+      name: text('Greater Divine Intervention'),
+      costs: [
+        {
+          kind: 'resource',
+          label: text('Greater Divine Intervention'),
+          resource: 'test/wish',
+          level: null,
+          amount: 1,
+          pool: null,
+        },
+      ],
+      steps: [step()],
+    });
+    await seed(
+      sheetWith({
+        actions: [wish],
+        resources: [
+          {
+            ref: 'test/wish',
+            name: 'Greater Divine Intervention',
+            classRef: 'test/cleric',
+            featureRef: null,
+            terms: [],
+            maxByLevel: [],
+            minimum: 0,
+            recovery: [{ event: 'long_rest', restDice: '2d4' }],
+            manual: false,
+            level: 20,
+            spent: 1,
+            maxOverride: 1,
+            shortRestGeneration: 0,
+            longRestGeneration: 0,
+            restsLeft: 5,
+          },
+        ],
+      }),
+    );
+
+    expect(component.actionRestsLeft(wish)).toBe('5 long rests left');
+  });
+
   it('prints a weapon row with its range and damage, and filters by kind', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     open();

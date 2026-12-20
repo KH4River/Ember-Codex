@@ -134,6 +134,7 @@ import {
   rangeText,
   effectTiming,
   resourcePipLabel,
+  restsLeftLabel,
   slotPipLabel,
   damageLabel,
   join,
@@ -909,6 +910,13 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const resource = this.resourceForAction(action);
     if (resource === null) return [];
     return pips(this.resourceMax(resource) ?? 0, resource.spent);
+  }
+
+  /** The long rests a spent pool still waits for, when it waits for any. */
+  actionRestsLeft(action: ActionDetail): string | null {
+    const restsLeft = this.resourceForAction(action)?.restsLeft ?? null;
+    if (restsLeft === null) return null;
+    return restsLeftLabel(restsLeft, this.t);
   }
 
   actionUsePipLabel(action: ActionDetail, pip: Pip): string {

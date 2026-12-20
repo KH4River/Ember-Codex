@@ -1050,6 +1050,9 @@
                                 ></button>
                               }
                             </span>
+                            @if (actionRestsLeft(action); as restsLeft) {
+                              <span class="badge">{{ restsLeft }}</span>
+                            }
                           } @else if (actionUses(action); as uses) {
                             <span class="badge">{{ uses }}</span>
                           }
