@@ -3,14 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { SRD_PACK_JSON } from './srdPack';
 import { SRD_PACK_ES_JSON } from './srdPackEs';
 
-/** A feature that limits its own uses must model them: a resource, or a free
- *  spell with a one-use pool. The SRD text is the source of the numbers, so a
+/** A feature that limits its own uses must model them: a resource, a free
+ *  spell with a one-use pool, or an action that can run once per rest. The SRD text is the source of the numbers, so a
  *  feature that names uses or a rest recovery and has neither is a gap. */
 
 interface Modelled {
   resources?: { key: string; recovery?: { event: string; fromLevel?: number }[] }[];
   freeSpells?: { resource?: string }[];
   freeCastResource?: string;
+  actions?: { oncePer?: string }[];
   [field: string]: unknown;
 }
 
@@ -60,8 +61,6 @@ const NOT_A_POOL = [
 /** The features still to model, removed from this list as each one gets its
  *  resource. The test fails when the list and the pack disagree either way. */
 const STILL_TO_MODEL = [
-  'barbarian-persistent-rage',
-  'circle-of-the-land-natural-recovery',
   'draconic-ancestor-black-draconic-breath-weapon-acid',
   'draconic-ancestor-blue-draconic-breath-weapon-lightning',
   'draconic-ancestor-brass-draconic-breath-weapon-fire',
@@ -72,35 +71,16 @@ const STILL_TO_MODEL = [
   'draconic-ancestor-red-draconic-breath-weapon-fire',
   'draconic-ancestor-silver-draconic-breath-weapon-cold',
   'draconic-ancestor-white-draconic-breath-weapon-cold',
-  'draconic-sorcery-dragon-companion',
-  'draconic-sorcery-dragon-wings',
   'dragonborn-draconic-flight',
-  'druid-wild-resurgence',
   'dwarf-stonecunning',
   'elf-elven-lineage',
-  'fiend-patron-dark-one-s-own-luck',
-  'fiend-patron-hurl-through-hell',
   'gnome-gnomish-lineage',
   'gnomish-lineage-forest-gnome-gnomish-lineage-forest-gnome',
   'goliath-giant-ancestry',
   'goliath-large-form',
-  'monk-uncanny-metabolism',
-  'oath-of-devotion-holy-nimbus',
   'orc-adrenaline-rush',
   'orc-relentless-endurance',
-  'paladin-channel-divinity',
-  'paladin-faithful-steed',
-  'path-of-the-berserker-intimidating-presence',
-  'ranger-favored-enemy',
-  'ranger-natures-veil',
-  'ranger-tireless',
-  'rogue-stroke-of-luck',
-  'sorcerer-sorcerous-restoration',
   'tiefling-fiendish-legacy',
-  'warlock-contact-patron',
-  'warlock-magical-cunning',
-  'warrior-of-the-open-hand-wholeness-of-body',
-  'wizard-arcane-recovery',
 ];
 
 function featuresOf(pack: Pack): Feature[] {
@@ -120,7 +100,10 @@ function isModelled(value: unknown): boolean {
   const feature = value as Modelled;
   const hasResource = (feature.resources ?? []).length > 0;
   const hasFreeSpell = (feature.freeSpells ?? []).some((entry) => entry.resource !== undefined);
-  if (hasResource || hasFreeSpell || feature.freeCastResource !== undefined) return true;
+  const hasOnceAction = (feature.actions ?? []).some((action) => action.oncePer !== undefined);
+  if (hasResource || hasFreeSpell || hasOnceAction || feature.freeCastResource !== undefined) {
+    return true;
+  }
   return Object.values(feature).some(isModelled);
 }
 
@@ -140,6 +123,105 @@ function unmodelled(pack: Pack): string[] {
 
 const english: Pack = JSON.parse(SRD_PACK_JSON);
 const spanish: Pack = JSON.parse(SRD_PACK_ES_JSON);
+
+function featureNamed(pack: Pack, key: string): Feature {
+  const found = featuresOf(pack).find((entry) => entry.key === key);
+  if (found === undefined) throw new Error(`${key} is not in the pack`);
+  return found;
+}
+
+function resourceOf(pack: Pack, featureKey: string, resourceKey: string): unknown {
+  return featureNamed(pack, featureKey).resources?.find((entry) => entry.key === resourceKey);
+}
+
+describe('the class and subclass uses', () => {
+  it.each([
+    ['English', english],
+    ['Spanish', spanish],
+  ])('counts the Channel Divinity of a Paladin by level in the %s pack', (_name, pack) => {
+    expect(resourceOf(pack, 'paladin-channel-divinity', 'paladin-channel-divinity')).toMatchObject({
+      maxByLevel: [
+        { level: 3, max: 2 },
+        { level: 11, max: 3 },
+      ],
+      recovery: [{ event: 'short_rest', amount: 1 }, { event: 'long_rest' }],
+    });
+  });
+
+  it.each([
+    ['English', english],
+    ['Spanish', spanish],
+  ])('counts the free Hunter\'s Mark casts of a Ranger by level in the %s pack', (_name, pack) => {
+    const feature = featureNamed(pack, 'ranger-favored-enemy');
+
+    expect(feature.freeSpells).toEqual([
+      { spell: 'hunters-mark', interval: 'long_rest', resource: 'favored-enemy' },
+    ]);
+    expect(resourceOf(pack, 'ranger-favored-enemy', 'favored-enemy')).toMatchObject({
+      maxByLevel: [
+        { level: 1, max: 2 },
+        { level: 5, max: 3 },
+        { level: 9, max: 4 },
+        { level: 13, max: 5 },
+        { level: 17, max: 6 },
+      ],
+    });
+  });
+
+  it.each([
+    ['ranger-natures-veil', 'natures-veil', 'WIS'],
+    ['ranger-tireless', 'tireless', 'WIS'],
+    ['warrior-of-the-open-hand-wholeness-of-body', 'wholeness-of-body', 'WIS'],
+    ['fiend-patron-dark-one-s-own-luck', 'dark-ones-own-luck', 'CHA'],
+  ])('sizes %s by its ability modifier, at least once', (featureKey, resourceKey, ability) => {
+    for (const pack of [english, spanish]) {
+      expect(resourceOf(pack, featureKey, resourceKey)).toMatchObject({
+        max: [{ kind: 'ability_modifier', ability }],
+        minimum: 1,
+        recovery: [{ event: 'long_rest' }],
+      });
+    }
+  });
+
+  it.each([
+    ['oath-of-devotion-holy-nimbus', 'holy-nimbus', { kind: 'spell_slot', level: 5 }],
+    ['draconic-sorcery-dragon-wings', 'dragon-wings', { kind: 'resource', resource: 'sorcery-points', amount: 3 }],
+    ['path-of-the-berserker-intimidating-presence', 'intimidating-presence', { kind: 'resource', resource: 'rage', amount: 1 }],
+  ])('restores %s by paying what the text names', (featureKey, resourceKey, cost) => {
+    for (const pack of [english, spanish]) {
+      const restore = featureNamed(pack, featureKey).actions?.find((action) =>
+        JSON.stringify(action).includes(`"regain","resource":"${resourceKey}"`),
+      );
+
+      expect(restore).toMatchObject({ costs: [expect.objectContaining(cost)] });
+    }
+  });
+
+  it('gives Magical Cunning half the Pact Magic slots, once until a Long Rest', () => {
+    for (const pack of [english, spanish]) {
+      expect(featureNamed(pack, 'warlock-magical-cunning').actions).toEqual([
+        expect.objectContaining({
+          oncePer: 'long_rest',
+          slotRestore: { pool: 'pact', budgetKind: 'half_max', rounding: 'up' },
+        }),
+      ]);
+    }
+  });
+
+  it('casts the spell a feature names without a slot, once until a Long Rest', () => {
+    for (const [featureKey, spell] of [
+      ['paladin-faithful-steed', 'find-steed'],
+      ['draconic-sorcery-dragon-companion', 'summon-dragon'],
+      ['warlock-contact-patron', 'contact-other-plane'],
+    ]) {
+      for (const pack of [english, spanish]) {
+        expect(featureNamed(pack, featureKey).freeSpells).toEqual([
+          expect.objectContaining({ spell, interval: 'long_rest', resource: expect.any(String) }),
+        ]);
+      }
+    }
+  });
+});
 
 describe('the SRD features that limit their uses', () => {
   it('model every one, apart from the written exceptions and the list still to do', () => {

@@ -106,6 +106,36 @@ describe('generated SRD pack', () => {
     expect(rows).toEqual([{ speed_delta: 5 }]);
   });
 
+  it('stores the limited uses of the class and subclass features', async () => {
+    const pools = await port.all<{ slug: string; max_uses: number | null }>(
+      `SELECT r.slug, m.max_uses
+         FROM resource r
+         LEFT JOIN resource_max_by_level m ON m.resource_id = r.id AND m.class_level = 1
+        WHERE r.slug IN ('favored-enemy', 'stroke-of-luck', 'dragon-wings')
+        ORDER BY r.slug`,
+    );
+    const freeCasts = await port.all<{ interval: string }>(
+      `SELECT fs.interval
+         FROM spell_free_cast fs
+         JOIN feature f ON f.id = fs.feature_id
+        WHERE f.slug = 'ranger-favored-enemy'`,
+    );
+    const pactRestore = await port.all<{ pool: string }>(
+      `SELECT r.pool
+         FROM ability_action_slot_restore r
+         JOIN ability_action a ON a.id = r.action_id
+        WHERE a.slug = 'magical-cunning'`,
+    );
+
+    expect(pools).toEqual([
+      { slug: 'dragon-wings', max_uses: null },
+      { slug: 'favored-enemy', max_uses: 2 },
+      { slug: 'stroke-of-luck', max_uses: null },
+    ]);
+    expect(freeCasts).toEqual([{ interval: 'long_rest' }]);
+    expect(pactRestore).toEqual([{ pool: 'pact' }]);
+  });
+
   it('does not invent a speed effect for a variant the API leaves alone', async () => {
     const rows = await port.all<{ speed_delta: number }>(
       `SELECT es.speed_delta

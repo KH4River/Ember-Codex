@@ -2,6 +2,9 @@
 // formulas, resistances and actions in prose. Applied by both generators and
 // by a one-off patch of the committed JSON. Every string it writes is chosen
 // by locale, because the same mechanics ship in an English and a Spanish pack.
+
+import { addFeatureUses } from './srd-uses.mjs';
+
 const SPEED = (speedDelta, byLevel) => ({ speedDelta, ...(byLevel ? { byLevel } : {}) });
 
 const METRES_TO_FEET = new Map([
@@ -320,6 +323,7 @@ export function applySrdAutomation(pack, locale = 'en') {
 
   addEquipmentThePackLeavesOut(pack);
   addFontOfInspirationRecovery(pack);
+  addFeatureUses(pack, locale);
   return pack;
 }
 
