@@ -946,14 +946,19 @@ async function readChoiceOptions(
   const rows = await port.all<{
     choice_id: number;
     skill_slug: string | null;
+    skill_name: string | null;
     skill_owner: string | null;
     tool_slug: string | null;
+    tool_name: string | null;
     tool_owner: string | null;
     language_slug: string | null;
+    language_name: string | null;
     language_owner: string | null;
     feat_slug: string | null;
+    feat_name: string | null;
     feat_owner: string | null;
     spell_slug: string | null;
+    spell_name: string | null;
     spell_owner: string | null;
     ability_code: AbilityCode | null;
     option_feature_slug: string | null;
@@ -971,11 +976,11 @@ async function readChoiceOptions(
     option_text: string | null;
   }>(
     `SELECT o.choice_id,
-            s.slug AS skill_slug, so.slug AS skill_owner,
-            t.slug AS tool_slug, too.slug AS tool_owner,
-            l.slug AS language_slug, lo.slug AS language_owner,
-            ft.slug AS feat_slug, fto.slug AS feat_owner,
-            sp.slug AS spell_slug, spo.slug AS spell_owner,
+            s.slug AS skill_slug, s.name AS skill_name, so.slug AS skill_owner,
+            t.slug AS tool_slug, t.name AS tool_name, too.slug AS tool_owner,
+            l.slug AS language_slug, l.name AS language_name, lo.slug AS language_owner,
+            ft.slug AS feat_slug, ft.name AS feat_name, fto.slug AS feat_owner,
+            sp.slug AS spell_slug, sp.name AS spell_name, spo.slug AS spell_owner,
             ab.code AS ability_code,
             of.slug AS option_feature_slug, of.name AS option_feature_name,
             ofo.slug AS option_feature_owner, of.description AS option_feature_description,
@@ -1014,14 +1019,19 @@ async function readChoiceOptions(
 
 function choiceOption(row: {
   skill_slug: string | null;
+  skill_name: string | null;
   skill_owner: string | null;
   tool_slug: string | null;
+  tool_name: string | null;
   tool_owner: string | null;
   language_slug: string | null;
+  language_name: string | null;
   language_owner: string | null;
   feat_slug: string | null;
+  feat_name: string | null;
   feat_owner: string | null;
   spell_slug: string | null;
+  spell_name: string | null;
   spell_owner: string | null;
   ability_code: AbilityCode | null;
   option_feature_slug: string | null;
@@ -1042,7 +1052,7 @@ function choiceOption(row: {
     return {
       kind: 'skill',
       ref: reference(row.skill_owner, row.skill_slug),
-      name: row.skill_slug,
+      name: row.skill_name ?? row.skill_slug,
       description: null,
       text: null,
     };
@@ -1051,7 +1061,7 @@ function choiceOption(row: {
     return {
       kind: 'tool',
       ref: reference(row.tool_owner, row.tool_slug),
-      name: row.tool_slug,
+      name: row.tool_name ?? row.tool_slug,
       description: null,
       text: null,
     };
@@ -1060,7 +1070,7 @@ function choiceOption(row: {
     return {
       kind: 'language',
       ref: reference(row.language_owner, row.language_slug),
-      name: row.language_slug,
+      name: row.language_name ?? row.language_slug,
       description: null,
       text: null,
     };
@@ -1069,7 +1079,7 @@ function choiceOption(row: {
     return {
       kind: 'origin_feat',
       ref: reference(row.feat_owner, row.feat_slug),
-      name: row.feat_slug,
+      name: row.feat_name ?? row.feat_slug,
       description: null,
       text: null,
     };
@@ -1078,7 +1088,7 @@ function choiceOption(row: {
     return {
       kind: 'spell',
       ref: reference(row.spell_owner, row.spell_slug),
-      name: row.spell_slug,
+      name: row.spell_name ?? row.spell_slug,
       description: null,
       text: null,
     };

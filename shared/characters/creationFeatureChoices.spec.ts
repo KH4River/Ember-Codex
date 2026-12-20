@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EN } from '../i18n/en';
+import { ES } from '../i18n/es';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { FeatureChoiceDetail, FeatureDetail } from '../models/Character';
 import {
@@ -40,6 +41,19 @@ function inputsFor(detail: FeatureChoiceDetail, patch: Partial<ChoiceInputs> = {
 const groupOf = (inputs: ChoiceInputs) => featureChoiceGroups(inputs, t)[0].groups[0];
 
 describe('creationFeatureChoices', () => {
+  it('names the listed skills by the catalogue of the language in use', () => {
+    const listed = inputsFor(
+      choice({
+        options: [
+          { kind: 'skill', ref: 'srd-5.2.1/stealth', name: 'Stealth', description: null, text: null },
+        ],
+      }),
+    );
+    const spanish = featureChoiceGroups(listed, (message) => translate(ES, message))[0].groups[0];
+
+    expect(spanish.rows.map((row) => row.name)).toEqual(['Sigilo']);
+  });
+
   it('names expertise skills', () => {
     const inputs = inputsFor(choice({ kind: 'skill_expertise' }), {
       proficientSkills: [

@@ -118,7 +118,7 @@ export function optionRows(
   t: Translate
 ): OptionRow[] {
   let rows: OptionRow[];
-  if (choice.options.length > 0) rows = choice.options.map((option) => namedRow(choice, option));
+  if (choice.options.length > 0) rows = choice.options.map((option) => namedRow(choice, option, t));
   else rows = poolRows(inputs, choice, t);
   if (choice.kind !== 'origin_feat') return rows;
   return rows.map((row) => {
@@ -312,9 +312,18 @@ function namedRows(kind: string, entries: readonly ContentChoice[]): OptionRow[]
   return entries.map((entry) => poolRow(kind, entry.ref, entry.name));
 }
 
-function namedRow(choice: FeatureChoiceDetail, option: FeatureChoiceOption): OptionRow {
+/** The catalogue speaks for the standard skills, tools and languages. */
+const VOCABULARY_LABELS: Record<string, (ref: string, name: string, t: Translate) => string> = {
+  skill: skillLabel,
+  tool: toolLabel,
+  language: languageLabel,
+};
+
+function namedRow(choice: FeatureChoiceDetail, option: FeatureChoiceOption, t: Translate): OptionRow {
   let name = option.name;
   if (name === '') name = option.text ?? '';
+  const label = VOCABULARY_LABELS[option.kind];
+  if (label !== undefined && option.ref !== null) name = label(option.ref, name, t);
   return {
     target: option.ref ?? name,
     kind: choice.kind,
