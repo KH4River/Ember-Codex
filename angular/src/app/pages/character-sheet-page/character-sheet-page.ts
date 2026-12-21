@@ -253,7 +253,10 @@ function viewOf(value: string | null): SheetView {
 
 @Component({
   selector: 'app-character-sheet-page',
-  host: { '(document:keydown)': 'onKey($event)' },
+  host: {
+    '(document:keydown)': 'onKey($event)',
+    '(window:beforeunload)': 'saveNow()',
+  },
   imports: [AppMenu, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
   templateUrl: './character-sheet-page.html',
   styleUrls: ['./character-sheet-page.scss', './sheet-header.scss', './sheet-inventory.scss'],
@@ -1540,10 +1543,15 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (settled !== null) settled();
   }
 
-  ngOnDestroy(): void {
+  /** Leaving the sheet or closing the window does not wait for the save timer. */
+  saveNow(): void {
     // Stopping the tumble may write a death save, so it goes before the flush.
     this.stopRoll();
     void this.store().flush();
+  }
+
+  ngOnDestroy(): void {
+    this.saveNow();
     if (this.logClockTimer !== null) clearInterval(this.logClockTimer);
   }
 

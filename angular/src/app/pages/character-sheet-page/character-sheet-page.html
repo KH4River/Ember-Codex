@@ -911,13 +911,12 @@
   }
 
   @if (pendingConcentrationSave(); as save) {
-    <div class="info-layer" (click)="dismissConcentrationSave()" (keydown.escape)="dismissConcentrationSave()">
+    <div class="info-layer" (keydown.escape)="dismissConcentrationSave()">
       <div
         class="card info-card prompt"
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="locale.t({ key: 'sheet.rollConcentrationSave' })"
-        (click)="$event.stopPropagation()"
       >
         <p class="hint">
           {{ locale.t({ key: 'sheet.concentrationSavePrompt', values: { dc: save.dc } }) }}

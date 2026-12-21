@@ -1044,6 +1044,37 @@ describe('CharacterSheetPage', () => {
     );
   });
 
+  it('keeps the owed concentration save when the backdrop is clicked', async () => {
+    open();
+    await seed(
+      sheetWith({
+        character: { ...emptyCharacter('test-uuid', 'Seer'), hp: { max: 40, current: 40, temp: 0 } },
+        concentration: concentrating('Ember Veil'),
+      }),
+    );
+    component.damageAmount.set(30);
+    component.takeDamage();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const prompt = host.querySelector('.prompt') as HTMLElement;
+    (prompt.parentElement as HTMLElement).click();
+
+    expect(component.pendingConcentrationSave()?.dc).toBe(15);
+  });
+
+  it('writes the unsaved change when the window closes', async () => {
+    open();
+    await seed(sheetWith({}));
+    component.damageAmount.set(1);
+    component.takeDamage();
+
+    window.dispatchEvent(new Event('beforeunload'));
+    await Promise.resolve();
+
+    expect(characters.saveCombatState).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for no concentration save when the damage drops to 0 hit points', async () => {
     open();
     await seed(sheetWith({ concentration: concentrating('Ember Veil') }));
