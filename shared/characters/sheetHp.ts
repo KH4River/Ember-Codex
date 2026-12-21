@@ -55,7 +55,7 @@ export function applyDamage(
     );
     combat = withDeathSaves(combat, counts);
     logs.push(logMessage({ key: 'sheet.log.deathSaveFailure' }, 'other', t, now));
-  } else if (current === 0) {
+  } else if (!wasDown && current === 0) {
     combat = withDeathSaves(combat, resetDeathSaves());
   }
 

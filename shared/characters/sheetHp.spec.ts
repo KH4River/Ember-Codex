@@ -81,10 +81,10 @@ describe('applyDamage', () => {
     expect(counts(next)).toEqual([0, 0]);
   });
 
-  it('pins current behaviour: temp-HP-absorbed damage at 0 HP', () => {
+  it('keeps the death saves when temporary hit points take the whole hit at 0 HP', () => {
     const next = applyDamage(at({ max: 10, current: 0, temp: 5 }, { successes: 1, failures: 2 }), 3, english, now);
     expect(next.character.hp).toEqual({ max: 10, current: 0, temp: 2 });
-    expect(counts(next)).toEqual([0, 0]);
+    expect(counts(next)).toEqual([1, 2]);
   });
 
   it('writes a Spanish label and keeps the key and values', () => {
