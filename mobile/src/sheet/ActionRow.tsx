@@ -104,7 +104,7 @@ function rollPrimary({ sheet, flow, action, openCast }: Props): void {
 
 function ToHit(props: Props) {
   const { palette, t, render } = useAppearance();
-  const { hit, dc } = rowButtons(props.sheet, props.action);
+  const { hit, dc, noSlot } = rowButtons(props.sheet, props.action);
   const name = render(props.action.name);
   return (
     <>
@@ -113,7 +113,7 @@ function ToHit(props: Props) {
           tone="tonal"
           text={signed(hit)}
           label={`${t('sheet.column.attack')}: ${name} ${signed(hit)}`}
-          disabled={!canAct(props.sheet)}
+          disabled={!canAct(props.sheet) || noSlot}
           onPress={() => rollPrimary(props)}
         />
       )}
@@ -156,8 +156,8 @@ function Damage({ sheet, flow, action, openDamage }: Props) {
 function Use(props: Props) {
   const { sheet, flow, action } = props;
   const { t, render } = useAppearance();
-  const { use } = rowButtons(sheet, action);
-  const down = !canAct(sheet);
+  const { use, noSlot } = rowButtons(sheet, action);
+  const down = !canAct(sheet) || noSlot;
   const name = render(action.name);
   const roll = () => rollPrimary(props);
   return (

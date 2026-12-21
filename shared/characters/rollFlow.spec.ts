@@ -14,6 +14,8 @@ import {
   step,
 } from '../testing/sheet-fixture';
 import { rollFlow, type Prompt } from './rollFlow';
+import { rowButtons } from './sheetActions';
+import type { ActionCost, ActionDetail } from '../models/Sheet';
 import { createSheetStore } from './sheetStore';
 
 const env = {
@@ -28,7 +30,9 @@ const opened = async (
   current = 10,
   hold?: (write: () => void) => void
 ) => {
-  const base = sheetWith(overrides);
+  // The spells these tests cast need a slot to spend.
+  const slots = [{ pool: 'spellcasting' as const, level: 1, max: 4 }];
+  const base = sheetWith({ spellSlotMax: slots, ...overrides });
   const sheet = { ...base, character: { ...base.character, hp: { max: 40, current, temp: 0 } } };
   const saves: SheetCombatSave[] = [];
   const store = createSheetStore(
@@ -510,5 +514,46 @@ describe('rollFlow cast', () => {
 
     expect(flow.damageType(row.ref)).toBe('fire');
     expect(store.state().sheet?.rollLog.at(-1)?.messageKey).toBe('sheet.log.attack');
+  });
+});
+
+describe('a feature that costs a spell slot', () => {
+  const burst = action({
+    ref: 'test/burst',
+    costs: [{ kind: 'spell_slot', pool: 'spellcasting', level: 1, amount: 1 } as ActionCost],
+    steps: [step({ kind: 'apply_effect' })],
+  });
+  const slots = (spent: number): Partial<SheetData> => ({
+    actions: [burst],
+    spellSlotMax: [{ pool: 'spellcasting', level: 1, max: 2 }],
+    spellSlots: [
+      {
+        pool: 'spellcasting',
+        slotLevel: 1,
+        spent,
+        shortRestGeneration: 0,
+        longRestGeneration: 0,
+      },
+    ],
+  });
+  const play: PlayStep = { action: burst, step: burst.steps[0], effects: [] };
+
+  it('is used while a slot is left', async () => {
+    const { store, flow } = await opened(slots(1));
+
+    flow.start(play);
+
+    expect(store.state().sheet?.spellSlots[0].spent).toBe(2);
+    expect(rowButtons(store.state().sheet!, burst).noSlot).toBe(true);
+  });
+
+  it('is refused with no slot left', async () => {
+    const { store, flow } = await opened(slots(2));
+    const before = store.state().sheet;
+
+    flow.start(play);
+    flow.reaction({ ...burst, mitigation: { operation: 'half' } } as ActionDetail);
+
+    expect(store.state().sheet).toBe(before);
   });
 });

@@ -1,3 +1,4 @@
+import { hasSlotFor } from './sheetActions';
 import type { RollMode } from './advantage';
 import { abilityModifier, concentrationSaveDc, deathSaveState } from './combat';
 import { deriveSheet, effectiveAbilityScore, liveEffects } from './derive';
@@ -349,7 +350,7 @@ export function rollFlow(
   /** `after` runs once the cast has happened, never on a cancel. */
   function start(play: PlayStep, after?: () => void): void {
     const sheet = idle();
-    if (sheet === null) return;
+    if (sheet === null || !hasSlotFor(sheet, play.action)) return;
     askReplace(sheet, play, after);
     settle();
   }
@@ -500,6 +501,7 @@ export function rollFlow(
     reaction(action: ActionDetail): void {
       const sheet = idle();
       if (sheet === null || restActionUsed(sheet, action)) return;
+      if (!hasSlotFor(sheet, action)) return;
       const run: Throw = (past, mode, spent, rollEnv) => {
         const result = resolveReaction(past, action, mode, spent, rollEnv);
         if (result === null) return null;

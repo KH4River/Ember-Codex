@@ -1922,7 +1922,8 @@ describe('CharacterSheetPage', () => {
         { level: 2, damage: [{ dice: '2d6', type: 'fire' }], heal: null, note: null },
       ],
     });
-    await seed(sheetWith({ actions: [fireball] }));
+    const slots = [{ pool: 'spellcasting' as const, level: 2, max: 1 }];
+    await seed(sheetWith({ actions: [fireball], spellSlotMax: slots }));
 
     component.rollStep(fireball, fireball.steps[0], 2);
 

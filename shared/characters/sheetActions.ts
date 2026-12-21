@@ -7,6 +7,7 @@ import {
   actionOverrideFor,
   actionSections,
   activationOf,
+  slotRows,
   type ActionSection,
 } from './sheetViews';
 import type { MessageKey } from '../i18n/en';
@@ -35,6 +36,8 @@ export interface RowButtons {
   use: 'reaction' | 'override' | 'cast' | 'primary' | null;
   /** The spell that has to be asked about before it is rolled. */
   cast: SpellCast | null;
+  /** A slot it costs is not there, so it cannot be used. */
+  noSlot: boolean;
 }
 
 export function rowButtons(sheet: SheetData, action: ActionDetail): RowButtons {
@@ -46,7 +49,23 @@ export function rowButtons(sheet: SheetData, action: ActionDetail): RowButtons {
   const owed = action.steps.some((step) => step.kind === 'save' || step.kind === 'check');
   const rolls = hit !== null || (damage.length > 0 && !owed);
   const cast = askingCast(sheet, action);
-  return { hit, dc, damage, use: buttonUse(sheet, action, rolls, cast), cast };
+  const use = buttonUse(sheet, action, rolls, cast);
+  return { hit, dc, damage, use, cast, noSlot: !hasSlotFor(sheet, action) };
+}
+
+/** False when a feature costs a slot the character has none left of. A spell is
+ *  not judged here: the cast question offers the levels that still have one. */
+export function hasSlotFor(sheet: SheetData, action: ActionDetail): boolean {
+  if (spellCastFor(sheet, action) !== null) return true;
+  return action.costs.every((cost) => {
+    if (cost.kind !== 'spell_slot') return true;
+    return slotRows(sheet).some(
+      (slot) =>
+        slot.pool === (cost.pool ?? 'spellcasting') &&
+        slot.level === (cost.level ?? 1) &&
+        slot.spent + cost.amount <= slot.max
+    );
+  });
 }
 
 function askingCast(

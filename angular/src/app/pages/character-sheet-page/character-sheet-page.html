@@ -1070,7 +1070,7 @@
                           <button
                             type="button"
                             class="roll-box"
-                            [disabled]="isDown()"
+                            [disabled]="isDown() || row.noSlot"
                             (click)="rollPrimary(action)"
                           >
                             {{ hit }}
@@ -1099,7 +1099,7 @@
                         <button
                           type="button"
                           class="roll-box"
-                          [disabled]="useBlocked(use, action)"
+                          [disabled]="useBlocked(use, action) || row.noSlot"
                           (click)="useRow(use, action)"
                         >
                           {{ useText(use, action) }}

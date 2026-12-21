@@ -86,6 +86,7 @@ describe('rowButtons', () => {
       damage: [hit],
       use: null,
       cast: null,
+      noSlot: false,
     });
   });
 
