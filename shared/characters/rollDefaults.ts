@@ -10,6 +10,7 @@ type DefaultsApi = Pick<DatabaseApi, 'getSettings' | 'setRollPreference'>;
 /** The app's advantage habits, under each character's own. */
 export function createRollDefaults(api: DefaultsApi) {
   let state: RollPreferences = {};
+  let stored: RollPreferences = {};
   const listeners = new Set<() => void>();
 
   function set(next: RollPreferences): void {
@@ -27,16 +28,18 @@ export function createRollDefaults(api: DefaultsApi) {
     },
     async load(): Promise<void> {
       const settings = await api.getSettings();
-      set(settings.rollPreferences ?? {});
+      stored = settings.rollPreferences ?? {};
+      set(stored);
     },
     async choose(kind: RollKind, preference: AdvantagePreference): Promise<void> {
-      const before = state;
       set({ ...state, [kind]: preference });
       try {
         await api.setRollPreference(kind, preference);
+        stored = { ...stored, [kind]: preference };
       } catch {
-        // The picker shows what is stored.
-        set({ ...state, [kind]: before[kind] });
+        // The picker shows what is stored, unless a later choice has replaced
+        // this one.
+        if (state[kind] === preference) set({ ...state, [kind]: stored[kind] });
       }
     },
   };
