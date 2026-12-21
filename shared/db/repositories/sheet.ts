@@ -91,6 +91,7 @@ export async function loadSheet(
   ];
   const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
   const resources = await readResources(port, id, character, owned.levels);
+  const packActions = await readActions(port, character, owned.levels);
   const derived = deriveActions({
     character,
     items,
@@ -101,6 +102,7 @@ export async function loadSheet(
     proficiencyBonus: proficiencyBonusFor(level),
     effects,
     resources,
+    actions: packActions,
     features: owned.contents,
     metamagics,
     spellFreeCasts,
@@ -109,7 +111,7 @@ export async function loadSheet(
   return {
     character: withEffectHpMax(character, effects),
     resources,
-    actions: [...(await readActions(port, character, owned.levels)), ...derived],
+    actions: [...packActions, ...derived],
     activeEffects: await readActiveEffects(port, id),
     concentration: await readConcentration(port, id),
     combat: await readCombat(port, id),

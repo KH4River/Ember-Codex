@@ -567,7 +567,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return visibleActions(sheet, this.actionRows(), this.actionFilter());
   });
 
-  /** A pool row spends a tracker: it belongs with the other trackers. */
   private isTracker(action: ActionDetail): boolean {
     const sheet = this.sheet();
     if (sheet === null) return false;

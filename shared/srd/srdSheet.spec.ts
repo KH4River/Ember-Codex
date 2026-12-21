@@ -101,6 +101,15 @@ describe('the limited uses on the sheet of an SRD character', () => {
     expect(poolOf(shortRest(spent), 'orc-adrenaline-rush').spent).toBe(0);
   });
 
+  it('lists Innate Sorcery once, as the action its feature ships', async () => {
+    const sheet = await sheetOf('Sorcerer', 'srd-5.2.1/human', null, 'srd-5.2.1/sorcerer', 3, ['arcana', 'deception']);
+    const pool = poolOf(sheet, 'innate-sorcery');
+
+    const rows = sheet.actions.filter((action) => action.costs.some((cost) => cost.resource === pool.ref));
+
+    expect(rows.map((row) => row.activation)).toEqual(['bonus_action']);
+  });
+
   it('gives a level 5 Wizard Arcane Recovery as a once-per-Long-Rest action', async () => {
     const sheet = await sheetOf('Wizard', 'srd-5.2.1/human', null, 'srd-5.2.1/wizard', 5, ['arcana', 'history']);
 

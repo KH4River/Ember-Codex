@@ -361,11 +361,10 @@ export function actionText(
   return sheet.features.find((feature) => feature.ref === action.owner)?.description ?? null;
 }
 
-/** A pool row spends a tracker: it belongs with the other trackers. */
+/** A row that costs no part of the turn belongs under Other. */
 export function isTracker(sheet: SheetData, action: ActionDetail): boolean {
   const activation = activationOf(sheet, action);
-  if (activation === 'free' || activation === 'manual') return true;
-  return resourceForAction(sheet, action) !== null;
+  return activation === 'free' || activation === 'manual';
 }
 
 /** An overridden standard action earns a row even though it only logs: the
@@ -431,9 +430,7 @@ export function visibleMentions(
 }
 
 /** One table per activation, in the order a turn spends them: a bonus action
- *  and a reaction sit under the actions, never mixed into them. A pool row
- *  keeps its prose cost on its subtitle but waits under Other: it is a
- *  tracker, not an attack. A log-only action is a mention in the section its
+ *  and a reaction sit under the actions, never mixed into them. A log-only action is a mention in the section its
  *  activation names, not a line under the whole table. */
 export function actionSections(
   sheet: SheetData,

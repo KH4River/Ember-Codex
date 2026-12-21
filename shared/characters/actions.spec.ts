@@ -1036,6 +1036,70 @@ describe('derived actions', () => {
     expect(render(cast.label)).toBe('Cast Light.');
   });
 
+  const pool = (name: string) => ({ ref: 'test/pool', name, featureRef: 'test/feature' }) as never;
+  const owner = (description: string) => ({
+    ref: 'test/feature',
+    name: 'Feature',
+    description,
+    ownerKind: 'class' as const,
+    owner: 'test/mage',
+    ownerName: 'Mage',
+    level: 1,
+  });
+  const spender = (ownedBy: string) =>
+    ({
+      ref: 'test/act',
+      ownerKind: 'feature',
+      owner: ownedBy,
+      costs: [{ kind: 'resource', resource: 'test/pool' }],
+    }) as never;
+
+  it('adds no row for a pool its own feature already has an action for', () => {
+    const derived = deriveActions(
+      input({ resources: [pool('Surge')], actions: [spender('test/feature')] }),
+    );
+
+    expect(derived.map((entry) => entry.ref)).not.toContain('resource:test/pool');
+  });
+
+  it('keeps the pool row when another feature spends the pool', () => {
+    const derived = deriveActions(
+      input({ resources: [pool('Points')], actions: [spender('test/wings')] }),
+    );
+
+    expect(derived.map((entry) => entry.ref)).toContain('resource:test/pool');
+  });
+
+  it.each([
+    ['As a Bonus Action, you flare.', 'bonus_action'],
+    ['Como acción adicional, brillas.', 'bonus_action'],
+    ['You can take a Reaction to flare.', 'reaction'],
+    ['Puedes usar una reacción para brillar.', 'reaction'],
+    ['As an action, you flare.', 'action'],
+    ['Como acción, brillas.', 'action'],
+    ['As a Magic action, pick a spell that needs no Reaction.', 'action'],
+    ['Como acción de magia, elige un conjuro que no requiera una reacción.', 'action'],
+    ['You flare.', 'manual'],
+  ])('reads what a pool costs from "%s"', (description, activation) => {
+    const derived = deriveActions(
+      input({ resources: [pool('Flare')], features: [owner(description)] }),
+    );
+
+    expect(actionFor(derived, 'resource:test/pool').activation).toBe(activation);
+  });
+
+  it.each([
+    ['Acción', 'action'],
+    ['Acción o ritual', 'action'],
+    ['Acción adicional', 'bonus_action'],
+    ['Reacción, que llevas a cabo al recibir daño', 'reaction'],
+    ['10 minutos', 'manual'],
+  ])('files a spell with the casting time "%s"', (castingTime, activation) => {
+    const derived = deriveActions(input({ classes: [mage()], spells: [spell({ castingTime })] }));
+
+    expect(actionFor(derived, 'spell:test/spell:test/mage').activation).toBe(activation);
+  });
+
   it('notes loading and ammunition from the weapon fields', () => {
     const owner = carrying(character(), 'pack/bow', 'pack/arrow');
     const derived = deriveActions(

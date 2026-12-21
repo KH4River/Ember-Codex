@@ -60,6 +60,8 @@ export interface ActionInput {
   effects?: readonly SheetEffect[];
   /** The pools the character owns; each one becomes a row that spends it. */
   resources?: readonly SheetResource[];
+  /** The pack's own actions, so a pool one of them spends gets no second row. */
+  actions?: readonly ActionDetail[];
   /** The owned features, whose prose says what action a pool costs. */
   features?: readonly SheetFeatureContent[];
   /** The Metamagic options installed, filtered by the character's picks. */
@@ -174,19 +176,20 @@ export function deriveActions(input: ActionInput): ActionDetail[] {
   ];
 }
 
-/** A pool is used by spending it, so each one is a row. What it costs is the
- *  action economy the feature writes down: the prose is the source, because a
- *  pack resource row carries no activation of its own. "Bonus Action" before
- *  "Reaction" before the plain "as an action", and a pool whose text names
- *  none stays manual rather than claiming a cost it does not pay. */
+/** A pool is used by spending it, so each one is a row, unless its own feature
+ *  ships an action that spends it. What the row costs is the action economy the
+ *  feature writes down: the prose is the source, because a pack resource row
+ *  carries no activation of its own, and a pool whose text names none stays
+ *  manual rather than claiming a cost it does not pay. */
 function resourceActions(input: ActionInput): ActionDetail[] {
   const features = input.features ?? [];
   const rows: ActionDetail[] = [];
   for (const resource of input.resources ?? []) {
+    if (hasOwnAction(input.actions ?? [], resource)) continue;
     const owner =
       features.find((feature) => feature.ref === resource.featureRef) ??
       features.find((feature) => feature.name === resource.name);
-    const activation = activationOfProse(owner?.description ?? '');
+    const activation = activationIn(owner?.description ?? '', PROSE_ACTIVATIONS);
     rows.push({
       ref: `resource:${resource.ref}`,
       key: resource.ref,
@@ -213,12 +216,37 @@ function resourceActions(input: ActionInput): ActionDetail[] {
   return rows;
 }
 
-function activationOfProse(description: string): ActionDetail['activation'] {
-  const prose = description.toLowerCase();
-  if (prose.includes('bonus action')) return 'bonus_action';
-  if (prose.includes('reaction')) return 'reaction';
-  if (prose.includes('as an action') || prose.includes('use your action')) return 'action';
-  return 'manual';
+function hasOwnAction(actions: readonly ActionDetail[], resource: SheetResource): boolean {
+  return actions.some(
+    (action) =>
+      action.ownerKind === 'feature' &&
+      action.owner === resource.featureRef &&
+      action.costs.some((cost) => cost.resource === resource.ref),
+  );
+}
+
+/** The words that name an activation, in the languages content ships in. The
+ *  order matters: a Magic action's text can go on to mention a Reaction. */
+const PROSE_ACTIVATIONS: readonly [ActionDetail['activation'], RegExp][] = [
+  ['bonus_action', /bonus action|acción adicional/],
+  ['action', /as an action|as a magic action|use your action|como acción|como una acción|usa tu acción/],
+  ['reaction', /reaction|reacción/],
+];
+
+/** A casting time is only the cost, so the bare word is enough. "Reacción"
+ *  contains "acción", so it is read first. */
+const CASTING_ACTIVATIONS: readonly [ActionDetail['activation'], RegExp][] = [
+  ['bonus_action', /bonus action|acción adicional/],
+  ['reaction', /reaction|reacción/],
+  ['action', /action|acción/],
+];
+
+function activationIn(
+  value: string,
+  table: readonly [ActionDetail['activation'], RegExp][],
+): ActionDetail['activation'] {
+  const lower = value.toLowerCase();
+  return table.find(([, words]) => words.test(lower))?.[0] ?? 'manual';
 }
 
 /** Steps that roll dice or put something on the table. A note is the only
@@ -674,7 +702,7 @@ function spellAction(input: ActionInput, content: SheetSpellContent): ActionDeta
     name: text(spell.name),
     source: 'spell',
     group: 'magic',
-    activation: activationOf(spell.castingTime),
+    activation: activationIn(spell.castingTime, CASTING_ACTIVATIONS),
     note: spellNote(spell, caster, ability, freeCast?.interval ?? null),
     ownerKind: 'spell',
     owner: spell.ref,
@@ -947,14 +975,6 @@ function highestCastingAbility(input: ActionInput): AbilityCode | null {
     }
   }
   return best;
-}
-
-function activationOf(castingTime: string): ActionDetail['activation'] {
-  const text = castingTime.toLowerCase();
-  if (text.includes('bonus action')) return 'bonus_action';
-  if (text.includes('reaction')) return 'reaction';
-  if (text.includes('action')) return 'action';
-  return 'manual';
 }
 
 function damageStep(damage: SheetSpellDamage, damageBonus: number): ActionStep {

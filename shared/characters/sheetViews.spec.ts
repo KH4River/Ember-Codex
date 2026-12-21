@@ -225,6 +225,30 @@ describe('actions', () => {
     expect(sections[0].rows).toEqual([dash]);
   });
 
+  it('files a row that spends a pool under its activation, and a manual one under Other', () => {
+    const spending = (ref: string, activation: 'bonus_action' | 'manual') =>
+      action({
+        ref,
+        key: ref,
+        group: 'feature',
+        activation,
+        costs: [{ kind: 'resource', resource: 'test/pool', amount: 1 } as never],
+      });
+    const bonus = spending('test/surge', 'bonus_action');
+    const manual = spending('test/points', 'manual');
+    const sheet = sheetWith({
+      actions: [bonus, manual],
+      resources: [{ ref: 'test/pool' } as never],
+    });
+
+    const sections = actionSections(sheet, actionGroups(sheet, t), 'all');
+
+    expect(sections.map((section) => [section.label, section.rows])).toEqual([
+      ['sheet.bonusActionsSection', [bonus]],
+      ['sheet.otherActionsSection', [manual]],
+    ]);
+  });
+
   it('narrows the sections with the chip', () => {
     const sheet = sheetWith({ actions: [attack, dodge] });
     const groups = actionGroups(sheet, t);
