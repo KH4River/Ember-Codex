@@ -110,10 +110,14 @@ function rowBuilder(inputs: SpellStepInputs, plan: SpellPlan): (spell: SpellChoi
   const cantripCount = ownCantrips(inputs).length;
   const preparedCount = preparedCountOf(inputs);
   const kept = new Set(inputs.kept);
+  const granted = grantedRefs(inputs);
   return (spell) => {
     let checked: boolean;
     let full: boolean;
     let notInBook = false;
+    if (granted.has(spell.ref)) {
+      return { spell, checked: true, disabled: true, notInBook };
+    }
     if (spell.level === 0) {
       checked = ownCantrips(inputs).some((entry) => entry.spell === spell.ref);
       full = cantripCount >= plan.cantripCap;
@@ -225,6 +229,14 @@ function ownSpells(inputs: SpellStepInputs): CharacterSpell[] {
   return inputs.spells.filter(
     (entry) => entry.class === inputs.classChoice.ref && entry.granted !== true
   );
+}
+
+/** What a feature gives this class: held, and not the player's to untick. */
+function grantedRefs(inputs: SpellStepInputs): Set<string> {
+  const rows = [...inputs.spells, ...inputs.cantrips].filter(
+    (entry) => entry.class === inputs.classChoice.ref && entry.granted === true
+  );
+  return new Set(rows.map((entry) => entry.spell));
 }
 
 function isPrepared(inputs: SpellStepInputs, ref: string): boolean {

@@ -214,7 +214,10 @@ function payloadFor(kind: string, ref: string): CharacterFeatureChoice['payload'
 /** So the summary reads as the player's own words rather than a ref. */
 function pickName(options: readonly OptionRow[], pick: CharacterFeatureChoice): string {
   if ('ability' in pick.payload) return pick.payload.ability;
-  if ('valueText' in pick.payload) return pick.payload.valueText;
+  if ('valueText' in pick.payload) {
+    const text = pick.payload.valueText;
+    return options.find((row) => row.ref === text)?.name ?? text;
+  }
   const target = String(Object.values(pick.payload)[0]);
   return options.find((row) => row.ref === target)?.name ?? target;
 }

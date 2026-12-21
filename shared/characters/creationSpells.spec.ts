@@ -162,4 +162,26 @@ describe('creationSpells', () => {
       togglePrepared(inputs, 'pack/booked', true, t)
     );
   });
+
+  it('shows a spell a feature grants as ticked and locked', () => {
+    const granted: SpellStepInputs = {
+      ...inputs,
+      spells: [
+        {
+          spell: 'pack/booked',
+          class: 'pack/wizard',
+          prepared: true,
+          inSpellbook: false,
+          granted: true,
+        },
+      ],
+      cantrips: [{ spell: 'pack/c', class: 'pack/wizard', granted: true }],
+    };
+
+    expect(rowOf(granted, 'pack/booked')).toMatchObject({ checked: true, disabled: true });
+    expect(spellStepView(granted).cantrips[2]).toMatchObject({ checked: true, disabled: true });
+    expect([spellStepView(granted).cantripCount, spellStepView(granted).preparedCount]).toEqual([
+      0, 0,
+    ]);
+  });
 });

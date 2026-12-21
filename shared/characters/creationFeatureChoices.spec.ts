@@ -174,4 +174,20 @@ describe('creationFeatureChoices', () => {
     expect(openPickCount(inputs, t)).toBe(2);
     expect(openPickCount(picked, t)).toBe(1);
   });
+
+  it('names a picked Metamagic instead of printing its ref', () => {
+    const detail = choice({
+      kind: 'metamagic',
+      options: [
+        { kind: 'metamagic', ref: 'pack/quickened', name: 'Quickened', description: null, text: null },
+      ],
+    });
+    const picked = inputsFor(detail, {
+      choices: [
+        { feature: 'pack/f', choiceKey: 'k', pickNo: 1, payload: { valueText: 'pack/quickened' } },
+      ],
+    });
+
+    expect(groupOf(picked).picked).toEqual([{ pickNo: 1, name: 'Quickened' }]);
+  });
 });
