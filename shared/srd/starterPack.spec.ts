@@ -112,7 +112,9 @@ describe('starter premades', () => {
         (entry) => entry.ref === premade.variant,
       );
       const scopes: FeatureScope[] = [
-        ...(classChoice.features ?? []).map((feature) => ({ feature, level: 1 })),
+        ...(classChoice.features ?? [])
+          .filter((feature) => feature.level === null || feature.level <= 1)
+          .map((feature) => ({ feature, level: 1 })),
         ...(background?.features ?? []).map((feature) => ({ feature, level: 1 })),
         ...(species?.features ?? []).map((feature) => ({ feature, level: 1 })),
         ...(speciesFeatures?.features ?? []).map((feature) => ({ feature, level: 1 })),

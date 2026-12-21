@@ -114,6 +114,9 @@ export function effectSummary(sheet: SheetData, effect: SheetEffect, t: Translat
       })
     );
   }
+  if (effect.hpMaxBonus > 0) {
+    parts.push(t({ key: 'sheet.effect.hpMax', values: { amount: effect.hpMaxBonus } }));
+  }
   if (effect.recharge !== null) {
     parts.push(
       t({

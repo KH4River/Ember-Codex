@@ -214,6 +214,8 @@ export const ES = {
   'sheet.death.stable': 'Estable',
   'sheet.training.armour': 'Armadura',
   'sheet.training.weapons': 'Armas',
+  'sheet.training.weaponLimit': '{category} ({properties})',
+  'sheet.training.propertyOr': ' o ',
   'sheet.training.tools': 'Herramientas',
   'sheet.training.languages': 'Idiomas',
   'details.identity.alignment': 'Alineamiento',
@@ -259,6 +261,7 @@ export const ES = {
   'sheet.effect.saveProficiency': 'Competencia en salvación: {list}',
   'sheet.effect.recharge': '{max} usos por {interval}',
   'sheet.effect.extraActionOne': 'Una acción adicional',
+  'sheet.effect.hpMax': '+{amount} a los puntos de golpe máximos',
   'sheet.effect.extraActions': '{amount} acciones adicionales',
   'sheet.noNumericEffect': 'Sin efecto numérico.',
   'sheet.relation.immune': 'Inmune',
@@ -1703,6 +1706,8 @@ export const ES = {
     '{path}.action "{action}" no es una acción estándar',
   'pack.warning.extraActions':
     '{path}.extraActions debe ser un número entero de al menos 1',
+  'pack.warning.hpMaxPerLevel':
+    '{path}.hpMaxPerLevel debe ser un número entero de al menos 1',
   'pack.warning.speedKind': '{path}.kind "{kind}" no es un modo de movimiento',
   'pack.warning.speedLevelKind':
     '{path}.byLevel solo pertenece a la velocidad a pie',

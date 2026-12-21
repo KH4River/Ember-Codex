@@ -1,9 +1,9 @@
 import type { MessageKey } from '../i18n/en';
 import { languageLabel, toolLabel } from '../i18n/vocabulary';
 import type { CharacterIdentity } from '../models/Character';
-import type { SheetData } from '../models/Sheet';
+import type { SheetData, SheetWeaponLimit } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
-import { ARMOUR_LABELS, WEAPON_LABELS } from './sheetText';
+import { ARMOUR_LABELS, WEAPON_LABELS, WEAPON_PROPERTY_NAMES } from './sheetText';
 import { classLine, totalLevel } from './sheetViews';
 
 export interface LabelledValue {
@@ -51,7 +51,10 @@ export function trainingRows(sheet: SheetData, t: Translate): LabelledList[] {
     },
     {
       label: t({ key: 'sheet.training.weapons' }),
-      values: training.weaponCategories.map((code) => t({ key: WEAPON_LABELS[code] })),
+      values: [
+        ...training.weaponCategories.map((code) => t({ key: WEAPON_LABELS[code] })),
+        ...training.weaponLimits.map((limit) => limitedWeaponLabel(limit, t)),
+      ],
     },
     {
       label: t({ key: 'sheet.training.tools' }),
@@ -62,6 +65,21 @@ export function trainingRows(sheet: SheetData, t: Translate): LabelledList[] {
       values: training.languages.map((entry) => languageLabel(entry.ref, entry.name, t)),
     },
   ].filter((row) => row.values.length > 0);
+}
+
+function limitedWeaponLabel(limit: SheetWeaponLimit, t: Translate): string {
+  const names = limit.properties.map((property) => {
+    const key = WEAPON_PROPERTY_NAMES[property];
+    if (key === undefined) return property;
+    return t({ key });
+  });
+  return t({
+    key: 'sheet.training.weaponLimit',
+    values: {
+      category: t({ key: WEAPON_LABELS[limit.category] }),
+      properties: names.join(t({ key: 'sheet.training.propertyOr' })),
+    },
+  });
 }
 
 export function canLevelUp(sheet: SheetData): boolean {

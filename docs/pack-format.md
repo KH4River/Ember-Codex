@@ -301,6 +301,7 @@ The effect's rows are flattened into one shape whatever the owner was:
 | `damageModifiers`, `saveProficiencies` | A timed resistance and a granted saving throw |
 | `actionOverrides` | A standard action the effect moves to another activation |
 | `extraActions` | Extra actions the effect's window grants |
+| `hpMaxPerLevel` | Hit point maximum added for each level the owner has: the character level for a species or background feature, the class level for a class or subclass feature |
 | `recharge` | Shown with the effect; the existing uses card reads the effect's own recharge row |
 
 A roll modifier may be a fraction of a value rather than a flat number:
@@ -672,7 +673,7 @@ These are reported after a successful import; they never refuse the file:
   below 1;
 - a reroll whose kind is missing its amount, ability or class;
 - an action override whose `action` is not a standard action;
-- an `extraActions` value below 1;
+- an `extraActions` or `hpMaxPerLevel` value below 1;
 - an unknown movement mode or sense kind, a `byLevel` row on a non-walk speed,
   or a sense range below 1;
 - an unknown top-level key.

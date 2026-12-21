@@ -107,7 +107,7 @@ export async function loadSheet(
   });
 
   return {
-    character,
+    character: withEffectHpMax(character, effects),
     resources,
     actions: [...(await readActions(port, character, owned.levels)), ...derived],
     activeEffects: await readActiveEffects(port, id),
@@ -448,6 +448,26 @@ function rollCondition(row: {
     return { kind: 'ability_at_least', ability: row.when_ability, score: row.when_min };
   }
   return { kind: row.when_kind };
+}
+
+/** Applies the difference between what the owned effects give now and what the
+ *  character was last saved with, to the maximum and to the current points, as
+ *  a level's gain does. A bonus that goes away takes its points back, never
+ *  below 0 current or 1 maximum. */
+function withEffectHpMax(
+  character: SheetData['character'],
+  effects: readonly SheetEffect[],
+): SheetData['character'] {
+  const owned = effects
+    .filter((effect) => !effect.requiresActive)
+    .reduce((sum, effect) => sum + effect.hpMaxBonus, 0);
+  const applied = character.hp.maxBonus ?? 0;
+  const change = owned - applied;
+  const max = Math.max(1, character.hp.max + change);
+  const current = Math.min(max, Math.max(0, character.hp.current + change));
+  const { maxBonus: _applied, ...hp } = character.hp;
+  if (owned === 0) return { ...character, hp: { ...hp, max, current } };
+  return { ...character, hp: { ...hp, max, current, maxBonus: owned } };
 }
 
 /** Every path a character can own an effect through. An unequipped item and an
@@ -853,6 +873,9 @@ async function readSheetEffects(
   const extraActions = await port.all<{ effect_id: number; amount: number }>(
     'SELECT effect_id, amount FROM effect_extra_action',
   );
+  const hpMaxPerLevel = await port.all<{ effect_id: number; per_level: number }>(
+    'SELECT effect_id, per_level FROM effect_hp_max',
+  );
 
   const effects: SheetEffect[] = [];
   const characterLevel = character.classes.reduce((sum, entry) => sum + entry.level, 0);
@@ -970,6 +993,9 @@ async function readSheetEffects(
         .map((entry) => ({ action: entry.action, activation: entry.activation })),
       extraActions:
         extraActions.find((entry) => entry.effect_id === row.id)?.amount ?? 0,
+      hpMaxBonus:
+        (hpMaxPerLevel.find((entry) => entry.effect_id === row.id)?.per_level ?? 0) *
+        ownerLevel,
       recharge:
         recharge === undefined
           ? null
@@ -1974,6 +2000,16 @@ async function readSheetTraining(
 
   const added = await readAddedClassTraining(port, character);
   const ownsInFull = (ref: string): boolean => ownsClass(ref) && !added.classes.has(ref);
+  const classLimits = await readClassWeaponLimits(port);
+  const ownedClassWeapons = classWeapons.filter((row) => ownsInFull(row.ref));
+  const fullClassWeapons = ownedClassWeapons.filter(
+    (row) => !classLimits.has(limitKey(row.ref, row.value)),
+  );
+  const weaponCategories = unique([
+    ...collectTraining(fullClassWeapons, () => true),
+    ...added.weaponCategories,
+    ...collectTraining(featureWeapons, ownsFeature),
+  ]);
 
   return {
     armourTypes: unique([
@@ -1981,11 +2017,8 @@ async function readSheetTraining(
       ...added.armourTypes,
       ...collectTraining(featureArmour, ownsFeature),
     ]),
-    weaponCategories: unique([
-      ...collectTraining(classWeapons, ownsInFull),
-      ...added.weaponCategories,
-      ...collectTraining(featureWeapons, ownsFeature),
-    ]),
+    weaponCategories,
+    weaponLimits: limitedWeaponTraining(ownedClassWeapons, classLimits, weaponCategories),
     tools: collectChoices(
       toolRows,
       character.tools.filter((entry) => entry.proficient).map((entry) => entry.tool),
@@ -2034,6 +2067,49 @@ async function readAddedClassTraining(
     armourTypes: collectTraining(armour, owns),
     weaponCategories: collectTraining(weapons, owns),
   };
+}
+
+function limitKey(classRef: string, category: WeaponCategory): string {
+  return `${classRef}|${category}`;
+}
+
+/** A class that trains a category only for weapons with one of some properties
+ *  (the Monk's Light, the Rogue's Finesse or Light), keyed by class and
+ *  category. The properties are alternatives. */
+async function readClassWeaponLimits(
+  port: DatabasePort,
+): Promise<Map<string, WeaponProperty[]>> {
+  const rows = await port.all<{ ref: string; category: WeaponCategory; property: WeaponProperty }>(
+    `SELECT COALESCE(o.slug || '/', '') || c.slug AS ref, wc.code AS category, wp.code AS property
+       FROM class_mastery_property_requirement r
+       JOIN class c ON c.id = r.class_id
+       JOIN weapon_category wc ON wc.id = r.category_id
+       JOIN weapon_property wp ON wp.id = r.property_id
+       LEFT JOIN source o ON o.id = c.source_id
+      ORDER BY ref, wc.code, wp.code`,
+  );
+  const limits = new Map<string, WeaponProperty[]>();
+  for (const row of rows) {
+    const key = limitKey(row.ref, row.category);
+    limits.set(key, [...(limits.get(key) ?? []), row.property]);
+  }
+  return limits;
+}
+
+/** The limited categories the character holds, unless something else trains the
+ *  category in full. Two limited classes pool their properties. */
+function limitedWeaponTraining(
+  ownedClassWeapons: readonly TrainingRow<WeaponCategory>[],
+  classLimits: ReadonlyMap<string, WeaponProperty[]>,
+  trainedInFull: readonly WeaponCategory[],
+): SheetTraining['weaponLimits'] {
+  const byCategory = new Map<WeaponCategory, WeaponProperty[]>();
+  for (const row of ownedClassWeapons) {
+    const properties = classLimits.get(limitKey(row.ref, row.value));
+    if (properties === undefined || trainedInFull.includes(row.value)) continue;
+    byCategory.set(row.value, unique([...(byCategory.get(row.value) ?? []), ...properties]));
+  }
+  return [...byCategory].map(([category, properties]) => ({ category, properties }));
 }
 
 function collectTraining<T>(
@@ -2729,7 +2805,7 @@ export async function saveCombatState(
   try {
     await port.run(
       `UPDATE player_character
-          SET hp_max = ?, hp_current = ?, hp_temp = ?, inspiration = ?,
+          SET hp_max = ?, hp_current = ?, hp_temp = ?, hp_max_bonus = ?, inspiration = ?,
               short_rest_count = ?, long_rest_count = ?, gold_cp = ?,
               coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
@@ -2738,6 +2814,7 @@ export async function saveCombatState(
         state.hp.max,
         state.hp.current,
         state.hp.temp,
+        state.hp.maxBonus ?? 0,
         state.inspiration ? 1 : 0,
         state.rests.short,
         state.rests.long,

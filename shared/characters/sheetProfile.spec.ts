@@ -61,10 +61,27 @@ describe('experienceText', () => {
 describe('trainingRows', () => {
   it('leaves an empty group out', () => {
     const sheet = sheetWith({
-      training: { armourTypes: ['light'], weaponCategories: [], tools: [], languages: [] },
+      training: { armourTypes: ['light'], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
     });
     expect(trainingRows(sheet, t)).toEqual([
       { label: 'Armour', values: [t({ key: 'armour.light' })] },
+    ]);
+  });
+});
+
+describe('trainingRows with a limited category', () => {
+  it('names the properties a weapon needs, as alternatives', () => {
+    const sheet = sheetWith({
+      training: {
+        armourTypes: [],
+        weaponCategories: ['simple_melee'],
+        weaponLimits: [{ category: 'martial_melee', properties: ['finesse', 'light'] }],
+        tools: [],
+        languages: [],
+      },
+    });
+    expect(trainingRows(sheet, t)).toEqual([
+      { label: 'Weapons', values: ['Simple melee', 'Martial melee (Finesse or Light)'] },
     ]);
   });
 });

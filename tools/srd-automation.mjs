@@ -40,6 +40,10 @@ const ABILITIES = new Map([
 export const STRINGS = {
   en: {
     unarmoredDefense: 'Unarmored Defense',
+    draconicResilience: 'Draconic Resilience',
+    wildCompanionShape: 'Wild Companion (Wild Shape)',
+    wildCompanionSlot: 'Wild Companion (spell slot)',
+    wildCompanionNote: 'Cast Find Familiar without Material components; the familiar is Fey and disappears when you finish a Long Rest.',
     jackOfAllTrades: 'Jack of All Trades',
     fastMovement: 'Fast Movement',
     unarmoredMovement: 'Unarmored Movement',
@@ -82,6 +86,10 @@ export const STRINGS = {
   },
   es: {
     unarmoredDefense: 'Defensa sin armadura',
+    draconicResilience: 'Resistencia dracónica',
+    wildCompanionShape: 'Compañero salvaje (Forma salvaje)',
+    wildCompanionSlot: 'Compañero salvaje (espacio de conjuro)',
+    wildCompanionNote: 'Lanza Encontrar familiar sin componentes materiales; el familiar es feérico y desaparece al terminar un descanso largo.',
     jackOfAllTrades: 'Aprendiz aventajado',
     fastMovement: 'Movimiento rápido',
     unarmoredMovement: 'Movimiento sin armadura',
@@ -151,6 +159,72 @@ function visit(features, onFeature) {
   }
 }
 
+// The class tables the API leaves out. Paladin, Ranger and Rogue master two
+// kinds of weapon from level 1 and the API's level table carries no count.
+const TWO_MASTERIES = ['paladin', 'ranger', 'rogue'];
+
+const BARBARIAN_SKILLS = [
+  'animal-handling', 'athletics', 'intimidation', 'nature', 'perception', 'survival',
+];
+const SCHOLAR_SKILLS = ['arcana', 'history', 'investigation', 'medicine', 'nature', 'religion'];
+
+const skillOptions = (skills) => skills.map((skill) => ({ skill }));
+
+const FEATURE_CHOICES = {
+  'barbarian-primal-knowledge': [
+    { key: 'skill', kind: 'skill', choose: 1, options: skillOptions(BARBARIAN_SKILLS) },
+  ],
+  'bard-expertise': [
+    {
+      key: 'expertise',
+      kind: 'skill_expertise',
+      choose: 2,
+      counts: [{ level: 2, count: 2 }, { level: 9, count: 4 }],
+    },
+  ],
+  'ranger-expertise': [{ key: 'expertise', kind: 'skill_expertise', choose: 2 }],
+  'ranger-deft-explorer': [
+    { key: 'expertise', kind: 'skill_expertise', choose: 1 },
+    { key: 'language', kind: 'language', choose: 2 },
+  ],
+  'wizard-scholar': [
+    { key: 'expertise', kind: 'skill_expertise', choose: 1, options: skillOptions(SCHOLAR_SKILLS) },
+  ],
+};
+
+// Martial weapons only with one of these properties (alternatives). The Monk
+// and the Rogue are trained, and master weapons, on no other terms.
+const MARTIAL_LIMITS = {
+  monk: ['light'],
+  rogue: ['finesse', 'light'],
+};
+
+// Features whose effect row changed after it first shipped, so the table's row
+// replaces the stored one rather than only filling an empty slot.
+const REPLACED_EFFECTS = new Set(['bard-jack-of-all-trades', 'draconic-sorcery-draconic-resilience']);
+
+function addClassRules(pack) {
+  for (const cls of pack.classes ?? []) {
+    if (TWO_MASTERIES.includes(cls.key)) addTwoMasteries(cls);
+    if (MARTIAL_LIMITS[cls.key] && !(cls.masteryRequirements ?? []).length) {
+      cls.masteryRequirements = ['martial_melee', 'martial_ranged'].map((category) => ({
+        category,
+        properties: MARTIAL_LIMITS[cls.key],
+      }));
+    }
+    for (const feature of cls.features ?? []) {
+      const choices = FEATURE_CHOICES[feature.key];
+      if (choices && !(feature.choices ?? []).length) feature.choices = choices;
+    }
+  }
+}
+
+function addTwoMasteries(cls) {
+  const grants = cls.grants ?? [];
+  if (grants.some((grant) => grant.kind === 'weapon_mastery')) return;
+  cls.grants = [{ level: 1, kind: 'weapon_mastery', opens: 2 }, ...grants];
+}
+
 export function applySrdAutomation(pack, locale = 'en') {
   const s = STRINGS[locale] ?? STRINGS.en;
   const tables = makeTables(s);
@@ -179,7 +253,7 @@ export function applySrdAutomation(pack, locale = 'en') {
     // in this table (Jack of All Trades moved to the skill scope) has to replace
     // the stale copy, not only fill an empty slot. The effect keeps the feature
     // name the pack already prints.
-    if (feature.key === 'bard-jack-of-all-trades' && effects) {
+    if (REPLACED_EFFECTS.has(feature.key) && effects) {
       feature.effects = effects.map((effect) => ({ ...effect, name: feature.name }));
     } else if (effects && !(feature.effects ?? []).length) {
       feature.effects = effects;
@@ -248,6 +322,15 @@ export function applySrdAutomation(pack, locale = 'en') {
       if (code && !(feature.damageModifiers ?? []).length) {
         feature.damageModifiers = [{ damageType: code, relation: 'resistant' }];
       }
+    }
+
+    if (feature.key === 'dwarf-dwarven-toughness' && !(feature.effects ?? []).length) {
+      feature.effects = [{
+        key: 'dwarf-dwarven-toughness-hp',
+        name: feature.name,
+        baseValue: 0,
+        hpMaxPerLevel: 1,
+      }];
     }
 
     const spellSlug = /-lineage-spell-(.+)$/.exec(feature.key ?? '');
@@ -321,6 +404,7 @@ export function applySrdAutomation(pack, locale = 'en') {
     }
   }
 
+  addClassRules(pack);
   addEquipmentThePackLeavesOut(pack);
   addFontOfInspirationRecovery(pack);
   addFeatureUses(pack, locale);
@@ -391,6 +475,13 @@ function buildEffects(s) {
       baseValue: 10,
       armourClass: { kind: 'formula', base: 10, abilities: ['DEX', 'WIS'], requiresNoArmour: true, requiresNoShield: true },
     }],
+    'draconic-sorcery-draconic-resilience': [{
+      key: 'draconic-sorcery-draconic-resilience-ac',
+      name: s.draconicResilience,
+      baseValue: 10,
+      armourClass: { kind: 'formula', base: 10, abilities: ['DEX', 'CHA'], requiresNoArmour: true, requiresNoShield: false },
+      hpMaxPerLevel: 1,
+    }],
     'bard-jack-of-all-trades': [{
       key: 'bard-jack-of-all-trades-half-proficiency',
       name: s.jackOfAllTrades,
@@ -445,6 +536,18 @@ function buildActions(s) {
       costs: [{ kind: 'resource', resource: 'indomitable', amount: 1 }],
       reroll: { trigger: 'save_failed', bonusKind: 'class_level', class: 'fighter' },
     }],
+    'druid-wild-companion': [
+      {
+        key: 'druid-wild-companion-shape', name: s.wildCompanionShape, activation: 'action',
+        note: s.wildCompanionNote,
+        costs: [{ kind: 'resource', resource: 'wild-shape', amount: 1 }],
+      },
+      {
+        key: 'druid-wild-companion-slot', name: s.wildCompanionSlot, activation: 'action',
+        note: s.wildCompanionNote,
+        costs: [{ kind: 'spell_slot', level: 1, amount: 1 }],
+      },
+    ],
     'monk-deflect-attacks': [{
       key: 'monk-deflect-attacks-reaction', name: s.deflectAttacks, activation: 'reaction',
       mitigation: { trigger: 'hit', operation: 'reduce', dice: '1d10', ability: 'DEX', class: 'monk' },

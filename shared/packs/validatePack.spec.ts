@@ -164,6 +164,17 @@ describe('pack validation', () => {
       );
     });
 
+    it('warns about a hit point bonus that is not a positive whole number', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        effects: [{ key: 'toughness', name: 'Toughness', baseValue: 0, hpMaxPerLevel: 0 }],
+      };
+
+      expect(packWarnings(file)).toContainEqual(
+        expect.stringContaining('effects[0].hpMaxPerLevel must be a whole number of at least 1'),
+      );
+    });
+
     it('names a malformed conditional roll modifier before the check fires', () => {
       const file: PackFile = {
         ...aPackFile(),

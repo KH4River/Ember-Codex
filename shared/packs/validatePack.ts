@@ -1777,6 +1777,14 @@ function collectEffectWarnings(
         t({ key: 'pack.warning.extraActions', values: { path: `${path}[${index}]` } }),
       );
     }
+    if (
+      effect.hpMaxPerLevel !== undefined &&
+      (!Number.isInteger(effect.hpMaxPerLevel) || effect.hpMaxPerLevel < 1)
+    ) {
+      warnings.push(
+        t({ key: 'pack.warning.hpMaxPerLevel', values: { path: `${path}[${index}]` } }),
+      );
+    }
     const speedRows: { row: PackEffectSpeed; at: string }[] = [];
     if (effect.speed !== undefined) {
       speedRows.push({ row: effect.speed, at: `${path}[${index}].speed` });

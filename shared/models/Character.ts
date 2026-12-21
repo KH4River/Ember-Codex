@@ -99,9 +99,13 @@ export interface CharacterRules {
 }
 
 export interface CharacterHp {
+  /** Includes `maxBonus`: every reader sees the one maximum. */
   max: number;
   current: number;
   temp: number;
+  /** The part of `max` that owned effects gave (Dwarven Toughness). Absent
+   *  means none. The sheet adds or removes the difference when they change. */
+  maxBonus?: number;
 }
 
 /** player_character.short_rest_count and long_rest_count. */

@@ -1740,6 +1740,7 @@ describe('CharacterSheetPage', () => {
         training: {
           armourTypes: ['light'],
           weaponCategories: [],
+          weaponLimits: [],
           tools: [],
           languages: [],
         },
@@ -3018,6 +3019,7 @@ describe('CharacterSheetPage', () => {
         training: {
           armourTypes: [],
           weaponCategories: [],
+          weaponLimits: [],
           tools: [{ ref: 'srd-5.2.1/thieves-tools', name: "Thieves' Tools" }],
           languages: [{ ref: 'srd-5.2.1/elvish', name: 'Elvish' }],
         },

@@ -144,4 +144,28 @@ describe('the limited uses on the sheet of an SRD character', () => {
     );
     expect(poolOf(sheet, 'fiendish-legacy-infernal-lineage-spell-hellish-rebuke').spent).toBe(0);
   });
+
+  it('adds one hit point per level to a Dwarf with Dwarven Toughness', async () => {
+    const sheet = await sheetOf('Dwarf', 'srd-5.2.1/dwarf', null, 'srd-5.2.1/fighter', 5, [
+      'athletics',
+      'acrobatics',
+    ]);
+
+    expect(sheet.character.hp.max).toBe(1 + 5);
+    expect(sheet.character.hp.maxBonus).toBe(5);
+  });
+
+  it('adds one hit point per Sorcerer level with Draconic Resilience', async () => {
+    const sheet = await sheetOf(
+      'Dragon',
+      'srd-5.2.1/human',
+      null,
+      'srd-5.2.1/sorcerer',
+      3,
+      ['arcana', 'persuasion'],
+      'srd-5.2.1/draconic-sorcery',
+    );
+
+    expect(sheet.character.hp.max).toBe(1 + 3);
+  });
 });

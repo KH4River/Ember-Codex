@@ -865,6 +865,8 @@ describe('the SRD pack the app ships', () => {
       { effect: 'barbarian-unarmored-defense', kind: 'formula', base: 10, ability: 'CON' },
       { effect: 'barbarian-unarmored-defense', kind: 'formula', base: 10, ability: 'DEX' },
       { effect: 'barkskin-effect', kind: 'minimum', base: 17, ability: null },
+      { effect: 'draconic-sorcery-draconic-resilience-ac', kind: 'formula', base: 10, ability: 'CHA' },
+      { effect: 'draconic-sorcery-draconic-resilience-ac', kind: 'formula', base: 10, ability: 'DEX' },
       { effect: 'haste-effect', kind: 'bonus', base: 2, ability: null },
       { effect: 'mage-armor-ac', kind: 'formula', base: 13, ability: 'DEX' },
       { effect: 'monk-unarmored-defense', kind: 'formula', base: 10, ability: 'DEX' },

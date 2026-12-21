@@ -3458,6 +3458,13 @@ async function writeActionEconomy(
       [effectId, effect.extraActions],
     );
   }
+  await port.run('DELETE FROM effect_hp_max WHERE effect_id = ?', [effectId]);
+  if (effect.hpMaxPerLevel !== undefined) {
+    await port.run(
+      'INSERT INTO effect_hp_max (effect_id, per_level) VALUES (?, ?)',
+      [effectId, effect.hpMaxPerLevel],
+    );
+  }
 }
 
 async function writeEffectDamageModifiers(

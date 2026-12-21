@@ -318,6 +318,17 @@ function weaponActions(input: ActionInput): ActionDetail[] {
   return actions;
 }
 
+/** Trained in the category, or in it only for weapons with a property the
+ *  weapon has. */
+function weaponIsTrained(training: SheetTraining, weapon: SheetWeaponContent): boolean {
+  if (training.weaponCategories.includes(weapon.category)) return true;
+  return training.weaponLimits.some(
+    (limit) =>
+      limit.category === weapon.category &&
+      limit.properties.some((property) => weapon.properties.includes(property)),
+  );
+}
+
 function weaponAction(
   input: ActionInput,
   item: SheetItemContent,
@@ -325,7 +336,7 @@ function weaponAction(
 ): ActionDetail {
   const ability = attackAbility(weapon, input.character, input.effects ?? []);
   const modifier = modifierOf(input.character, ability, input.effects ?? []);
-  const trained = input.training.weaponCategories.includes(weapon.category);
+  const trained = weaponIsTrained(input.training, weapon);
   const steps = [
     attackStep({
       ability,
@@ -377,7 +388,7 @@ function offHandAction(
 ): ActionDetail {
   const ability = attackAbility(weapon, input.character, input.effects ?? []);
   const modifier = modifierOf(input.character, ability, input.effects ?? []);
-  const trained = input.training.weaponCategories.includes(weapon.category);
+  const trained = weaponIsTrained(input.training, weapon);
   return {
     ref: `offhand:${item.ref}`,
     key: item.ref,

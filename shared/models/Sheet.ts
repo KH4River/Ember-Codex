@@ -573,6 +573,8 @@ export interface SheetEffect {
   actionOverrides: SheetActionOverride[];
   /** Actions the window adds on top of the turn's own. */
   extraActions: number;
+  /** What this effect adds to the hit point maximum at the owner's level now. */
+  hpMaxBonus: number;
   recharge: SheetEffectRecharge | null;
 }
 
@@ -768,9 +770,18 @@ export interface SheetSpellFreeCast {
   resource?: Ref | null;
 }
 
+/** A category the character is trained in only for weapons that have at least
+ *  one of `properties`: the Monk's Light, the Rogue's Finesse or Light. */
+export interface SheetWeaponLimit {
+  category: WeaponCategory;
+  properties: WeaponProperty[];
+}
+
 export interface SheetTraining {
   armourTypes: ArmourType[];
+  /** Categories the character is trained in whatever the weapon's properties. */
   weaponCategories: WeaponCategory[];
+  weaponLimits: SheetWeaponLimit[];
   /** The tools and languages the character is trained in. They travel as refs
    *  as well as names so the view can name the standard ones in its own
    *  language and keep a pack's own wording otherwise. */

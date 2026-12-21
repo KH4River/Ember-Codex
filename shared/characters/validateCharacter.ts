@@ -486,11 +486,14 @@ function readCoins(reader: CharacterReader, raw: Record<string, unknown>): { coi
 }
 
 function readHp(reader: CharacterReader, raw: Record<string, unknown>): Character['hp'] {
-  return {
+  const hp = {
     max: reader.integer(raw, 'max', '"hp.max"', 1),
     current: reader.integer(raw, 'current', '"hp.current"', 0),
     temp: reader.integer(raw, 'temp', '"hp.temp"', 0),
   };
+  // Files written before the field existed carry none.
+  if (raw['maxBonus'] === undefined) return hp;
+  return { ...hp, maxBonus: reader.integer(raw, 'maxBonus', '"hp.maxBonus"', 0) };
 }
 
 function readExperiencePoints(

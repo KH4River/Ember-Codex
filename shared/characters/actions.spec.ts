@@ -32,6 +32,7 @@ const ALL_CATEGORIES = {
     'martial_melee',
     'martial_ranged',
   ] as const,
+  weaponLimits: [],
   tools: [],
   languages: [],
 };
@@ -211,13 +212,56 @@ describe('derived actions', () => {
       input({
         character: owner,
         items: [item('pack/longsword', 'Longsword')],
-        training: { armourTypes: [], weaponCategories: [], tools: [], languages: [] },
+        training: { armourTypes: [], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
       }),
     );
 
     expect(actionFor(derived, 'weapon:pack/longsword').steps[0]).toMatchObject({
       proficiency: 'none',
       bonus: 0,
+    });
+  });
+
+  describe('a category the class trains only for weapons with a property', () => {
+    const limited = {
+      armourTypes: [],
+      weaponCategories: [],
+      weaponLimits: [{ category: 'martial_melee' as const, properties: ['light' as const] }],
+      tools: [],
+      languages: [],
+    };
+
+    function proficiencyOf(ref: string, overrides: Partial<SheetWeaponContent>): string {
+      const derived = deriveActions(
+        input({
+          character: carrying(character(), ref),
+          items: [item(ref, 'Weapon', { weapon: weapon(overrides) })],
+          training: limited,
+        }),
+      );
+      return (actionFor(derived, `weapon:${ref}`).steps[0] as { proficiency: string }).proficiency;
+    }
+
+    it('trains a weapon that has the property', () => {
+      expect(proficiencyOf('pack/shortsword', { properties: ['light'] })).toBe('weapon');
+    });
+
+    it('leaves a weapon without the property untrained', () => {
+      expect(proficiencyOf('pack/longsword', { properties: ['versatile'] })).toBe('none');
+    });
+
+    it('trains a weapon in a category the class has in full whatever its properties', () => {
+      const full = { ...limited, weaponCategories: ['martial_melee' as const] };
+      const derived = deriveActions(
+        input({
+          character: carrying(character(), 'pack/longsword'),
+          items: [item('pack/longsword', 'Longsword', { weapon: weapon({ properties: ['versatile'] }) })],
+          training: full,
+        }),
+      );
+      expect(actionFor(derived, 'weapon:pack/longsword').steps[0]).toMatchObject({
+        proficiency: 'weapon',
+      });
     });
   });
 
@@ -461,6 +505,7 @@ describe('derived actions', () => {
       saveProficiencies: [],
       actionOverrides: [],
       extraActions: 0,
+      hpMaxBonus: 0,
       recharge: null,
     };
     const derived = deriveActions(
@@ -500,6 +545,7 @@ describe('derived actions', () => {
       saveProficiencies: [],
       actionOverrides: [],
       extraActions: 0,
+      hpMaxBonus: 0,
       recharge: null,
     };
     const askedFor = (range: string) => {

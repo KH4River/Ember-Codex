@@ -14,6 +14,7 @@ import { NodeSqlitePort } from '../../testing/node-sqlite.port';
 import { saveCharacter } from '../../characters/saveCharacter';
 import { exportCharacter } from '../../characters/exportCharacter';
 import { deriveSheet } from '../../characters/derive';
+import { toCombatSave } from '../../characters/sheetSave';
 import { importPack } from '../../packs/importPack';
 import { SRD_PACK_JSON } from '../../srd/srdPack';
 import { loadSheet, saveCombatState } from './sheet';
@@ -538,6 +539,84 @@ describe('sheet repository', () => {
     expect(training?.languages).toEqual([
       { ref: 'my-homebrew/old-tongue', name: 'Old Tongue' },
     ]);
+  });
+
+  describe('an owned effect that raises the hit point maximum for each level', () => {
+    const raiseMaxFromSecondWind = async (): Promise<void> => {
+      await saveCharacter(port, characterFixture);
+      await port.exec(
+        `INSERT INTO effect (source_id, slug, name)
+         VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'toughness', 'Toughness')`,
+      );
+      await port.exec(
+        `INSERT INTO effect_hp_max (effect_id, per_level)
+         VALUES ((SELECT id FROM effect WHERE slug = 'toughness'), 1)`,
+      );
+      await port.exec(
+        `INSERT INTO feature_effect (feature_id, effect_id)
+         VALUES ((SELECT id FROM feature WHERE slug = 'second-wind'),
+                 (SELECT id FROM effect WHERE slug = 'toughness'))`,
+      );
+    };
+
+    it('adds the bonus to the maximum and to the current points, once', async () => {
+      await raiseMaxFromSecondWind();
+
+      const first = await loadSheet(port, characterFixture.uuid);
+      expect(first?.character.hp).toEqual({ max: 14, current: 11, temp: 2, maxBonus: 4 });
+
+      await saveCombatState(port, characterFixture.uuid, toCombatSave(first!));
+      const second = await loadSheet(port, characterFixture.uuid);
+      expect(second?.character.hp).toEqual({ max: 14, current: 11, temp: 2, maxBonus: 4 });
+    });
+
+    it('takes the bonus back when the effect is no longer owned', async () => {
+      await raiseMaxFromSecondWind();
+      const raised = await loadSheet(port, characterFixture.uuid);
+      await saveCombatState(port, characterFixture.uuid, toCombatSave(raised!));
+
+      await port.exec('DELETE FROM feature_effect');
+      const lowered = await loadSheet(port, characterFixture.uuid);
+
+      expect(lowered?.character.hp).toEqual({ max: 10, current: 7, temp: 2 });
+    });
+  });
+
+  describe('a class that trains a category only for weapons with a property', () => {
+    const limitFighterToLight = async (): Promise<void> => {
+      await saveCharacter(port, characterFixture);
+      await port.exec(
+        `INSERT INTO class_mastery_property_requirement (class_id, category_id, property_id)
+         SELECT c.id, wc.id, wp.id
+           FROM class c, weapon_category wc, weapon_property wp
+          WHERE c.slug = 'fighter' AND wc.code = 'martial_melee' AND wp.code = 'light'`,
+      );
+    };
+
+    it('keeps the category out of the full training and lists its limit', async () => {
+      await limitFighterToLight();
+
+      const training = (await loadSheet(port, characterFixture.uuid))?.training;
+
+      expect(training?.weaponCategories).toEqual(['simple_melee']);
+      expect(training?.weaponLimits).toEqual([
+        { category: 'martial_melee', properties: ['light'] },
+      ]);
+    });
+
+    it('drops the limit once another class trains the category in full', async () => {
+      await limitFighterToLight();
+      await port.exec(
+        `INSERT INTO class_weapon_category (class_id, category_id)
+         SELECT c.id, wc.id FROM class c, weapon_category wc
+          WHERE c.slug = 'star-priest' AND wc.code = 'martial_melee'`,
+      );
+
+      const training = (await loadSheet(port, characterFixture.uuid))?.training;
+
+      expect(training?.weaponCategories.sort()).toEqual(['martial_melee', 'simple_melee']);
+      expect(training?.weaponLimits).toEqual([]);
+    });
   });
 
   it('derives a weapon attack and the class attack count from the tables', async () => {

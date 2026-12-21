@@ -196,6 +196,7 @@ export async function writeCharacterRoot(
     character.hp.max,
     character.hp.current,
     character.hp.temp,
+    character.hp.maxBonus ?? 0,
     bool(character.inspiration),
     character.rests.short,
     character.rests.long,
@@ -216,7 +217,7 @@ export async function writeCharacterRoot(
           SET name = ?, image_src = ?, image_alt_text = ?,
               species_id = ?, variant_id = ?, background_id = ?,
               experience_points = ?, hp_max = ?, hp_current = ?, hp_temp = ?,
-              inspiration = ?, short_rest_count = ?, long_rest_count = ?,
+              hp_max_bonus = ?, inspiration = ?, short_rest_count = ?, long_rest_count = ?,
               alignment = ?, appearance = ?, backstory = ?, personality_traits = ?,
               ideals = ?, bonds = ?, flaws = ?, gold_cp = ?,
               coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
@@ -232,10 +233,10 @@ export async function writeCharacterRoot(
        (uuid, name, image_src, image_alt_text,
         species_id, variant_id, background_id,
         experience_points, hp_max, hp_current, hp_temp,
-        inspiration, short_rest_count, long_rest_count,
+        hp_max_bonus, inspiration, short_rest_count, long_rest_count,
         alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
         coin_pp, coin_gp, coin_ep, coin_sp, coin_cp)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [character.uuid, ...values],
   );
   const created = await findCharacterId(port, character.uuid);
@@ -768,6 +769,7 @@ interface CharacterRootRow {
   hp_max: number;
   hp_current: number;
   hp_temp: number;
+  hp_max_bonus: number;
   inspiration: number;
   short_rest_count: number;
   long_rest_count: number;
@@ -793,7 +795,7 @@ export async function loadCharacter(
   const root = await port.get<CharacterRootRow>(
     `SELECT id, uuid, name, image_src, image_alt_text,
             species_id, variant_id, background_id, experience_points,
-            hp_max, hp_current, hp_temp, inspiration,
+            hp_max, hp_current, hp_temp, hp_max_bonus, inspiration,
             short_rest_count, long_rest_count,
             alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
             coin_pp, coin_gp, coin_ep, coin_sp, coin_cp
@@ -811,7 +813,12 @@ export async function loadCharacter(
     variant: await refOfId(port, 'species_variant', root.variant_id),
     background: await refOfMany(port, 'background', root.background_id),
     experiencePoints: root.experience_points,
-    hp: { max: root.hp_max, current: root.hp_current, temp: root.hp_temp },
+    hp: {
+      max: root.hp_max,
+      current: root.hp_current,
+      temp: root.hp_temp,
+      ...(root.hp_max_bonus > 0 ? { maxBonus: root.hp_max_bonus } : {}),
+    },
     inspiration: root.inspiration === 1,
     rests: { short: root.short_rest_count, long: root.long_rest_count },
     identity: {

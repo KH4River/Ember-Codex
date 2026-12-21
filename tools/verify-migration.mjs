@@ -1073,6 +1073,21 @@ expectFail('a base kind cannot also carry a flat amount', () =>
   ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, amount)
        VALUES (?, ?, 'proficiency', 1)`, effectFor('amount-guard'), checkScope));
 
+// 077 lets an effect raise the hit point maximum for each level its owner has,
+// and a character remember how much of its maximum the effects gave.
+const toughness = effectFor('toughness');
+ins(`INSERT INTO effect_hp_max (effect_id, per_level) VALUES (?, 1)`, toughness);
+expect('an effect raises the hit point maximum per level',
+  q(`SELECT per_level FROM effect_hp_max WHERE effect_id = ?`, toughness).per_level, 1);
+expectFail('the per-level hit point bonus must be positive', () =>
+  ins(`INSERT INTO effect_hp_max (effect_id, per_level) VALUES (?, 0)`, effectFor('no-toughness')));
+expectFail('an effect raises the hit point maximum once', () =>
+  ins(`INSERT INTO effect_hp_max (effect_id, per_level) VALUES (?, 2)`, toughness));
+expect('a character starts with no effect bonus in its maximum',
+  q(`SELECT hp_max_bonus FROM player_character WHERE id = ?`, pc).hp_max_bonus, 0);
+expectFail('the bonus in the maximum cannot be negative', () =>
+  db.prepare('UPDATE player_character SET hp_max_bonus = -1 WHERE id = ?').run(pc));
+
 const strengthBasis = effectFor('strength-basis');
 accepts('an ability basis names the ability it scales', () =>
   ins(`INSERT INTO effect_roll_modifier

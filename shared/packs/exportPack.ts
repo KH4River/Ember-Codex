@@ -1724,6 +1724,7 @@ async function effect(pack: Pack, row: EffectRow): Promise<PackEffect> {
     saveProficiencies: orAbsent(await effectSaveProficiencies(pack, row.id)),
     actionOverrides: orAbsent(await effectActionOverrides(pack, row.id)),
     extraActions: await effectExtraActions(pack, row.id),
+    hpMaxPerLevel: await effectHpMaxPerLevel(pack, row.id),
     rollModifiers: orAbsent(await rollModifiers(pack, row.id)),
     recharge: await recharge(pack, row.id),
     modifiers: orAbsent(await effectModifiers(pack, row.id)),
@@ -1924,6 +1925,17 @@ async function effectExtraActions(
     [effectId],
   );
   return row?.amount;
+}
+
+async function effectHpMaxPerLevel(
+  pack: Pack,
+  effectId: number,
+): Promise<number | undefined> {
+  const row = await pack.port.get<{ per_level: number }>(
+    'SELECT per_level FROM effect_hp_max WHERE effect_id = ?',
+    [effectId],
+  );
+  return row?.per_level;
 }
 
 async function effectConditionModifiers(

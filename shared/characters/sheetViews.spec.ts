@@ -133,7 +133,7 @@ describe('inventory', () => {
     const sheet = sheetWith({
       character: { ...base.character, items: [carried('test/plate', 1, true)] },
       items: [plate],
-      training: { armourTypes: ['light'], weaponCategories: [], tools: [], languages: [] },
+      training: { armourTypes: ['light'], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
     });
     expect(untrainedArmour(sheet, inventoryRows(sheet)).map((row) => row.name)).toEqual(['Plate']);
     const trained = { ...sheet, training: { ...sheet.training, armourTypes: ['heavy' as const] } };

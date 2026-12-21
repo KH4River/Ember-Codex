@@ -139,6 +139,7 @@ export const sheetEffect = (overrides: Partial<SheetEffect> = {}): SheetEffect =
   saveProficiencies: [],
   actionOverrides: [],
   extraActions: 0,
+  hpMaxBonus: 0,
   recharge: null,
   ...overrides,
 });
@@ -182,7 +183,7 @@ export const sheetWith = (overrides: Partial<SheetData> = {}): SheetData => ({
   spells: [],
   features: [],
   effects: [],
-  training: { armourTypes: [], weaponCategories: [], tools: [], languages: [] },
+  training: { armourTypes: [], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
   speed: null,
   useDetails: [],
   spellSlotMax: [],

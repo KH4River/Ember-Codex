@@ -214,6 +214,8 @@ export const EN = {
   'sheet.death.stable': 'Stable',
   'sheet.training.armour': 'Armour',
   'sheet.training.weapons': 'Weapons',
+  'sheet.training.weaponLimit': '{category} ({properties})',
+  'sheet.training.propertyOr': ' or ',
   'sheet.training.tools': 'Tools',
   'sheet.training.languages': 'Languages',
   'details.identity.alignment': 'Alignment',
@@ -259,6 +261,7 @@ export const EN = {
   'sheet.effect.saveProficiency': 'Saving throw proficiency: {list}',
   'sheet.effect.recharge': '{max} uses per {interval}',
   'sheet.effect.extraActionOne': 'One extra action',
+  'sheet.effect.hpMax': '+{amount} hit point maximum',
   'sheet.effect.extraActions': '{amount} extra actions',
   'sheet.noNumericEffect': 'No numeric effect.',
   'sheet.relation.immune': 'Immune',
@@ -1691,6 +1694,8 @@ export const EN = {
     '{path}.action "{action}" is not a standard action',
   'pack.warning.extraActions':
     '{path}.extraActions must be a whole number of at least 1',
+  'pack.warning.hpMaxPerLevel':
+    '{path}.hpMaxPerLevel must be a whole number of at least 1',
   'pack.warning.speedKind': '{path}.kind "{kind}" is not a movement mode',
   'pack.warning.speedLevelKind': '{path}.byLevel belongs on the walk speed only',
   'pack.warning.speedMultiplier': '{path}.multiplier belongs on the walk speed only',

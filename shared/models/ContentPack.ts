@@ -595,6 +595,9 @@ export interface PackEffect {
   actionOverrides?: PackActionOverride[];
   /** Extra actions the window grants (Action Surge). */
   extraActions?: number;
+  /** Hit point maximum added for each level the owner has: 1 for Dwarven
+   *  Toughness (character level) and Draconic Resilience (Sorcerer level). */
+  hpMaxPerLevel?: number;
   rollModifiers?: PackRollModifier[];
   recharge?: PackRecharge;
   modifiers?: PackAbilityModifier[];
