@@ -1308,6 +1308,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
    *  resource a short rest recovers, and the dice heal on top of that. */
   confirmShortRest(): void {
     this.restPrompt.set(null);
+    // A death save still tumbling is written before the rest, not over it.
+    this.stopRoll();
     const count = this.flow().shortRest(this.hitDice());
     this.notice.set(
       this.locale.t({ key: 'sheet.rest.shortDone', values: { count } }),
@@ -1316,6 +1318,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   confirmLongRest(): void {
     this.restPrompt.set(null);
+    this.stopRoll();
     this.flow().longRest();
     this.notice.set(this.locale.t({ key: 'sheet.rest.longDone' }));
   }

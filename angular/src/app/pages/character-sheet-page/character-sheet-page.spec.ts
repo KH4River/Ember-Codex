@@ -3107,6 +3107,20 @@ describe('CharacterSheetPage', () => {
     expect(lastSave()?.combat.deathSaveFailures).toBe(2);
   });
 
+  it('writes a tumbling death save before a rest', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    open();
+    await seed(downed());
+    component.rollDeathSave();
+
+    component.confirmLongRest();
+    vi.advanceTimersByTime(1000);
+
+    const keys = component.sheet()!.rollLog.map((entry) => entry.messageKey);
+    expect(keys.at(0)).toBe('sheet.log.deathSave');
+    expect(keys.length).toBeGreaterThan(1);
+  });
+
   it('sends a failed save again on leaving', async () => {
     characters.saveCombatState.mockRejectedValueOnce(new Error('disk full'));
     open();
