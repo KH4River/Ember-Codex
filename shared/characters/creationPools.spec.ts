@@ -11,6 +11,7 @@ import {
   speciesFeatureChoices,
   maxSpellLevelFor,
   offeredOriginFeats,
+  ownedProficiencies,
   prerequisiteHint,
   showsSpells,
 } from './creationPools';
@@ -103,6 +104,72 @@ describe('creationPools', () => {
     expect(speciesFeatureChoices(sources, both).excludedFeats).toEqual(['pack/tough']);
     expect(backgroundFeatureChoices(sources, both).excludedFeats).toEqual(['pack/alert']);
     expect(featFeatureChoices(sources, both).excludedFeats).toEqual([]);
+  });
+
+  it('does not call a skill owned by a feature when it is only raised to Expertise', () => {
+    const rogue = classChoice('pack/rogue', {
+      features: [
+        {
+          ref: 'pack/expertise',
+          name: 'Expertise',
+          description: '',
+          level: 1,
+          grantedSpells: [],
+          choices: [{ key: 'expertise', kind: 'skill_expertise', choose: 1, counts: [], options: [] }],
+        },
+        {
+          ref: 'pack/skilled',
+          name: 'Skilled',
+          description: '',
+          level: 1,
+          grantedSpells: [],
+          choices: [{ key: 'skill', kind: 'skill', choose: 1, counts: [], options: [] }],
+        },
+      ],
+    });
+    const withClass = { ...sources, classes: [rogue] };
+    const raised = character({
+      classes: [{ class: 'pack/rogue', level: 1, subclass: null }],
+      featureChoices: [
+        { feature: 'pack/expertise', choiceKey: 'expertise', pickNo: 1, payload: { skill: 'pack/stealth' } },
+        { feature: 'pack/skilled', choiceKey: 'skill', pickNo: 1, payload: { skill: 'pack/arcana' } },
+      ],
+    });
+
+    expect(ownedProficiencies(withClass, raised).skills).toEqual(['pack/arcana']);
+  });
+
+  it('keeps a skill owned when another feature chose it and Expertise raises it', () => {
+    const rogue = classChoice('pack/rogue', {
+      features: [
+        {
+          ref: 'pack/expertise',
+          name: 'Expertise',
+          description: '',
+          level: 1,
+          grantedSpells: [],
+          choices: [{ key: 'expertise', kind: 'skill_expertise', choose: 1, counts: [], options: [] }],
+        },
+        {
+          ref: 'pack/skilled',
+          name: 'Skilled',
+          description: '',
+          level: 1,
+          grantedSpells: [],
+          choices: [{ key: 'skill', kind: 'skill', choose: 1, counts: [], options: [] }],
+        },
+      ],
+    });
+    const withClass = { ...sources, classes: [rogue] };
+    const raised = character({
+      classes: [{ class: 'pack/rogue', level: 1, subclass: null }],
+      featureChoices: [
+        { feature: 'pack/expertise', choiceKey: 'expertise', pickNo: 1, payload: { skill: 'pack/arcana' } },
+        { feature: 'pack/skilled', choiceKey: 'skill', pickNo: 1, payload: { skill: 'pack/arcana' } },
+      ],
+    });
+
+    expect(ownedProficiencies(withClass, raised).skills).toEqual(['pack/arcana']);
   });
 
   it('counts a class choice by the class level and a feat choice by the total', () => {

@@ -145,15 +145,24 @@ export function offeredOriginFeats(
 }
 
 /** Skills and tools a feature choice owns, so the details step does not call
- *  them unoffered. */
+ *  them unoffered. Expertise raises a skill the character already has, so it
+ *  owns nothing and must not free a place in the class's own choice. */
 export function ownedProficiencies(
   sources: CreationSources,
   character: Character
 ): { skills: string[]; tools: string[] } {
-  return featureChoiceProjections(
+  const projected = featureChoiceProjections(
     character.featureChoices,
     featureScopes(sources, character).map((scope) => scope.feature)
   );
+  // Each Expertise pick also lists its skill once among the skills. Take that
+  // one off, so a skill another feature chose too stays owned.
+  const owned = [...projected.skills];
+  for (const skill of projected.expertise) {
+    const at = owned.indexOf(skill);
+    if (at >= 0) owned.splice(at, 1);
+  }
+  return { skills: owned, tools: projected.tools };
 }
 
 /** What one class's feature choices are picked from. */

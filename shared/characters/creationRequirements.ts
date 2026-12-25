@@ -6,6 +6,7 @@ import {
   type CharacterClass,
 } from '../models/Character';
 import { abilityScoreProblems } from './abilityScores';
+import { ownedProficiencies } from './creationPools';
 import { featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import {
   classChoiceFor,
@@ -19,7 +20,7 @@ import {
 import type { CreationSheet } from './creationSummary';
 import { effectiveAbilityScore } from './derive';
 import { equipmentProblems } from './equipment';
-import { featureChoiceProblems, featureChoiceProjections } from './featureChoices';
+import { featureChoiceProblems } from './featureChoices';
 import { buildGrantPlan, grantPlanProblems } from './grants';
 import { multiclassRequirementProblems } from './multiclass';
 import { proficiencyProblems } from './proficiencies';
@@ -67,7 +68,7 @@ export function proficiencyFindings(sheet: CreationSheet, t: Translate): string[
   return proficiencyProblems(
     proficiencyPlanFor(sheet, character),
     character,
-    featureChoiceProjections(character.featureChoices),
+    ownedProficiencies(sheet, character),
     t
   );
 }
