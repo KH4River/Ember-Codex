@@ -876,6 +876,22 @@ button.roll-box:focus-visible {
   background: var(--surface-raised);
 }
 
+.condition-add {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.condition-remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
 .tag-name {
   text-transform: capitalize;
 }

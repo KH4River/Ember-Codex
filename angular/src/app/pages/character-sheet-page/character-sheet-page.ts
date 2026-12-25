@@ -152,7 +152,7 @@ import {
   type Pip,
 } from '@/characters/sheetResources';
 import { activeEffectSummary } from '@/characters/sheetEffectText';
-import { concentrationTrack } from '@/characters/sheetStatus';
+import { concentrationTrack, offeredConditions } from '@/characters/sheetStatus';
 import {
   hitDiceLeft,
   hitDicePool,
@@ -161,7 +161,13 @@ import {
 } from '@/characters/sheetHitDice';
 import { adjustDeathSave, canAct, deathNote, deathSaves, setTempHp, withHealing } from '@/characters/sheetHp';
 import { vitals } from '@/characters/sheetVitals';
-import { endConcentration, resetTurns } from '@/characters/sheetCombat';
+import {
+  addCondition,
+  endEffect,
+  removeCondition,
+  endConcentration,
+  resetTurns,
+} from '@/characters/sheetCombat';
 import {
   proficiencyBonus,
   hitText,
@@ -1374,6 +1380,27 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   takeDamage(): void {
     this.flow().damage(this.damageAmount());
+  }
+
+  // ---- conditions and effects ----
+
+  readonly offeredConditions = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return offeredConditions(sheet);
+  });
+
+  addCondition(ref: string): void {
+    if (ref === '') return;
+    this.update((sheet) => addCondition(sheet, ref, this.t, Date.now));
+  }
+
+  removeCondition(ref: string): void {
+    this.update((sheet) => removeCondition(sheet, ref));
+  }
+
+  endEffect(id: number): void {
+    this.update((sheet) => endEffect(sheet, id, this.t, Date.now));
   }
 
   /** The player rolls the save; a failure drops the concentration and the

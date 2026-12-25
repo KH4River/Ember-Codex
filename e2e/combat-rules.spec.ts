@@ -9,9 +9,8 @@ import type { RunningApp } from './app';
 import { buildCharacterOf } from './characters';
 
 /** The 2024 combat rules as a player meets them on the desktop sheet: rests,
- *  death saves, exhaustion and concentration. The desktop sheet has no control
- *  to add a condition or to mark a hit as a critical hit, so conditions are
- *  seeded through the preload bridge, as the sheet itself would save them. */
+ *  death saves, exhaustion and concentration. Starting states are seeded through
+ *  the preload bridge, as the sheet itself would save them. */
 
 const SRD = 'srd-5.2.1';
 const EXHAUSTION = { condition: 'exhaustion', remainingRounds: null };
@@ -151,13 +150,13 @@ test('a short rest spends the chosen d10 and d6 dice, the counts drop and each d
 // Exhaustion condition, its level decreases by 1."
 test('a long rest restores every hit die and lowers exhaustion by one level', async () => {
   await openSheet(page, multiclass, 'overview');
-  await expect(page.getByText('Exhaustion 2')).toBeVisible();
+  await expect(page.locator('.condition-name', { hasText: 'Exhaustion 2' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Long rest' }).first().click();
   await page.getByRole('dialog').getByRole('button', { name: 'Take the long rest' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 
-  await expect(page.getByText('Exhaustion 1')).toBeVisible();
+  await expect(page.locator('.condition-name', { hasText: 'Exhaustion 1' })).toBeVisible();
   expect(await currentHp()).toBe(60);
 
   await page.getByRole('button', { name: 'Short rest' }).first().click();
@@ -180,11 +179,20 @@ test('damage at 0 hit points is one death save failure', async () => {
   await expectSavedFailures(downed.uuid, 1);
 });
 
-// 2024 Rules Glossary, Hit Points: "If the damage is from a Critical Hit, you suffer
-// two failures instead." The desktop damage control takes only an amount.
-test.fixme('a critical hit at 0 hit points is two death save failures', async () => {
-  // The desktop sheet offers no critical-hit control; the shared rule is unit
-  // tested in sheetHp.spec.ts and a phone view could pass `critical`.
+// 2024 Playing the Game, Damage at 0 Hit Points: "If the damage is from a Critical Hit,
+// you suffer two failures instead." The app cannot know a hit was critical, so the
+// player adds the second failure by hand with the death save controls.
+test('a failed death save can be added and taken back by hand', async () => {
+  const downed = await openDeathSaves(0, 0);
+  const group = page.getByRole('group', { name: /^Death saves:/ });
+
+  await takeDamage(3);
+  await page.getByRole('button', { name: 'Record a death save failure' }).click();
+  await expect(group).toHaveAttribute('aria-label', 'Death saves: 0 successes, 2 failures');
+  await expectSavedFailures(downed.uuid, 2);
+
+  await page.getByRole('button', { name: 'Remove a death save failure' }).click();
+  await expectSavedFailures(downed.uuid, 1);
 });
 
 // 2024 Rules Glossary, Hit Points: "If the damage equals or exceeds your Hit Point
@@ -225,7 +233,7 @@ test('three levels of exhaustion take 15 feet off a Speed of 30', async () => {
   await patchSheet(page, fighter.uuid, { conditions: [{ ...EXHAUSTION, severity: 3 }] });
   await openSheet(page, fighter, 'overview');
 
-  await expect(page.getByText('Exhaustion 3')).toBeVisible();
+  await expect(page.locator('.condition-name', { hasText: 'Exhaustion 3' })).toBeVisible();
   await expect(page.locator('.stat').filter({ hasText: 'SPEED' })).toContainText('15 ft');
 });
 
@@ -272,16 +280,44 @@ test('the sixth level of exhaustion is death', async () => {
   });
   await openSheet(page, doomed, 'overview');
 
-  await expect(page.getByText('Exhaustion 6')).toBeVisible();
+  await expect(page.locator('.condition-name', { hasText: 'Exhaustion 6' })).toBeVisible();
   await expect(page.locator('.death-saves .pill')).toHaveText('Dead');
 });
 
 // 2024 Rules Glossary, Concentration: "Incapacitated or Dead. Your Concentration
-// ends if you have the Incapacitated condition or you die." Incapacitated and the
-// conditions that include it can only be added from the phone's condition picker;
-// the desktop sheet lists conditions but cannot add one.
-test.fixme('a condition that includes Incapacitated ends concentration', async () => {
-  // Covered by sheetCombat.spec.ts; not drivable in the desktop app.
+// ends if you have the Incapacitated condition or you die."
+test('a condition that includes Incapacitated ends concentration', async () => {
+  const caster: Character = { ...fighter, uuid: randomUUID(), name: 'E2E Stunned Caster' };
+  await saveCharacters(page, [caster]);
+  await patchSheet(page, caster.uuid, { concentration: BLESS });
+  await openSheet(page, caster, 'overview');
+  await expect(page.locator('.rail-concentration')).toContainText('Bless');
+
+  await page.getByLabel('Add condition').selectOption({ label: 'Stunned' });
+  await page.getByRole('button', { name: 'Add condition' }).click();
+
+  await expect(page.locator('.rail-concentration')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove Stunned' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Stunned' }).click();
+  await expect(page.getByRole('button', { name: 'Remove Stunned' })).toHaveCount(0);
+});
+
+// 2024 Rules Glossary, Exhaustion: "Each time you receive it, you gain 1 Exhaustion
+// level." Each press of Add on Exhaustion is one level; Remove takes one off.
+test('adding exhaustion twice gives level 2 and removing it lowers one level', async () => {
+  const tired: Character = { ...fighter, uuid: randomUUID(), name: 'E2E Tired Fighter' };
+  await saveCharacters(page, [tired]);
+  await openSheet(page, tired, 'overview');
+
+  const add = page.getByRole('button', { name: 'Add condition' });
+  await page.getByLabel('Add condition').selectOption('exhaustion');
+  await add.click();
+  await page.getByLabel('Add condition').selectOption('exhaustion');
+  await add.click();
+  await expect(page.locator('.condition-name', { hasText: 'Exhaustion 2' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Remove Exhaustion 2' }).click();
+  await expect(page.locator('.condition-name', { hasText: 'Exhaustion 1' })).toBeVisible();
 });
 
 // The same rule from the other side: dropping to 0 Hit Points leaves the character

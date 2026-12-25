@@ -430,10 +430,40 @@
                       {{ conditionName(condition.condition) }}
                     </button>
                     <span class="tag-note">{{ conditionTiming(condition) }}</span>
+                    <button
+                      type="button"
+                      class="condition-remove"
+                      [attr.aria-label]="
+                        locale.t({
+                          key: 'sheet.removeItem',
+                          values: { name: conditionName(condition.condition) },
+                        })
+                      "
+                      (click)="removeCondition(condition.condition)"
+                    >
+                      ×
+                    </button>
                   </li>
                 }
               </ul>
             }
+            <div class="condition-add">
+              <select
+                #pick
+                [attr.aria-label]="locale.t({ key: 'mobile.addCondition' })"
+              >
+                @for (ref of offeredConditions(); track ref) {
+                  <option [value]="ref">{{ conditionName(ref) }}</option>
+                }
+              </select>
+              <button
+                matButton="outlined"
+                type="button"
+                (click)="addCondition(pick.value)"
+              >
+                {{ locale.t({ key: 'mobile.addCondition' }) }}
+              </button>
+            </div>
           </section>
 
           <section class="card">
@@ -462,6 +492,16 @@
                     @if (effect.note !== null) {
                       <p class="hint">{{ effect.note }}</p>
                     }
+                    <button
+                      matButton="outlined"
+                      type="button"
+                      [attr.aria-label]="
+                        locale.t({ key: 'mobile.endNamed', values: { name: effect.name } })
+                      "
+                      (click)="endEffect(effect.id)"
+                    >
+                      {{ locale.t({ key: 'mobile.end' }) }}
+                    </button>
                   </li>
                 }
               </ul>
