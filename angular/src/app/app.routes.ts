@@ -39,6 +39,10 @@ export const routes: Routes = [
     component: CharacterSheetPage,
   },
   {
+    path: 'characters/:uuid/prepared',
+    loadComponent: () => import('./pages/character-prepared-page/character-prepared-page').then((page) => page.CharacterPreparedPage),
+  },
+  {
     path: 'characters/:uuid/level-up',
     loadComponent: () => import('./pages/character-level-up-page/character-level-up-page').then((page) => page.CharacterLevelUpPage),
   },

@@ -792,6 +792,19 @@ function slotRecovery(index, ability) {
   return 'long_rest';
 }
 
+/** The Spell Preparation by Class table: when a class changes its prepared
+ *  spells, and how many. */
+const PREPARED_CHANGE = {
+  bard: 'level_up',
+  cleric: 'long_rest_any',
+  druid: 'long_rest_any',
+  paladin: 'long_rest_one',
+  ranger: 'long_rest_one',
+  sorcerer: 'level_up',
+  warlock: 'level_up',
+  wizard: 'long_rest_any',
+};
+
 /** The 2024 SRD prints "Extra Attack" at 5, "Two Extra Attacks" at 11 and
  *  "Three Extra Attacks" at 20. The name states how many attacks the level
  *  grants, so a class table is read instead of a list of class names. */
@@ -2395,6 +2408,7 @@ async function buildClasses(equipment, proficiencies) {  const rows = await mapL
       spellcastingAbility: ability === null ? null : abilityCode(ability),
       castingProgression: castingProgression(row.index, ability),
       slotRecovery: slotRecovery(row.index, ability),
+      preparedChange: PREPARED_CHANGE[row.index],
       grants: classFeatureGrants(levels),
       cantripCounts: progress.cantripCounts,
       preparedCounts: progress.preparedCounts,

@@ -227,6 +227,14 @@ export const ES = {
   'details.identity.flaws': 'Defectos',
   'details.identity.backstory': 'Trasfondo personal',
   'sheet.milestone': 'Niveles por hitos',
+  'prepared.title': 'Cambiar conjuros preparados',
+  'prepared.changeOne':
+    'Al terminar un descanso largo, {class} puede sustituir un conjuro preparado por otro.',
+  'prepared.changeAny':
+    'Al terminar un descanso largo, {class} puede cambiar cualquiera de sus conjuros preparados.',
+  'prepared.afterRest':
+    'Tras este descanso puedes cambiar tus conjuros preparados.',
+  'prepared.save': 'Guardar conjuros',
   'sheet.xpToNext': '{xp} PX para el nivel {level}.',
   'sheet.xpReady': 'PX suficientes para el nivel {level}. Sube de nivel cuando lo haga tu mesa.',
   'sheet.physical': 'Físico',
@@ -891,7 +899,7 @@ export const ES = {
   'problem.levelUp.spellbook':
     'añade "{ref}" al libro de conjuros de {class} antes de prepararlo',
   'problem.levelUp.replaceNotLegal':
-    'al subir de nivel, {class} puede sustituir un conjuro preparado propio, y solo si prepara desde una lista',
+    '{class} solo puede sustituir uno de sus conjuros preparados al subir de nivel, o ninguno si los cambia tras un descanso largo',
   'problem.levelUp.preparedLimit':
     'elige como máximo {count} conjuros preparados nuevos de {class} en el nivel {level}',
   'problem.character.totalLevels':

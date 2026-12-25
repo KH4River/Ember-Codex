@@ -96,7 +96,7 @@ export interface LevelUpPlan {
   subclass: LevelUpSubclassRequirement | null;
   prepared: LevelUpSpellGrowth & { spellbook: boolean; book: Ref[] };
   /** Gaining the level lets the player swap one prepared spell for another
-   *  from `options`. A spellbook class changes its list from the book. */
+   *  from `options`. Other classes change theirs after a Long Rest. */
   replaceable: boolean;
   cantrips: LevelUpSpellGrowth;
   maxSpellLevel: number;
@@ -225,7 +225,8 @@ export function planLevelUp(
       spellbook: newSpellPlan.spellbook,
       book: spellbookPicks(character.featureChoices, featurePlan),
     },
-    replaceable: !newSpellPlan.spellbook && newSpellPlan.preparedCap > 0,
+    replaceable:
+      (classChoice.preparedChange ?? 'level_up') === 'level_up' && newSpellPlan.preparedCap > 0,
     cantrips: {
       from: oldSpellPlan.cantripCap,
       to: newSpellPlan.cantripCap,

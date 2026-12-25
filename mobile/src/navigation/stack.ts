@@ -10,7 +10,7 @@ export type Place =
         | 'backup'
         | 'create';
     }
-  | { name: 'sheet' | 'levelUp' | 'edit'; uuid: string };
+  | { name: 'sheet' | 'levelUp' | 'prepared' | 'edit'; uuid: string };
 
 export function open(visited: Place[], place: Place): Place[] {
   if (place.name === 'hub') {

@@ -978,9 +978,11 @@ async function classes(pack: Pack): Promise<PackClass[]> {
     name: string;
     hit_die: PackClass['hitDie'];
     casting_progression: PackClass['castingProgression'];
+    prepared_change: NonNullable<PackClass['preparedChange']> | null;
     spellcasting_ability: AbilityCode | null;
   }>(
-    `SELECT c.id, c.slug, c.name, c.hit_die, c.casting_progression, a.code AS spellcasting_ability
+    `SELECT c.id, c.slug, c.name, c.hit_die, c.casting_progression, c.prepared_change,
+            a.code AS spellcasting_ability
        FROM class c LEFT JOIN ability a ON a.id = c.spellcasting_ability_id
       WHERE c.source_id = ?
       ORDER BY c.slug`,
@@ -1004,6 +1006,7 @@ async function classes(pack: Pack): Promise<PackClass[]> {
       preparedPool: orAbsent(await classPreparedPool(pack, row.id)),
       spellSlots: orAbsent(await spellSlots(pack, row.id)),
       slotRecovery: await slotRecovery(pack, row.id),
+      preparedChange: row.prepared_change ?? undefined,
       savingThrows: orAbsent(await classSavingThrows(pack, row.id)),
       skills: orAbsent(await classSkills(pack, row.id)),
       tools: orAbsent(await classTools(pack, row.id)),

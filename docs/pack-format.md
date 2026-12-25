@@ -109,6 +109,7 @@ Soldier's one Gaming Set is exactly this shape.
 | `hitDie` | `6`, `8`, `10` or `12` |
 | `castingProgression` | `none`, `full`, `half`, `pact` |
 | `slotRecovery` | `short_rest`, `long_rest` or `null` |
+| `preparedChange` | When the class changes its prepared spells: `level_up` (one on gaining a level), `long_rest_one` or `long_rest_any`. Omitted means `level_up` |
 | `grants` | `{ "level", "kind", "opens" }`; `kind` is a `class_grant_kind` code such as `fighting_style` or `weapon_mastery` |
 | `cantripCounts`, `preparedCounts`, `spellSlots` | `{ "level", … }` tables, one row per class level that changes the total |
 | `preparedPool` | `{ "level", "classes" }`: other class lists this class prepares from once its class level reaches `level`. The class's own list is implicit; this is the 2024 Bard's Magical Secrets |

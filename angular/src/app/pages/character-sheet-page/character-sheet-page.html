@@ -58,6 +58,9 @@
         } @else {
           <h2 class="card-title">{{ locale.t({ key: 'sheet.longRest' }) }}</h2>
           <p class="hint">{{ locale.t({ key: 'sheet.rest.longHint' }) }}</p>
+          @if (canChangePrepared()) {
+            <p class="hint">{{ locale.t({ key: 'prepared.afterRest' }) }}</p>
+          }
           @if (restActions('long_rest').length > 0) {
             <p class="hint">{{ locale.t({ key: 'sheet.rest.features' }) }}</p>
             <div class="actions">
@@ -608,6 +611,11 @@
         <h2 class="card-title">{{ locale.t({ key: 'sheet.spells' }) }}</h2>
         @if ((sheet()?.spells?.length ?? 0) > 0) {
           <span class="badge">{{ sheet()?.spells?.length }}</span>
+        }
+        @if (canChangePrepared()) {
+          <a matButton="outlined" class="prepared-link" [routerLink]="['/characters', uuid(), 'prepared']">
+            {{ locale.t({ key: 'prepared.title' }) }}
+          </a>
         }
       </div>
       @if (castingLines().length > 0) {

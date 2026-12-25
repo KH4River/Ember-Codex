@@ -1188,8 +1188,14 @@ async function writeClasses(
         'class',
         sourceId,
         classEntry.key,
-        ['name', 'hit_die', 'spellcasting_ability_id', 'casting_progression'],
-        [classEntry.name, classEntry.hitDie, abilityId, classEntry.castingProgression],
+        ['name', 'hit_die', 'spellcasting_ability_id', 'casting_progression', 'prepared_change'],
+        [
+          classEntry.name,
+          classEntry.hitDie,
+          abilityId,
+          classEntry.castingProgression,
+          classEntry.preparedChange ?? null,
+        ],
       ),
     );
   }

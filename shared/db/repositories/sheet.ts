@@ -37,7 +37,7 @@ import type {
 } from '../../models/Sheet';
 import type { PackAbilityAction, PackResourceRecovery, PackResourceTerm, PackStepBonus } from '../../models/Sheet';
 import type { ArmourChoice, CharacterRollLogEntry, CharacterCondition, CharacterEffectUses, CharacterSpellSlotSpend, ContentChoice } from '../../models/Character';
-import type { AbilityCode, ArmourType, CastingProgression, DamageRelation, MasteryProperty, PackDuration, PackRollCondition, Ref, WeaponCategory, WeaponProperty } from '../../models/ContentPack';
+import type { AbilityCode, ArmourType, CastingProgression, DamageRelation, MasteryProperty, PackDuration, PackRollCondition, PreparedChange, Ref, WeaponCategory, WeaponProperty } from '../../models/ContentPack';
 import type { PackStepAmountKind } from '../../models/Sheet';
 import { loadCharacter, findCharacterId } from './characters';
 import { deriveActions } from '../../characters/actions';
@@ -1398,9 +1398,10 @@ async function readSheetClasses(
     hit_die: number;
     ability: AbilityCode | null;
     progression: CastingProgression;
+    prepared_change: PreparedChange | null;
   }>(
     `SELECT c.slug, c.name, o.slug AS owner, c.hit_die, a.code AS ability,
-            c.casting_progression AS progression
+            c.casting_progression AS progression, c.prepared_change
        FROM class c
        LEFT JOIN source o ON o.id = c.source_id
        LEFT JOIN ability a ON a.id = c.spellcasting_ability_id
@@ -1437,6 +1438,7 @@ async function readSheetClasses(
       martialDie: die?.die_sides ?? null,
       spellcastingAbility: row.ability,
       castingProgression: row.progression,
+      preparedChange: row.prepared_change,
     });
   }
   return result;

@@ -24,6 +24,9 @@ export type KnownGrantKind =
 
 export type CastingProgression = 'none' | 'full' | 'half' | 'third' | 'pact';
 
+/** When a class may change its prepared spells, and how many. */
+export type PreparedChange = 'level_up' | 'long_rest_one' | 'long_rest_any';
+
 /** A subclass that casts on its own. The schema has no pact subclass, so the
  *  union stops at `third` — Eldritch Knight and Arcane Trickster. */
 export type SubclassCasting = 'none' | 'full' | 'half' | 'third';
@@ -245,6 +248,8 @@ export interface PackClass {
   preparedPool?: { level: number; classes: Ref[] }[];
   spellSlots?: PackSpellSlot[];
   slotRecovery: RestInterval | null;
+  /** Omitted means one on gaining a level. */
+  preparedChange?: PreparedChange;
   savingThrows?: AbilityCode[];
   /** Fixed grants. A choice is `skillChoice`, not a pool hidden in `skills`. */
   skills?: PackSkillRef[];

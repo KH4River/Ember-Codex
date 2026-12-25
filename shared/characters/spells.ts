@@ -1,6 +1,7 @@
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import type {
+  Character,
   CharacterCantrip,
   CharacterFeatureChoice,
   CharacterSpell,
@@ -176,6 +177,25 @@ export function spellbookPicks(
     }
   }
   return refs;
+}
+
+/** What a spell change may not take away: cantrips, what a feature granted and,
+ *  once the class has made the changes it is allowed, its other stored spells.
+ *  A spell already given up stays free, so the player can take it back. */
+export function lockedSpells(
+  character: Character,
+  classRef: Ref,
+  allowed: 'none' | 'one' | 'any',
+  replaced: readonly Ref[],
+): Ref[] {
+  const locks = (ref: Ref): boolean => {
+    if (allowed === 'none') return true;
+    return allowed === 'one' && replaced.length > 0 && !replaced.includes(ref);
+  };
+  const cantrips = character.cantrips.filter((row) => row.class === classRef);
+  const prepared = character.spells.filter((row) => row.class === classRef && row.prepared);
+  const locked = prepared.filter((row) => row.granted === true || locks(row.spell));
+  return [...cantrips, ...locked].map((row) => row.spell);
 }
 
 /** The class's casting ability, or the subclass's when the class has none.

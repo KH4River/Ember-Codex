@@ -682,6 +682,16 @@ describe('level-up prepared pool', () => {
     ).toThrow();
   });
 
+  it('refuses a replacement to a class that changes its spells after a Long Rest', () => {
+    const cleric = { ...bard, preparedChange: 'long_rest_any' as const };
+    const plan = planLevelUp(knowing(9), cleric, null, bardList, [cleric], undefined, lists);
+
+    expect(plan.replaceable).toBe(false);
+    expect(() =>
+      applyLevelUp(knowing(9), plan, { replacedSpells: ['test/healing-word'] }),
+    ).toThrow();
+  });
+
   it('allows only one replacement, and only of the class\'s own prepared spells', () => {
     const plan = levelUpFrom(9);
 

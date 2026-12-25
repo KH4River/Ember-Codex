@@ -307,5 +307,6 @@ describe('CharacterLevelUpPage', () => {
     await tick('Aid');
 
     expect(box('Bane').disabled).toBe(true);
+    expect(box('Aid').disabled).toBe(false);
   });
 });

@@ -21,7 +21,7 @@ import {
   type LevelUpPlan,
   type LevelUpSelection,
 } from './levelUp';
-import type { SpellSelection } from './spells';
+import { lockedSpells, type SpellSelection } from './spells';
 
 /** What a level-up reads once: the stored character, every installed class and
  *  the pools for the classes the character already has. */
@@ -333,12 +333,8 @@ function showsSpells(plan: LevelUpPlan): boolean {
 /** Stored cantrips stay. Stored prepared spells stay too, except that a class
  *  which may replace one is free to give one up until it has. */
 function keptSpells(character: Character, plan: LevelUpPlan, replaced: readonly Ref[]): Ref[] {
-  const classRef = plan.classRef;
-  const cantrips = character.cantrips.filter((row) => row.class === classRef);
-  const prepared = character.spells.filter((row) => row.class === classRef && row.prepared);
-  const spent = replaced.length > 0 || !plan.replaceable;
-  const locked = prepared.filter((row) => row.granted === true || spent);
-  return [...cantrips, ...locked].map((row) => row.spell);
+  if (plan.replaceable) return lockedSpells(character, plan.classRef, 'one', replaced);
+  return lockedSpells(character, plan.classRef, 'none', replaced);
 }
 
 function spellsHint(plan: LevelUpPlan, t: Translate): string | null {

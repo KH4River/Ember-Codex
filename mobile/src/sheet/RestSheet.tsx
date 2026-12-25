@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { RollFlow } from '../../../shared/characters/rollFlow';
+import { canChangePrepared } from '../../../shared/characters/preparedChange';
 import { canAct } from '../../../shared/characters/sheetHp';
 import { hitDicePool, type HitDiceSpend } from '../../../shared/characters/sheetHitDice';
 import { usesText } from '../../../shared/characters/sheetResources';
@@ -74,6 +75,9 @@ export function RestSheet({
         ))}
       {!canAct(sheet) && <Text style={{ color: palette.muted }}>{t('sheet.rest.needHitPoint')}</Text>}
       {!short && <Text style={{ color: palette.muted }}>{t('mobile.longRestHint')}</Text>}
+      {!short && canChangePrepared(sheet) && (
+        <Text style={{ color: palette.muted }}>{t('prepared.afterRest')}</Text>
+      )}
       <Features trigger={trigger} sheet={sheet} store={store} />
       <View style={styles.row}>
         <Button text={t('sheet.cancel')} onPress={close} />

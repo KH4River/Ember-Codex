@@ -876,6 +876,10 @@ button.roll-box:focus-visible {
   background: var(--surface-raised);
 }
 
+.prepared-link {
+  margin-inline-start: auto;
+}
+
 .condition-add {
   display: flex;
   align-items: center;

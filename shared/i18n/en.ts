@@ -227,6 +227,14 @@ export const EN = {
   'details.identity.flaws': 'Flaws',
   'details.identity.backstory': 'Backstory',
   'sheet.milestone': 'Milestone levelling',
+  'prepared.title': 'Change prepared spells',
+  'prepared.changeOne':
+    'When you finish a Long Rest, {class} can replace one prepared spell with another.',
+  'prepared.changeAny':
+    'When you finish a Long Rest, {class} can change any of its prepared spells.',
+  'prepared.afterRest':
+    'After this rest you can change your prepared spells.',
+  'prepared.save': 'Save spells',
   'sheet.xpToNext': '{xp} XP to level {level}.',
   'sheet.xpReady': 'Enough XP for level {level}. Level up when your table does.',
   'sheet.physical': 'Physical',
@@ -885,7 +893,7 @@ export const EN = {
   'problem.levelUp.spellbook':
     'add "{ref}" to the {class} spellbook before preparing it',
   'problem.levelUp.replaceNotLegal':
-    'gaining a level lets {class} replace one prepared spell of its own, and only if it prepares from a list',
+    '{class} can replace only one of its own prepared spells on gaining a level, or none if it changes them after a Long Rest',
   'problem.levelUp.preparedLimit':
     'choose at most {count} new {class} prepared spell(s) at level {level}',
   'problem.character.totalLevels':

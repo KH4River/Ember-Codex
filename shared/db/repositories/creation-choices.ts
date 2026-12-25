@@ -37,6 +37,7 @@ import type {
   AbilityCode,
   ArmourType,
   CastingProgression,
+  PreparedChange,
   FeatCategory,
   MasteryProperty,
   Ref,
@@ -185,10 +186,11 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
       hit_die: number;
       spellcasting_ability: AbilityCode | null;
       casting_progression: ClassChoice['castingProgression'];
+      prepared_change: PreparedChange | null;
     }
   >(
     `SELECT c.id, c.slug, c.name, c.hit_die, a.code AS spellcasting_ability,
-            c.casting_progression, o.slug AS owner
+            c.casting_progression, c.prepared_change, o.slug AS owner
        FROM class c
        LEFT JOIN ability a ON a.id = c.spellcasting_ability_id
        LEFT JOIN source o ON o.id = c.source_id
@@ -336,6 +338,7 @@ export async function listClasses(port: DatabasePort): Promise<ClassChoice[]> {
       preparedCounts: progression.preparedCounts.get(row.id) ?? [],
       spellSlots: progression.spellSlots.get(row.id) ?? [],
       slotRecovery: progression.slotRecovery.get(row.id) ?? null,
+      preparedChange: row.prepared_change,
       masteryCategories: progression.masteryCategories.get(row.id) ?? [],
       weaponCategories: progression.masteryCategories.get(row.id) ?? [],
       armourTypes: progression.armourTypes.get(row.id) ?? [],

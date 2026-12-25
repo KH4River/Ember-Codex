@@ -14,6 +14,7 @@ import type {
   AbilityCode,
   ArmourType,
   CastingProgression,
+  PreparedChange,
   DamageRelation,
   FeatCategory,
   KnownGrantKind,
@@ -642,6 +643,8 @@ export interface ClassChoice {
   preparedCounts: PreparedCount[];
   spellSlots: SpellSlotCount[];
   slotRecovery: 'short_rest' | 'long_rest' | null;
+  /** Null or absent means one on gaining a level. */
+  preparedChange?: PreparedChange | null;
   masteryCategories: WeaponCategory[];
   /** Weapon categories the class is trained with. */
   weaponCategories: WeaponCategory[];

@@ -6,6 +6,7 @@ import type {
   ArmourType,
   AttackProficiency,
   CastingProgression,
+  PreparedChange,
   DamageRelation,
   MasteryProperty,
   PackAbilityDamage,
@@ -805,6 +806,7 @@ export interface SheetClassContent {
   martialDie?: number | null;
   spellcastingAbility: AbilityCode | null;
   castingProgression: CastingProgression;
+  preparedChange?: PreparedChange | null;
 }
 
 /** What the sheet computes from the character and the content. */

@@ -149,7 +149,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
   };
 }
 
-function failureOf(error: unknown): SheetFailure {
+export function failureOf(error: unknown): SheetFailure {
   if (error instanceof Error) return { kind: 'error', message: error.message };
   return { kind: 'error', message: null };
 }

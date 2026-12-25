@@ -24,6 +24,7 @@ import { Credits } from './src/screens/Credits';
 import { Hub } from './src/screens/Hub';
 import { Items } from './src/screens/Items';
 import { LevelUp } from './src/screens/LevelUp';
+import { Prepared } from './src/screens/Prepared';
 import { Library } from './src/screens/Library';
 import { Settings, type SettingsChange } from './src/screens/Settings';
 import { Sheet } from './src/screens/Sheet';
@@ -237,6 +238,16 @@ function Screens({
         go={go}
         leave={() => setVisited(back)}
         saved={(uuid) => setVisited((past) => replace(past, { name: 'sheet', uuid }))}
+      />
+    );
+  }
+  if (current.name === 'prepared') {
+    return (
+      <Prepared
+        key={current.uuid}
+        uuid={current.uuid}
+        go={go}
+        leave={() => setVisited(back)}
       />
     );
   }

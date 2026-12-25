@@ -1,0 +1,62 @@
+<div class="page prepared">
+  <header class="page-header prepared-head">
+    <div>
+      <h1 class="page-title">{{ locale.t({ key: 'prepared.title' }) }}</h1>
+      @if (state()?.context; as context) {
+        <p class="page-subtitle">{{ context.character.name }}</p>
+      }
+    </div>
+    <div class="actions">
+      <a
+        matButton="outlined"
+        [routerLink]="['/characters', uuid(), 'sheet']"
+        [queryParams]="{ view: 'spells' }"
+      >
+        {{ locale.t({ key: 'sheet.cancel' }) }}
+      </a>
+      <button
+        matButton="filled"
+        type="button"
+        [disabled]="view()?.changed !== true || state()?.busy === true"
+        (click)="save()"
+      >
+        {{ locale.t({ key: 'prepared.save' }) }}
+      </button>
+      <app-menu />
+    </div>
+  </header>
+
+  @if (problem(); as text) {
+    <ul class="problems" role="alert">
+      <li>{{ text }}</li>
+    </ul>
+  }
+
+  @if (view(); as shown) {
+    @if (shown.classes.length > 1) {
+      <mat-form-field class="class-field" subscriptSizing="dynamic">
+        <mat-label>{{ locale.t({ key: 'levelUp.class' }) }}</mat-label>
+        <mat-select
+          [value]="shown.classChoice.ref"
+          (selectionChange)="store().chooseClass($event.value)"
+        >
+          @for (entry of shown.classes; track entry.ref) {
+            <mat-option [value]="entry.ref">{{ entry.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    <p class="hint">{{ shown.hint }}</p>
+    <app-character-creator-spells
+      [classChoice]="shown.classChoice"
+      [level]="shown.level"
+      [options]="shown.options"
+      [spells]="state()!.spells.spells"
+      [cantrips]="state()!.spells.cantrips"
+      [subclass]="shown.subclass"
+      [bookSpells]="shown.book"
+      [kept]="shown.kept"
+      (spellsChanged)="store().setSpells($event)"
+    />
+  }
+</div>

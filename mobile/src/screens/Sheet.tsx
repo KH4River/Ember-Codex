@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { deriveSheet } from '../../../shared/characters/derive';
+import { canChangePrepared } from '../../../shared/characters/preparedChange';
 import { canAct } from '../../../shared/characters/sheetHp';
 import { spellStep } from '../../../shared/characters/sheetPlay';
 import { canLevelUp } from '../../../shared/characters/sheetProfile';
@@ -182,6 +183,13 @@ function Loaded({
       { label: t('sheet.shortRest'), icon: 'bedtime', run: () => setPrompt({ rest: 'short' }) },
       { label: t('sheet.longRest'), icon: 'hotel', run: () => setPrompt({ rest: 'long' }) }
     );
+  }
+  if (canChangePrepared(sheet)) {
+    tiles.push({
+      label: t('prepared.title'),
+      icon: 'auto_stories',
+      run: () => go({ name: 'prepared', uuid }),
+    });
   }
   tiles.push({ label: t('sheet.edit'), icon: 'edit', run: () => go({ name: 'edit', uuid }) });
   if (canLevelUp(sheet)) {

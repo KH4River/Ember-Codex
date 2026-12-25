@@ -1102,6 +1102,15 @@ for (const size of ['d6', 'd8', 'd10', 'd12']) {
     ins(`UPDATE player_character SET ${column} = 0 WHERE id = ?`, pc);
   });
 }
+// 079 states when a class changes its prepared spells.
+for (const change of ['level_up', 'long_rest_one', 'long_rest_any']) {
+  accepts(`a class changes its prepared spells on ${change}`, () =>
+    db.prepare('UPDATE class SET prepared_change = ?').run(change));
+}
+expectFail('an unknown prepared change is refused', () =>
+  db.prepare("UPDATE class SET prepared_change = 'daily'").run());
+ins('UPDATE class SET prepared_change = NULL');
+
 expect('Stunned no longer stops movement',
   /cannot move/.test(q(`SELECT description FROM condition WHERE slug = 'stunned' AND source_id IS NULL`).description),
   false);

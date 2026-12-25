@@ -18,7 +18,7 @@ import {
   type LevelUpStepId,
   type LevelUpView,
 } from './levelUpView';
-import type { SheetFailure } from './sheetStore';
+import { failureOf, type SheetFailure } from './sheetStore';
 import type { SpellSelection } from './spells';
 
 export interface LevelUpApi {
@@ -171,13 +171,7 @@ async function readContext(api: LevelUpApi, uuid: string): Promise<LevelUpContex
   const character = await api.load(uuid);
   if (character === null) return null;
   const classes = await api.listClasses();
-  const options: Record<string, ClassOptions> = {};
-  await Promise.all(
-    character.classes.map(async (entry) => {
-      options[entry.class] = await api.listClassOptions(entry.class);
-    })
-  );
-  await readPooledLists(api, options);
+  const options = await readClassOptions(api, character);
   const species = await api.getSpeciesDetail(character.species);
   const content = await api.listCreationContent();
   return {
@@ -190,9 +184,24 @@ async function readContext(api: LevelUpApi, uuid: string): Promise<LevelUpContex
   };
 }
 
+/** The options of the character's classes, with the lists they prepare from. */
+export async function readClassOptions(
+  api: Pick<LevelUpApi, 'listClassOptions'>,
+  character: Character
+): Promise<Record<Ref, ClassOptions>> {
+  const options: Record<Ref, ClassOptions> = {};
+  await Promise.all(
+    character.classes.map(async (entry) => {
+      options[entry.class] = await api.listClassOptions(entry.class);
+    })
+  );
+  await readPooledLists(api, options);
+  return options;
+}
+
 /** The lists a class prepares from (Magical Secrets) sit beside its own. */
 async function readPooledLists(
-  api: LevelUpApi,
+  api: Pick<LevelUpApi, 'listClassOptions'>,
   options: Record<string, ClassOptions>
 ): Promise<void> {
   const pooled = new Set<string>();
@@ -230,9 +239,4 @@ function emptyChoices(): LevelUpChoices {
     grants: { grantPicks: [], asiBonuses: [] },
     spells: { spells: [], cantrips: [] },
   };
-}
-
-function failureOf(error: unknown): SheetFailure {
-  if (error instanceof Error) return { kind: 'error', message: error.message };
-  return { kind: 'error', message: null };
 }

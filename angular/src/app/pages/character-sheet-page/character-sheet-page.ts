@@ -162,6 +162,7 @@ import {
 } from '@/characters/sheetHitDice';
 import { adjustDeathSave, canAct, deathNote, deathSaves, setTempHp, withHealing } from '@/characters/sheetHp';
 import { vitals } from '@/characters/sheetVitals';
+import { canChangePrepared } from '@/characters/preparedChange';
 import {
   addCondition,
   endEffect,
@@ -534,6 +535,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sheet = this.sheet();
     if (sheet === null) return null;
     return experienceNotice(sheet, this.t);
+  });
+
+  readonly canChangePrepared = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return false;
+    return canChangePrepared(sheet);
   });
 
   readonly canLevelUp = computed(() => {
