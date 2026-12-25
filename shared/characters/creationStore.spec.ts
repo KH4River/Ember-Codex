@@ -207,6 +207,18 @@ describe('the draft', () => {
     expect(store.state().notice).toBe(t({ key: 'creation.notice.resumed' }));
   });
 
+  it('also loads the lists a class prepares from', async () => {
+    const listClassOptions = vi.fn(async (ref: string): Promise<ClassOptions> => ({
+      ...emptyClassOptions(),
+      preparedPool: ref === 'test/fighter' ? [{ level: 10, classRef: 'test/cleric' }] : [],
+    }));
+    const { store, api } = await opened({ draft: oldDraft, api: { listClassOptions } });
+    store.resumeDraft();
+    await settle();
+    expect(api.listClassOptions).toHaveBeenCalledWith('test/cleric');
+    expect(store.state().classOptions['test/cleric']).toBeDefined();
+  });
+
   it('keeps no draft for a stored character', async () => {
     const { store, drafts } = await opened({ uuid: 'u', draft: oldDraft });
     store.edit(setBaseData({ name: 'Edited', imgSrc: '', imgAltText: '' }));

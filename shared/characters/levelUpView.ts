@@ -203,7 +203,8 @@ function levelUpPlan(
     classChoice.subclasses.find((subclass) => subclass.ref === ref) ?? null,
     context.options[choices.classRef] ?? emptyClassOptions(),
     context.classes,
-    t
+    t,
+    context.options
   );
 }
 

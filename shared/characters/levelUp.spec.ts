@@ -527,3 +527,58 @@ describe('level-up undo snapshot write path', () => {
     expect(stored?.level).toBe(1);
   });
 });
+
+describe('level-up prepared pool', () => {
+  const spell = (ref: string, level: number) => ({
+    ref,
+    name: ref,
+    level,
+    school: 'evocation' as const,
+    ritual: false,
+    concentration: false,
+    castingTime: '1 action',
+    range: '30 feet',
+    duration: 'Instantaneous',
+    components: 'V',
+    description: null,
+  });
+  const bard = classChoice({
+    ref: 'test/bard',
+    name: 'Bard',
+    spellcastingAbility: 'CHA',
+    castingProgression: 'full',
+    preparedCounts: [
+      { level: 1, maxPrepared: 4 },
+      { level: 10, maxPrepared: 15 },
+    ],
+    spellSlots: [{ level: 1, slotLevel: 5, count: 2 }],
+  });
+  const bardList: ClassOptions = {
+    ...options,
+    spells: [spell('test/vicious-mockery', 0), spell('test/healing-word', 1)],
+    preparedPool: [{ level: 10, classRef: 'test/cleric' }],
+  };
+  const clericList: ClassOptions = {
+    ...options,
+    spells: [spell('test/sacred-flame', 0), spell('test/spirit-guardians', 3)],
+  };
+  const lists = { 'test/cleric': clericList };
+  const bardAt = (level: number) =>
+    character({ classes: [{ class: bard.ref, level, subclass: null }] });
+  const offered = (level: number) =>
+    planLevelUp(bardAt(level), bard, null, bardList, [bard], undefined, lists).options.spells.map(
+      (entry) => entry.ref,
+    );
+
+  it('offers the pooled levelled spells when the level reaches the pool', () => {
+    expect(offered(9)).toContain('test/spirit-guardians');
+  });
+
+  it('keeps the Bard list alone below the pool level', () => {
+    expect(offered(8)).not.toContain('test/spirit-guardians');
+  });
+
+  it('never offers a pooled cantrip', () => {
+    expect(offered(9)).not.toContain('test/sacred-flame');
+  });
+});

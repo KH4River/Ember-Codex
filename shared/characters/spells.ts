@@ -202,6 +202,29 @@ export function optionsWithSubclassSpells(
   return { ...options, spells: [...spells.values()] };
 }
 
+/** Magical Secrets: from each pool's class level, the levelled spells of the
+ *  pooled class lists join the class's own. Cantrips are not prepared spells,
+ *  so they stay on the class's own list. A spell on both lists is offered once,
+ *  from the class's own. A pooled class whose list is not installed adds
+ *  nothing. */
+export function withPreparedPool(
+  options: ClassOptions,
+  classLevel: number,
+  listFor: (classRef: Ref) => ClassOptions | undefined,
+): ClassOptions {
+  const pools = (options.preparedPool ?? []).filter((pool) => pool.level <= classLevel);
+  if (pools.length === 0) return options;
+  const spells = new Map<Ref, SpellChoice>(
+    options.spells.map((spell) => [spell.ref, spell]),
+  );
+  for (const pool of pools) {
+    for (const spell of listFor(pool.classRef)?.spells ?? []) {
+      if (spell.level > 0 && !spells.has(spell.ref)) spells.set(spell.ref, spell);
+    }
+  }
+  return { ...options, spells: [...spells.values()] };
+}
+
 /** A spell-casting subclass adds to its class's slots. The tables are rows per
  *  level, so the counts at the same slot level are summed. */
 function mergeSlots(

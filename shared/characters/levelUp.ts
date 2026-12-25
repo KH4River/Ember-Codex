@@ -38,6 +38,7 @@ const defaultTranslate: Translate = (message) => translate(EN, message);
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
+  withPreparedPool,
   spellbookPicks,
   spellContentProblems,
   spellPlanProblems,
@@ -132,6 +133,7 @@ export function planLevelUp(
   classOptions: ClassOptions,
   classChoices: readonly ClassChoice[] = [classChoice],
   t: Translate = defaultTranslate,
+  classLists: Readonly<Record<Ref, ClassOptions>> = {},
 ): LevelUpPlan {
   const entry = character.classes.find((candidate) => candidate.class === classChoice.ref);
   const fromLevel = entry?.level ?? 0;
@@ -154,7 +156,11 @@ export function planLevelUp(
     [{ class: classChoice.ref, level: toLevel }],
     [classChoice],
   ).filter((slot) => slot.level === toLevel);
-  const options = optionsWithSubclassSpells(classOptions, subclass ?? undefined);
+  const options = withPreparedPool(
+    optionsWithSubclassSpells(classOptions, subclass ?? undefined),
+    toLevel,
+    (ref) => classLists[ref],
+  );
   const featurePlan = visibleClassFeatures(classChoice, subclass, toLevel);
   const oldSpellPlan = buildSpellPlan(classChoice, fromLevel, subclass ?? undefined);
   const newSpellPlan = buildSpellPlan(classChoice, toLevel, subclass ?? undefined);

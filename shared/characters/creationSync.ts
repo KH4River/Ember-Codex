@@ -30,6 +30,7 @@ import { syncProficiencies } from './proficiencies';
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
+  withPreparedPool,
   projectSpellPicks,
   spellbookPicks,
   syncSpells,
@@ -239,7 +240,11 @@ function withSyncedSpells(character: Character, sources: CreationSources): Chara
     const options = sources.classOptions[entry.class];
     if (choice === undefined || options === undefined) continue;
     const subclass = subclassChoiceFor(sources, entry);
-    const spellOptions = optionsWithSubclassSpells(options, subclass);
+    const spellOptions = withPreparedPool(
+      optionsWithSubclassSpells(options, subclass),
+      entry.level,
+      (ref) => sources.classOptions[ref],
+    );
     if (spellOptions.spells.length === 0) continue;
     const plan = buildSpellPlan(choice, entry.level, subclass);
     const book = spellbookPicks(next.featureChoices, featuresForClass(sources, next, entry));

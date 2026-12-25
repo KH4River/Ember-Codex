@@ -167,7 +167,26 @@ async function readContext(api: LevelUpApi, uuid: string): Promise<LevelUpContex
       options[entry.class] = await api.listClassOptions(entry.class);
     })
   );
+  await readPooledLists(api, options);
   return { character, classes, options };
+}
+
+/** The lists a class prepares from (Magical Secrets) sit beside its own. */
+async function readPooledLists(
+  api: LevelUpApi,
+  options: Record<string, ClassOptions>
+): Promise<void> {
+  const pooled = new Set<string>();
+  for (const own of Object.values(options)) {
+    for (const pool of own.preparedPool ?? []) {
+      if (options[pool.classRef] === undefined) pooled.add(pool.classRef);
+    }
+  }
+  await Promise.all(
+    [...pooled].map(async (ref) => {
+      options[ref] = await api.listClassOptions(ref);
+    })
+  );
 }
 
 function freshChoices(

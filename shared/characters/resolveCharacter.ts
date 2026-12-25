@@ -29,6 +29,7 @@ import { proficiencyProblems, restoredMulticlassPlan } from './proficiencies';
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
+  withPreparedPool,
   spellContentProblems,
   spellPlanProblems,
 } from './spells';
@@ -555,9 +556,10 @@ function spellProblems(
       (candidate) => candidate.ref === entry.subclass,
     );
     const plan = buildSpellPlan(choice, entry.level, subclass);
-    const classOptions = optionsWithSubclassSpells(
-      options.get(entry.class) ?? emptyClassOptions(),
-      subclass,
+    const classOptions = withPreparedPool(
+      optionsWithSubclassSpells(options.get(entry.class) ?? emptyClassOptions(), subclass),
+      entry.level,
+      (ref) => options.get(ref),
     );
     problems.push(
       ...spellPlanProblems(
@@ -617,6 +619,12 @@ async function classOptionsFor(
   for (const entry of classes) {
     if (options.has(entry.class)) continue;
     options.set(entry.class, await listClassOptions(port, entry.class));
+  }
+  for (const own of [...options.values()]) {
+    for (const pool of own.preparedPool ?? []) {
+      if (options.has(pool.classRef)) continue;
+      options.set(pool.classRef, await listClassOptions(port, pool.classRef));
+    }
   }
   return options;
 }

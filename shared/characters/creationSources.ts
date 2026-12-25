@@ -17,7 +17,7 @@ import { visibleClassFeatures } from './creationReplacement';
 import { proficiencyBonusFor } from './derive';
 import type { FeatureScope } from './featureChoices';
 import { buildProficiencyPlanFor } from './proficiencies';
-import { optionsWithSubclassSpells } from './spells';
+import { optionsWithSubclassSpells, withPreparedPool } from './spells';
 
 export type Translate = (message: MessageRef) => string;
 
@@ -109,16 +109,7 @@ export function spellOptionsFor(sources: CreationSources, entry: CharacterClass)
     sources.classOptions[entry.class] ?? emptyClassOptions(),
     subclassChoiceFor(sources, entry)
   );
-  const pools = (options.preparedPool ?? []).filter((pool) => pool.level <= entry.level);
-  if (pools.length === 0) return options;
-  const byRef = new Map<string, SpellChoice>();
-  for (const spell of options.spells) byRef.set(spell.ref, spell);
-  for (const pool of pools) {
-    for (const spell of (sources.classOptions[pool.classRef] ?? emptyClassOptions()).spells) {
-      if (!byRef.has(spell.ref)) byRef.set(spell.ref, spell);
-    }
-  }
-  return { ...options, spells: [...byRef.values()] };
+  return withPreparedPool(options, entry.level, (ref) => sources.classOptions[ref]);
 }
 
 /** The class's and its chosen subclass's features up to the class level. */

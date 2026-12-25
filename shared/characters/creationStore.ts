@@ -156,7 +156,10 @@ export function createCreationStore(
   async function loadClassOptions(ref: string): Promise<void> {
     classesAsked.add(ref);
     try {
-      await readClassOptions(ref);
+      const options = await readClassOptions(ref);
+      for (const pool of options.preparedPool ?? []) {
+        if (!classesAsked.has(pool.classRef)) void loadClassOptions(pool.classRef);
+      }
     } catch (error) {
       classesAsked.delete(ref);
       set({ classOptions: { ...state.classOptions, [ref]: emptyClassOptions() } });
