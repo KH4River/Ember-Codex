@@ -35,6 +35,8 @@ import {
   derivedHpMaxForClasses,
   effectiveAbilityScoreFor,
 } from './derive';
+import { speciesTraits } from './creationPools';
+import { characterHpBonus, hpWithBonus } from './hpBonus';
 import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { emptyCharacter } from './emptyCharacter';
 
@@ -168,7 +170,7 @@ export function quickBuildCharacter(
   const choiceFeatures = [
     ...visibleClassFeatures(classChoice, subclass ?? null, 1),
     ...(background?.features ?? []),
-    ...featuresForSpecies(sources.species, request.variantRef),
+    ...speciesTraits(sources.species, request.variantRef),
   ].filter((feature) => feature.level === null || feature.level <= 1);
   const classFeatureRefs = new Set(
     visibleClassFeatures(classChoice, subclass ?? null, 1).map((feature) => feature.ref),
@@ -223,9 +225,10 @@ export function quickBuildCharacter(
   notes.push(...grants.notes, ...spells.notes, ...equipment.notes);
   return {
     character: withDerivedHp(
-    applyChoiceProjections(character, choiceFeatures),
-    classChoice,
-  ),
+      applyChoiceProjections(character, choiceFeatures),
+      classChoice,
+      speciesTraits(sources.species, request.variantRef),
+    ),
     notes,
   };
 }
@@ -719,23 +722,17 @@ function chooseOriginFeat(
   return [{ feat: feat.ref, origin: 'background' }];
 }
 
-function withDerivedHp(character: Character, classChoice: ClassChoice): Character {
-  const max =
+function withDerivedHp(
+  character: Character,
+  classChoice: ClassChoice,
+  speciesFeatures: readonly FeatureDetail[],
+): Character {
+  const base =
     derivedHpMaxForClasses(character, [
       { hitDie: classChoice.hitDie, level: 1 },
     ]) ?? 1;
-  return { ...character, hp: { max, current: max, temp: character.hp.temp } };
-}
-
-/** Species and lineage traits carry choices too (Human Skillful, Elf Keen
- *  Senses, the lineage ability). They use the character's total level. */
-function featuresForSpecies(
-  species: SpeciesDetail | null | undefined,
-  variantRef: Ref | null | undefined,
-): FeatureDetail[] {
-  if (species === null || species === undefined) return [];
-  const variant = species.variants.find((entry) => entry.ref === variantRef);
-  return [...species.features, ...(variant?.features ?? [])];
+  const bonus = characterHpBonus(character, speciesFeatures, [classChoice]);
+  return { ...character, hp: hpWithBonus(base, bonus, character.hp.temp) };
 }
 
 /** A spell choice belongs to the feature that declares it. A species or

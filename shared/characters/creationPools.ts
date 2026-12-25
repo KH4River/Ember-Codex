@@ -4,8 +4,10 @@ import type {
   ClassChoice,
   ContentChoice,
   FeatureDetail,
+  SpeciesDetail,
   SpellChoice,
 } from '../models/Character';
+import type { Ref } from '../models/ContentPack';
 import {
   backgroundDetail,
   classChoiceFor,
@@ -112,9 +114,15 @@ export function bookSpellsFor(
 
 /** Species traits plus the chosen variant's traits. */
 export function speciesFeatures(sources: CreationSources, character: Character): FeatureDetail[] {
-  const species = sources.speciesDetail;
-  if (species === null) return [];
-  const variant = species.variants.find((entry) => entry.ref === character.variant);
+  return speciesTraits(sources.speciesDetail, character.variant);
+}
+
+export function speciesTraits(
+  species: SpeciesDetail | null | undefined,
+  variantRef: Ref | null | undefined
+): FeatureDetail[] {
+  if (species === null || species === undefined) return [];
+  const variant = species.variants.find((entry) => entry.ref === variantRef);
   return [...species.features, ...(variant?.features ?? [])];
 }
 

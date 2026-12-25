@@ -1,5 +1,11 @@
-import type { Character, ClassChoice, ClassOptions } from '../models/Character';
+import type {
+  Character,
+  ClassChoice,
+  ClassOptions,
+  SpeciesDetail,
+} from '../models/Character';
 import type { Ref } from '../models/ContentPack';
+import { speciesTraits } from './creationPools';
 import type { Translate } from './creationSources';
 import type { GrantSelection } from './grants';
 import { applyLevelUp } from './levelUp';
@@ -18,6 +24,7 @@ export interface LevelUpApi {
   load(uuid: string): Promise<Character | null>;
   listClasses(): Promise<ClassChoice[]>;
   listClassOptions(classRef: Ref): Promise<ClassOptions>;
+  getSpeciesDetail(speciesRef: Ref): Promise<SpeciesDetail | null>;
   /** Returns the uuid that was written. */
   save(character: Character): Promise<string>;
 }
@@ -168,7 +175,13 @@ async function readContext(api: LevelUpApi, uuid: string): Promise<LevelUpContex
     })
   );
   await readPooledLists(api, options);
-  return { character, classes, options };
+  const species = await api.getSpeciesDetail(character.species);
+  return {
+    character,
+    speciesFeatures: speciesTraits(species, character.variant),
+    classes,
+    options,
+  };
 }
 
 /** The lists a class prepares from (Magical Secrets) sit beside its own. */

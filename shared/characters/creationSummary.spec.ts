@@ -18,8 +18,20 @@ import {
 
 const en = (message: MessageRef): string => translate(EN, message);
 
-const fighter = { ref: 'test/fighter', name: 'Fighter', hitDie: 10 } as ClassChoice;
-const wizard = { ref: 'test/wizard', name: 'Wizard', hitDie: 6 } as ClassChoice;
+const fighter = {
+  ref: 'test/fighter',
+  name: 'Fighter',
+  hitDie: 10,
+  features: [],
+  subclasses: [],
+} as unknown as ClassChoice;
+const wizard = {
+  ref: 'test/wizard',
+  name: 'Wizard',
+  hitDie: 6,
+  features: [],
+  subclasses: [],
+} as unknown as ClassChoice;
 
 function sheet(change: Partial<CreationSheet> = {}): CreationSheet {
   return {
@@ -55,6 +67,21 @@ describe('creation summary', () => {
   it('has no derived hit points while a class is not installed', () => {
     expect(derivedHp(sheet({ character: built, classes: [fighter] }))).toBeNull();
     expect(derivedHp(sheet({ character: built }))).toBeGreaterThan(0);
+  });
+
+  it('adds the hit points a species trait gives for each level', () => {
+    const trait = {
+      ref: 'test/toughness',
+      name: 'Toughness',
+      description: '',
+      level: null,
+      grantedSpells: [],
+      hpPerLevel: 1,
+    };
+    const species = { features: [trait], variants: [] } as unknown as CreationSheet['speciesDetail'];
+    const plain = derivedHp(sheet({ character: built })) ?? 0;
+
+    expect(derivedHp(sheet({ character: built, speciesDetail: species }))).toBe(plain + 3);
   });
 
   it('says nothing can be saved without content', () => {

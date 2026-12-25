@@ -16,6 +16,7 @@ import {
 import { ABILITY_SCORE_MAX } from './abilityScores';
 import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { abilityModifier, effectiveAbilityScore } from './derive';
+import { characterHpBonus, grownHp } from './hpBonus';
 import {
   syncFeatureChoices,
   type FeatureScope,
@@ -82,6 +83,9 @@ export interface LevelUpPlan {
   /** Refusals. An empty list means the level can be written. */
   problems: string[];
   hitPoints: LevelUpHitPoints;
+  /** What the new level adds to the maximum through features (Dwarven
+   *  Toughness), on top of the hit points above. */
+  hpBonusGain: number;
   newFeatures: FeatureDetail[];
   grantSlots: ExpectedGrantSlot[];
   /** The legal feat pool per grant kind the new level opens. */
@@ -134,6 +138,7 @@ export function planLevelUp(
   classChoices: readonly ClassChoice[] = [classChoice],
   t: Translate = defaultTranslate,
   classLists: Readonly<Record<Ref, ClassOptions>> = {},
+  speciesFeatures: readonly FeatureDetail[] = [],
 ): LevelUpPlan {
   const entry = character.classes.find((candidate) => candidate.class === classChoice.ref);
   const fromLevel = entry?.level ?? 0;
@@ -176,6 +181,14 @@ export function planLevelUp(
     characterLevel,
     problems,
     hitPoints: { fixed, rolled },
+    hpBonusGain: hpBonusGainFor(
+      character,
+      speciesFeatures,
+      classChoices,
+      classChoice.ref,
+      toLevel,
+      subclass,
+    ),
     newFeatures: featurePlan.filter(
       (feature) => feature.level !== null && feature.level === toLevel,
     ),
@@ -459,11 +472,7 @@ export function applyLevelUp(
   const next: Character = {
     ...character,
     classes,
-    hp: {
-      max: character.hp.max + hitPointGain,
-      current: character.hp.current + hitPointGain,
-      temp: character.hp.temp,
-    },
+    hp: grownHp(character.hp, hitPointGain, plan.hpBonusGain),
     grantPicks: [...character.grantPicks, ...grants.picks],
     asiBonuses: [...character.asiBonuses, ...grants.bonuses],
     spells: synced.spells,
@@ -513,6 +522,23 @@ function resolvedSubclass(
     );
   }
   return current;
+}
+
+function hpBonusGainFor(
+  character: Character,
+  speciesFeatures: readonly FeatureDetail[],
+  classChoices: readonly ClassChoice[],
+  classRef: Ref,
+  toLevel: number,
+  subclass: SubclassChoice | null,
+): number {
+  const classes = character.classes.map((entry) => {
+    if (entry.class !== classRef) return entry;
+    return { ...entry, level: toLevel, subclass: subclass?.ref ?? entry.subclass };
+  });
+  const before = characterHpBonus(character, speciesFeatures, classChoices);
+  const after = characterHpBonus({ ...character, classes }, speciesFeatures, classChoices);
+  return after - before;
 }
 
 function hitPointGainFor(

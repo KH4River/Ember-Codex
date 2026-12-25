@@ -100,6 +100,7 @@ function databaseApi(locale: Locale): LevelUpApi {
     load: (uuid) => database.api.loadCharacter(uuid),
     listClasses: () => database.api.listClasses(),
     listClassOptions: (ref) => database.api.listClassOptions(ref),
+    getSpeciesDetail: (ref) => database.api.getSpeciesDetail(ref),
     save: (character) => database.api.saveCharacter(character, locale),
   };
 }

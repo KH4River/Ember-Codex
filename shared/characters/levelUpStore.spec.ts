@@ -42,6 +42,7 @@ function fakeApi() {
     listClassOptions: vi.fn(
       async (_ref: string) => ({ feats: [], spells: [], weapons: [], invocations: [] } as ClassOptions)
     ),
+    getSpeciesDetail: vi.fn(async () => null),
     save: vi.fn(async (character: Character) => character.uuid),
   };
 }

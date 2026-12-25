@@ -736,6 +736,7 @@ interface FeatureRow {
   choices: FeatureChoiceDetail[];
   armourTypes: ArmourType[];
   weaponCategories: WeaponCategory[];
+  hpPerLevel: number;
   options: FeatureRow[];
 }
 
@@ -757,6 +758,7 @@ function featureDetail(row: FeatureRow): FeatureDetail {
     choices: row.choices,
     armourTypes: row.armourTypes,
     weaponCategories: row.weaponCategories,
+    ...(row.hpPerLevel > 0 ? { hpPerLevel: row.hpPerLevel } : {}),
     options: row.options.map(featureDetail),
   };
 }
@@ -798,13 +800,14 @@ async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
        LEFT JOIN source rfo ON rfo.id = rf.source_id
       ORDER BY o.slug, f.slug`,
   );
-  const [grantedSpells, languages, choices, armourTypes, weaponCategories] =
+  const [grantedSpells, languages, choices, armourTypes, weaponCategories, hpPerLevel] =
     await Promise.all([
       readGrantedSpells(port),
       readFeatureLanguages(port),
       readFeatureChoices(port),
       readFeatureArmourTypes(port),
       readFeatureWeaponCategories(port),
+      readFeatureHpPerLevel(port),
     ]);
 
   const all: FeatureRow[] = rows.map((row) => ({
@@ -824,6 +827,7 @@ async function readFeatures(port: DatabasePort): Promise<FeatureRead> {
     choices: choices.get(row.id) ?? [],
     armourTypes: armourTypes.get(row.id) ?? [],
     weaponCategories: weaponCategories.get(row.id) ?? [],
+    hpPerLevel: hpPerLevel.get(row.id) ?? 0,
     options: [],
   }));
 
@@ -1188,6 +1192,16 @@ async function readGrantedSpells(
     });
   }
   return grants;
+}
+
+async function readFeatureHpPerLevel(port: DatabasePort): Promise<Map<number, number>> {
+  const rows = await port.all<{ feature_id: number; per_level: number }>(
+    `SELECT fe.feature_id, SUM(h.per_level) AS per_level
+       FROM feature_effect fe
+       JOIN effect_hp_max h ON h.effect_id = fe.effect_id
+      GROUP BY fe.feature_id`,
+  );
+  return new Map(rows.map((row) => [row.feature_id, row.per_level]));
 }
 
 async function readFeatureLanguages(

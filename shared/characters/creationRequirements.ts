@@ -50,6 +50,18 @@ export function missingRequirements(sheet: CreationSheet, t: Translate): string[
   return problems;
 }
 
+/** What the class features still ask the player to choose. Saving does not
+ *  wait for these (they are soft findings), but the Class step is not
+ *  finished while one is open: every 2024 class feature that says "choose"
+ *  (Fighting Style, Expertise, Weapon Mastery, Metamagic) is part of the
+ *  class. Species and background choices belong to the Origin step. */
+export function classChoiceFindings(sheet: CreationSheet, t: Translate): string[] {
+  const scopes = featureScopes(sheet, sheet.character).filter((scope) => scope.classRef != null);
+  const owned = new Set(scopes.map((scope) => scope.feature.ref));
+  const picks = sheet.character.featureChoices.filter((pick) => owned.has(pick.feature));
+  return featureChoiceProblems({ ...sheet.character, featureChoices: picks }, scopes, t).warnings;
+}
+
 export function proficiencyFindings(sheet: CreationSheet, t: Translate): string[] {
   const { character } = sheet;
   return proficiencyProblems(

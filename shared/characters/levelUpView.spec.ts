@@ -55,7 +55,12 @@ function character(overrides: Partial<Character> = {}): Character {
 }
 
 function contextFor(target: Character, classChoice = fighter): LevelUpContext {
-  return { character: target, classes: [classChoice], options: { [fighter.ref]: options } };
+  return {
+    character: target,
+    speciesFeatures: [],
+    classes: [classChoice],
+    options: { [fighter.ref]: options },
+  };
 }
 
 const fresh: LevelUpChoices = {

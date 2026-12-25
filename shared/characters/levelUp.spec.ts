@@ -1,6 +1,12 @@
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
-import type { Character, ClassChoice, ClassOptions, FeatChoice } from '../models/Character';
+import type {
+  Character,
+  ClassChoice,
+  ClassOptions,
+  FeatChoice,
+  FeatureDetail,
+} from '../models/Character';
 import { characterFixture } from '../testing/character-fixture';
 import { FIXTURE_SQL } from '../testing/pack-fixture';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
@@ -79,6 +85,17 @@ const champion = {
   features: [],
 };
 
+function featureWithHp(hpPerLevel: number, level: number | null = null): FeatureDetail {
+  return {
+    ref: 'test/toughness',
+    name: 'Toughness',
+    description: '',
+    level,
+    grantedSpells: [],
+    hpPerLevel,
+  };
+}
+
 function character(overrides: Partial<Character> = {}): Character {
   return {
     ...emptyCharacter('test-uuid', 'Tester'),
@@ -108,6 +125,32 @@ describe('level-up hit points', () => {
 
     expect(plan.hitPoints.fixed).toBe(8);
     expect(applyLevelUp(target, plan).hp.max).toBe(target.hp.max + 8);
+  });
+
+  it('a species feature that adds hit points each level adds one more at the new level', () => {
+    const plain = classChoice();
+    const toughness = featureWithHp(1);
+    const target = withAbility(
+      character({ classes: [{ class: plain.ref, level: 1, subclass: null }] }),
+      'CON',
+      14,
+    );
+    const stored = { ...target, hp: { max: 13, current: 13, temp: 0, maxBonus: 1 } };
+    const plan = planLevelUp(target, plain, null, options, [plain], undefined, {}, [toughness]);
+    const next = applyLevelUp(stored, plan);
+
+    expect(plan.hpBonusGain).toBe(1);
+    expect(next.hp).toEqual({ max: 22, current: 22, temp: 0, maxBonus: 2 });
+  });
+
+  it('a subclass feature counts from the level it is reached', () => {
+    const plain = classChoice({
+      subclasses: [{ ...champion, features: [featureWithHp(1, 3)] }],
+    });
+    const target = character({ classes: [{ class: plain.ref, level: 2, subclass: champion.ref }] });
+    const plan = planLevelUp(target, plain, plain.subclasses[0] ?? null, options);
+
+    expect(plan.hpBonusGain).toBe(3);
   });
 
   it('a rolled gain is the roll plus CON, never below 1', () => {

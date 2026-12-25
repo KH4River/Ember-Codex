@@ -4,6 +4,7 @@ import {
   type Character,
   type ClassChoice,
   type ClassOptions,
+  type FeatureDetail,
   type SubclassChoice,
 } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
@@ -23,6 +24,8 @@ import type { SpellSelection } from './spells';
  *  the pools for the classes the character already has. */
 export interface LevelUpContext {
   character: Character;
+  /** The species and lineage traits, for the hit points they add each level. */
+  speciesFeatures: FeatureDetail[];
   classes: ClassChoice[];
   options: Record<string, ClassOptions>;
 }
@@ -84,7 +87,7 @@ export function levelUpView(
   const plan = levelUpPlan(context, choices, t);
   if (plan === null) return null;
   const selection = levelUpSelection(context, plan, choices);
-  const hpGain = hitPointGain(context.character, plan, choices.hpRoll);
+  const hpGain = hitPointsShown(context.character, plan, choices.hpRoll);
   const chosen = chosenSubclass(plan, choices.subclassRef);
   const subclassMissing = plan.subclass?.required === true && choices.subclassRef === null;
   const openSlots = openSlotCount(plan, choices.grants);
@@ -204,7 +207,8 @@ function levelUpPlan(
     context.options[choices.classRef] ?? emptyClassOptions(),
     context.classes,
     t,
-    context.options
+    context.options,
+    context.speciesFeatures
   );
 }
 
@@ -222,6 +226,14 @@ function legalRoll(plan: LevelUpPlan, roll: number | null): roll is number {
 function hasHitPoints(character: Character, plan: LevelUpPlan, roll: number | null): boolean {
   if (character.rules.hpType !== 'rolled') return true;
   return legalRoll(plan, roll);
+}
+
+/** The level's hit points and what its features add, or 0 until a rolled die is
+ *  legal. */
+function hitPointsShown(character: Character, plan: LevelUpPlan, roll: number | null): number {
+  const gain = hitPointGain(character, plan, roll);
+  if (gain === 0) return 0;
+  return gain + plan.hpBonusGain;
 }
 
 function hitPointGain(character: Character, plan: LevelUpPlan, roll: number | null): number {

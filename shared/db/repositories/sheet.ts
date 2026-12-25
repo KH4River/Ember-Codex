@@ -43,6 +43,7 @@ import { loadCharacter, findCharacterId } from './characters';
 import { deriveActions } from '../../characters/actions';
 import type { ClassAttackCount } from '../../characters/actions';
 import { proficiencyBonusFor } from '../../characters/derive';
+import { hpBonusFor } from '../../characters/hpBonus';
 import { casterLevel, type CasterLevelEntry } from '../../characters/multiclass';
 import { ROLL_LOG_TTL_MS, rollLogIsFresh } from '../../characters/rollLog';
 
@@ -995,9 +996,10 @@ async function readSheetEffects(
         .map((entry) => ({ action: entry.action, activation: entry.activation })),
       extraActions:
         extraActions.find((entry) => entry.effect_id === row.id)?.amount ?? 0,
-      hpMaxBonus:
-        (hpMaxPerLevel.find((entry) => entry.effect_id === row.id)?.per_level ?? 0) *
+      hpMaxBonus: hpBonusFor(
+        hpMaxPerLevel.find((entry) => entry.effect_id === row.id)?.per_level ?? 0,
         ownerLevel,
+      ),
       recharge:
         recharge === undefined
           ? null

@@ -19,6 +19,7 @@ import {
   type CreationSources,
 } from './creationSources';
 import { applyClassSavingThrows, derivedHpMaxForClasses } from './derive';
+import { creationHpBonus, hpWithBonus } from './hpBonus';
 import {
   featureChoiceProjections,
   syncFeatureChoices,
@@ -126,9 +127,10 @@ export function recalculateHp(character: Character, context: CreationContext): C
     if (choice === undefined) return character;
     levels.push({ hitDie: choice.hitDie, level: entry.level });
   }
-  const max = derivedHpMaxForClasses(character, levels);
-  if (max === null) return character;
-  return { ...character, hp: { max, current: max, temp: character.hp.temp } };
+  const base = derivedHpMaxForClasses(character, levels);
+  if (base === null) return character;
+  const bonus = creationHpBonus(context, character);
+  return { ...character, hp: hpWithBonus(base, bonus, character.hp.temp) };
 }
 
 function projectionsOf(character: Character, sources: CreationSources) {

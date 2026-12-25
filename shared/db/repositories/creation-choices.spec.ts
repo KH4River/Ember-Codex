@@ -445,6 +445,26 @@ describe('creation choices', () => {
     });
   });
 
+  it('reads the hit points a trait adds for each level', async () => {
+    await port.exec(
+      `INSERT INTO effect (source_id, slug, name)
+       VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'elf-toughness', 'Toughness')`,
+    );
+    await port.exec(
+      `INSERT INTO effect_hp_max (effect_id, per_level)
+       VALUES ((SELECT id FROM effect WHERE slug = 'elf-toughness'), 1)`,
+    );
+    await port.exec(
+      `INSERT INTO feature_effect (feature_id, effect_id)
+       VALUES ((SELECT id FROM feature WHERE slug = 'elf-darkvision'),
+               (SELECT id FROM effect WHERE slug = 'elf-toughness'))`,
+    );
+
+    const elf = await getSpeciesDetail(port, 'my-homebrew/elf');
+
+    expect(elf?.features[0]?.hpPerLevel).toBe(1);
+  });
+
   it('reads a species with its traits, variants and granted spells', async () => {
     const elf = await getSpeciesDetail(port, 'my-homebrew/elf');
 

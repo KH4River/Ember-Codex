@@ -124,6 +124,51 @@ describe('creation steps', () => {
     expect(done.has('class')).toBe(true);
   });
 
+  it('keeps the class step open while a class feature still asks for a choice', () => {
+    const style = {
+      ref: 'test/fighting-style',
+      name: 'Fighting Style',
+      description: '',
+      level: 1,
+      grantedSpells: [],
+      choices: [{ key: 'style', kind: 'ability', choose: 1, counts: [], options: [] }],
+    };
+    const fighter = {
+      ref: 'test/fighter',
+      name: 'Fighter',
+      hitDie: 10,
+      savingThrows: ['STR', 'CON'],
+      skills: [],
+      tools: [],
+      skillChoice: null,
+      toolChoice: null,
+      subclasses: [],
+      grantSlots: [],
+      cantripCounts: [],
+      preparedCounts: [],
+      spellSlots: [],
+      armourTypes: [],
+      weaponCategories: [],
+      multiclassPrereqs: [],
+      features: [style],
+    } as unknown as ClassChoice;
+    const character = {
+      ...sheet.character,
+      classes: [{ class: fighter.ref, level: 1, subclass: null }],
+    };
+    const answered = {
+      ...character,
+      featureChoices: [
+        { feature: style.ref, choiceKey: 'style', pickNo: 1, payload: { ability: 'STR' as const } },
+      ],
+    };
+
+    expect(finishedSteps({ ...sheet, classes: [fighter], character }, t).has('class')).toBe(false);
+    expect(finishedSteps({ ...sheet, classes: [fighter], character: answered }, t).has('class')).toBe(
+      true,
+    );
+  });
+
   it('ticks the origin once species, background and bonuses are set', () => {
     const character = {
       ...sheet.character,

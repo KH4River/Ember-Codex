@@ -521,6 +521,9 @@ export interface FeatureDetail extends ContentChoice {
   choices?: FeatureChoiceDetail[];
   armourTypes?: ArmourType[];
   weaponCategories?: WeaponCategory[];
+  /** Hit points the feature adds to the maximum for each level of its owner
+   *  (Dwarven Toughness). Absent means none. */
+  hpPerLevel?: number;
   /** Named child features a feature_option choice points at. */
   options?: FeatureDetail[];
 }

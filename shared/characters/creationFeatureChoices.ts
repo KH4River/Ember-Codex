@@ -202,11 +202,17 @@ function expectedFor(inputs: ChoiceInputs, choice: FeatureChoiceDetail): number 
   return expectedCount(choice, inputs.level, inputs.proficiencyBonus);
 }
 
-/** What a pick of this kind would give that the character already has. */
+/** What a pick of this kind would give that the character already has. A skill
+ *  that already has Expertise cannot gain it again: the Ranger's feature says
+ *  "Choose one of your skill proficiencies with which you lack Expertise". */
 function heldRefs(inputs: ChoiceInputs, kind: string): Set<string> {
   if (kind === 'skill') {
     const proficient = inputs.proficientSkills.filter((entry) => entry.proficient);
     return new Set(proficient.map((entry) => entry.skill));
+  }
+  if (kind === 'skill_expertise') {
+    const expert = inputs.proficientSkills.filter((entry) => entry.expertise);
+    return new Set(expert.map((entry) => entry.skill));
   }
   if (kind === 'tool') return new Set(inputs.heldTools.map((entry) => entry.tool));
   if (kind === 'language') return new Set(inputs.heldLanguages.map((entry) => entry.language));

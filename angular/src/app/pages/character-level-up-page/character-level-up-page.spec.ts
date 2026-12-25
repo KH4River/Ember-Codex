@@ -62,6 +62,7 @@ describe('CharacterLevelUpPage', () => {
     load: vi.fn(async () => loaded),
     listClasses: vi.fn(async () => [installed]),
     listClassOptions: vi.fn(async () => pool),
+    getSpeciesDetail: vi.fn(async () => null),
     save: vi.fn(async (character: Character) => character.uuid),
   };
 

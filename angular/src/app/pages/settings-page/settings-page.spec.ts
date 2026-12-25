@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 
 import { AdvantageService } from '@/data/advantage.service';
 import { LanguageService } from '@/locale/language.service';
+import { PacksService } from '@/packs/packs.service';
+import type { PackSummary } from '@/models/PackSummary';
 import { ThemePreferenceService } from '@/theme/theme-preference.service';
 
 import { SettingsPage } from './settings-page';
@@ -25,8 +27,28 @@ describe('SettingsPage', () => {
     setDefault: vi.fn(async () => undefined),
   };
 
+  const pack = (slug: string, attribution: string | null): PackSummary => ({
+    slug,
+    name: slug,
+    version: '1',
+    locale: 'en',
+    importedAt: '2026-01-01T00:00:00Z',
+    supersededBy: null,
+    license: attribution === null ? null : 'CC-BY-4.0',
+    attribution,
+  });
+  let installed: PackSummary[] = [];
+  const packsService = {
+    create: () => ({
+      state: () => ({ packs: installed }),
+      subscribe: () => () => undefined,
+      load: async () => undefined,
+    }),
+  };
+
   beforeEach(async () => {
     vi.clearAllMocks();
+    installed = [];
     localStorage.clear();
     localStorage.setItem('ember-codex.ui-locale', 'en');
     localStorage.setItem('ember-codex.ui-scheme', 'dark');
@@ -37,6 +59,7 @@ describe('SettingsPage', () => {
         { provide: LanguageService, useValue: language },
         { provide: ThemePreferenceService, useValue: themePreference },
         { provide: AdvantageService, useValue: advantage },
+        { provide: PacksService, useValue: packsService },
       ],
     }).compileComponents();
   });
@@ -97,6 +120,18 @@ describe('SettingsPage', () => {
 
     expect(text).toContain('Wizards of the Coast');
     expect(text).toContain('dnd-srd-markdown-espanol');
+  });
+
+  it('shows the license and attribution of each installed pack that declares one', async () => {
+    installed = [pack('star-pack', 'Star text by Ada'), pack('plain-pack', null)];
+    const fixture = TestBed.createComponent(SettingsPage);
+    await fixture.whenStable();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    expect(text).toContain('star-pack');
+    expect(text).toContain('CC-BY-4.0');
+    expect(text).toContain('Star text by Ada');
+    expect(text).not.toContain('plain-pack');
   });
 
   it('switches the interface through the service that saves both copies', async () => {

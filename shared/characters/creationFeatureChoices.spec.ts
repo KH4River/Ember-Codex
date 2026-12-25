@@ -59,6 +59,27 @@ describe('creationFeatureChoices', () => {
     expect(toggleFeatureChoice(inputs, 'pack/f', 'k', 'language', 'pack/elvish', true)).toBeNull();
   });
 
+  it('does not offer Expertise in a skill that already has it', () => {
+    const inputs = inputsFor(choice({ kind: 'skill_expertise', options: [] }), {
+      skills: [
+        { ref: 'pack/stealth', name: 'Stealth' },
+        { ref: 'pack/arcana', name: 'Arcana' },
+      ],
+      proficientSkills: [
+        { skill: 'pack/stealth', proficient: true, expertise: true },
+        { skill: 'pack/arcana', proficient: true, expertise: false },
+      ],
+    });
+
+    expect(groupOf(inputs).rows.map((row) => [row.ref, row.checked, row.disabled])).toEqual([
+      ['pack/stealth', true, true],
+      ['pack/arcana', false, false],
+    ]);
+    expect(
+      toggleFeatureChoice(inputs, 'pack/f', 'k', 'skill', 'pack/stealth', true),
+    ).toBeNull();
+  });
+
   it('names the listed skills by the catalogue of the language in use', () => {
     const listed = inputsFor(
       choice({
