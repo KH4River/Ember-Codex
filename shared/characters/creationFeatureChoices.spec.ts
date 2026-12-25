@@ -24,6 +24,8 @@ function inputsFor(detail: FeatureChoiceDetail, patch: Partial<ChoiceInputs> = {
     proficiencyBonus: 2,
     choices: [],
     proficientSkills: [],
+    heldTools: [],
+    heldLanguages: [],
     spells: [],
     bookSpells: [],
     allSpells: [],
@@ -41,6 +43,22 @@ function inputsFor(detail: FeatureChoiceDetail, patch: Partial<ChoiceInputs> = {
 const groupOf = (inputs: ChoiceInputs) => featureChoiceGroups(inputs, t)[0].groups[0];
 
 describe('creationFeatureChoices', () => {
+  it('shows what the character already holds as taken, so a pick cannot drop it', () => {
+    const options = [
+      { kind: 'language', ref: 'pack/elvish', name: 'Elvish', text: null, description: null },
+      { kind: 'language', ref: 'pack/dwarvish', name: 'Dwarvish', text: null, description: null },
+    ];
+    const inputs = inputsFor(choice({ kind: 'language', options }), {
+      heldLanguages: [{ language: 'pack/elvish' }],
+    });
+
+    expect(groupOf(inputs).rows.map((row) => [row.checked, row.disabled])).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    expect(toggleFeatureChoice(inputs, 'pack/f', 'k', 'language', 'pack/elvish', true)).toBeNull();
+  });
+
   it('names the listed skills by the catalogue of the language in use', () => {
     const listed = inputsFor(
       choice({

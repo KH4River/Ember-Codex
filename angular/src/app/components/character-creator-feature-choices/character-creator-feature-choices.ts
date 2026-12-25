@@ -12,7 +12,9 @@ import type { MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
 import type {
   CharacterFeatureChoice,
+  CharacterLanguage,
   CharacterSkill,
+  CharacterTool,
   ContentChoice,
   FeatureChoiceDetail,
   FeatureDetail,
@@ -43,6 +45,8 @@ export class CharacterCreatorFeatureChoices {
   proficiencyBonus = input(2);
   choices = input.required<readonly CharacterFeatureChoice[]>();
   proficientSkills = input<readonly CharacterSkill[]>([]);
+  heldTools = input<readonly CharacterTool[]>([]);
+  heldLanguages = input<readonly CharacterLanguage[]>([]);
   /** The spells a `spell` or `spellbook` choice may name. The page filters
    *  them to this class level, because the pool is content, not prose. */
   spells = input<readonly SpellChoice[]>([]);
@@ -75,6 +79,8 @@ export class CharacterCreatorFeatureChoices {
     proficiencyBonus: this.proficiencyBonus(),
     choices: this.choices(),
     proficientSkills: this.proficientSkills(),
+    heldTools: this.heldTools(),
+    heldLanguages: this.heldLanguages(),
     spells: this.spells(),
     bookSpells: this.bookSpells(),
     allSpells: this.allSpells(),

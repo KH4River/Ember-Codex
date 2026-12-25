@@ -207,6 +207,8 @@ function openChoices(sources: CreationSources, character: Character): ChoiceInpu
     proficiencyBonus: proficiencyBonusFor(level),
     choices: character.featureChoices,
     proficientSkills: character.skills,
+    heldTools: character.tools,
+    heldLanguages: character.languages,
     spells: [],
     bookSpells: [],
     allSpells: [],

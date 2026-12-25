@@ -3,7 +3,9 @@ import { languageLabel, skillLabel, toolLabel } from '../i18n/vocabulary';
 import {
   ABILITY_CODES,
   type CharacterFeatureChoice,
+  type CharacterLanguage,
   type CharacterSkill,
+  type CharacterTool,
   type ContentChoice,
   type FeatureChoiceDetail,
   type FeatureChoiceOption,
@@ -21,6 +23,9 @@ export interface ChoiceInputs {
   proficiencyBonus: number;
   choices: readonly CharacterFeatureChoice[];
   proficientSkills: readonly CharacterSkill[];
+  /** With the skills, what the character already has from anywhere. */
+  heldTools: readonly CharacterTool[];
+  heldLanguages: readonly CharacterLanguage[];
   /** The spells a `spell` or `spellbook` choice may name, already narrowed to
    *  this class level. */
   spells: readonly SpellChoice[];
@@ -145,6 +150,7 @@ export function toggleFeatureChoice(
     );
   }
   if (kind === 'origin_feat' && inputs.excludedFeats.includes(ref)) return null;
+  if (heldRefs(inputs, choice.kind).has(ref)) return null;
   const current = picksFor(inputs, feature, key);
   if (current.length >= expectedFor(inputs, choice)) return null;
   const pick: CharacterFeatureChoice = {
@@ -171,6 +177,7 @@ function choiceGroup(
   const picks = picksFor(inputs, feature, choice.key);
   const expected = expectedFor(inputs, choice);
   const options = optionRows(inputs, choice, t);
+  const held = heldRefs(inputs, choice.kind);
   return {
     key: choice.key,
     title: choiceTitle(choice, t),
@@ -178,6 +185,8 @@ function choiceGroup(
     picked: picks.map((pick) => ({ pickNo: pick.pickNo, name: pickName(options, pick) })),
     rows: options.map((row) => {
       const checked = picks.some((pick) => matches(pick, row.kind, row.ref));
+      // Unticking a pick takes what it gave, so what is held is not offered.
+      if (!checked && held.has(row.ref)) return { ...row, checked: true, disabled: true };
       const excluded = choice.kind === 'origin_feat' && inputs.excludedFeats.includes(row.ref);
       return { ...row, checked, disabled: !checked && (excluded || picks.length >= expected) };
     }),
@@ -191,6 +200,17 @@ function picksFor(inputs: ChoiceInputs, feature: string, key: string): Character
 
 function expectedFor(inputs: ChoiceInputs, choice: FeatureChoiceDetail): number {
   return expectedCount(choice, inputs.level, inputs.proficiencyBonus);
+}
+
+/** What a pick of this kind would give that the character already has. */
+function heldRefs(inputs: ChoiceInputs, kind: string): Set<string> {
+  if (kind === 'skill') {
+    const proficient = inputs.proficientSkills.filter((entry) => entry.proficient);
+    return new Set(proficient.map((entry) => entry.skill));
+  }
+  if (kind === 'tool') return new Set(inputs.heldTools.map((entry) => entry.tool));
+  if (kind === 'language') return new Set(inputs.heldLanguages.map((entry) => entry.language));
+  return new Set();
 }
 
 /** A pick answers a row when it is what pressing that row writes. */
