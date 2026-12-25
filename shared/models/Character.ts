@@ -433,6 +433,9 @@ export interface FeatChoice extends ContentChoice {
   prereqText?: string | null;
   /** The feat's own picks: a score increase, a ritual list, a skill. */
   choices?: FeatureChoiceDetail[];
+  /** Hit points the feat adds to the maximum for each character level
+   *  (Tough). Absent means none. */
+  hpPerLevel?: number;
 }
 
 export interface InvocationChoice extends ContentChoice {
@@ -509,6 +512,9 @@ export interface ItemDetail extends ContentChoice {
   description: string | null;
   weapon: WeaponChoice | null;
   armour: ArmourChoice | null;
+  /** Hit points the item adds to the maximum for each character level while it
+   *  is equipped. Absent means none. */
+  hpPerLevel?: number;
 }
 
 export interface GrantedSpellChoice {

@@ -12,7 +12,13 @@ import { FIXTURE_SQL } from '../testing/pack-fixture';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 
 import { emptyCharacter } from './emptyCharacter';
-import { applyLevelUp, levelUpGrants, levelUpSpells, planLevelUp } from './levelUp';
+import {
+  applyLevelUp,
+  levelUpGrants,
+  levelUpHpBonusGain,
+  levelUpSpells,
+  planLevelUp,
+} from './levelUp';
 import { saveCharacter } from './saveCharacter';
 
 const tough: FeatChoice = {
@@ -136,7 +142,11 @@ describe('level-up hit points', () => {
       14,
     );
     const stored = { ...target, hp: { max: 13, current: 13, temp: 0, maxBonus: 1 } };
-    const plan = planLevelUp(target, plain, null, options, [plain], undefined, {}, [toughness]);
+    const plan = planLevelUp(target, plain, null, options, [plain], undefined, {}, {
+      speciesFeatures: [toughness],
+      feats: [],
+      items: [],
+    });
     const next = applyLevelUp(stored, plan);
 
     expect(plan.hpBonusGain).toBe(1);
@@ -294,6 +304,22 @@ describe('level-up ability score improvement', () => {
         },
       }),
     ).toThrow(/increase one ability by 2 or two abilities by 1/);
+  });
+
+  it('gives 2 for every character level when the feat taken is Tough', () => {
+    const target = character({ classes: [{ class: fighter.ref, level: 3, subclass: null }] });
+    const toughWithHp = { ...tough, hpPerLevel: 2 };
+    const plan = planLevelUp(target, fighter, null, options, [fighter], undefined, {}, {
+      speciesFeatures: [],
+      feats: [toughWithHp],
+      items: [],
+    });
+    const next = applyLevelUp(target, plan, { asi: { kind: 'feat', feat: 'test/tough' } });
+
+    expect(plan.hpBonusGain).toBe(0);
+    expect(levelUpHpBonusGain(target, plan, { asi: { kind: 'feat', feat: 'test/tough' } })).toBe(8);
+    expect(next.hp.maxBonus).toBe(8);
+    expect(next.hp.max).toBe(target.hp.max + plan.hitPoints.fixed + 8);
   });
 
   it('records a feat pick in grantPicks', () => {

@@ -1514,8 +1514,12 @@ export const ES = {
   'levelUp.roll': 'Tirar (d{hitDie})',
   'levelUp.hpRolledHint':
     'Tirada más CON, mínimo 1. Este nivel gana {gain} puntos de golpe.',
+  'levelUp.hpRolledBonusHint':
+    'Tirada más CON, mínimo 1, más {bonus} de tus rasgos, dotes y objetos. Este nivel gana {gain} puntos de golpe.',
   'levelUp.hpFixedHint':
     'Mitad del d{hitDie} más uno más CON, mínimo 1. Este nivel gana {gain} puntos de golpe.',
+  'levelUp.hpFixedBonusHint':
+    'Mitad del d{hitDie} más uno más CON, mínimo 1, más {bonus} de tus rasgos, dotes y objetos. Este nivel gana {gain} puntos de golpe.',
   'levelUp.subclass': 'Subclase',
   'levelUp.subclassOpens':
     '{class} abre su subclase en el nivel {level}.',

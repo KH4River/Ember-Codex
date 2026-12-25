@@ -4,7 +4,9 @@ import {
   type Character,
   type ClassChoice,
   type ClassOptions,
+  type FeatChoice,
   type FeatureDetail,
+  type ItemDetail,
   type SubclassChoice,
 } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
@@ -12,6 +14,7 @@ import { emptyClassOptions, type Translate } from './creationSources';
 import { grantKindLabel, type ExpectedGrantSlot, type GrantSelection } from './grants';
 import {
   levelUpGrants,
+  levelUpHpBonusGain,
   levelUpSpells,
   planLevelUp,
   type AsiOrFeatChoice,
@@ -26,6 +29,8 @@ export interface LevelUpContext {
   character: Character;
   /** The species and lineage traits, for the hit points they add each level. */
   speciesFeatures: FeatureDetail[];
+  feats: FeatChoice[];
+  items: ItemDetail[];
   classes: ClassChoice[];
   options: Record<string, ClassOptions>;
 }
@@ -87,7 +92,8 @@ export function levelUpView(
   const plan = levelUpPlan(context, choices, t);
   if (plan === null) return null;
   const selection = levelUpSelection(context, plan, choices);
-  const hpGain = hitPointsShown(context.character, plan, choices.hpRoll);
+  const hpBonus = levelUpHpBonusGain(context.character, plan, selection);
+  const hpGain = hitPointsShown(context.character, plan, choices.hpRoll, hpBonus);
   const chosen = chosenSubclass(plan, choices.subclassRef);
   const subclassMissing = plan.subclass?.required === true && choices.subclassRef === null;
   const openSlots = openSlotCount(plan, choices.grants);
@@ -103,7 +109,7 @@ export function levelUpView(
     classes: classLabels(context),
     classLine: `${plan.className} ${plan.fromLevel} → ${plan.toLevel}`,
     hpGain,
-    hpHint: hitPointHint(context.character, plan, hpGain, t),
+    hpHint: hitPointHint(context.character, plan, hpGain, hpBonus, t),
     chosenSubclass: chosen,
     subclassMissing,
     featureNames: plan.newFeatures.map((feature) => feature.name),
@@ -210,7 +216,11 @@ function levelUpPlan(
     context.classes,
     t,
     context.options,
-    context.speciesFeatures
+    {
+      speciesFeatures: context.speciesFeatures,
+      feats: context.feats,
+      items: context.items,
+    }
   );
 }
 
@@ -232,10 +242,15 @@ function hasHitPoints(character: Character, plan: LevelUpPlan, roll: number | nu
 
 /** The level's hit points and what its features add, or 0 until a rolled die is
  *  legal. */
-function hitPointsShown(character: Character, plan: LevelUpPlan, roll: number | null): number {
+function hitPointsShown(
+  character: Character,
+  plan: LevelUpPlan,
+  roll: number | null,
+  bonus: number,
+): number {
   const gain = hitPointGain(character, plan, roll);
   if (gain === 0) return 0;
-  return gain + plan.hpBonusGain;
+  return gain + bonus;
 }
 
 function hitPointGain(character: Character, plan: LevelUpPlan, roll: number | null): number {
@@ -244,9 +259,24 @@ function hitPointGain(character: Character, plan: LevelUpPlan, roll: number | nu
   return plan.hitPoints.rolled(roll);
 }
 
-function hitPointHint(character: Character, plan: LevelUpPlan, gain: number, t: Translate): string {
+function hitPointHint(
+  character: Character,
+  plan: LevelUpPlan,
+  gain: number,
+  bonus: number,
+  t: Translate,
+): string {
+  if (character.rules.hpType === 'rolled' && bonus > 0) {
+    return t({ key: 'levelUp.hpRolledBonusHint', values: { gain, bonus } });
+  }
   if (character.rules.hpType === 'rolled') {
     return t({ key: 'levelUp.hpRolledHint', values: { gain } });
+  }
+  if (bonus > 0) {
+    return t({
+      key: 'levelUp.hpFixedBonusHint',
+      values: { hitDie: plan.hitDie, gain, bonus },
+    });
   }
   return t({ key: 'levelUp.hpFixedHint', values: { hitDie: plan.hitDie, gain } });
 }

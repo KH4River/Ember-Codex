@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
-import type { Character, ClassChoice, ClassOptions } from '../models/Character';
+import type { Character, ClassChoice, ClassOptions, CreationContent } from '../models/Character';
 import { grantSlotsFor, pickAsiChoice, pickAsiMode } from './creationGrants';
 import { emptyCharacter } from './emptyCharacter';
 import { createLevelUpStore, levelUpProblems, type LevelUpApi } from './levelUpStore';
@@ -43,6 +43,7 @@ function fakeApi() {
       async (_ref: string) => ({ feats: [], spells: [], weapons: [], invocations: [] } as ClassOptions)
     ),
     getSpeciesDetail: vi.fn(async () => null),
+    listCreationContent: vi.fn(async () => ({ items: [], feats: [] }) as unknown as CreationContent),
     save: vi.fn(async (character: Character) => character.uuid),
   };
 }

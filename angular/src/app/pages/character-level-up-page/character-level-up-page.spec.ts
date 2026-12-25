@@ -3,7 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 
 import { emptyCharacter } from '@/characters/emptyCharacter';
 import { CharactersService } from '@/characters/characters.service';
-import type { Character, ClassChoice, ClassOptions } from '@/models/Character';
+import type { Character, ClassChoice, ClassOptions, CreationContent } from '@/models/Character';
 
 import { CharacterLevelUpPage } from './character-level-up-page';
 
@@ -63,6 +63,7 @@ describe('CharacterLevelUpPage', () => {
     listClasses: vi.fn(async () => [installed]),
     listClassOptions: vi.fn(async () => pool),
     getSpeciesDetail: vi.fn(async () => null),
+    listCreationContent: vi.fn(async () => ({ items: [], feats: [] }) as unknown as CreationContent),
     save: vi.fn(async (character: Character) => character.uuid),
   };
 

@@ -11,12 +11,14 @@ import {
   type ClassOptions,
   type FeatChoice,
   type FeatureDetail,
+  type ItemDetail,
   type SubclassChoice,
 } from '../models/Character';
 import { ABILITY_SCORE_MAX } from './abilityScores';
 import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { abilityModifier, effectiveAbilityScore } from './derive';
-import { characterHpBonus, grownHp } from './hpBonus';
+import { characterHpBonus, equippedRefs, grownHp, ownedHpPerLevel } from './hpBonus';
+import { ownedFeatRefs } from './ownedFeats';
 import {
   syncFeatureChoices,
   type FeatureScope,
@@ -103,6 +105,16 @@ export interface LevelUpPlan {
   classChoice: ClassChoice;
   chosenSubclass: SubclassChoice | null;
   classChoices: ClassChoice[];
+  /** What the hit point bonus is counted from. */
+  hpSources: HpSources;
+}
+
+/** The content whose hit points per level the character's traits, feats and
+ *  equipped items add up to. */
+export interface HpSources {
+  speciesFeatures: readonly FeatureDetail[];
+  feats: readonly FeatChoice[];
+  items: readonly ItemDetail[];
 }
 
 export type AsiOrFeatChoice =
@@ -143,7 +155,7 @@ export function planLevelUp(
   classChoices: readonly ClassChoice[] = [classChoice],
   t: Translate = defaultTranslate,
   classLists: Readonly<Record<Ref, ClassOptions>> = {},
-  speciesFeatures: readonly FeatureDetail[] = [],
+  hpSources: HpSources = { speciesFeatures: [], feats: [], items: [] },
 ): LevelUpPlan {
   const entry = character.classes.find((candidate) => candidate.class === classChoice.ref);
   const fromLevel = entry?.level ?? 0;
@@ -188,12 +200,14 @@ export function planLevelUp(
     hitPoints: { fixed, rolled },
     hpBonusGain: hpBonusGainFor(
       character,
-      speciesFeatures,
+      hpSources,
       classChoices,
       classChoice.ref,
       toLevel,
       subclass,
+      [],
     ),
+    hpSources,
     newFeatures: featurePlan.filter(
       (feature) => feature.level !== null && feature.level === toLevel,
     ),
@@ -488,7 +502,7 @@ export function applyLevelUp(
   const next: Character = {
     ...character,
     classes,
-    hp: grownHp(character.hp, hitPointGain, plan.hpBonusGain),
+    hp: grownHp(character.hp, hitPointGain, levelUpHpBonusGain(character, plan, selection)),
     grantPicks: [...character.grantPicks, ...grants.picks],
     asiBonuses: [...character.asiBonuses, ...grants.bonuses],
     spells: synced.spells,
@@ -540,20 +554,67 @@ function resolvedSubclass(
   return current;
 }
 
+/** The feats the selection adds: a chosen feat, or a feat a pick opens. */
+function newFeatRefs(selection: LevelUpSelection): Ref[] {
+  const refs: Ref[] = [];
+  for (const grant of selection.grants ?? []) {
+    if (grant.feat !== null && grant.feat !== undefined) refs.push(grant.feat);
+  }
+  if (selection.asi?.kind === 'feat') refs.push(selection.asi.feat);
+  for (const pick of selection.featureChoices ?? []) {
+    if ('feat' in pick.payload) refs.push(pick.payload.feat);
+  }
+  return refs;
+}
+
+/** What this level adds to the hit point maximum through traits, feats and
+ *  equipped items, counting a feat the level itself gives at its full amount
+ *  for every character level. The review, the hint and the write use it. */
+export function levelUpHpBonusGain(
+  character: Character,
+  plan: LevelUpPlan,
+  selection: LevelUpSelection,
+): number {
+  return hpBonusGainFor(
+    character,
+    plan.hpSources,
+    plan.classChoices,
+    plan.classRef,
+    plan.toLevel,
+    plan.chosenSubclass,
+    newFeatRefs(selection),
+  );
+}
+
 function hpBonusGainFor(
   character: Character,
-  speciesFeatures: readonly FeatureDetail[],
+  sources: HpSources,
   classChoices: readonly ClassChoice[],
   classRef: Ref,
   toLevel: number,
   subclass: SubclassChoice | null,
+  newFeats: readonly Ref[],
 ): number {
   const classes = character.classes.map((entry) => {
     if (entry.class !== classRef) return entry;
     return { ...entry, level: toLevel, subclass: subclass?.ref ?? entry.subclass };
   });
-  const before = characterHpBonus(character, speciesFeatures, classChoices);
-  const after = characterHpBonus({ ...character, classes }, speciesFeatures, classChoices);
+  const held = ownedFeatRefs(character);
+  const equipped = equippedRefs(character);
+  const owned = ownedHpPerLevel(sources.feats, held, sources.items, equipped);
+  const grown = ownedHpPerLevel(
+    sources.feats,
+    new Set([...held, ...newFeats]),
+    sources.items,
+    equipped,
+  );
+  const before = characterHpBonus(character, sources.speciesFeatures, classChoices, owned);
+  const after = characterHpBonus(
+    { ...character, classes },
+    sources.speciesFeatures,
+    classChoices,
+    grown,
+  );
   return after - before;
 }
 

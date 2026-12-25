@@ -2,6 +2,7 @@ import type {
   Character,
   ClassChoice,
   ClassOptions,
+  CreationContent,
   SpeciesDetail,
 } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
@@ -25,6 +26,8 @@ export interface LevelUpApi {
   listClasses(): Promise<ClassChoice[]>;
   listClassOptions(classRef: Ref): Promise<ClassOptions>;
   getSpeciesDetail(speciesRef: Ref): Promise<SpeciesDetail | null>;
+  /** The installed feats and items, for the hit points they add. */
+  listCreationContent(): Promise<CreationContent>;
   /** Returns the uuid that was written. */
   save(character: Character): Promise<string>;
 }
@@ -176,9 +179,12 @@ async function readContext(api: LevelUpApi, uuid: string): Promise<LevelUpContex
   );
   await readPooledLists(api, options);
   const species = await api.getSpeciesDetail(character.species);
+  const content = await api.listCreationContent();
   return {
     character,
     speciesFeatures: speciesTraits(species, character.variant),
+    feats: content.feats ?? [],
+    items: content.items,
     classes,
     options,
   };

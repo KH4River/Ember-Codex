@@ -1507,8 +1507,12 @@ export const EN = {
   'levelUp.roll': 'Roll (d{hitDie})',
   'levelUp.hpRolledHint':
     'Roll plus CON, minimum 1. This level gains {gain} hit points.',
+  'levelUp.hpRolledBonusHint':
+    'Roll plus CON, minimum 1, plus {bonus} from your features, feats and items. This level gains {gain} hit points.',
   'levelUp.hpFixedHint':
     'Half the d{hitDie} plus one plus CON, minimum 1. This level gains {gain} hit points.',
+  'levelUp.hpFixedBonusHint':
+    'Half the d{hitDie} plus one plus CON, minimum 1, plus {bonus} from your features, feats and items. This level gains {gain} hit points.',
   'levelUp.subclass': 'Subclass',
   'levelUp.subclassOpens':
     '{class} opens its subclass at level {level}.',

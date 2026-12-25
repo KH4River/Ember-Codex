@@ -58,6 +58,8 @@ function contextFor(target: Character, classChoice = fighter): LevelUpContext {
   return {
     character: target,
     speciesFeatures: [],
+    feats: [],
+    items: [],
     classes: [classChoice],
     options: { [fighter.ref]: options },
   };

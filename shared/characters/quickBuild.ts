@@ -36,7 +36,8 @@ import {
   effectiveAbilityScoreFor,
 } from './derive';
 import { speciesTraits } from './creationPools';
-import { characterHpBonus, hpWithBonus } from './hpBonus';
+import { characterHpBonus, equippedRefs, hpWithBonus, ownedHpPerLevel } from './hpBonus';
+import { ownedFeatRefs } from './ownedFeats';
 import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { emptyCharacter } from './emptyCharacter';
 
@@ -228,6 +229,7 @@ export function quickBuildCharacter(
       applyChoiceProjections(character, choiceFeatures),
       classChoice,
       speciesTraits(sources.species, request.variantRef),
+      sources.content,
     ),
     notes,
   };
@@ -726,12 +728,19 @@ function withDerivedHp(
   character: Character,
   classChoice: ClassChoice,
   speciesFeatures: readonly FeatureDetail[],
+  content: CreationContent,
 ): Character {
+  const perLevel = ownedHpPerLevel(
+    content.feats ?? [],
+    ownedFeatRefs(character),
+    content.items,
+    equippedRefs(character),
+  );
   const base =
     derivedHpMaxForClasses(character, [
       { hitDie: classChoice.hitDie, level: 1 },
     ]) ?? 1;
-  const bonus = characterHpBonus(character, speciesFeatures, [classChoice]);
+  const bonus = characterHpBonus(character, speciesFeatures, [classChoice], perLevel);
   return { ...character, hp: hpWithBonus(base, bonus, character.hp.temp) };
 }
 

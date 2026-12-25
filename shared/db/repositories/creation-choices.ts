@@ -1194,6 +1194,19 @@ async function readGrantedSpells(
   return grants;
 }
 
+/** The hit points per level a feat or an item's effects add, by owner id. The
+ *  statement names the owner table, so each reader says which one it means. */
+async function readHpPerLevel(port: DatabasePort, sql: string): Promise<Map<number, number>> {
+  const rows = await port.all<{ owner_id: number; per_level: number }>(sql);
+  return new Map(rows.map((row) => [row.owner_id, row.per_level]));
+}
+
+function hpPerLevelOf(amounts: ReadonlyMap<number, number>, id: number): { hpPerLevel?: number } {
+  const amount = amounts.get(id) ?? 0;
+  if (amount === 0) return {};
+  return { hpPerLevel: amount };
+}
+
 async function readFeatureHpPerLevel(port: DatabasePort): Promise<Map<number, number>> {
   const rows = await port.all<{ feature_id: number; per_level: number }>(
     `SELECT fe.feature_id, SUM(h.per_level) AS per_level
@@ -1329,6 +1342,10 @@ async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
       ORDER BY i.name COLLATE NOCASE, o.slug, i.slug`,
   );
   const weapons = await readWeapons(port);
+  const hpPerLevel = await readHpPerLevel(
+    port,
+    'SELECT ie.item_id AS owner_id, SUM(h.per_level) AS per_level FROM item_effect ie JOIN effect_hp_max h ON h.effect_id = ie.effect_id GROUP BY ie.item_id',
+  );
 
   return rows.map((row) => ({
     ref: reference(row.owner, row.slug),
@@ -1340,6 +1357,7 @@ async function listItems(port: DatabasePort): Promise<ItemDetail[]> {
     description: row.description,
     weapon: weapons.get(row.id) ?? null,
     armour: armourChoice(row),
+    ...hpPerLevelOf(hpPerLevel, row.id),
   }));
 }
 
@@ -1455,6 +1473,10 @@ async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
   );
 
   const featChoices = await readFeatChoices(port);
+  const hpPerLevel = await readHpPerLevel(
+    port,
+    'SELECT fe.feat_id AS owner_id, SUM(h.per_level) AS per_level FROM feat_effect fe JOIN effect_hp_max h ON h.effect_id = fe.effect_id GROUP BY fe.feat_id',
+  );
 
   return rows.map((row) => {
     const choices = featChoices.get(row.id) ?? [];
@@ -1471,6 +1493,7 @@ async function listFeats(port: DatabasePort): Promise<FeatChoice[]> {
       featurePrereqs: featurePrereqsFor(featurePrereqRows, row.id),
       prereqText: row.prereq_text,
       ...(choices.length > 0 ? { choices } : {}),
+      ...hpPerLevelOf(hpPerLevel, row.id),
     };
   });
 }

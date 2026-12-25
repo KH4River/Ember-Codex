@@ -101,6 +101,7 @@ function databaseApi(locale: Locale): LevelUpApi {
     listClasses: () => database.api.listClasses(),
     listClassOptions: (ref) => database.api.listClassOptions(ref),
     getSpeciesDetail: (ref) => database.api.getSpeciesDetail(ref),
+    listCreationContent: () => database.api.listCreationContent(),
     save: (character) => database.api.saveCharacter(character, locale),
   };
 }

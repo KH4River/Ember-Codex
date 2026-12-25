@@ -44,6 +44,7 @@ import { deriveActions } from '../../characters/actions';
 import type { ClassAttackCount } from '../../characters/actions';
 import { proficiencyBonusFor } from '../../characters/derive';
 import { hpBonusFor } from '../../characters/hpBonus';
+import { ownedFeatRefs } from '../../characters/ownedFeats';
 import { casterLevel, type CasterLevelEntry } from '../../characters/multiclass';
 import { ROLL_LOG_TTL_MS, rollLogIsFresh } from '../../characters/rollLog';
 
@@ -1013,20 +1014,6 @@ async function readSheetEffects(
   return effects.sort(
     (a, b) => a.source.localeCompare(b.source) || a.name.localeCompare(b.name),
   );
-}
-
-/** Every feat the character carries, whichever path put it there. */
-function ownedFeatRefs(character: SheetData['character']): Set<Ref> {
-  const feats = new Set<Ref>();
-  for (const entry of character.originFeats) feats.add(entry.feat);
-  for (const entry of character.epicBoons) feats.add(entry.feat);
-  for (const entry of character.grantPicks) {
-    if (entry.feat !== null) feats.add(entry.feat);
-  }
-  for (const entry of character.featureChoices) {
-    if ('feat' in entry.payload) feats.add(entry.payload.feat);
-  }
-  return feats;
 }
 
 async function readUseDetails(
