@@ -74,14 +74,22 @@ export async function buildE2eCharacters(uuids: {
 
 function buildCharacter(
   sources: SheetSources,
-  request: { classRef: string; options: ClassOptions; name: string; uuid: string },
+  request: {
+    classRef: string;
+    options: ClassOptions;
+    name: string;
+    uuid: string;
+    speciesRef?: string;
+    variantRef?: string | null;
+  },
 ): Character {
   const result = quickBuildCharacter(
     {
       uuid: request.uuid,
       name: request.name,
       classRef: request.classRef,
-      speciesRef: `${SRD}/human`,
+      speciesRef: request.speciesRef ?? `${SRD}/human`,
+      variantRef: request.variantRef ?? null,
       backgroundRef: `${SRD}/soldier`,
     },
     {
@@ -112,4 +120,50 @@ function withWizardSpells(character: Character): Character {
       },
     ],
   };
+}
+
+export interface CharacterRequest {
+  uuid: string;
+  name: string;
+  /** Slug inside the SRD pack, as in `fighter`. */
+  classSlug: string;
+  speciesSlug: string;
+  level?: number;
+  subclassSlug?: string;
+  /** Slug of a species variant, as in `elven-lineage-drow`. */
+  variantSlug?: string;
+}
+
+/** A quick-built character of any SRD class and species, raised to a level by
+ *  setting it directly. Hit points are the stored value of the level-1 build,
+ *  so a spec that needs them to follow the level sets them itself. */
+export async function buildCharacterOf(request: CharacterRequest): Promise<Character> {
+  const port = new NodeSqlitePort();
+  try {
+    await openDatabase(port);
+    await ensureSrdContent(port);
+    const classes = await listClasses(port);
+    const content = await listCreationContent(port);
+    const species = await getSpeciesDetail(port, `${SRD}/${request.speciesSlug}`);
+    if (species === null) throw new Error(`the seeded SRD has no ${request.speciesSlug}`);
+    const options = await listClassOptions(port, `${SRD}/${request.classSlug}`);
+    const built = buildCharacter(
+      { classes, content, species },
+      {
+        classRef: `${SRD}/${request.classSlug}`,
+        options,
+        name: request.name,
+        uuid: request.uuid,
+        speciesRef: `${SRD}/${request.speciesSlug}`,
+        variantRef: request.variantSlug === undefined ? null : `${SRD}/${request.variantSlug}`,
+      },
+    );
+    const subclass = request.subclassSlug === undefined ? null : `${SRD}/${request.subclassSlug}`;
+    return {
+      ...built,
+      classes: [{ class: `${SRD}/${request.classSlug}`, level: request.level ?? 1, subclass }],
+    };
+  } finally {
+    await port.close();
+  }
 }
