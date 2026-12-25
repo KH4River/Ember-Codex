@@ -409,6 +409,245 @@ describe('derived actions', () => {
     expect(offHand.steps[0].damageBonus).toBe(0);
   });
 
+  describe('which light weapon makes the extra attack', () => {
+    const light = weapon({ properties: ['light', 'finesse'], damageDice: '1d4' });
+    const items = [
+      item('pack/dagger', 'Dagger', { weapon: light }),
+      item('pack/shortsword', 'Shortsword', { weapon: light }),
+    ];
+
+    function offHands(owner: Character): string[] {
+      return deriveActions(input({ character: owner, items }))
+        .map((action) => action.ref)
+        .filter((ref) => ref.startsWith('offhand:'));
+    }
+
+    it('offers it with either of two', () => {
+      expect(offHands(carrying(character(), 'pack/dagger', 'pack/shortsword'))).toEqual([
+        'offhand:pack/dagger',
+        'offhand:pack/shortsword',
+      ]);
+    });
+
+    it('offers it with a pair of the same weapon', () => {
+      const owner = carrying(character(), 'pack/dagger');
+      const pair = { ...owner, items: owner.items.map((entry) => ({ ...entry, quantity: 2 })) };
+      expect(offHands(pair)).toEqual(['offhand:pack/dagger']);
+    });
+
+    it('does not offer it with one', () => {
+      expect(offHands(carrying(character(), 'pack/dagger'))).toEqual([]);
+    });
+  });
+
+  describe('the off-hand attack shows its weapon mastery', () => {
+    const lines: Record<string, string> = {
+      nick: 'Nick: The extra Light attack is part of the Attack action',
+      vex: 'Vex:',
+      slow: 'Slow:',
+      sap: 'Sap:',
+      topple: 'Topple: On a hit, the target makes a Constitution save against DC 14',
+      push: 'Push:',
+      cleave: 'Cleave:',
+      graze: 'Graze:',
+    };
+
+    function offHandFor(property: keyof typeof lines, pickMastery: boolean) {
+      const owner = carrying(
+        character({
+          grantPicks: pickMastery
+            ? [
+                {
+                  class: 'test/fighter',
+                  level: 1,
+                  kind: 'weapon_mastery',
+                  pickNo: 1,
+                  feat: null,
+                  item: 'pack/scimitar',
+                },
+              ]
+            : [],
+        }),
+        'pack/dagger',
+        'pack/scimitar',
+      );
+      const light = weapon({ properties: ['light', 'finesse'], damageDice: '1d4' });
+      const derived = deriveActions(
+        input({
+          character: owner,
+          items: [
+            item('pack/dagger', 'Dagger', { weapon: light }),
+            item('pack/scimitar', 'Scimitar', {
+              weapon: { ...light, masteryProperty: property as 'nick' },
+            }),
+          ],
+        }),
+      );
+      return actionFor(derived, 'offhand:pack/scimitar');
+    }
+
+    for (const property of Object.keys(lines)) {
+      it(`reads ${property} after the damage rule`, () => {
+        const note = render(offHandFor(property, true).note ?? []);
+        expect(note).toContain('The off-hand attack adds no ability modifier');
+        expect(note).toContain(lines[property]);
+      });
+    }
+
+    it('shows no mastery line when the weapon was not picked', () => {
+      const note = render(offHandFor('nick', false).note ?? []);
+      expect(note).not.toContain('Nick');
+    });
+  });
+
+  describe('Martial Arts', () => {
+    const monkClass = mage({ ref: 'test/monk', name: 'Monk', martialDie: 6 });
+    const dexterous = character({
+      abilities: [
+        { ability: 'STR', base: 10, proficient: false },
+        { ability: 'DEX', base: 18, proficient: false },
+        { ability: 'CON', base: 12, proficient: false },
+        { ability: 'INT', base: 10, proficient: false },
+        { ability: 'WIS', base: 10, proficient: false },
+        { ability: 'CHA', base: 8, proficient: false },
+      ],
+    });
+    const strong = character({
+      abilities: [
+        { ability: 'STR', base: 18, proficient: false },
+        { ability: 'DEX', base: 10, proficient: false },
+        { ability: 'CON', base: 12, proficient: false },
+        { ability: 'INT', base: 10, proficient: false },
+        { ability: 'WIS', base: 10, proficient: false },
+        { ability: 'CHA', base: 8, proficient: false },
+      ],
+    });
+    const quarterstaff = item('pack/staff', 'Quarterstaff', {
+      weapon: weapon({
+        category: 'simple_melee',
+        damageDice: '1d6',
+        versatileDice: '1d8',
+        damageType: 'bludgeoning',
+      }),
+    });
+
+    it('uses Dexterity for the Unarmed Strike and its save DC when it is higher', () => {
+      const unarmed = actionFor(
+        deriveActions(input({ character: dexterous, classes: [monkClass] })),
+        'core/unarmed-strike',
+      );
+      expect(unarmed.steps[0]).toMatchObject({ ability: 'DEX', damageBonus: 4 });
+      expect(render(unarmed.steps[1].label)).toContain('DC 14');
+    });
+
+    it('keeps Strength for the Unarmed Strike when it is higher', () => {
+      const unarmed = actionFor(
+        deriveActions(input({ character: strong, classes: [monkClass] })),
+        'core/unarmed-strike',
+      );
+      expect(unarmed.steps[0]).toMatchObject({ ability: 'STR', damageBonus: 4 });
+    });
+
+    it('uses Dexterity for a Monk weapon and the die when it is larger', () => {
+      const staff = actionFor(
+        deriveActions(
+          input({
+            character: carrying(dexterous, 'pack/staff'),
+            items: [quarterstaff],
+            classes: [monkClass],
+          }),
+        ),
+        'weapon:pack/staff',
+      );
+      expect(staff.steps[0]).toMatchObject({
+        ability: 'DEX',
+        damageBonus: 4,
+        damage: [{ dice: '1d6', type: 'bludgeoning' }],
+      });
+      expect(staff.steps[1].damage).toEqual([{ dice: '1d8', type: 'bludgeoning' }]);
+    });
+
+    it('rolls a larger Martial Arts die in place of the weapon die', () => {
+      const dagger = item('pack/club', 'Club', {
+        weapon: weapon({ category: 'simple_melee', damageDice: '1d4' }),
+      });
+      const club = actionFor(
+        deriveActions(
+          input({
+            character: carrying(dexterous, 'pack/club'),
+            items: [dagger],
+            classes: [mage({ ref: 'test/monk', martialDie: 8 })],
+          }),
+        ),
+        'weapon:pack/club',
+      );
+      expect(club.steps[0].damage?.[0].dice).toBe('1d8');
+    });
+
+    it('keeps Strength for a Monk weapon when it is higher', () => {
+      const staff = actionFor(
+        deriveActions(
+          input({
+            character: carrying(strong, 'pack/staff'),
+            items: [quarterstaff],
+            classes: [monkClass],
+          }),
+        ),
+        'weapon:pack/staff',
+      );
+      expect(staff.steps[0]).toMatchObject({ ability: 'STR', damageBonus: 4 });
+    });
+
+    it('leaves a non-Monk untouched', () => {
+      const derived = deriveActions(
+        input({ character: carrying(dexterous, 'pack/staff'), items: [quarterstaff] }),
+      );
+      expect(actionFor(derived, 'weapon:pack/staff').steps[0]).toMatchObject({
+        ability: 'STR',
+        damageBonus: 0,
+        damage: [{ dice: '1d6', type: 'bludgeoning' }],
+      });
+      expect(actionFor(derived, 'core/unarmed-strike').steps[0]).toMatchObject({
+        ability: 'STR',
+        damageBonus: 0,
+      });
+    });
+
+    it('does not apply while wielding a weapon that is not a Monk weapon', () => {
+      const longsword = item('pack/longsword', 'Longsword');
+      const derived = deriveActions(
+        input({
+          character: carrying(dexterous, 'pack/longsword'),
+          items: [longsword],
+          classes: [monkClass],
+        }),
+      );
+      expect(actionFor(derived, 'weapon:pack/longsword').steps[0]).toMatchObject({ ability: 'STR' });
+      expect(actionFor(derived, 'core/unarmed-strike').steps[0]).toMatchObject({
+        ability: 'STR',
+        damage: [{ dice: '1', type: 'bludgeoning' }],
+      });
+    });
+
+    it('does not apply while wearing armour', () => {
+      const mail = item('pack/mail', 'Chain Mail', {
+        weapon: null,
+        armour: { type: 'heavy', baseAc: 16, maxDexBonus: 0, stealthDisadvantage: true },
+      });
+      const unarmed = actionFor(
+        deriveActions(
+          input({
+            character: carrying(dexterous, 'pack/mail'),
+            items: [mail],
+            classes: [monkClass],
+          }),
+        ),
+        'core/unarmed-strike',
+      );
+      expect(unarmed.steps[0]).toMatchObject({ ability: 'STR' });
+    });
+  });
+
   it('takes the highest single-class attack count', () => {
     const owner = character({
       classes: [

@@ -294,12 +294,10 @@ function standardActions(): ActionDetail[] {
 
 /** Always available, even with no items: the damage option, grapple and shove. */
 function unarmedActions(input: ActionInput): ActionDetail[] {
-  const strength = modifierOf(input.character, 'STR', input.effects ?? []);
-  const dc = 8 + strength + input.proficiencyBonus;
-  const martialDie = input.classes.reduce(
-    (best, entry) => Math.max(best, entry.martialDie ?? 0),
-    0,
-  );
+  const martialDie = martialArtsDie(input);
+  const ability = unarmedAbility(input, martialDie);
+  const modifier = modifierOf(input.character, ability, input.effects ?? []);
+  const dc = 8 + modifier + input.proficiencyBonus;
   return [
     {
       ref: `${CORE}/unarmed-strike`,
@@ -316,11 +314,11 @@ function unarmedActions(input: ActionInput): ActionDetail[] {
       range: { normal: 5, long: null },
       steps: [
         attackStep({
-          ability: 'STR',
+          ability,
           proficiency: 'weapon',
           damageDice: martialDie > 0 ? `1d${martialDie}` : '1',
           damageType: 'bludgeoning',
-          damageBonus: strength,
+          damageBonus: modifier,
           label: message('action.unarmed.damage'),
         }),
         noteStep(message('action.unarmed.grapple', { dc })),
@@ -330,17 +328,25 @@ function unarmedActions(input: ActionInput): ActionDetail[] {
   ];
 }
 
+/** The extra attack of the Light property is made with a different Light weapon
+ *  than the first, so with two in hand either one can make it. A pair of the
+ *  same weapon is one row with a quantity. */
 function weaponActions(input: ActionInput): ActionDetail[] {
   const actions: ActionDetail[] = [];
+  let lightCarried = 0;
   const light: { item: SheetItemContent; weapon: SheetWeaponContent }[] = [];
   for (const carried of input.character.items) {
     if (!carried.equipped) continue;
     const item = input.items.find((entry) => entry.ref === carried.item);
     if (item === undefined || item.weapon === null) continue;
     actions.push(weaponAction(input, item, item.weapon));
-    if (item.weapon.properties.includes('light')) light.push({ item, weapon: item.weapon });
+    if (item.weapon.properties.includes('light')) {
+      light.push({ item, weapon: item.weapon });
+      lightCarried += carried.quantity;
+    }
   }
-  for (const entry of light.slice(1)) {
+  if (lightCarried < 2) return actions;
+  for (const entry of light) {
     actions.push(offHandAction(input, entry.item, entry.weapon));
   }
   return actions;
@@ -362,7 +368,8 @@ function weaponAction(
   item: SheetItemContent,
   weapon: SheetWeaponContent,
 ): ActionDetail {
-  const ability = attackAbility(weapon, input.character, input.effects ?? []);
+  const martialDie = martialArtsDie(input);
+  const ability = attackAbility(weapon, input.character, input.effects ?? [], martialDie);
   const modifier = modifierOf(input.character, ability, input.effects ?? []);
   const trained = weaponIsTrained(input.training, weapon);
   const steps = [
@@ -370,7 +377,7 @@ function weaponAction(
       ability,
       proficiency: trained ? 'weapon' : 'none',
       bonus: weapon.attackBonus,
-      damageDice: weapon.damageDice,
+      damageDice: weaponDamageDice(weapon.damageDice, weapon, martialDie),
       damageType: weapon.damageType,
       damageBonus: modifier + weapon.damageBonus,
       label: message('action.weapon.attack'),
@@ -382,7 +389,7 @@ function weaponAction(
         ability,
         proficiency: trained ? 'weapon' : 'none',
         bonus: weapon.attackBonus,
-        damageDice: weapon.versatileDice,
+        damageDice: weaponDamageDice(weapon.versatileDice, weapon, martialDie),
         damageType: weapon.damageType,
         damageBonus: modifier + weapon.damageBonus,
         label: message('action.weapon.twoHanded'),
@@ -414,7 +421,8 @@ function offHandAction(
   item: SheetItemContent,
   weapon: SheetWeaponContent,
 ): ActionDetail {
-  const ability = attackAbility(weapon, input.character, input.effects ?? []);
+  const martialDie = martialArtsDie(input);
+  const ability = attackAbility(weapon, input.character, input.effects ?? [], martialDie);
   const modifier = modifierOf(input.character, ability, input.effects ?? []);
   const trained = weaponIsTrained(input.training, weapon);
   return {
@@ -424,7 +432,7 @@ function offHandAction(
     source: 'weapon',
     group: 'attack',
     activation: 'bonus_action',
-    note: message('action.weapon.offHandNote'),
+    note: offHandNote(input, item, weapon, ability),
     ownerKind: 'item',
     owner: item.ref,
     costs: [],
@@ -434,7 +442,7 @@ function offHandAction(
         ability,
         proficiency: trained ? 'weapon' : 'none',
         bonus: weapon.attackBonus,
-        damageDice: weapon.damageDice,
+        damageDice: weaponDamageDice(weapon.damageDice, weapon, martialDie),
         damageType: weapon.damageType,
         damageBonus: Math.min(0, modifier) + weapon.damageBonus,
         label: message('action.weapon.offHandStep'),
@@ -443,23 +451,84 @@ function offHandAction(
   };
 }
 
-/** A ranged weapon uses DEX; a finesse weapon the better of STR and DEX. A
- *  thrown melee weapon keeps its melee modifier. */
+/** The off-hand note states the damage rule, then the weapon's mastery line, so
+ *  Nick shows where the extra Light attack is made. */
+function offHandNote(
+  input: ActionInput,
+  item: SheetItemContent,
+  weapon: SheetWeaponContent,
+  ability: AbilityCode,
+): DisplayText {
+  const notes: DisplayText = [...message('action.weapon.offHandNote')];
+  const mastery = masteryNote(input, item, weapon, ability);
+  if (mastery !== null) notes.push(...mastery);
+  return notes;
+}
+
+/** A ranged weapon uses DEX; a finesse weapon, or any weapon while Martial Arts
+ *  applies, the better of STR and DEX. A thrown melee weapon keeps its melee
+ *  modifier. */
 function attackAbility(
   weapon: SheetWeaponContent,
   character: Character,
   effects: readonly SheetEffect[],
+  martialDie: number,
 ): AbilityCode {
   if (weapon.category === 'simple_ranged' || weapon.category === 'martial_ranged') {
     return 'DEX';
   }
-  if (weapon.properties.includes('finesse')) {
-    if (modifierOf(character, 'DEX', effects) >= modifierOf(character, 'STR', effects)) {
-      return 'DEX';
-    }
-    return 'STR';
+  if (weapon.properties.includes('finesse') || martialDie > 0) {
+    return betterOfStrengthAndDexterity(character, effects);
   }
   return 'STR';
+}
+
+function betterOfStrengthAndDexterity(
+  character: Character,
+  effects: readonly SheetEffect[],
+): AbilityCode {
+  if (modifierOf(character, 'DEX', effects) >= modifierOf(character, 'STR', effects)) {
+    return 'DEX';
+  }
+  return 'STR';
+}
+
+/** Martial Arts: Dexterous Attacks applies to the Unarmed Strike too. */
+function unarmedAbility(input: ActionInput, martialDie: number): AbilityCode {
+  if (martialDie > 0) return betterOfStrengthAndDexterity(input.character, input.effects ?? []);
+  return 'STR';
+}
+
+/** Simple Melee weapons and Martial Melee weapons that have the Light property. */
+function isMonkWeapon(weapon: SheetWeaponContent): boolean {
+  if (weapon.category === 'simple_melee') return true;
+  return weapon.category === 'martial_melee' && weapon.properties.includes('light');
+}
+
+/** The Martial Arts die, or 0 when it does not apply: the class grants none, or
+ *  the character wears armour or a Shield, or wields a weapon that is not a
+ *  Monk weapon. */
+function martialArtsDie(input: ActionInput): number {
+  const die = input.classes.reduce((best, entry) => Math.max(best, entry.martialDie ?? 0), 0);
+  if (die === 0) return 0;
+  for (const carried of input.character.items) {
+    if (!carried.equipped) continue;
+    const item = input.items.find((entry) => entry.ref === carried.item);
+    if (item === undefined) continue;
+    if (item.armour !== null) return 0;
+    if (item.weapon !== null && !isMonkWeapon(item.weapon)) return 0;
+  }
+  return die;
+}
+
+/** The die rolls in place of the weapon's damage when it is larger; a weapon
+ *  that is not a Monk weapon keeps its own. */
+function weaponDamageDice(dice: string, weapon: SheetWeaponContent, martialDie: number): string {
+  if (martialDie === 0 || !isMonkWeapon(weapon)) return dice;
+  const single = /^1d(\d+)$/.exec(dice);
+  if (single === null) return dice;
+  if (martialDie > Number(single[1])) return `1d${martialDie}`;
+  return dice;
 }
 
 function modifierOf(

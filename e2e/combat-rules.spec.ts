@@ -359,3 +359,51 @@ for (const [damage, dc] of [
     );
   });
 }
+
+// 2024 Monk, Martial Arts, Dexterous Attacks: "You can use your Dexterity modifier
+// instead of your Strength modifier for the attack and damage rolls of your Unarmed
+// Strikes and Monk weapons."
+test('a Monk strikes unarmed with Dexterity and the Martial Arts die', async () => {
+  const monk = await buildCharacterOf({
+    uuid: randomUUID(),
+    name: 'E2E Monk',
+    classSlug: 'monk',
+    speciesSlug: 'human',
+  });
+  const abilities = monk.abilities.map((entry) => {
+    if (entry.ability === 'STR') return { ...entry, base: 8 };
+    if (entry.ability === 'DEX') return { ...entry, base: 18 };
+    return entry;
+  });
+  await saveCharacters(page, [{ ...monk, abilities, backgroundAsi: [], items: [] }]);
+  await openSheet(page, monk, 'actions');
+
+  const unarmed = page.locator('.action-row').filter({ hasText: 'Unarmed Strike' }).first();
+  await expect(unarmed).toContainText('+6');
+  await expect(unarmed).toContainText(/1d6\s*\+\s*4/);
+});
+
+// 2024 Nick: "When you make the extra attack of the Light property, you can make it as
+// part of the Attack action instead of as a Bonus Action."
+test('the off-hand attack shows the Nick mastery of its weapon', async () => {
+  const scimitar = `${SRD}/scimitar`;
+  const duelist: Character = {
+    ...fighter,
+    uuid: randomUUID(),
+    name: 'E2E Duelist',
+    items: [`${SRD}/shortsword`, scimitar].map((item) => ({
+      item,
+      quantity: 1,
+      equipped: true,
+      attuned: false,
+    })),
+    grantPicks: [
+      { class: `${SRD}/fighter`, level: 1, kind: 'weapon_mastery', pickNo: 1, feat: null, item: scimitar },
+    ],
+  };
+  await saveCharacters(page, [duelist]);
+  await openSheet(page, duelist, 'actions');
+
+  await page.getByRole('button', { name: 'Scimitar (off-hand)' }).click();
+  await expect(page.locator('body')).toContainText('Nick: The extra Light attack');
+});
