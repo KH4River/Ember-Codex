@@ -3109,8 +3109,8 @@ describe('CharacterSheetPage', () => {
     expect(lastSave()?.combat.deathSaveFailures).toBe(2);
   });
 
-  it('writes a tumbling death save before a rest', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0);
+  it('writes a tumbling death save before a rest, which a natural 20 lets start', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
     open();
     await seed(downed());
     component.rollDeathSave();

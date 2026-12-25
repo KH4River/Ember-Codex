@@ -1,3 +1,4 @@
+import { EXHAUSTION } from './sheetExhaustion';
 import { conditionName, roundsText } from './sheetText';
 import { concentrationRounds } from './sheetViews';
 import type { Ref } from '../models/ContentPack';
@@ -9,10 +10,13 @@ export interface StatusChip {
   label: string;
 }
 
-/** The conditions the picker offers: those not already on the sheet. */
+/** The conditions the picker offers: those not already on the sheet, and
+ *  exhaustion always, since each press adds a level. */
 export function offeredConditions(sheet: SheetData): Ref[] {
   const applied = new Set(sheet.conditions.map((entry) => entry.condition));
-  return sheet.conditionContent.map((entry) => entry.ref).filter((ref) => !applied.has(ref));
+  return sheet.conditionContent
+    .map((entry) => entry.ref)
+    .filter((ref) => ref === EXHAUSTION || !applied.has(ref));
 }
 
 /** An hour of concentration would be 600 marks, so only a countable duration

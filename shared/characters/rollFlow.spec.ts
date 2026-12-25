@@ -428,7 +428,7 @@ describe('rollFlow', () => {
   it('spends no more hit dice on a short rest than the level', async () => {
     const { flow, store } = await opened(levelThree(), 10);
 
-    expect(flow.shortRest(9)).toBe(3);
+    expect(flow.shortRest({ 8: 9 })).toBe(3);
 
     expect(store.state().sheet?.character.hp.current).toBe(25);
     expect(store.state().sheet?.character.rests.short).toBe(1);
@@ -438,7 +438,7 @@ describe('rollFlow', () => {
   it('shows no card for a short rest without hit dice', async () => {
     const { flow, store } = await opened();
 
-    expect(flow.shortRest(0)).toBe(0);
+    expect(flow.shortRest({})).toBe(0);
 
     expect(flow.pending()).toBeNull();
     expect(store.state().sheet?.character.rests.short).toBe(1);

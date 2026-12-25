@@ -20,6 +20,7 @@ export const EN = {
   'sheet.log.critical': 'critical ({threshold}-20)',
   'sheet.log.damage': 'Damage: {amount}',
   'sheet.log.deathSave': 'Death save',
+  'sheet.log.massiveDamage': 'Massive damage: the character dies',
   'sheet.log.deathSaveFailure': 'Death save failure: damage at 0 hit points',
   'sheet.log.ended': 'Ended: {name}',
   'sheet.log.endedConcentration': 'Ended concentration: {name}',
@@ -587,6 +588,7 @@ export const EN = {
   'sheet.spell.regained': 'Hit Points regained',
   'sheet.spellLevelShort': 'Lv {level}',
   'sheet.attacksPerAction': 'Attacks per action: {count}',
+  'sheet.rest.needHitPoint': 'A rest cannot start at 0 hit points.',
   'sheet.rest.shortHint':
     'Spend hit dice to recover hit points. Each die heals its roll plus your Constitution modifier.',
   'sheet.rest.hitDice': 'Hit dice',

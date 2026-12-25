@@ -106,7 +106,16 @@ export interface CharacterHp {
   /** The part of `max` that owned effects gave (Dwarven Toughness). Absent
    *  means none. The sheet adds or removes the difference when they change. */
   maxBonus?: number;
+  /** The hit point dice spent since the last long rest, by die size. Absent
+   *  means none. */
+  hitDiceSpent?: HitDiceSpent;
 }
+
+/** The die sizes a class can have. */
+export type HitDieSides = 6 | 8 | 10 | 12;
+
+/** How many dice of each size are spent. A size left out has none spent. */
+export type HitDiceSpent = Partial<Record<HitDieSides, number>>;
 
 /** player_character.short_rest_count and long_rest_count. */
 export interface CharacterRests {

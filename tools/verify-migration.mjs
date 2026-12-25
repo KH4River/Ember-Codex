@@ -1088,6 +1088,24 @@ expect('a character starts with no effect bonus in its maximum',
 expectFail('the bonus in the maximum cannot be negative', () =>
   db.prepare('UPDATE player_character SET hp_max_bonus = -1 WHERE id = ?').run(pc));
 
+// 078 remembers the hit point dice a character has spent, by die size.
+for (const size of ['d6', 'd8', 'd10', 'd12']) {
+  const column = `hit_dice_spent_${size}`;
+  expect(`a character starts with no ${size} spent`,
+    q(`SELECT ${column} AS spent FROM player_character WHERE id = ?`, pc).spent, 0);
+  expectFail(`the ${size} spent cannot be negative`, () =>
+    db.prepare(`UPDATE player_character SET ${column} = -1 WHERE id = ?`).run(pc));
+  accepts(`${size} spent are stored`, () => {
+    ins(`UPDATE player_character SET ${column} = 3 WHERE id = ?`, pc);
+    expect(`the spent ${size} read back`,
+      q(`SELECT ${column} AS spent FROM player_character WHERE id = ?`, pc).spent, 3);
+    ins(`UPDATE player_character SET ${column} = 0 WHERE id = ?`, pc);
+  });
+}
+expect('Stunned no longer stops movement',
+  /cannot move/.test(q(`SELECT description FROM condition WHERE slug = 'stunned' AND source_id IS NULL`).description),
+  false);
+
 const strengthBasis = effectFor('strength-basis');
 accepts('an ability basis names the ability it scales', () =>
   ins(`INSERT INTO effect_roll_modifier

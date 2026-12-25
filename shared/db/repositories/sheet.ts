@@ -2809,7 +2809,9 @@ export async function saveCombatState(
   try {
     await port.run(
       `UPDATE player_character
-          SET hp_max = ?, hp_current = ?, hp_temp = ?, hp_max_bonus = ?, inspiration = ?,
+          SET hp_max = ?, hp_current = ?, hp_temp = ?, hp_max_bonus = ?,
+              hit_dice_spent_d6 = ?, hit_dice_spent_d8 = ?,
+              hit_dice_spent_d10 = ?, hit_dice_spent_d12 = ?, inspiration = ?,
               short_rest_count = ?, long_rest_count = ?, gold_cp = ?,
               coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
@@ -2819,6 +2821,10 @@ export async function saveCombatState(
         state.hp.current,
         state.hp.temp,
         state.hp.maxBonus ?? 0,
+        state.hp.hitDiceSpent?.[6] ?? 0,
+        state.hp.hitDiceSpent?.[8] ?? 0,
+        state.hp.hitDiceSpent?.[10] ?? 0,
+        state.hp.hitDiceSpent?.[12] ?? 0,
         state.inspiration ? 1 : 0,
         state.rests.short,
         state.rests.long,

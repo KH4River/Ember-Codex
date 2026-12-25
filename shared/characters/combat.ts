@@ -225,9 +225,10 @@ export function nextRound(state: CombatState): CombatState {
   return { ...state, round: state.round + 1, turn: 0 };
 }
 
-/** DC = max(10, floor(damage / 2)), never below 10. */
+/** The DC is 10 or half the damage taken (round down), whichever is higher,
+ *  up to a maximum of 30. */
 export function concentrationSaveDc(damage: number): number {
-  return Math.max(10, Math.floor(damage / 2));
+  return Math.min(30, Math.max(10, Math.floor(damage / 2)));
 }
 
 export function abilityModifier(score: number): number {

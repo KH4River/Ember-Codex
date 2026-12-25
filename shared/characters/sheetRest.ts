@@ -14,6 +14,8 @@ import { appendLogs, logMessage } from './sheetLog';
 import { endTurn, withoutConcentration } from './sheetCombat';
 import type { SheetStore } from './sheetStore';
 import { withDeathSaves } from './sheetHp';
+import { loweredExhaustion, EXHAUSTION } from './sheetExhaustion';
+import { HIT_DIE_SIDES, spendTotal, withSpent, type HitDiceSpend } from './sheetHitDice';
 import {
   adjustResource,
   afterLongRest,
@@ -73,7 +75,8 @@ export function shortRest(sheet: SheetData): SheetData {
   };
 }
 
-/** A long rest restores hit points, every use and slot, and ends what lasts
+/** A long rest restores hit points and every spent hit point die, lowers
+ *  exhaustion by a level, restores every use and slot, and ends what lasts
  *  until a rest, concentration included. */
 export function longRest(
   sheet: SheetData,
@@ -110,8 +113,9 @@ export function longRest(
     character: {
       ...sheet.character,
       rests: { ...sheet.character.rests, long: sheet.character.rests.long + 1 },
-      hp: { ...sheet.character.hp, current: sheet.character.hp.max, temp: 0 },
+      hp: { ...sheet.character.hp, current: sheet.character.hp.max, temp: 0, hitDiceSpent: {} },
     },
+    conditions: lowerExhaustion(sheet),
     resources,
     uses: sheet.uses.map((use) => ({
       ...use,
@@ -148,8 +152,14 @@ function longRestDice(resource: SheetResource): string | null {
   return recovery?.restDice ?? null;
 }
 
+/** Finishing a long rest removes one level of exhaustion. */
+function lowerExhaustion(sheet: SheetData): SheetData['conditions'] {
+  if (!sheet.conditions.some((entry) => entry.condition === EXHAUSTION)) return sheet.conditions;
+  return loweredExhaustion(sheet.conditions);
+}
+
 /** The hit dice a short rest spends, each healing its roll plus the modifier
- *  and never below zero. */
+ *  with a minimum of 1 hit point. */
 export function rollHitDice(
   count: number,
   sides: number,
@@ -161,23 +171,48 @@ export function rollHitDice(
   for (let index = 0; index < count; index += 1) {
     const value = randomFace(sides, random);
     dice.push({ sides, value });
-    healed += Math.max(0, value + constitution);
+    healed += Math.max(1, value + constitution);
   }
   return { dice, healed };
 }
 
+/** Rolls the dice of every size asked for, in one set. */
+export function rollHitDicePool(
+  spend: HitDiceSpend,
+  constitution: number,
+  random: RandomSource,
+): { dice: RollDie[]; healed: number } {
+  const dice: RollDie[] = [];
+  let healed = 0;
+  for (const sides of HIT_DIE_SIDES) {
+    const rolled = rollHitDice(spend[sides] ?? 0, sides, constitution, random);
+    dice.push(...rolled.dice);
+    healed += rolled.healed;
+  }
+  return { dice, healed };
+}
+
+/** Heals what the dice rolled and marks them spent. */
 export function healFromHitDice(
   sheet: SheetData,
-  count: number,
+  spend: HitDiceSpend,
   healed: number,
   t: Translate,
   now: () => number,
 ): SheetData {
   const hp = sheet.character.hp;
+  const count = spendTotal(spend);
   const entry = logMessage({ key: 'sheet.log.hitDice', values: { count } }, 'other', t, now);
   return {
     ...sheet,
-    character: { ...sheet.character, hp: { ...hp, current: Math.min(hp.max, hp.current + healed) } },
+    character: {
+      ...sheet.character,
+      hp: {
+        ...hp,
+        current: Math.min(hp.max, hp.current + healed),
+        hitDiceSpent: withSpent(hp.hitDiceSpent, spend),
+      },
+    },
     rollLog: appendLogs(sheet.rollLog, [entry], now),
   };
 }

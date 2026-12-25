@@ -153,6 +153,12 @@ import {
 } from '@/characters/sheetResources';
 import { activeEffectSummary } from '@/characters/sheetEffectText';
 import { concentrationTrack } from '@/characters/sheetStatus';
+import {
+  hitDiceLeft,
+  hitDicePool,
+  type HitDicePoolRow,
+  type HitDiceSpend,
+} from '@/characters/sheetHitDice';
 import { adjustDeathSave, canAct, deathNote, deathSaves, setTempHp, withHealing } from '@/characters/sheetHp';
 import { vitals } from '@/characters/sheetVitals';
 import { endConcentration, resetTurns } from '@/characters/sheetCombat';
@@ -320,7 +326,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** A rest is confirmed before it runs: a short rest asks for hit dice, a
    *  long rest states what it restores. */
   readonly restPrompt = signal<'short' | 'long' | null>(null);
-  readonly hitDice = signal(0);
+  readonly hitDice = signal<HitDiceSpend>({});
   /** A condition's, a spell's or a pool's name opens the text behind it. */
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly conditionInfo = signal<SheetInfo | null>(null);
@@ -424,7 +430,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return hpStatus(sheet);
   });
 
-  readonly maxHitDice = computed(() => this.totalLevel());
+  readonly hitDicePool = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return hitDicePool(sheet);
+  });
+
+  readonly hitDiceLeft = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return 0;
+    return hitDiceLeft(sheet);
+  });
 
   /** At 0 hit points the death saves live in the header, so they are visible
    *  from every tab rather than only the overview. */
@@ -1288,7 +1304,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   // ---- rests ----
 
   openShortRest(): void {
-    this.hitDice.set(0);
+    this.hitDice.set({});
     this.restPrompt.set('short');
   }
 
@@ -1300,10 +1316,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.restPrompt.set(null);
   }
 
-  setHitDice(value: string): void {
+  /** The count asked for one die size, kept within what that size has left. */
+  setHitDice(row: HitDicePoolRow, value: string): void {
     const amount = Number(value);
     if (!Number.isFinite(amount)) return;
-    this.hitDice.set(Math.max(0, Math.min(this.maxHitDice(), Math.floor(amount))));
+    const count = Math.max(0, Math.min(row.left, Math.floor(amount)));
+    this.hitDice.set({ ...this.hitDice(), [row.sides]: count });
   }
 
   /** The player named the dice before the rest; the rest still recovers every

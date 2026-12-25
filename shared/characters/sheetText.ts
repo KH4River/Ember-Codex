@@ -17,6 +17,7 @@ import type {
   SpeedKind,
 } from '../models/Sheet';
 import type { CharacterCondition } from '../models/Character';
+import { EXHAUSTION, exhaustionLevel } from './sheetExhaustion';
 
 export const ABILITY_NAMES: Record<AbilityCode, MessageKey> = {
   STR: 'ability.STR',
@@ -86,6 +87,9 @@ export function damageLabel(type: string, t: Translate): string {
 /** The app's words for a standard condition, else the name the pack gave it. */
 export function conditionName(sheet: SheetData, ref: string, t: Translate): string {
   const key = CONDITION_NAMES[codeOf(ref)];
+  if (ref === EXHAUSTION && key !== undefined) {
+    return `${t({ key })} ${exhaustionLevel(sheet.conditions)}`;
+  }
   if (key !== undefined) return t({ key });
   const installed = sheet.conditionContent.find((entry) => entry.ref === ref);
   return installed?.name ?? shortRef(ref);

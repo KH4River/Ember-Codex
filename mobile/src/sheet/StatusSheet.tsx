@@ -131,7 +131,7 @@ function ConditionPicker({ sheet, store, done }: Props & { done: () => void }) {
   const offered = offeredConditions(sheet);
 
   function pick(ref: string) {
-    store.update((past) => addCondition(past, ref));
+    store.update((past) => addCondition(past, ref, translate, Date.now));
     done();
   }
 

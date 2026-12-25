@@ -486,3 +486,14 @@ describe('the bonus a check row rolls', () => {
     expect(total({ character: trainedIn(false) }, null)).toBe(11);
   });
 });
+
+describe('exhaustion on a death save', () => {
+  it('takes 2 off the roll for each level', () => {
+    const base = sheet();
+    const tired = sheet({
+      character: { ...base.character, hp: { max: 10, current: 0, temp: 0 } },
+      conditions: [{ condition: 'exhaustion', remainingRounds: null, severity: 2 }],
+    });
+    expect(deathSaveRoll(tired, 'normal', none, envWith()).card.total).toBe(7);
+  });
+});

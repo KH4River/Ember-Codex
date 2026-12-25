@@ -4,7 +4,8 @@ import { abilityModifier, concentrationSaveDc, deathSaveState } from './combat';
 import { deriveSheet, effectiveAbilityScore, liveEffects } from './derive';
 import { defaultPreference } from './rollDefaults';
 import type { RollDisplay } from './sheetDice';
-import { applyDamage } from './sheetHp';
+import { applyDamage, canAct } from './sheetHp';
+import { affordableSpend, spendTotal, type HitDiceSpend } from './sheetHitDice';
 import {
   castAt,
   concentrationSaveRoll,
@@ -27,7 +28,7 @@ import {
   healFromHitDice,
   longRest,
   restActionUsed,
-  rollHitDice,
+  rollHitDicePool,
   shortRest,
   spentAfter,
   type Spent,
@@ -47,7 +48,6 @@ import {
   type D20Request,
 } from './sheetRolls';
 import { ABILITY_NAMES } from './sheetText';
-import { totalLevel } from './sheetViews';
 import type { MessageRef } from '../i18n/messages';
 import { skillLabel } from '../i18n/vocabulary';
 import type { AbilityCode } from '../models/ContentPack';
@@ -322,18 +322,16 @@ export function rollFlow(
     store.spend(spentAfter(event, store.state().spent));
   }
 
-  /** A multiclass spends the largest hit die it has and adds CON to each one. */
-  function spendHitDice(sheet: SheetData, count: number): void {
-    const dice = sheet.classes.map((entry) => entry.hitDie);
-    let sides = 6;
-    if (dice.length > 0) sides = Math.max(...dice);
+  /** Each die size asked for is rolled and adds CON; one card shows them all. */
+  function spendHitDice(sheet: SheetData, spend: HitDiceSpend): void {
     const constitution = abilityModifier(
       effectiveAbilityScore(sheet.character, 'CON', sheet.effects)
     );
-    const rolled = rollHitDice(count, sides, constitution, env.random);
+    const rolled = rollHitDicePool(spend, constitution, env.random);
+    const count = spendTotal(spend);
     const label: MessageRef = { key: 'sheet.log.hitDice', values: { count } };
     const card = rollCard(label, rolled.dice, rolled.healed, { ...env, why: null });
-    store.update((past) => healFromHitDice(past, count, rolled.healed, env.t, env.now));
+    store.update((past) => healFromHitDice(past, spend, rolled.healed, env.t, env.now));
     current = { kind: 'result', card };
   }
 
@@ -446,20 +444,23 @@ export function rollFlow(
         true
       );
     },
-    /** Returns the hit dice spent: no more than the level. */
-    shortRest(hitDice: number): number {
+    /** Returns the hit dice spent: no more of a size than are left. A rest
+     *  cannot start at 0 hit points. */
+    shortRest(request: HitDiceSpend): number {
       const sheet = store.state().sheet;
-      if (sheet === null) return 0;
-      const count = Math.max(0, Math.min(totalLevel(sheet), hitDice));
+      if (sheet === null || !canAct(sheet)) return 0;
+      const spend = affordableSpend(sheet, request);
+      const count = spendTotal(spend);
       beginRest('shortRest');
       store.update((past) => shortRest(past));
       const rested = store.state().sheet;
-      if (count > 0 && rested !== null) spendHitDice(rested, count);
+      if (count > 0 && rested !== null) spendHitDice(rested, spend);
       settle();
       return count;
     },
     longRest(): void {
-      if (store.state().sheet === null) return;
+      const sheet = store.state().sheet;
+      if (sheet === null || !canAct(sheet)) return;
       beginRest('longRest');
       store.update((past) => longRest(past, env.t, env.now, env.random));
       settle();
@@ -486,9 +487,9 @@ export function rollFlow(
       settle();
     },
     /** Every hit taken while concentrating owes its own save. */
-    damage(amount: number): void {
+    damage(amount: number, critical = false): void {
       if (amount <= 0) return;
-      store.update((sheet) => applyDamage(sheet, amount, env.t, env.now));
+      store.update((sheet) => applyDamage(sheet, amount, env.t, env.now, critical));
       if (store.state().sheet?.concentration == null) return;
       saves.push(concentrationSaveDc(amount));
       settle();

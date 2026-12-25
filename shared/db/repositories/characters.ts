@@ -1,5 +1,5 @@
 import { COIN_KINDS } from '../../characters/coins';
-import type { CoinKind, Coins } from '../../models/Character';
+import type { CoinKind, Coins, HitDiceSpent } from '../../models/Character';
 import type { AdvantagePreference, RollKind, RollPreferences } from '../../models/Advantage';
 import type { DatabasePort } from '../DatabasePort';
 import type {
@@ -197,6 +197,10 @@ export async function writeCharacterRoot(
     character.hp.current,
     character.hp.temp,
     character.hp.maxBonus ?? 0,
+    character.hp.hitDiceSpent?.[6] ?? 0,
+    character.hp.hitDiceSpent?.[8] ?? 0,
+    character.hp.hitDiceSpent?.[10] ?? 0,
+    character.hp.hitDiceSpent?.[12] ?? 0,
     bool(character.inspiration),
     character.rests.short,
     character.rests.long,
@@ -217,7 +221,10 @@ export async function writeCharacterRoot(
           SET name = ?, image_src = ?, image_alt_text = ?,
               species_id = ?, variant_id = ?, background_id = ?,
               experience_points = ?, hp_max = ?, hp_current = ?, hp_temp = ?,
-              hp_max_bonus = ?, inspiration = ?, short_rest_count = ?, long_rest_count = ?,
+              hp_max_bonus = ?,
+              hit_dice_spent_d6 = ?, hit_dice_spent_d8 = ?,
+              hit_dice_spent_d10 = ?, hit_dice_spent_d12 = ?, inspiration = ?,
+              short_rest_count = ?, long_rest_count = ?,
               alignment = ?, appearance = ?, backstory = ?, personality_traits = ?,
               ideals = ?, bonds = ?, flaws = ?, gold_cp = ?,
               coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
@@ -233,10 +240,11 @@ export async function writeCharacterRoot(
        (uuid, name, image_src, image_alt_text,
         species_id, variant_id, background_id,
         experience_points, hp_max, hp_current, hp_temp,
-        hp_max_bonus, inspiration, short_rest_count, long_rest_count,
+        hp_max_bonus, hit_dice_spent_d6, hit_dice_spent_d8, hit_dice_spent_d10,
+        hit_dice_spent_d12, inspiration, short_rest_count, long_rest_count,
         alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
         coin_pp, coin_gp, coin_ep, coin_sp, coin_cp)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [character.uuid, ...values],
   );
   const created = await findCharacterId(port, character.uuid);
@@ -770,6 +778,10 @@ interface CharacterRootRow {
   hp_current: number;
   hp_temp: number;
   hp_max_bonus: number;
+  hit_dice_spent_d6: number;
+  hit_dice_spent_d8: number;
+  hit_dice_spent_d10: number;
+  hit_dice_spent_d12: number;
   inspiration: number;
   short_rest_count: number;
   long_rest_count: number;
@@ -788,6 +800,17 @@ interface CharacterRootRow {
   coin_cp: number;
 }
 
+/** The spent hit dice by size, with no entry for a size that has none. */
+function hitDiceSpentOf(root: CharacterRootRow): { hitDiceSpent?: HitDiceSpent } {
+  const spent: HitDiceSpent = {};
+  if (root.hit_dice_spent_d6 > 0) spent[6] = root.hit_dice_spent_d6;
+  if (root.hit_dice_spent_d8 > 0) spent[8] = root.hit_dice_spent_d8;
+  if (root.hit_dice_spent_d10 > 0) spent[10] = root.hit_dice_spent_d10;
+  if (root.hit_dice_spent_d12 > 0) spent[12] = root.hit_dice_spent_d12;
+  if (Object.keys(spent).length === 0) return {};
+  return { hitDiceSpent: spent };
+}
+
 export async function loadCharacter(
   port: DatabasePort,
   uuid: string,
@@ -795,7 +818,8 @@ export async function loadCharacter(
   const root = await port.get<CharacterRootRow>(
     `SELECT id, uuid, name, image_src, image_alt_text,
             species_id, variant_id, background_id, experience_points,
-            hp_max, hp_current, hp_temp, hp_max_bonus, inspiration,
+            hp_max, hp_current, hp_temp, hp_max_bonus,
+            hit_dice_spent_d6, hit_dice_spent_d8, hit_dice_spent_d10, hit_dice_spent_d12, inspiration,
             short_rest_count, long_rest_count,
             alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
             coin_pp, coin_gp, coin_ep, coin_sp, coin_cp
@@ -818,6 +842,7 @@ export async function loadCharacter(
       current: root.hp_current,
       temp: root.hp_temp,
       ...(root.hp_max_bonus > 0 ? { maxBonus: root.hp_max_bonus } : {}),
+      ...hitDiceSpentOf(root),
     },
     inspiration: root.inspiration === 1,
     rests: { short: root.short_rest_count, long: root.long_rest_count },

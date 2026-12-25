@@ -815,3 +815,15 @@ describe('spell speeds and armour class', () => {
     expect(deriveSheet({ ...sheet, effects: [bark(1)] }).armourClassBase).toBe(plain);
   });
 });
+
+describe('exhaustion', () => {
+  it('takes 5 feet of speed for each level, never below 0', () => {
+    const tired = (severity: number) =>
+      basicSheet({
+        speed: 30,
+        conditions: [{ condition: 'exhaustion', remainingRounds: null, severity }],
+      });
+    expect(deriveSheet(tired(2)).speed).toBe(20);
+    expect(deriveSheet(tired(6)).speed).toBe(0);
+  });
+});

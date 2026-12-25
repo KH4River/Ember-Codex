@@ -8,21 +8,29 @@
         aria-modal="true"
         (click)="$event.stopPropagation()"
       >
+        @if (isDown()) {
+          <p class="hint">{{ locale.t({ key: 'sheet.rest.needHitPoint' }) }}</p>
+        }
         @if (prompt === 'short') {
           <h2 class="card-title">{{ locale.t({ key: 'sheet.shortRest' }) }}</h2>
           <p class="hint">{{ locale.t({ key: 'sheet.rest.shortHint' }) }}</p>
-          <label class="field">
-            <span>{{ locale.t({ key: 'sheet.rest.hitDice' }) }}</span>
-            <input
-              type="number"
-              min="0"
-              [attr.max]="maxHitDice()"
-              [value]="hitDice()"
-              (input)="setHitDice($any($event.target).value)"
-            />
-          </label>
+          @for (row of hitDicePool(); track row.sides) {
+            <label class="field">
+              <span>
+                {{ locale.t({ key: 'sheet.rest.hitDice' }) }} d{{ row.sides }}
+                ({{ usesText(row.total, row.spent) }})
+              </span>
+              <input
+                type="number"
+                min="0"
+                [attr.max]="row.left"
+                [value]="hitDice()[row.sides] ?? 0"
+                (input)="setHitDice(row, $any($event.target).value)"
+              />
+            </label>
+          }
           <p class="hint">
-            {{ locale.t({ key: 'sheet.rest.poolHint', values: { max: maxHitDice() } }) }}
+            {{ locale.t({ key: 'sheet.rest.poolHint', values: { max: hitDiceLeft() } }) }}
           </p>
           @if (restActions('short_rest').length > 0) {
             <p class="hint">{{ locale.t({ key: 'sheet.rest.features' }) }}</p>
@@ -40,7 +48,7 @@
             </div>
           }
           <div class="actions">
-            <button matButton="filled" type="button" (click)="confirmShortRest()">
+            <button matButton="filled" type="button" [disabled]="isDown()" (click)="confirmShortRest()">
               {{ locale.t({ key: 'sheet.rest.confirmShort' }) }}
             </button>
             <button mat-button type="button" (click)="cancelRest()">
@@ -66,7 +74,7 @@
             </div>
           }
           <div class="actions">
-            <button matButton="filled" type="button" (click)="confirmLongRest()">
+            <button matButton="filled" type="button" [disabled]="isDown()" (click)="confirmLongRest()">
               {{ locale.t({ key: 'sheet.rest.confirmLong' }) }}
             </button>
             <button mat-button type="button" (click)="cancelRest()">

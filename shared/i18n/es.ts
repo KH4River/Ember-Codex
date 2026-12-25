@@ -20,6 +20,7 @@ export const ES = {
   'sheet.log.critical': 'crítico ({threshold}-20)',
   'sheet.log.damage': 'Daño: {amount}',
   'sheet.log.deathSave': 'Salvación contra muerte',
+  'sheet.log.massiveDamage': 'Daño masivo: el personaje muere',
   'sheet.log.deathSaveFailure': 'Fallo de salvación contra muerte: daño a 0 puntos de golpe',
   'sheet.log.ended': 'Terminado: {name}',
   'sheet.log.endedConcentration': 'Concentración terminada: {name}',
@@ -588,6 +589,7 @@ export const ES = {
   'sheet.spell.regained': 'PG recuperados',
   'sheet.spellLevelShort': 'Niv {level}',
   'sheet.attacksPerAction': 'Ataques por acción: {count}',
+  'sheet.rest.needHitPoint': 'Un descanso no puede empezar con 0 puntos de golpe.',
   'sheet.rest.shortHint':
     'Gasta dados de golpe para recuperar puntos de golpe. Cada dado cura su tirada más tu modificador de Constitución.',
   'sheet.rest.hitDice': 'Dados de golpe',

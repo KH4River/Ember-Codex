@@ -192,7 +192,7 @@ describe('longRest', () => {
   const after = () => longRest(rested(), english, now, () => 0);
 
   it('restores hit points and drops temporary ones', () => {
-    expect(after().character.hp).toEqual({ max: 20, current: 20, temp: 0 });
+    expect(after().character.hp).toEqual({ max: 20, current: 20, temp: 0, hitDiceSpent: {} });
     expect(after().character.rests.long).toBe(1);
   });
 
@@ -230,15 +230,15 @@ describe('hit dice', () => {
     expect(first.dice.every((die) => die.value >= 1 && die.value <= 8)).toBe(true);
   });
 
-  it('heals each die plus the modifier and never a negative amount', () => {
+  it('heals each die plus the modifier, with a minimum of 1 hit point per die', () => {
     const low = rollHitDice(4, 6, -10, () => 0);
-    expect(low.healed).toBe(0);
+    expect(low.healed).toBe(4);
     const flat = rollHitDice(2, 6, 1, () => 0);
     expect(flat.healed).toBe(4);
   });
 
   it('heals up to the maximum and logs the dice', () => {
-    const next = healFromHitDice(rested(), 2, 99, english, now);
+    const next = healFromHitDice(rested(), { 8: 2 }, 99, english, now);
     expect(next.character.hp.current).toBe(20);
     expect(next.rollLog[0].messageKey).toBe('sheet.log.hitDice');
     expect(next.rollLog[0].values).toEqual({ count: 2 });
@@ -334,5 +334,14 @@ describe('finishTurn', () => {
 
     expect(store.state().sheet?.combat.turn).toBe(3);
     expect(store.state().spent).toEqual({ turn: new Set(), rest: new Set([2]) });
+  });
+});
+
+describe('long rest', () => {
+  it('lowers exhaustion by one level on a long rest', () => {
+    const tired = (severity: number) =>
+      sheetWith({ conditions: [{ condition: 'exhaustion', remainingRounds: null, severity }] });
+    expect(longRest(tired(3), english, now, () => 0).conditions[0].severity).toBe(2);
+    expect(longRest(tired(1), english, now, () => 0).conditions).toEqual([]);
   });
 });

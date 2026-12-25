@@ -153,6 +153,11 @@ describe('combat engine', () => {
     expect(concentrationSaveDc(22)).toBe(11);
   });
 
+  it('caps the concentration save DC at 30', () => {
+    expect(concentrationSaveDc(60)).toBe(30);
+    expect(concentrationSaveDc(200)).toBe(30);
+  });
+
   it('advances the player-controlled clock', () => {
     expect(nextTurn({ round: 1, turn: 0, active: true, deathSaveSuccesses: 0, deathSaveFailures: 0 }).turn).toBe(1);
     expect(nextRound({ round: 1, turn: 3, active: true, deathSaveSuccesses: 0, deathSaveFailures: 0 })).toMatchObject({

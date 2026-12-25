@@ -45,6 +45,7 @@ import { effectName, withoutConcentration } from './sheetCombat';
 import { applyDeathSave } from './sheetHp';
 import { appendLogs, logMessage } from './sheetLog';
 import type { Spent } from './sheetRest';
+import { exhaustionPenalty } from './sheetExhaustion';
 import { resourceContext } from './sheetResources';
 import {
   attackModifier,
@@ -209,7 +210,7 @@ function attackOutcome(
   const effects = liveEffects(sheet);
   const context = rollContext(character, effects, step.proficiency !== 'none');
   const fired = rollBonus(effects, attackScopes(step), step.ability, context, spent);
-  const modifier = attackModifier(character, step, effects) + fired.bonus.modifier;
+  const modifier = attackModifier(character, step, effects) + fired.bonus.modifier - exhaustionPenalty(sheet);
   const roll = rollD20(modifier, mode, env.random);
   const riders = rollEffectDice(fired.bonus.dice, env);
   const total = roll.total + riders.total;
@@ -245,7 +246,7 @@ function checkOutcome(
   const fired = rollBonus(effects, scopes, step.ability, context, spent);
   let base = step.bonus;
   if (step.ability !== null) base = checkModifier(character, step, step.ability, effects);
-  const roll = rollD20(base + fired.bonus.modifier, mode, env.random);
+  const roll = rollD20(base + fired.bonus.modifier - exhaustionPenalty(sheet), mode, env.random);
   const riders = rollEffectDice(fired.bonus.dice, env);
   const detail = rollDetail(roll, fired.bonus, riders, effects, false, env.t);
   const total = roll.total + riders.total;
@@ -598,7 +599,7 @@ export function concentrationSaveRoll(
   const effects = liveEffects(sheet);
   const context = rollContext(character, effects, saveProficient(character, 'CON', effects));
   const fired = rollBonus(effects, ['save'], 'CON', context, spent);
-  const modifier = saveModifier(character, 'CON', effects) + fired.bonus.modifier;
+  const modifier = saveModifier(character, 'CON', effects) + fired.bonus.modifier - exhaustionPenalty(sheet);
   const roll = rollD20(modifier, mode, env.random);
   const failed = roll.total < pending.dc;
   const message: MessageRef = {
@@ -653,7 +654,7 @@ export function deathSaveRoll(
   const effects = liveEffects(sheet);
   const context = rollContext(sheet.character, effects, false);
   const fired = rollBonus(effects, ['death_save'], null, context, spent);
-  const roll = rollD20(fired.bonus.modifier, mode, env.random);
+  const roll = rollD20(fired.bonus.modifier - exhaustionPenalty(sheet), mode, env.random);
   const outcome = resolveDeathSave(
     { successes: sheet.combat.deathSaveSuccesses, failures: sheet.combat.deathSaveFailures },
     roll,

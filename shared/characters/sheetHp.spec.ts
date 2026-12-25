@@ -267,3 +267,41 @@ describe('deathNote', () => {
     expect(deathNote('dead')).toBe('sheet.deathDeadNote');
   });
 });
+
+describe('damage at 0 hit points', () => {
+  const down = (saves = { successes: 0, failures: 0 }) =>
+    at({ max: 10, current: 0, temp: 0 }, saves);
+
+  it('is one failed death save, and two from a critical hit', () => {
+    expect(counts(applyDamage(down(), 3, english, now))).toEqual([0, 1]);
+    expect(counts(applyDamage(down(), 3, english, now, true))).toEqual([0, 2]);
+  });
+
+  it('kills when it equals or exceeds the hit point maximum', () => {
+    expect(counts(applyDamage(down(), 9, english, now))).toEqual([0, 1]);
+    expect(counts(applyDamage(down(), 10, english, now))).toEqual([0, 3]);
+  });
+
+  it('wakes a stable character into death saves and drops its successes', () => {
+    expect(counts(applyDamage(down({ successes: 3, failures: 0 }), 2, english, now))).toEqual([0, 1]);
+  });
+});
+
+describe('massive damage', () => {
+  it('kills when the damage left after reaching 0 equals the maximum', () => {
+    const next = applyDamage(at({ max: 12, current: 6, temp: 0 }), 18, english, now);
+    expect(next.character.hp.current).toBe(0);
+    expect(counts(next)).toEqual([0, 3]);
+    expect(next.rollLog.map((entry) => entry.messageKey)).toContain('sheet.log.massiveDamage');
+  });
+
+  it('only drops the character to 0 when the remainder is below the maximum', () => {
+    const next = applyDamage(at({ max: 12, current: 6, temp: 0 }), 17, english, now);
+    expect(counts(next)).toEqual([0, 0]);
+  });
+
+  it('counts only the damage that got past temporary hit points', () => {
+    const next = applyDamage(at({ max: 12, current: 6, temp: 6 }), 18, english, now);
+    expect(counts(next)).toEqual([0, 0]);
+  });
+});

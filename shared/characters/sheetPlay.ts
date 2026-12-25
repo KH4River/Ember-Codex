@@ -19,6 +19,7 @@ import {
   type RollEnv,
 } from './sheetOutcomes';
 import { markActionUsed, restActionUsed, type Spent } from './sheetRest';
+import { exhaustionPenalty } from './sheetExhaustion';
 import { rollBonus, rollContext, rollScopes } from './sheetRolls';
 import { ACTIVATION_LABELS } from './sheetText';
 import { actionOverrideFor } from './sheetViews';
@@ -174,7 +175,7 @@ export function checkRoll(
   const context = rollContext(sheet.character, effects, check.proficient);
   const scopes = rollScopes(check.kind, check.skill);
   const fired = rollBonus(effects, scopes, check.ability, context, spent);
-  const roll = rollD20(check.modifier + fired.bonus.modifier, mode, env.random);
+  const roll = rollD20(check.modifier + fired.bonus.modifier - exhaustionPenalty(sheet), mode, env.random);
   const riders = rollEffectDice(fired.bonus.dice, env);
   const total = roll.total + riders.total;
   const card = rollCard(check.label, d20Dice(roll), total, env);

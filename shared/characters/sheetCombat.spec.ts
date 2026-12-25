@@ -182,15 +182,44 @@ describe('withAppliedCondition', () => {
 
 describe('editing status', () => {
   it('adds a condition once, with no duration', () => {
-    const once = addCondition(deepFreeze(sheetWith()), 'srd/poisoned');
-    const twice = addCondition(deepFreeze(once), 'srd/poisoned');
+    const once = addCondition(deepFreeze(sheetWith()), 'srd/poisoned', english, now);
+    const twice = addCondition(deepFreeze(once), 'srd/poisoned', english, now);
     expect(twice.conditions).toEqual([
       { condition: 'srd/poisoned', remainingRounds: null, severity: 1 },
     ]);
   });
 
+  it('ends concentration when a condition that includes Incapacitated is added', () => {
+    const held = sheetWith({ concentration: concentrating('Bless') });
+    expect(addCondition(held, 'stunned', english, now).concentration).toBeNull();
+    expect(addCondition(held, 'unconscious', english, now).concentration).toBeNull();
+    expect(addCondition(held, 'poisoned', english, now).concentration).not.toBeNull();
+  });
+
+  it('adds a level of exhaustion each time and removes one level at a time', () => {
+    let sheet = sheetWith();
+    sheet = addCondition(sheet, 'exhaustion', english, now);
+    sheet = addCondition(sheet, 'exhaustion', english, now);
+    expect(sheet.conditions).toEqual([{ condition: 'exhaustion', remainingRounds: null, severity: 2 }]);
+    sheet = removeCondition(sheet, 'exhaustion');
+    expect(sheet.conditions[0].severity).toBe(1);
+    expect(removeCondition(sheet, 'exhaustion').conditions).toEqual([]);
+  });
+
+  it('kills at the sixth level of exhaustion', () => {
+    let sheet = sheetWith();
+    for (let level = 0; level < 5; level += 1) sheet = addCondition(sheet, 'exhaustion', english, now);
+    expect(sheet.combat.deathSaveFailures).toBe(0);
+    sheet = addCondition(sheet, 'exhaustion', english, now);
+    expect(sheet.conditions[0].severity).toBe(6);
+    expect(sheet.combat.deathSaveFailures).toBe(3);
+    expect(addCondition(sheet, 'exhaustion', english, now).conditions[0].severity).toBe(6);
+  });
+
   it('removes only the condition named', () => {
-    const sheet = deepFreeze(addCondition(addCondition(sheetWith(), 'srd/poisoned'), 'srd/prone'));
+    const sheet = deepFreeze(
+      addCondition(addCondition(sheetWith(), 'srd/poisoned', english, now), 'srd/prone', english, now),
+    );
     expect(removeCondition(sheet, 'srd/poisoned').conditions.map((entry) => entry.condition)).toEqual([
       'srd/prone',
     ]);

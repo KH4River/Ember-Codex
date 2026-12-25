@@ -8,6 +8,7 @@ import type {
   CharacterFeatureChoice,
 } from '../models/Character';
 import { ABILITY_CODES } from '../models/Character';
+import { exhaustionSpeedPenalty } from './sheetExhaustion';
 import type {
   EffectRollScope,
   SenseKind,
@@ -168,8 +169,12 @@ export function deriveSheet(sheet: SheetData): SheetDerived {
   });
   const dexterity = abilityModifier(score('DEX'));
   const baseArmourClass = armourClass(character, sheet.items, dexterity, effects, score);
-  const baseSpeed = speedWithEffects(sheet.speed, effects);
-  const speeds = speedsWithEffects(sheet.speed, effects);
+  const exhausted = exhaustionSpeedPenalty(sheet);
+  const baseSpeed = speedAfterExhaustion(speedWithEffects(sheet.speed, effects), exhausted);
+  const speeds = speedsWithEffects(sheet.speed, effects).map((entry) => ({
+    kind: entry.kind,
+    value: Math.max(0, entry.value - exhausted),
+  }));
   const shownSpeeds = speeds.map((entry) => {
     if (entry.kind !== 'walk' || character.rules.speedOverride === null) return entry;
     return { kind: entry.kind, value: character.rules.speedOverride };
@@ -251,6 +256,12 @@ export function liveEffects(sheet: SheetData): SheetEffect[] {
     if (active.effect !== null) open.add(active.effect);
   }
   return sheet.effects.filter((effect) => !effect.requiresActive || open.has(effect.ref));
+}
+
+/** Exhaustion takes feet off the Speed, never below 0. */
+function speedAfterExhaustion(speed: number | null, lost: number): number | null {
+  if (speed === null) return null;
+  return Math.max(0, speed - lost);
 }
 
 /** A speed effect adds to the species base; a manual override wins above. */
