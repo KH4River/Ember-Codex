@@ -227,6 +227,8 @@ export const ES = {
   'details.identity.flaws': 'Defectos',
   'details.identity.backstory': 'Trasfondo personal',
   'sheet.milestone': 'Niveles por hitos',
+  'sheet.xpToNext': '{xp} PX para el nivel {level}.',
+  'sheet.xpReady': 'PX suficientes para el nivel {level}. Sube de nivel cuando lo haga tu mesa.',
   'sheet.physical': 'Físico',
   'sheet.mental': 'Mental',
   'sheet.group.prepared': 'Preparados',
@@ -1403,6 +1405,8 @@ export const ES = {
   'creation.rules.levelingHint':
     'Niveles por hitos cuando el DM lo indique; niveles por PX a partir de la experiencia.',
   'creation.rules.xp': 'PX',
+  'creation.rules.xpAmount': 'Puntos de experiencia',
+  'creation.rules.xpImplies': 'Este total es el nivel {level}.',
   'creation.rules.milestone': 'Hito',
   'creation.rules.hp': 'Puntos de golpe',
   'creation.rules.hpHint':

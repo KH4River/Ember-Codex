@@ -96,6 +96,7 @@ import { movedIndex, viewForKey } from '@/characters/sheetKeys';
 import { ABILITY_CODES } from '@/models/Character';
 import {
   canLevelUp,
+  experienceNotice,
   experienceText,
   identityRows,
   trainingRows,
@@ -527,6 +528,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sheet = this.sheet();
     if (sheet === null) return '';
     return experienceText(sheet, this.t);
+  });
+
+  readonly experienceNotice = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return null;
+    return experienceNotice(sheet, this.t);
   });
 
   readonly canLevelUp = computed(() => {

@@ -2,7 +2,7 @@ import { Component, inject, input, output } from '@angular/core';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 
-import { parseOverride } from '@/characters/creationRules';
+import { experienceImplied, parseExperience, parseOverride } from '@/characters/creationRules';
 import { LocaleService } from '@/locale/locale.service';
 import { CharacterCreationRules } from '@/models/Character';
 
@@ -32,6 +32,16 @@ export class CharacterCreatorRules {
       ...this.rules(),
       [field]: value,
     });
+  }
+
+  experienceText(): string {
+    return experienceImplied(this.rules().experiencePoints ?? 0, (message) => this.locale.t(message));
+  }
+
+  updateExperience(value: string): void {
+    const xp = parseExperience(value);
+    if (xp === null) return;
+    this.ruleUpdated.emit({ ...this.rules(), experiencePoints: xp });
   }
 
   updateNumber(

@@ -1,9 +1,10 @@
+import { experienceImplied, parseExperience } from '../../../shared/characters/creationRules';
 import { useAppearance } from '../ui/appearance';
-import { Card, Heading, Hint, SwitchRow, TwoWay } from './parts';
+import { Card, Heading, Hint, SwitchRow, TextField, TwoWay } from './parts';
 import type { StepProps } from './useCreation';
 
 export function RulesStep({ store, state }: StepProps) {
-  const { t } = useAppearance();
+  const { t, translate } = useAppearance();
   const { rules } = state;
   return (
     <>
@@ -18,6 +19,19 @@ export function RulesStep({ store, state }: StepProps) {
           value={rules.levelingType}
           choose={(levelingType) => store.patchRules({ levelingType })}
         />
+        {rules.levelingType === 'xp' && (
+          <>
+            <TextField
+              label={t('creation.rules.xpAmount')}
+              value={String(rules.experiencePoints ?? 0)}
+              change={(text) => {
+                const experiencePoints = parseExperience(text);
+                if (experiencePoints !== null) store.patchRules({ experiencePoints });
+              }}
+            />
+            <Hint text={experienceImplied(rules.experiencePoints ?? 0, translate)} />
+          </>
+        )}
       </Card>
       <Card>
         <Heading text={t('creation.rules.hp')} />

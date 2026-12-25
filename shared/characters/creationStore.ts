@@ -18,7 +18,7 @@ import {
 } from './creationChanges';
 import { parseDraft, type CharacterDraft, type DraftStorage } from './creationDraft';
 import { missingRequirements } from './creationRequirements';
-import { initialRules, rulesOf, withRules } from './creationRules';
+import { experienceUnder, initialRules, rulesOf, withRules } from './creationRules';
 import {
   emptyClassOptions,
   emptyContent,
@@ -142,8 +142,10 @@ export function createCreationStore(
     undrafted = false;
   }
 
+  /** The character owns the XP total; the rules screen shows it. */
   function change(character: Character): void {
-    set({ character });
+    const experiencePoints = character.experiencePoints ?? undefined;
+    set({ character, rules: { ...state.rules, experiencePoints } });
     draftSoon();
   }
 
@@ -224,8 +226,9 @@ export function createCreationStore(
   }
 
   function setRules(rules: CharacterCreationRules): void {
+    const experiencePoints = experienceUnder(rules, state.character);
     set({ rules });
-    change(withEquipmentRule(state.character, rules));
+    change({ ...withEquipmentRule(state.character, rules), experiencePoints });
   }
 
   function patchRules(patch: Partial<CharacterCreationRules>): void {

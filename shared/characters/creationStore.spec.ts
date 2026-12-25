@@ -10,7 +10,7 @@ import type {
   SpeciesDetail,
   CreationContent,
 } from '../models/Character';
-import { setBaseData, setSpecies } from './creationChanges';
+import { setBaseData, setClassLevel, setSpecies } from './creationChanges';
 import { parseDraft, type DraftStorage } from './creationDraft';
 import { initialRules } from './creationRules';
 import { emptyClassOptions, emptyContent } from './creationSources';
@@ -282,6 +282,37 @@ describe('species and rules', () => {
   });
 });
 
+describe('the experience total', () => {
+  it('shows and saves the total that followed the level of a stored character', async () => {
+    const { store, api } = await opened({ uuid: 'u' });
+
+    store.edit(setClassLevel(0, 3));
+
+    expect(store.state().rules.experiencePoints).toBe(900);
+    await store.save();
+    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ experiencePoints: 900 }));
+  });
+
+  it('keeps a typed total above the minimum when the level changes', async () => {
+    const { store } = await opened({ uuid: 'u' });
+
+    store.patchRules({ experiencePoints: 1000 });
+    store.edit(setClassLevel(0, 2));
+
+    expect(store.state().rules.experiencePoints).toBe(1000);
+  });
+
+  it('starts again at the level minimum after milestone levelling', async () => {
+    const { store } = await opened({ uuid: 'u' });
+
+    store.patchRules({ levelingType: 'milestone' });
+    store.edit(setClassLevel(0, 3));
+    store.patchRules({ levelingType: 'xp' });
+
+    expect(store.state().rules.experiencePoints).toBe(900);
+  });
+});
+
 describe('generating and saving', () => {
   it('asks for name, class and species before a quick build', async () => {
     const { store } = await opened();
@@ -360,7 +391,11 @@ describe('what a press does', () => {
 
     store.patchRules({ hpType: 'rolled' });
 
-    expect(store.state().rules).toEqual({ ...initialRules(), hpType: 'rolled' });
+    expect(store.state().rules).toEqual({
+      ...initialRules(),
+      hpType: 'rolled',
+      experiencePoints: 0,
+    });
     expect(store.state().character.rules.allowCustomEquipment).toBe(false);
   });
 

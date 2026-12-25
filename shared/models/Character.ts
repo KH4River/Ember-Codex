@@ -80,6 +80,8 @@ export interface CharacterCreationRules {
    *  on the sheet itself. Omitted means the derived value stands. */
   armourClassOverride?: number;
   speedOverride?: number;
+  /** The XP total while levelling by XP. The character stores it. */
+  experiencePoints?: number;
 }
 
 /** character_rule_preference */

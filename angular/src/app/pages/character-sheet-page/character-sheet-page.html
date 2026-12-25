@@ -1550,6 +1550,9 @@
                 <span class="pill">{{ entry.name }} {{ entry.level }}</span>
               }
             </div>
+            @if (experienceNotice(); as notice) {
+              <p class="hint xp-notice">{{ notice }}</p>
+            }
           </section>
         </div>
       }

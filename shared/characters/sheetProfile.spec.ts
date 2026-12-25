@@ -7,6 +7,7 @@ import { sheetWith } from '../testing/sheet-fixture';
 import {
   canLevelUp,
   canLevelUpAt,
+  experienceNotice,
   experienceText,
   identityRows,
   levelAndClass,
@@ -55,6 +56,27 @@ describe('experienceText', () => {
   it('names milestone levelling when there is no count', () => {
     expect(experienceText(character({ experiencePoints: null }), t)).toBe('Milestone levelling');
     expect(experienceText(character({ experiencePoints: 300 }), t)).toBe('300 XP');
+  });
+});
+
+const withXp = (sheet: SheetData, experiencePoints: number): SheetData => ({
+  ...sheet,
+  character: { ...sheet.character, experiencePoints },
+});
+
+describe('experienceNotice', () => {
+  it('stays silent for milestone levelling', () => {
+    expect(experienceNotice(character({ experiencePoints: null }), t)).toBeNull();
+  });
+
+  it('says how much XP is missing for the next level', () => {
+    const notice = experienceNotice(withXp(classed(['Wizard', 1]), 100), t);
+    expect(notice).toBe('200 XP to level 2.');
+  });
+
+  it('says when there is enough XP, without naming a level change', () => {
+    const notice = experienceNotice(withXp(classed(['Wizard', 1]), 300), t);
+    expect(notice).toBe('Enough XP for level 2. Level up when your table does.');
   });
 });
 

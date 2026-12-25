@@ -227,6 +227,8 @@ export const EN = {
   'details.identity.flaws': 'Flaws',
   'details.identity.backstory': 'Backstory',
   'sheet.milestone': 'Milestone levelling',
+  'sheet.xpToNext': '{xp} XP to level {level}.',
+  'sheet.xpReady': 'Enough XP for level {level}. Level up when your table does.',
   'sheet.physical': 'Physical',
   'sheet.mental': 'Mental',
   'sheet.group.prepared': 'Prepared',
@@ -1396,6 +1398,8 @@ export const EN = {
   'creation.rules.levelingHint':
     'Milestone levels when the DM says; XP levels from experience.',
   'creation.rules.xp': 'XP',
+  'creation.rules.xpAmount': 'Experience points',
+  'creation.rules.xpImplies': 'This total is level {level}.',
   'creation.rules.milestone': 'Milestone',
   'creation.rules.hp': 'Hit points',
   'creation.rules.hpHint':

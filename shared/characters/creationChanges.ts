@@ -7,6 +7,7 @@ import type {
   CharacterOriginFeat,
 } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
+import { xpAfterLevelChange } from './experience';
 import { recordedPicks } from './creationEquipment';
 import { classChoiceFor, totalLevel, type CreationContext } from './creationSources';
 import { projectChoices, recalculateHp, syncAll } from './creationSync';
@@ -107,7 +108,8 @@ export function removeClass(index: number): CreationEdit {
     if (current === undefined) return character;
     const classes = character.classes.filter((_, at) => at !== index);
     const next = withoutClassRows({ ...character, classes }, current.class);
-    return recalculateHp(syncAll(withStartingKit(next, character, context), context), context);
+    const synced = syncAll(withStartingKit(next, character, context), context);
+    return withFollowingXp(character, recalculateHp(synced, context));
   };
 }
 
@@ -145,8 +147,21 @@ export function setClassLevel(index: number, level: number): CreationEdit {
       if (at !== index) return entry;
       return { ...entry, level, subclass };
     });
-    return recalculateHp(syncAll({ ...character, classes }, context), context);
+    const next = recalculateHp(syncAll({ ...character, classes }, context), context);
+    return withFollowingXp(character, next);
   };
+}
+
+/** Under XP levelling the total follows the level the player picks; the
+ *  player can still type any total afterwards. Milestone has none. */
+function withFollowingXp(before: Character, after: Character): Character {
+  if (after.experiencePoints === null) return after;
+  const experiencePoints = xpAfterLevelChange(
+    after.experiencePoints,
+    totalLevel(before),
+    totalLevel(after),
+  );
+  return { ...after, experiencePoints };
 }
 
 export function setGrants(selection: GrantSelection): CreationEdit {
@@ -210,7 +225,8 @@ export function setDetails(
 
 function appendClass(character: Character, ref: string, context: CreationContext): Character {
   const classes = [...character.classes, { class: ref, level: 1, subclass: null }];
-  return recalculateHp(syncAll({ ...character, classes }, context), context);
+  const next = recalculateHp(syncAll({ ...character, classes }, context), context);
+  return withFollowingXp(character, next);
 }
 
 /** Only the first class brings a starting package, so what it gave leaves with

@@ -3,6 +3,7 @@ import { languageLabel, toolLabel } from '../i18n/vocabulary';
 import type { CharacterIdentity } from '../models/Character';
 import type { SheetData, SheetWeaponLimit } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
+import { hasXpForNextLevel, xpToNextLevel } from './experience';
 import { ARMOUR_LABELS, WEAPON_LABELS, WEAPON_PROPERTY_NAMES } from './sheetText';
 import { classLine, totalLevel } from './sheetViews';
 
@@ -39,6 +40,21 @@ export function experienceText(sheet: SheetData, t: Translate): string {
   const xp = sheet.character.experiencePoints;
   if (xp === null || xp === undefined) return t({ key: 'sheet.milestone' });
   return t({ key: 'sheet.experienceValue', values: { xp } });
+}
+
+/** What the XP total means for the next level: the XP still missing, or that
+ *  there is enough. Null for milestone levelling and at level 20. It only
+ *  informs; the level never changes by itself. */
+export function experienceNotice(sheet: SheetData, t: Translate): string | null {
+  const xp = sheet.character.experiencePoints;
+  if (xp === null || xp === undefined) return null;
+  const level = totalLevel(sheet);
+  const missing = xpToNextLevel(xp, level);
+  if (missing === null) return null;
+  if (hasXpForNextLevel(xp, level)) {
+    return t({ key: 'sheet.xpReady', values: { level: level + 1 } });
+  }
+  return t({ key: 'sheet.xpToNext', values: { xp: missing, level: level + 1 } });
 }
 
 /** Armour, weapons, tools and languages; an empty group is left out. */

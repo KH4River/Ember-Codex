@@ -12,6 +12,7 @@ import { emptyCharacter } from './emptyCharacter';
 import { featureChoiceProblems } from './featureChoices';
 import { classTextFor, emptyContent, featureScopes, type CreationContext } from './creationSources';
 import {
+  addClass,
   removeClass,
   setBackground,
   setClass,
@@ -426,6 +427,27 @@ describe('removing a class', () => {
     const next = run(start, context([fighter, wizard]), removeClass(1));
     expect(next.spells).toEqual([]);
     expect(next.cantrips).toEqual([]);
+  });
+});
+
+describe('experience follows the level picked while building', () => {
+  it('moves the total to the minimum of the new level under XP levelling', () => {
+    const start = { ...of(fighter), experiencePoints: 0 };
+    const next = run(start, context([fighter]), setClassLevel(0, 3));
+    expect(next.experiencePoints).toBe(900);
+  });
+
+  it('leaves milestone levelling without a total', () => {
+    const start = { ...of(fighter), experiencePoints: null };
+    const next = run(start, context([fighter]), setClassLevel(0, 3));
+    expect(next.experiencePoints).toBeNull();
+  });
+
+  it('follows a class that is added and removed', () => {
+    const sources = context([fighter, wizard]);
+    const added = run({ ...of(fighter), experiencePoints: 0 }, sources, addClass());
+    expect(added.experiencePoints).toBe(300);
+    expect(run(added, sources, removeClass(1)).experiencePoints).toBe(0);
   });
 });
 

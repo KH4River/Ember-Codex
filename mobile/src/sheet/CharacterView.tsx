@@ -7,7 +7,7 @@ import {
   setRollPreference,
   type PreferenceChoice,
 } from '../../../shared/characters/sheetPreferences';
-import { experienceText, identityRows } from '../../../shared/characters/sheetProfile';
+import { experienceNotice, experienceText, identityRows } from '../../../shared/characters/sheetProfile';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import { join } from '../../../shared/characters/sheetText';
 import type { RollPreferences } from '../../../shared/models/Advantage';
@@ -51,7 +51,11 @@ export function CharacterView({ sheet, store, defaults }: Props) {
       <Dropdown title={t('mobile.advantage')} count={0} {...group('advantage')}>
         <Habits sheet={sheet} store={store} defaults={defaults} />
       </Dropdown>
-      <Line name={t('sheet.experience')} value={experienceText(sheet, translate)} />
+      <Line
+        name={t('sheet.experience')}
+        value={experienceText(sheet, translate)}
+        detail={experienceNotice(sheet, translate) ?? undefined}
+      />
     </View>
   );
 }
