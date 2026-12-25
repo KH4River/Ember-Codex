@@ -10,7 +10,7 @@ export interface FeatureEntry {
 
 export interface FeatureSection {
   kind: FeatureOwnerKind;
-  kindLabel: string;
+  kindLabel?: string;
   label: string;
   entries: FeatureEntry[];
 }

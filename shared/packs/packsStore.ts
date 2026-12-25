@@ -3,6 +3,7 @@ import type { JsonFilesApi } from '../api/JsonFilesApi';
 import type { Line } from '../characters/characterList';
 import { EN } from '../i18n/en';
 import { hasMessage, type Locale, type MessageRef } from '../i18n/messages';
+import { CUSTOM_SOURCE_SLUG } from '../models/CustomItem';
 import type { PackSummary } from '../models/PackSummary';
 import type { Translate } from './diagnostics';
 import type { ImportCount, ImportProgress, ImportResult } from './importPack';
@@ -285,6 +286,13 @@ function translationNotice({ translated, source, missing }: TranslationReport): 
   };
   if (missing.length === 0) return [done];
   return [done, { key: 'packs.translationMissing', values: { count: missing.length } }];
+}
+
+/** The pack of the player's own items is the app's, so its name follows the
+ *  language; any other pack keeps the name it was written with. */
+export function packLabel(pack: Pick<PackSummary, 'slug' | 'name'>, t: Translate): string {
+  if (pack.slug === CUSTOM_SOURCE_SLUG) return t({ key: 'packs.customItems' });
+  return pack.name;
 }
 
 function report(name: string, result: ImportResult): ImportReport {

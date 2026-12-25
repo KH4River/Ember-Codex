@@ -17,6 +17,7 @@ import { actionNeedsRow } from './actions';
 import { abilityModifier, deathSaveState, durationToRounds } from './combat';
 import { effectiveAbilityScore, liveEffects } from './derive';
 import { healingItemRefs, itemAffects, orderInventory } from './inventory';
+import { resourceMax } from './sheetResources';
 import { ABILITY_NAMES, PASSIVE_SPOTLIGHT, shortRef, type RenderText } from './sheetText';
 
 export interface PassiveRow {
@@ -46,7 +47,8 @@ export interface InventoryRow {
 
 export interface FeatureGroup {
   kind: FeatureOwnerKind;
-  kindLabel: string;
+  /** Absent when the title already is the kind. */
+  kindLabel?: string;
   label: string;
   rows: SheetFeatureContent[];
 }
@@ -101,6 +103,7 @@ const OWNER_ORDER: FeatureOwnerKind[] = [
   'species',
   'variant',
   'background',
+  'feat',
 ];
 
 const OWNER_LABELS: Record<FeatureOwnerKind, MessageKey> = {
@@ -109,6 +112,7 @@ const OWNER_LABELS: Record<FeatureOwnerKind, MessageKey> = {
   species: 'owner.species',
   variant: 'owner.variant',
   background: 'owner.background',
+  feat: 'owner.feat',
 };
 
 /** Pair the two lightest cards (STR and CON) and the two heaviest, so a
@@ -244,6 +248,17 @@ export function chosenOptions(
   return options;
 }
 
+/** The feats have no owner to name, so the kind itself is their title. */
+function groupLabels(
+  feature: SheetFeatureContent,
+  t: Translate,
+): Pick<FeatureGroup, 'kindLabel' | 'label'> {
+  const kindLabel = t({ key: OWNER_LABELS[feature.ownerKind] });
+  if (feature.ownerKind === 'feat') return { label: kindLabel };
+  if (feature.ownerName === '') return { kindLabel, label: shortRef(feature.owner) };
+  return { kindLabel, label: feature.ownerName };
+}
+
 /** One group per owner, in class -> origin order, with the class's own
  *  features first at each level. A chosen option is nested under the feature
  *  that offered it, so it never appears as an unrelated row. */
@@ -262,8 +277,7 @@ export function featureGroups(sheet: SheetData, t: Translate): FeatureGroup[] {
     if (group === undefined) {
       byOwner.set(key, {
         kind: feature.ownerKind,
-        kindLabel: t({ key: OWNER_LABELS[feature.ownerKind] }),
-        label: feature.ownerName === '' ? shortRef(feature.owner) : feature.ownerName,
+        ...groupLabels(feature, t),
         rows: [feature],
       });
       continue;
@@ -478,12 +492,21 @@ export function spellActionFor(
 ): ActionDetail | null {
   const ref = `spell:${spell.ref}:${spell.classRef ?? 'granted'}`;
   const derived = sheet.actions.find((action) => action.ref === ref);
-  if (derived !== undefined) return derived;
+  if (derived !== undefined) return withCostNow(sheet, derived);
   return (
     sheet.actions.find(
       (action) => action.ownerKind === 'spell' && action.owner === spell.ref,
     ) ?? null
   );
+}
+
+/** A spell with a free use costs that use first, then a slot. */
+function withCostNow(sheet: SheetData, action: ActionDetail): ActionDetail {
+  if (action.slotCost === undefined) return action;
+  const resource = resourceForAction(sheet, action);
+  if (resource === null) return action;
+  if (resource.spent < (resourceMax(sheet, resource) ?? 0)) return action;
+  return { ...action, costs: [action.slotCost], slotPool: action.slotCost.pool };
 }
 
 export function spellRowKey(spell: SheetSpellContent): string {

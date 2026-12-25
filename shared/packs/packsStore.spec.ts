@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PackImportResult } from '../api/DatabaseApi';
 import type { OpenedJson } from '../api/JsonFilesApi';
 import { EN } from '../i18n/en';
+import { ES } from '../i18n/es';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { PackFile } from '../models/ContentPack';
 import type { PackSummary } from '../models/PackSummary';
@@ -15,6 +16,7 @@ import {
   creditedPacks,
   totalsText,
   createPacksStore,
+  packLabel,
   packsNoticeText,
   suggestedKey,
   type PacksStore,
@@ -443,6 +445,15 @@ describe('the credits and the import totals', () => {
     const credited = { ...homebrew, slug: 'srd', license: 'CC-BY-4.0', attribution: 'SRD' };
 
     expect(creditedPacks([homebrew, credited])).toEqual([credited]);
+  });
+
+  it("names the player's own pack in the app's language", () => {
+    const spanish = (message: MessageRef) => translate(ES, message);
+
+    expect(packLabel({ slug: 'ember-custom', name: 'Custom items' }, spanish)).toBe(
+      'Objetos personalizados'
+    );
+    expect(packLabel(homebrew, spanish)).toBe(homebrew.name);
   });
 
   it('counts what was skipped after the totals', () => {

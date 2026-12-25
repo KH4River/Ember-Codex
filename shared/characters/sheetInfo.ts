@@ -1,6 +1,6 @@
 import type { SheetData, SheetFeatureContent, SheetSpellContent } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
-import { proseSections, type ProseSection } from './prose';
+import { plainProse, proseSections, type ProseSection } from './prose';
 import { conditionName, join } from './sheetText';
 import { chosenOptions } from './sheetViews';
 
@@ -19,7 +19,7 @@ export interface FeatureText {
 }
 
 export function textInfo(name: string, body: string | null): SheetInfo {
-  return { name, body: body ?? '', sections: [] };
+  return { name, body: plainProse(body ?? ''), sections: [] };
 }
 
 export function conditionInfo(sheet: SheetData, ref: string, t: Translate): SheetInfo {

@@ -5,6 +5,7 @@ import { lineText } from '../../../shared/characters/characterList';
 import {
   countLine,
   createPacksStore,
+  packLabel,
   packsNoticeText,
   suggestedKey,
   totalsText,
@@ -110,10 +111,10 @@ export function Library() {
 }
 
 function Pack({ pack, store, busy }: { pack: PackSummary; store: PacksStore; busy: boolean }) {
-  const { palette, t } = useAppearance();
+  const { palette, t, translate } = useAppearance();
   return (
     <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.line }]}>
-      <Text style={[styles.name, { color: palette.text }]}>{pack.name}</Text>
+      <Text style={[styles.name, { color: palette.text }]}>{packLabel(pack, translate)}</Text>
       <Text style={{ color: palette.muted }}>
         {t('packs.meta', { slug: pack.slug, version: pack.version, date: pack.importedAt })}
       </Text>

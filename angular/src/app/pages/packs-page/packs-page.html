@@ -157,7 +157,7 @@
             [attr.aria-pressed]="pack.slug === selected()?.slug"
             (click)="select(pack)"
           >
-            <strong>{{ pack.name }}</strong>
+            <strong>{{ label(pack) }}</strong>
             <span class="muted">{{ pack.version }}</span>
             @if (pack.supersededBy; as successor) {
               <span class="badge">
@@ -170,7 +170,7 @@
 
       @if (selected(); as pack) {
         <article class="card pack">
-          <h2 class="card-title">{{ pack.name }}</h2>
+          <h2 class="card-title">{{ label(pack) }}</h2>
           <p class="muted meta">
             {{
               locale.t({

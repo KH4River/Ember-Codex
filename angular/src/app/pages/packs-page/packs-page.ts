@@ -9,6 +9,7 @@ import type { ImportCount } from '@/packs/importPack';
 import { PacksService } from '@/packs/packs.service';
 import {
   countLine,
+  packLabel,
   packsNoticeText,
   suggestedKey,
   totalsText,
@@ -44,6 +45,7 @@ export class PacksPage {
   readonly lastImport = computed(() => this.state().lastImport);
   readonly importProgress = computed(() => this.state().importProgress);
   readonly suggestedKey = suggestedKey;
+  readonly label = (pack: PackSummary) => packLabel(pack, this.t);
   private readonly picked = signal<string | null>(null);
   readonly selected = computed<PackSummary | null>(() => {
     const packs = this.packs() ?? [];
