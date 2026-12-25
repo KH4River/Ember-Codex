@@ -123,8 +123,9 @@ export function setSubclass(index: number, ref: string | null): CreationEdit {
       if (at !== index) return entry;
       return { ...entry, subclass: ref };
     });
-    // A subclass can bring proficiencies and its own spell progression.
-    return syncAll({ ...character, classes }, context);
+    // A subclass can bring proficiencies, its own spell progression and hit
+    // points for each level.
+    return recalculateHp(syncAll({ ...character, classes }, context), context);
   };
 }
 

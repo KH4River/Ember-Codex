@@ -20,6 +20,7 @@ import {
   setGrants,
   setPortrait,
   setOriginFeats,
+  setSubclass,
   type CreationEdit,
 } from './creationChanges';
 
@@ -491,6 +492,27 @@ describe('hit points', () => {
   it('follow a new character’s class level', () => {
     const next = run(of(fighter), context([fighter]), setClassLevel(0, 5));
     expect(next.hp.max).toBeGreaterThan(10);
+  });
+
+  it('take in what a subclass gives for each level when it is chosen', () => {
+    const resilience = { ...feature('test/resilience', [], 3), hpPerLevel: 1 };
+    const sorcerer: ClassChoice = {
+      ...fighter,
+      subclasses: [
+        {
+          ref: 'test/draconic',
+          name: 'Draconic',
+          unlockLevel: 3,
+          features: [resilience],
+          skills: [],
+          tools: [],
+        },
+      ] as unknown as ClassChoice['subclasses'],
+    };
+    const start = run(of(sorcerer), context([sorcerer]), setClassLevel(0, 3));
+    const next = run(start, context([sorcerer]), setSubclass(0, 'test/draconic'));
+    expect(next.hp.max).toBe(start.hp.max + 3);
+    expect(next.hp.current).toBe(next.hp.max);
   });
 
   it('are left alone on a stored character', () => {
