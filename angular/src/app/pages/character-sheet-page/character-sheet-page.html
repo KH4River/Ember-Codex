@@ -1063,6 +1063,14 @@
                           } @else if (actionUses(action); as uses) {
                             <span class="badge">{{ uses }}</span>
                           }
+                        } @else if (action.note !== null) {
+                          <button
+                            type="button"
+                            class="condition-name"
+                            (click)="showActionInfo(action)"
+                          >
+                            <strong>{{ display(action.name) }}</strong>
+                          </button>
                         } @else {
                           <strong>{{ display(action.name) }}</strong>
                         }
