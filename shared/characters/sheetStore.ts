@@ -50,6 +50,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
   let unsaved: SheetData | null = null;
   let newest: SheetData | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let writing: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
 
   function set(change: Partial<SheetState>): void {
@@ -76,7 +77,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     unsaved = sheet;
     newest = sheet;
     clearTimeout(timer);
-    timer = setTimeout(() => void write(), SAVE_DELAY_MS);
+    timer = setTimeout(() => void flush(), SAVE_DELAY_MS);
   }
 
   function update(change: (sheet: SheetData) => SheetData): void {
@@ -114,7 +115,21 @@ export function createSheetStore(api: SheetApi, uuid: string) {
 
   function flush(): Promise<void> {
     clearTimeout(timer);
-    return write();
+    const written = write();
+    writing = Promise.all([writing, written]);
+    return written;
+  }
+
+  /** The last write on the way out: what to tell the player when the changes
+   *  are still unsaved, since no view of the sheet is left to say it. */
+  async function close(t: Translate): Promise<string | null> {
+    flush();
+    // Also the one the timer started, which may still be under way.
+    await writing;
+    const { failure, sheet } = state;
+    if (unsaved === null || failure === null) return null;
+    const values = { name: sheet?.character.name ?? '', reason: failureText(failure, uuid, t) };
+    return t({ key: 'sheet.saveLost', values });
   }
 
   return {
@@ -124,6 +139,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     state: () => state,
     spend: (spent: Spent) => set({ spent }),
     flush,
+    close,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {

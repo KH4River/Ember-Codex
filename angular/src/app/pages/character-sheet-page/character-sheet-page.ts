@@ -32,6 +32,7 @@ import {
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   signed,
   deriveSheet,
@@ -266,6 +267,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly portraits = inject(PortraitFilesService);
   protected readonly locale = inject(LocaleService);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly homebrew = inject(HomebrewService);
   /** The catalogue bound to this component; the label helpers take a
    *  `Translate` so the same rule serves the view and the log builders. */
@@ -1550,7 +1552,15 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   saveNow(): void {
     // Stopping the tumble may write a death save, so it goes before the flush.
     this.stopRoll();
-    void this.store().flush();
+    void this.store()
+      .close(this.t)
+      .then((lost) => this.reportLost(lost));
+  }
+
+  /** The snack bar outlives the page, which may be gone by now. */
+  private reportLost(lost: string | null): void {
+    if (lost === null) return;
+    this.snackBar.open(lost, this.locale.t({ key: 'sheet.close' }));
   }
 
   ngOnDestroy(): void {

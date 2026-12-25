@@ -300,6 +300,7 @@ export const ES = {
   'sheet.dcOnly': 'CD {dc}',
   'sheet.noCharacter': 'no hay ningún personaje guardado con el uuid "{uuid}"',
   'error.saveSheet': 'no se pudo guardar la hoja',
+  'sheet.saveLost': 'No se guardaron los últimos cambios de {name}: {reason}',
   'mobile.hub': 'Inicio',
   'mobile.play': 'Jugar',
   'mobile.playHint': 'Tus personajes',

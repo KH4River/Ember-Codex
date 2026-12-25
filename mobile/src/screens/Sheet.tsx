@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  Alert,
   AppState,
   Pressable,
   ScrollView,
@@ -89,6 +90,11 @@ function useSheet(uuid: string) {
     rollFlow(store, { t: translate, render, now: Date.now, random: Math.random }, held.hold)
   );
 
+  const [leave] = useState(() => async () => {
+    const lost = await store.close(translate);
+    if (lost !== null) Alert.alert(lost);
+  });
+
   useEffect(() => {
     store.load();
     const listener = AppState.addEventListener('change', (next) => {
@@ -100,9 +106,9 @@ function useSheet(uuid: string) {
     return () => {
       listener.remove();
       held.release();
-      store.flush();
+      leave();
     };
-  }, [store, held]);
+  }, [store, held, leave]);
 
   return { store, flow, release: held.release, ...state };
 }

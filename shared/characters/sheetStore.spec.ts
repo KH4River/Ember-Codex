@@ -254,3 +254,35 @@ describe('failureText', () => {
     );
   });
 });
+
+describe('leaving a sheet', () => {
+  const t = (message: MessageRef) => translate(EN, message);
+
+  it('says nothing when the last write lands', async () => {
+    const { api, store } = await opened();
+    store.update(hurt);
+
+    expect(await store.close(t)).toBeNull();
+    expect(api.saves).toHaveLength(1);
+  });
+
+  it('says whose changes were lost when the last write fails', async () => {
+    const { api, store } = await opened();
+    store.update(hurt);
+    api.failNext = true;
+    const { name } = store.state().sheet!.character;
+
+    expect(await store.close(t)).toBe(`The last changes to ${name} were not saved: disk full`);
+  });
+
+  it('waits for a write already under way', async () => {
+    vi.useFakeTimers();
+    const { api, store } = await opened();
+    store.update(hurt);
+    api.failNext = true;
+    vi.advanceTimersByTime(400);
+
+    expect(await store.close(t)).toContain('disk full');
+    vi.useRealTimers();
+  });
+});

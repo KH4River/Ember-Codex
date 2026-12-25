@@ -1,3 +1,4 @@
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
@@ -3134,6 +3135,21 @@ describe('CharacterSheetPage', () => {
     fixture.destroy();
 
     expect(characters.saveCombatState).toHaveBeenCalledTimes(2);
+  });
+
+  it('says so when the changes are lost on leaving', async () => {
+    const snackBar = TestBed.inject(MatSnackBar);
+    const opened = vi.spyOn(snackBar, 'open');
+    characters.saveCombatState.mockRejectedValueOnce(new Error('disk full'));
+    open();
+    await seed(sheetWith());
+    component.damageAmount.set(3);
+    component.takeDamage();
+
+    fixture.destroy();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(opened.mock.lastCall?.[0]).toContain('disk full');
   });
 
   it('clears the save message once a later save succeeds', async () => {

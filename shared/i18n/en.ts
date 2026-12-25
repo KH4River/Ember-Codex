@@ -300,6 +300,7 @@ export const EN = {
   'sheet.dcOnly': 'DC {dc}',
   'sheet.noCharacter': 'no character with uuid "{uuid}" is stored',
   'error.saveSheet': 'the sheet could not be saved',
+  'sheet.saveLost': 'The last changes to {name} were not saved: {reason}',
   'mobile.hub': 'Hub',
   'mobile.play': 'Play',
   'mobile.playHint': 'Your characters',
