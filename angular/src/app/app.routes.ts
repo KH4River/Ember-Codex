@@ -2,7 +2,6 @@ import { Routes } from '@angular/router';
 
 import { Homepage } from './pages/homepage/homepage';
 import { CharacterListPage } from './pages/character-list-page/character-list-page';
-import { CharacterCreationPage } from './pages/character-creation-page/character-creation-page';
 import { CharacterSheetPage } from './pages/character-sheet-page/character-sheet-page';
 
 // The screens opened now and then load when asked for.
@@ -29,11 +28,11 @@ export const routes: Routes = [
   },
   {
     path: 'character/new',
-    component: CharacterCreationPage,
+    loadComponent: () => import('./pages/character-creation-page/character-creation-page').then((page) => page.CharacterCreationPage),
   },
   {
     path: 'character/:uuid',
-    component: CharacterCreationPage,
+    loadComponent: () => import('./pages/character-creation-page/character-creation-page').then((page) => page.CharacterCreationPage),
   },
   {
     path: 'characters/:uuid/sheet',
