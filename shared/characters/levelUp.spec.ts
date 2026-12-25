@@ -451,6 +451,7 @@ describe('what a level adds', () => {
     expect(added).toEqual({
       preparedSpells: ['test/booked', 'test/new'],
       cantrips: ['test/spark'],
+      replacedCantrips: [],
       replacedSpells: [],
     });
   });
@@ -713,6 +714,7 @@ describe('level-up prepared pool', () => {
     expect(levelUpSpells(target, bard.ref, picked)).toEqual({
       cantrips: [],
       preparedSpells: ['test/spirit-guardians'],
+      replacedCantrips: [],
       replacedSpells: ['test/healing-word'],
     });
   });

@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
+import { emptyContent } from '@/characters/creationSources';
 import { emptyCharacter } from '@/characters/emptyCharacter';
 import { CharactersService } from '@/characters/characters.service';
-import type { Character, ClassChoice, ClassOptions, CreationContent } from '@/models/Character';
+import type { Character, ClassChoice, ClassOptions } from '@/models/Character';
 
 import { CharacterLevelUpPage } from './character-level-up-page';
 
@@ -63,7 +64,7 @@ describe('CharacterLevelUpPage', () => {
     listClasses: vi.fn(async () => [installed]),
     listClassOptions: vi.fn(async () => pool),
     getSpeciesDetail: vi.fn(async () => null),
-    listCreationContent: vi.fn(async () => ({ items: [], feats: [] }) as unknown as CreationContent),
+    listCreationContent: vi.fn(async () => emptyContent()),
     save: vi.fn(async (character: Character) => character.uuid),
   };
 
@@ -260,6 +261,9 @@ describe('CharacterLevelUpPage', () => {
       ref: 'test/champion',
       name: 'Champion',
       unlockLevel: 2,
+      skills: [],
+      tools: [],
+      grantedSpells: [],
       features: [],
     } as unknown as ClassChoice['subclasses'][number];
     await open(

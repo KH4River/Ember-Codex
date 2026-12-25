@@ -25,6 +25,7 @@ import {
 } from '../../../shared/characters/levelUpView';
 import { matchesName } from '../../../shared/characters/listRows';
 import type { Locale } from '../../../shared/i18n/messages';
+import { FeatureChoices } from '../creation/FeatureChoices';
 import { GrantsPicker } from '../creation/GrantsPicker';
 import { SpellPicker } from '../creation/SpellPicker';
 import { database } from '../data/opSqlite';
@@ -95,7 +96,7 @@ export function LevelUp({
   );
 }
 
-function databaseApi(locale: Locale): LevelUpApi {
+export function databaseApi(locale: Locale): LevelUpApi {
   return {
     load: (uuid) => database.api.loadCharacter(uuid),
     listClasses: () => database.api.listClasses(),
@@ -249,6 +250,9 @@ function Section({
   if (section.id === 'grants' && view.openChoices > 0) {
     note = t('mobile.toMake', { count: view.openChoices });
   }
+  if (section.id === 'choices' && view.openPicks > 0) {
+    note = t('mobile.toMake', { count: view.openPicks });
+  }
   let count;
   if (section.id === 'features') {
     count = view.featureNames.length;
@@ -259,6 +263,7 @@ function Section({
       {section.id === 'subclass' && <Subclass {...props} />}
       {section.id === 'features' && <Features view={view} />}
       {section.id === 'grants' && <Grants {...props} />}
+      {section.id === 'choices' && <Choices {...props} />}
       {section.id === 'spells' && <Spells {...props} />}
     </Dropdown>
   );
@@ -361,7 +366,24 @@ function Grants({ store, state, view }: EditingProps) {
   );
 }
 
-function Spells({ store, state, view }: EditingProps) {
+function Choices({ store, view }: EditingProps) {
+  const { palette, t } = useAppearance();
+  return (
+    <View style={styles.body}>
+      <Text style={{ color: palette.muted }}>{t('levelUp.choicesHint')}</Text>
+      {view.choiceSections.map((inputs, index) => (
+        <FeatureChoices key={index} inputs={inputs} change={store.setFeatureChoices} />
+      ))}
+      {view.openPicksText !== null && (
+        <Text accessibilityRole="alert" style={{ color: palette.error }}>
+          {view.openPicksText}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function Spells({ store, view }: EditingProps) {
   const { palette, t } = useAppearance();
   return (
     <View style={styles.body}>
@@ -369,10 +391,10 @@ function Spells({ store, state, view }: EditingProps) {
         classChoice={view.plan.classChoice}
         level={view.plan.toLevel}
         options={view.plan.options}
-        spells={state.choices.spells.spells}
-        cantrips={state.choices.spells.cantrips}
+        spells={view.spells.spells}
+        cantrips={view.spells.cantrips}
         subclass={view.chosenSubclass ?? undefined}
-        bookSpells={view.plan.prepared.book}
+        bookSpells={view.bookSpells}
         kept={view.keptSpells}
         change={store.setSpells}
       />
