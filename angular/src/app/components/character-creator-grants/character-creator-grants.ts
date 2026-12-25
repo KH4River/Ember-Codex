@@ -46,8 +46,12 @@ export class CharacterCreatorGrants {
   subclass = input<SubclassChoice | null | undefined>(null);
   level = input.required<number>();
   options = input<ClassOptions>({ feats: [], spells: [], weapons: [] });
-  picks = input.required<CharacterGrantPick[]>();
-  asiBonuses = input.required<CharacterAsiBonus[]>();
+  picks = input.required<readonly CharacterGrantPick[]>();
+  asiBonuses = input.required<readonly CharacterAsiBonus[]>();
+  /** Off where the section around the picks already has its own heading. */
+  heading = input(true);
+  /** The slots, by key, whose pick cannot change here. */
+  locked = input<readonly string[]>([]);
   grantsChanged = output<GrantSelection>();
 
   readonly abilityCodes = ABILITY_CODES;
@@ -64,6 +68,7 @@ export class CharacterCreatorGrants {
     options: this.options(),
     picks: this.picks(),
     asiBonuses: this.asiBonuses(),
+    locked: this.locked(),
   }));
 
   readonly slots = computed(() => grantSlotsFor(this.classChoice(), this.level()));

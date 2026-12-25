@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { RollFlow } from '../../../shared/characters/rollFlow';
-import { canChangePrepared } from '../../../shared/characters/preparedChange';
+import { restChangeMoments, type RestMoment } from '../../../shared/characters/choiceChange';
 import { canAct } from '../../../shared/characters/sheetHp';
 import { hitDicePool, type HitDiceSpend } from '../../../shared/characters/sheetHitDice';
 import { usesText } from '../../../shared/characters/sheetResources';
@@ -13,7 +13,6 @@ import {
 } from '../../../shared/characters/sheetRest';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import { actionText } from '../../../shared/characters/sheetViews';
-import type { MessageKey } from '../../../shared/i18n/en';
 import type { RestTrigger, SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
@@ -34,22 +33,22 @@ export function RestSheet({
   store: SheetStore;
   flow: RollFlow;
   close: () => void;
-  done: (message: MessageKey) => void;
+  done: (rest: RestMoment) => void;
 }) {
   const { palette, t } = useAppearance();
   const [dice, setDice] = useState<HitDiceSpend>({});
   const short = rest === 'short';
-  let trigger: RestTrigger = 'long_rest';
+  let trigger: RestMoment = 'long_rest';
   if (short) trigger = 'short_rest';
 
   function confirm() {
     close();
     if (short) {
       flow.shortRest(dice);
-      done('sheet.rest.shortDone');
+      done('short_rest');
     } else {
       flow.longRest();
-      done('sheet.rest.longDone');
+      done('long_rest');
     }
   }
 
@@ -75,8 +74,8 @@ export function RestSheet({
         ))}
       {!canAct(sheet) && <Text style={{ color: palette.muted }}>{t('sheet.rest.needHitPoint')}</Text>}
       {!short && <Text style={{ color: palette.muted }}>{t('mobile.longRestHint')}</Text>}
-      {!short && canChangePrepared(sheet) && (
-        <Text style={{ color: palette.muted }}>{t('prepared.afterRest')}</Text>
+      {restChangeMoments(sheet).includes(trigger) && (
+        <Text style={{ color: palette.muted }}>{t('restChange.afterRest')}</Text>
       )}
       <Features trigger={trigger} sheet={sheet} store={store} />
       <View style={styles.row}>

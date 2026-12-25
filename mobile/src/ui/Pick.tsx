@@ -61,6 +61,7 @@ export function PickField({
   options,
   choose,
   searchable = false,
+  disabled = false,
 }: {
   label: string;
   value: string;
@@ -68,6 +69,7 @@ export function PickField({
   choose: (value: string) => void;
   /** For lists long enough to need a search above them. */
   searchable?: boolean;
+  disabled?: boolean;
 }) {
   const { palette } = useAppearance();
   const [open, setOpen] = useState(false);
@@ -83,7 +85,9 @@ export function PickField({
     <>
       <Pressable
         accessibilityRole="button"
-        style={[styles.field, { borderColor: palette.line }]}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        style={[styles.field, { borderColor: palette.line }, disabled && styles.disabled]}
         onPress={() => setOpen(true)}
       >
         <View style={styles.words}>

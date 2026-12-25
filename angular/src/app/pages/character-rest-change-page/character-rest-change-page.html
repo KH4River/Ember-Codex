@@ -1,0 +1,128 @@
+<div class="page rest-change">
+  <header class="page-header rest-change-head">
+    <div>
+      <h1 class="page-title">{{ locale.t({ key: 'restChange.title' }) }}</h1>
+      @if (state()?.context; as context) {
+        <p class="page-subtitle">{{ context.character.name }}</p>
+      }
+    </div>
+    <div class="actions">
+      <a matButton="outlined" [routerLink]="['/characters', uuid(), 'sheet']" [queryParams]="{ view: sheetView() }">
+        {{ locale.t({ key: 'sheet.cancel' }) }}
+      </a>
+      <button
+        matButton="filled"
+        type="button"
+        [disabled]="view()?.changed !== true || view()?.complete !== true || state()?.busy === true"
+        (click)="save()"
+      >
+        {{ locale.t({ key: 'restChange.save' }) }}
+      </button>
+      <app-menu />
+    </div>
+  </header>
+
+  @if (problem(); as text) {
+    <ul class="problems" role="alert">
+      <li>{{ text }}</li>
+    </ul>
+  }
+
+  @if (view(); as shown) {
+    @if (shown.moments.length === 0) {
+      <p class="hint">{{ locale.t({ key: 'restChange.none' }) }}</p>
+    }
+    @if (shown.moments.length > 1) {
+      <mat-form-field class="narrow-field" subscriptSizing="dynamic">
+        <mat-label>{{ locale.t({ key: 'restChange.moment' }) }}</mat-label>
+        <mat-select
+          [value]="state()!.moment"
+          (selectionChange)="store().chooseMoment($event.value)"
+        >
+          @for (moment of shown.moments; track moment) {
+            <mat-option [value]="moment">{{ locale.t({ key: restLabels[moment] }) }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    @if (!shown.complete) {
+      <p class="warning" role="status">{{ locale.t({ key: 'restChange.incomplete' }) }}</p>
+    }
+
+    @for (mastery of shown.masteries; track mastery.inputs.classChoice.ref) {
+      <section class="group">
+        <h2 class="card-title">{{ locale.t({ key: 'restChange.mastery' }) }}</h2>
+        <p class="hint">{{ mastery.hint }}</p>
+        <app-character-creator-grants
+          [heading]="false"
+          [classChoice]="mastery.inputs.classChoice"
+          [level]="mastery.inputs.level"
+          [options]="mastery.inputs.options"
+          [picks]="mastery.inputs.picks"
+          [asiBonuses]="mastery.inputs.asiBonuses"
+          [locked]="mastery.inputs.locked ?? []"
+          (grantsChanged)="store().setGrants($event)"
+        />
+      </section>
+    }
+
+    @for (swap of shown.swaps; track swap.feature) {
+      <section class="card">
+        <h2 class="card-title">{{ swap.name }}</h2>
+        <mat-form-field class="narrow-field" subscriptSizing="dynamic">
+          <mat-label>{{ locale.t({ key: 'restChange.cantrip' }) }}</mat-label>
+          <mat-select
+            [value]="swap.spell"
+            (selectionChange)="store().chooseCantrip(swap.feature, $event.value)"
+          >
+            <app-list-search #cantripSearch />
+            @for (spell of swap.options; track spell.ref) {
+              <mat-option [value]="spell.ref" [hidden]="!cantripSearch.matches(spell.name)">
+                {{ spell.name }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </section>
+    }
+
+    @for (pick of shown.choices; track $index) {
+      <section class="card">
+        <app-character-creator-feature-choices
+          [inputs]="pick"
+          (choicesChanged)="store().setFeatureChoices($event)"
+        />
+      </section>
+    }
+
+    @if (shown.casters.length > 1) {
+      <mat-form-field class="narrow-field" subscriptSizing="dynamic">
+        <mat-label>{{ locale.t({ key: 'levelUp.class' }) }}</mat-label>
+        <mat-select
+          [value]="shown.caster?.classChoice?.ref"
+          (selectionChange)="store().chooseClass($event.value)"
+        >
+          @for (entry of shown.casters; track entry.ref) {
+            <mat-option [value]="entry.ref">{{ entry.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    @if (shown.caster; as caster) {
+      @for (hint of caster.hints; track hint) {
+        <p class="hint">{{ hint }}</p>
+      }
+      <app-character-creator-spells
+        [classChoice]="caster.classChoice"
+        [level]="caster.level"
+        [options]="caster.options"
+        [spells]="state()!.draft!.spells"
+        [cantrips]="state()!.draft!.cantrips"
+        [subclass]="caster.subclass"
+        [bookSpells]="caster.book"
+        [kept]="caster.kept"
+        (spellsChanged)="store().setSpells($event)"
+      />
+    }
+  }
+</div>

@@ -32,6 +32,9 @@
           <p class="hint">
             {{ locale.t({ key: 'sheet.rest.poolHint', values: { max: hitDiceLeft() } }) }}
           </p>
+          @if (restChangeMoments().includes('short_rest')) {
+            <p class="hint">{{ locale.t({ key: 'restChange.afterRest' }) }}</p>
+          }
           @if (restActions('short_rest').length > 0) {
             <p class="hint">{{ locale.t({ key: 'sheet.rest.features' }) }}</p>
             <div class="actions">
@@ -58,8 +61,8 @@
         } @else {
           <h2 class="card-title">{{ locale.t({ key: 'sheet.longRest' }) }}</h2>
           <p class="hint">{{ locale.t({ key: 'sheet.rest.longHint' }) }}</p>
-          @if (canChangePrepared()) {
-            <p class="hint">{{ locale.t({ key: 'prepared.afterRest' }) }}</p>
+          @if (restChangeMoments().includes('long_rest')) {
+            <p class="hint">{{ locale.t({ key: 'restChange.afterRest' }) }}</p>
           }
           @if (restActions('long_rest').length > 0) {
             <p class="hint">{{ locale.t({ key: 'sheet.rest.features' }) }}</p>
@@ -612,9 +615,9 @@
         @if ((sheet()?.spells?.length ?? 0) > 0) {
           <span class="badge">{{ sheet()?.spells?.length }}</span>
         }
-        @if (canChangePrepared()) {
-          <a matButton="outlined" class="prepared-link" [routerLink]="['/characters', uuid(), 'prepared']">
-            {{ locale.t({ key: 'prepared.title' }) }}
+        @if (restChangeMoments().length > 0) {
+          <a matButton="outlined" class="rest-change-link" [routerLink]="['/characters', uuid(), 'rest-change']">
+            {{ locale.t({ key: 'restChange.title' }) }}
           </a>
         }
       </div>
@@ -1024,7 +1027,14 @@
     </ul>
   }
   @if (notice(); as message) {
-    <p class="notice" role="status">{{ message }}</p>
+    <p class="notice" [class.offers]="finishedRest() !== null" role="status">
+      {{ message }}
+      @if (finishedRest(); as rest) {
+        <a class="offer" [routerLink]="['/characters', uuid(), 'rest-change']" [queryParams]="{ rest }">
+          {{ locale.t({ key: 'restChange.title' }) }}
+        </a>
+      }
+    </p>
   }
 
   @if (sheet(); as data) {
@@ -1345,7 +1355,7 @@
                             </button>
                           }
                         </td>
-                        <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.notes' })">
+                        <td class="range-cell notes-cell" [attr.data-label]="locale.t({ key: 'sheet.column.notes' })">
                           {{ spellNotes(row.spell) }}
                         </td>
                       </tr>
@@ -1477,6 +1487,11 @@
             @if (featureCount() > 0) {
               <span class="badge">{{ featureCount() }}</span>
             }
+            @if (restChangeMoments().length > 0 && !canCast()) {
+              <a matButton="outlined" class="rest-change-link" [routerLink]="['/characters', uuid(), 'rest-change']">
+                {{ locale.t({ key: 'restChange.title' }) }}
+              </a>
+            }
           </div>
           @if (featureCount() === 0) {
             <p class="empty">{{ locale.t({ key: 'sheet.noFeature' }) }}</p>
@@ -1485,7 +1500,9 @@
               <section class="feature-group" [attr.data-kind]="group.kind">
                 <header class="group-head">
                   <h3 class="group-title">
-                    <span class="group-kind">{{ group.kindLabel }}</span>
+                    @if (group.kindLabel !== undefined) {
+                      <span class="group-kind">{{ group.kindLabel }}</span>
+                    }
                     {{ group.label }}
                   </h3>
                   <span class="badge">{{ group.rows.length }}</span>

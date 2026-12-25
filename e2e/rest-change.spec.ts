@@ -8,9 +8,9 @@ import type { RunningApp } from './app';
 import { buildCharacterOf } from './characters';
 import type { Character } from '../shared/models/Character';
 
-/** 2024 Spell Preparation by Class: a Cleric, Druid or Wizard changes any of
- *  its prepared spells after a Long Rest, a Paladin or Ranger one, and a Bard,
- *  Sorcerer or Warlock one on gaining a level. */
+/** 2024 rules: after a Long Rest a Cleric, Druid or Wizard changes any of its
+ *  prepared spells, a Paladin or Ranger one, and a Bard, Sorcerer or Warlock
+ *  none. Weapon Mastery and the High Elf cantrip change after one too. */
 
 let running: RunningApp;
 let page: Page;
@@ -27,6 +27,13 @@ test.beforeAll(async () => {
       speciesSlug: 'human',
     });
   }
+  casters['fighter'] = await buildCharacterOf({
+    uuid: randomUUID(),
+    name: 'E2E fighter',
+    classSlug: 'fighter',
+    speciesSlug: 'elf',
+    variantSlug: 'elven-lineage-high-elf',
+  });
   await saveCharacters(page, Object.values(casters));
 });
 
@@ -34,15 +41,17 @@ test.afterAll(async () => {
   await closeApp(running);
 });
 
+/** The prepared list, which the page draws after the cantrips. */
+const PREPARED = 'app-character-creator-spells .spell-level-title ~ .checklist';
 const checked = (): Locator =>
-  page.locator('app-character-creator-spells input[type=checkbox]:checked:not(:disabled)');
+  page.locator(`${PREPARED} input[type=checkbox]:checked:not(:disabled)`);
 const free = (): Locator =>
-  page.locator('app-character-creator-spells input[type=checkbox]:not(:checked):not(:disabled)');
+  page.locator(`${PREPARED} input[type=checkbox]:not(:checked):not(:disabled)`);
 
 async function openChange(classSlug: string): Promise<void> {
   await openSheet(page, casters[classSlug]!, 'spells');
-  await page.getByRole('link', { name: 'Change prepared spells' }).click();
-  await expect(page.getByRole('heading', { name: 'Change prepared spells' })).toBeVisible();
+  await page.getByRole('link', { name: 'Changes after a rest' }).click();
+  await expect(page.getByRole('heading', { name: 'Changes after a rest' })).toBeVisible();
   await expect(checked().first()).toBeVisible();
 }
 
@@ -73,7 +82,7 @@ async function checkAnother(given: string[]): Promise<string> {
 
 test('a Cleric changes more than one prepared spell', async () => {
   await openChange('cleric');
-  const save = page.getByRole('button', { name: 'Save spells' });
+  const save = page.getByRole('button', { name: 'Save changes' });
   await expect(save).toBeDisabled();
   const first = await uncheckFirst();
   const second = await uncheckFirst();
@@ -101,9 +110,9 @@ test('a Paladin changes one, and can take it back', async () => {
 test('a Wizard prepares from the spellbook and keeps the book', async () => {
   await openChange('wizard');
   const given = await uncheckFirst();
-  await page.screenshot({ path: 'test-results/prepared-wizard.png' });
+  await page.screenshot({ path: 'test-results/rest-change-wizard.png' });
   await checkAnother([given]);
-  await page.getByRole('button', { name: 'Save spells' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL(/\/sheet\?view=spells/);
 
   await openChange('wizard');
@@ -117,10 +126,10 @@ test('a sheet change made just before is still there after the spells are saved'
   await page.getByLabel('Experience points to add or remove').fill('120');
   await page.getByRole('button', { name: 'Add XP' }).click();
   await page.getByRole('button', { name: /^Spells/ }).first().click();
-  await page.getByRole('link', { name: 'Change prepared spells' }).click();
+  await page.getByRole('link', { name: 'Changes after a rest' }).click();
   await expect(checked().first()).toBeVisible();
   await uncheckFirst();
-  await page.getByRole('button', { name: 'Save spells' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page).toHaveURL(/\/sheet\?view=spells/);
   await openSheet(page, casters['cleric']!, 'features');
   await expect(page.getByText('180 XP to level 2.')).toBeVisible();
@@ -128,12 +137,39 @@ test('a sheet change made just before is still there after the spells are saved'
 
 test('a Bard changes a spell only on gaining a level', async () => {
   await openSheet(page, casters['bard']!, 'spells');
-  await expect(page.getByRole('link', { name: 'Change prepared spells' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Changes after a rest' })).toHaveCount(0);
 });
 
-test('the Long Rest says prepared spells can change', async () => {
-  await openSheet(page, casters['cleric']!, 'spells');
-  await page.screenshot({ path: 'test-results/prepared-link.png' });
+test('a High Elf Fighter changes one mastery and the cantrip after the rest', async () => {
+  await openSheet(page, casters['fighter']!, 'features');
   await page.getByRole('button', { name: 'Long rest' }).click();
-  await expect(page.getByText('After this rest you can change your prepared spells.')).toBeVisible();
+  await expect(page.getByText('After this rest you can change some of your choices.')).toBeVisible();
+  await page.getByRole('button', { name: 'Take the long rest' }).click();
+  await page.screenshot({ path: 'test-results/rest-change-notice.png' });
+  await page.locator('.notice').getByRole('link', { name: 'Changes after a rest' }).click();
+
+  const masteries = page.locator('app-character-creator-grants select');
+  await expect(masteries).toHaveCount(3);
+  const options = await masteries.first().locator('option').evaluateAll((rows) =>
+    rows.map((row) => (row as HTMLOptionElement).value),
+  );
+  const held = await masteries.evaluateAll((rows) =>
+    rows.map((row) => (row as HTMLSelectElement).value),
+  );
+  expect(held).not.toContain('');
+  const next = options.find((ref) => ref !== '' && !held.includes(ref))!;
+  await masteries.first().selectOption(next);
+  await expect(masteries.nth(1)).toBeDisabled();
+  await expect(masteries.first()).toBeEnabled();
+  await expect(masteries.nth(1)).toHaveValue(held[1]!);
+
+  await page.getByRole('combobox', { name: 'Cantrip' }).click();
+  await page.getByRole('option', { name: 'Fire Bolt' }).click();
+  await expect(page.getByRole('option', { name: 'Fire Bolt' })).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/rest-change-fighter.png' });
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL(/\/sheet/);
+  await openSheet(page, casters['fighter']!, 'spells');
+  await expect(page.getByText('Fire Bolt', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Prestidigitation', { exact: true })).toHaveCount(0);
 });

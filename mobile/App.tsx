@@ -24,7 +24,7 @@ import { Credits } from './src/screens/Credits';
 import { Hub } from './src/screens/Hub';
 import { Items } from './src/screens/Items';
 import { LevelUp } from './src/screens/LevelUp';
-import { Prepared } from './src/screens/Prepared';
+import { RestChange } from './src/screens/RestChange';
 import { Library } from './src/screens/Library';
 import { Settings, type SettingsChange } from './src/screens/Settings';
 import { Sheet } from './src/screens/Sheet';
@@ -241,11 +241,12 @@ function Screens({
       />
     );
   }
-  if (current.name === 'prepared') {
+  if (current.name === 'restChange') {
     return (
-      <Prepared
+      <RestChange
         key={current.uuid}
         uuid={current.uuid}
+        rest={current.rest}
         go={go}
         leave={() => setVisited(back)}
       />

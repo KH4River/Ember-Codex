@@ -1,10 +1,12 @@
 <section class="grants-card">
-  <div class="section-head">
-    <h3>{{ locale.t({ key: 'creation.grants.title' }) }}</h3>
-    <p class="hint">
-      {{ locale.t({ key: 'creation.grants.hint' }) }}
-    </p>
-  </div>
+  @if (heading()) {
+    <div class="section-head">
+      <h3>{{ locale.t({ key: 'creation.grants.title' }) }}</h3>
+      <p class="hint">
+        {{ locale.t({ key: 'creation.grants.hint' }) }}
+      </p>
+    </div>
+  }
 
   @if (slots().length === 0) {
     <p class="empty">
@@ -48,13 +50,14 @@
                   <span>{{ locale.t({ key: 'creation.grants.weapon' }) }}</span>
                   <select
                     [value]="row.pick?.item ?? ''"
+                    [disabled]="row.locked"
                     (change)="chooseWeapon(row.slot, $any($event.target).value)"
                   >
                     <option value="">
                       {{ locale.t({ key: 'creation.grants.chooseWeapon' }) }}
                     </option>
                     @for (weapon of options().weapons; track weapon.ref) {
-                      <option [value]="weapon.ref">{{ weapon.name }}</option>
+                      <option [value]="weapon.ref" [selected]="row.pick?.item === weapon.ref">{{ weapon.name }}</option>
                     }
                   </select>
                 </label>
@@ -71,11 +74,11 @@
                   <option value="">
                     {{ locale.t({ key: 'creation.grants.chooseAsi' }) }}
                   </option>
-                  <option [value]="asiOption">
+                  <option [value]="asiOption" [selected]="row.asiChoice === asiOption">
                     {{ locale.t({ key: 'creation.grants.asi' }) }}
                   </option>
                   @for (feat of row.feats; track feat.ref) {
-                    <option [value]="feat.ref">{{ feat.name }}</option>
+                    <option [value]="feat.ref" [selected]="row.asiChoice === feat.ref">{{ feat.name }}</option>
                   }
                 </select>
               </label>
@@ -107,7 +110,7 @@
                         (change)="setAsiAbility(row.slot, 0, $any($event.target).value)"
                       >
                         @for (ability of abilityCodes; track ability) {
-                          <option [value]="ability">{{ abilityShort(ability) }}</option>
+                          <option [value]="ability" [selected]="row.bonuses[0].ability === ability">{{ abilityShort(ability) }}</option>
                         }
                       </select>
                     </label>
@@ -125,6 +128,7 @@
                           @for (ability of abilityCodes; track ability) {
                             <option
                               [value]="ability"
+                              [selected]="bonus.ability === ability"
                               [disabled]="otherBonusHas(row, index, ability)"
                             >
                               {{ abilityShort(ability) }}
@@ -160,7 +164,7 @@
                       {{ locale.t({ key: 'creation.grants.chooseFeat' }) }}
                     </option>
                     @for (feat of row.feats; track feat.ref) {
-                      <option [value]="feat.ref">{{ feat.name }}</option>
+                      <option [value]="feat.ref" [selected]="row.pick?.feat === feat.ref">{{ feat.name }}</option>
                     }
                   </select>
                 </label>

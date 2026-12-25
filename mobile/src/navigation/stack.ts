@@ -1,3 +1,5 @@
+import type { RestMoment } from '../../../shared/characters/choiceChange';
+
 export type Place =
   | {
       name:
@@ -10,7 +12,8 @@ export type Place =
         | 'backup'
         | 'create';
     }
-  | { name: 'sheet' | 'levelUp' | 'prepared' | 'edit'; uuid: string };
+  | { name: 'sheet' | 'levelUp' | 'edit'; uuid: string }
+  | { name: 'restChange'; uuid: string; rest?: RestMoment };
 
 export function open(visited: Place[], place: Place): Place[] {
   if (place.name === 'hub') {

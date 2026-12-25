@@ -164,7 +164,7 @@ import {
 } from '@/characters/sheetHitDice';
 import { adjustDeathSave, canAct, deathNote, deathSaves, setTempHp, withHealing } from '@/characters/sheetHp';
 import { vitals } from '@/characters/sheetVitals';
-import { canChangePrepared } from '@/characters/preparedChange';
+import { restChangeMoments, type RestMoment } from '@/characters/choiceChange';
 import {
   addCondition,
   endEffect,
@@ -547,11 +547,20 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     field.value = '';
   }
 
-  readonly canChangePrepared = computed(() => {
+  /** The rests after which something can change. */
+  readonly restChangeMoments = computed(() => {
     const sheet = this.sheet();
-    if (sheet === null) return false;
-    return canChangePrepared(sheet);
+    if (sheet === null) return [];
+    return restChangeMoments(sheet);
   });
+
+  /** The rest just finished, while its changes are still offered. */
+  readonly finishedRest = signal<RestMoment | null>(null);
+
+  private offerRestChange(moment: RestMoment): void {
+    if (this.restChangeMoments().includes(moment)) this.finishedRest.set(moment);
+    else this.finishedRest.set(null);
+  }
 
   readonly canLevelUp = computed(() => {
     const sheet = this.sheet();
@@ -1364,6 +1373,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.notice.set(
       this.locale.t({ key: 'sheet.rest.shortDone', values: { count } }),
     );
+    this.offerRestChange('short_rest');
   }
 
   confirmLongRest(): void {
@@ -1371,6 +1381,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.stopRoll();
     this.flow().longRest();
     this.notice.set(this.locale.t({ key: 'sheet.rest.longDone' }));
+    this.offerRestChange('long_rest');
   }
 
   /** The features a rest can run. */
