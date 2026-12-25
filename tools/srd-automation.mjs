@@ -333,6 +333,12 @@ export function applySrdAutomation(pack, locale = 'en') {
       }];
     }
 
+    // The API lists no spell for Otherworldly Presence, but the trait teaches
+    // Thaumaturgy to every Tiefling.
+    if (feature.key === 'tiefling-otherworldly-presence' && !(feature.grantedSpells ?? []).length) {
+      feature.grantedSpells = [{ spell: 'thaumaturgy', grantLevel: 1, replaceable: false }];
+    }
+
     const spellSlug = /-lineage-spell-(.+)$/.exec(feature.key ?? '');
     if (spellSlug && !(feature.grantedSpells ?? []).length) {
       feature.grantedSpells = [{ spell: spellSlug[1], grantLevel: null, replaceable: false }];

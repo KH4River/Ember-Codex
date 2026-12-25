@@ -509,7 +509,7 @@ function weaponNote(
       );
     }
   }
-  const mastery = masteryNote(input, item, weapon);
+  const mastery = masteryNote(input, item, weapon, ability);
   if (mastery !== null) notes.push(...mastery);
   return notes.length === 0 ? null : notes;
 }
@@ -520,13 +520,17 @@ function masteryNote(
   input: ActionInput,
   item: SheetItemContent,
   weapon: SheetWeaponContent,
+  ability: AbilityCode,
 ): DisplayText | null {
   if (weapon.masteryProperty === null) return null;
   const chosen = input.character.grantPicks.some(
     (pick) => pick.kind === 'weapon_mastery' && pick.item === item.ref,
   );
   if (!chosen) return null;
-  return message(MASTERY_LINES[weapon.masteryProperty]);
+  // Topple's save is 8 + the ability modifier used for the attack + proficiency.
+  const dc =
+    8 + modifierOf(input.character, ability, input.effects ?? []) + input.proficiencyBonus;
+  return message(MASTERY_LINES[weapon.masteryProperty], { dc });
 }
 
 /** Extra Attack does not stack across classes: the highest single-class value
@@ -621,6 +625,7 @@ function spellAction(input: ActionInput, content: SheetSpellContent): ActionDeta
   const ability =
     spell.attack?.ability ??
     caster?.spellcastingAbility ??
+    chosenLineageAbility(input.character, spell) ??
     highestCastingAbility(input);
   const modifier = ability === null ? 0 : modifierOf(input.character, ability, input.effects ?? []);
   const dc = 8 + modifier + input.proficiencyBonus;
@@ -957,6 +962,17 @@ function cantripScaling(spell: SheetSpellContent, level: number): SheetSpellScal
 
 function characterLevel(character: Character): number {
   return character.classes.reduce((sum, entry) => sum + entry.level, 0);
+}
+
+/** A spell a lineage, legacy or feat grants is cast with the ability the
+ *  player chose for that trait, whatever the character's classes use. */
+function chosenLineageAbility(character: Character, spell: SheetSpellContent): AbilityCode | null {
+  if (!spell.granted || spell.classRef !== null) return null;
+  for (const choice of character.featureChoices) {
+    if (choice.choiceKey !== 'casting-ability') continue;
+    if ('ability' in choice.payload) return choice.payload.ability;
+  }
+  return null;
 }
 
 function highestCastingAbility(input: ActionInput): AbilityCode | null {

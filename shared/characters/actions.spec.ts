@@ -336,6 +336,31 @@ describe('derived actions', () => {
     expect(pickedNote === null ? '' : render(pickedNote)).toContain('Sap');
   });
 
+  it('gives the Topple save DC from the attack ability and proficiency', () => {
+    const weaponRow = weapon({ masteryProperty: 'topple' });
+    const items = [item('pack/maul', 'Maul', { weapon: weaponRow })];
+    const picked = carrying(
+      character({
+        grantPicks: [
+          {
+            class: 'test/fighter',
+            level: 1,
+            kind: 'weapon_mastery',
+            pickNo: 1,
+            feat: null,
+            item: 'pack/maul',
+          },
+        ],
+      }),
+      'pack/maul',
+    );
+    const derived = deriveActions(input({ character: picked, items }));
+    const note = actionFor(derived, 'weapon:pack/maul').note;
+
+    // STR 16 (+3) with proficiency +2: 8 + 3 + 2.
+    expect(note === null ? '' : render(note)).toContain('DC 13');
+  });
+
   it('notes a thrown range beside the melee reach', () => {
     const thrown = weapon({
       properties: ['thrown'],
@@ -798,6 +823,39 @@ describe('derived actions', () => {
     expect(
       derived.filter((entry) => entry.group === 'magic').map((entry) => entry.costs.length),
     ).toEqual([0, 1, 0]);
+  });
+
+  it('casts a lineage spell with the ability the player chose for the lineage', () => {
+    const owner = character({
+      abilities: character().abilities.map((entry) => {
+        if (entry.ability === 'WIS') return { ...entry, base: 16 };
+        return entry;
+      }),
+      featureChoices: [
+        {
+          feature: 'test/elf-elven-lineage',
+          choiceKey: 'casting-ability',
+          pickNo: 1,
+          payload: { ability: 'WIS' },
+        },
+      ],
+    });
+    const derived = deriveActions(
+      input({
+        character: owner,
+        spells: [
+          spell({
+            ref: 'test/faerie-fire',
+            granted: true,
+            classRef: null,
+            save: { ability: 'DEX' },
+          }),
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/faerie-fire:granted');
+    expect(render(cast.steps[0].label)).toContain('DC 13');
   });
 
   it('casts a spell the character picked for a free-cast feature without a slot', () => {

@@ -667,20 +667,20 @@ export const EN = {
   'action.weapon.thrown': 'Thrown {normal} feet.',
   'action.weapon.thrownLong': 'Thrown {normal}/{long} feet.',
   'action.mastery.cleave.line':
-    'Cleave: On a hit, a second creature within 5 feet takes the damage roll’s damage.',
+    'Cleave: On a melee hit, attack a second creature within 5 feet of the first and in your reach; on a hit it takes the weapon’s damage without your ability modifier unless negative. Once per turn.',
   'action.mastery.graze.line':
-    'Graze: On a miss, deal damage equal to your ability modifier.',
+    'Graze: On a miss, deal damage equal to the ability modifier you used for the attack roll.',
   'action.mastery.nick.line':
-    'Nick: The extra Light attack is part of the Attack action, not a Bonus Action.',
-  'action.mastery.push.line': 'Push: On a hit, push the target up to 10 feet away.',
+    'Nick: The extra Light attack is part of the Attack action, not a Bonus Action. Once per turn.',
+  'action.mastery.push.line': 'Push: On a hit, push the target up to 10 feet straight away from you if it is Large or smaller.',
   'action.mastery.sap.line':
-    'Sap: On a hit, the target has Disadvantage on its next attack roll.',
+    'Sap: On a hit, the target has Disadvantage on its next attack roll before the start of your next turn.',
   'action.mastery.slow.line':
-    'Slow: On a hit, reduce the target’s Speed by 10 feet until your next turn.',
+    'Slow: On a hit that deals damage, reduce the target’s Speed by 10 feet until the start of your next turn. Several Slow hits do not stack.',
   'action.mastery.topple.line':
-    'Topple: On a hit, the target saves (CON) or falls Prone.',
+    'Topple: On a hit, the target makes a Constitution save against DC {dc} or falls Prone.',
   'action.mastery.vex.line':
-    'Vex: On a hit, your next attack against that target has Advantage.',
+    'Vex: On a hit that deals damage, your next attack roll against that target before the end of your next turn has Advantage.',
   'action.spell.attack': 'Spell attack',
   'action.spell.save': 'Target’s {ability} save against DC {dc}.',
   'action.spell.cast': 'Cast {name}.',

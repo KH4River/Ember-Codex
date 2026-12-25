@@ -93,6 +93,18 @@ describe('generated SRD pack', () => {
     await port.close();
   });
 
+  it('grants every Tiefling the Thaumaturgy cantrip in both editions', () => {
+    for (const json of [SRD_PACK_JSON, SRD_PACK_ES_JSON]) {
+      const pack = JSON.parse(json) as PackFile;
+      const tiefling = pack.species?.find((entry) => entry.key === 'tiefling');
+      const presence = tiefling?.features?.find(
+        (feature) => feature.key === 'tiefling-otherworldly-presence',
+      );
+
+      expect(presence?.grantedSpells?.map((grant) => grant.spell)).toEqual(['thaumaturgy']);
+    }
+  });
+
   it('authors the Wood Elf speed increase as a speed effect', async () => {
     const rows = await port.all<{ speed_delta: number }>(
       `SELECT es.speed_delta

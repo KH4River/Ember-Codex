@@ -668,20 +668,20 @@ export const ES = {
   'action.weapon.thrown': 'Se puede lanzar a {normal} pies.',
   'action.weapon.thrownLong': 'Se puede lanzar a {normal}/{long} pies.',
   'action.mastery.cleave.line':
-    'Tajo: al impactar, una segunda criatura a 5 pies recibe el daño de la tirada.',
+    'Tajo: al impactar cuerpo a cuerpo, ataca a una segunda criatura a 5 pies de la primera y a tu alcance; si impacta, recibe el daño del arma sin tu modificador de característica salvo que sea negativo. Una vez por turno.',
   'action.mastery.graze.line':
-    'Roce: al fallar, causa daño igual a tu modificador de característica.',
+    'Roce: al fallar, causa daño igual al modificador de característica que usaste en la tirada de ataque.',
   'action.mastery.nick.line':
-    'Corte: el ataque ligero adicional forma parte de la acción de ataque, no de una acción adicional.',
-  'action.mastery.push.line': 'Empuje: al impactar, empuja al objetivo hasta 10 pies.',
+    'Corte: el ataque ligero adicional forma parte de la acción de ataque, no de una acción adicional. Una vez por turno.',
+  'action.mastery.push.line': 'Empuje: al impactar, empuja al objetivo hasta 10 pies en línea recta si es Grande o más pequeño.',
   'action.mastery.sap.line':
-    'Debilitar: al impactar, el objetivo tiene desventaja en su próxima tirada de ataque.',
+    'Debilitar: al impactar, el objetivo tiene desventaja en su próxima tirada de ataque antes del inicio de tu próximo turno.',
   'action.mastery.slow.line':
-    'Ralentizar: al impactar, reduce la velocidad del objetivo en 10 pies hasta tu próximo turno.',
+    'Ralentizar: al impactar y causar daño, reduce la velocidad del objetivo en 10 pies hasta el inicio de tu próximo turno. Varios impactos no se acumulan.',
   'action.mastery.topple.line':
-    'Derribar: al impactar, el objetivo hace una salvación (CON) o cae derribado.',
+    'Derribar: al impactar, el objetivo hace una salvación de Constitución contra CD {dc} o cae derribado.',
   'action.mastery.vex.line':
-    'Atormentar: al impactar, tu próximo ataque contra ese objetivo tiene ventaja.',
+    'Atormentar: al impactar y causar daño, tu próxima tirada de ataque contra ese objetivo antes del final de tu próximo turno tiene ventaja.',
   'action.spell.attack': 'Ataque con conjuro',
   'action.spell.save': 'Salvación de {ability} del objetivo contra CD {dc}.',
   'action.spell.cast': 'Lanza {name}.',
