@@ -42,11 +42,13 @@ export const ES = {
   'sheet.roll.effect.dice': '{effect}: {dice}',
   'sheet.roll.effect.flat': '{effect}: {amount}',
   'sheet.roll.effect.other': '{effect}: {kind}',
+  'sheet.roll.effect.autoFail': '{effect}: esta salvación falla automáticamente',
   'owner.class': 'Clase',
   'owner.subclass': 'Subclase',
   'owner.species': 'Especie',
   'owner.variant': 'Variante',
   'owner.background': 'Trasfondo',
+  'owner.feat': 'Dotes',
   'actionGroup.standard': 'Acciones estándar',
   'actionGroup.attack': 'Ataque',
   'actionGroup.magic': 'Magia',
@@ -227,14 +229,26 @@ export const ES = {
   'details.identity.flaws': 'Defectos',
   'details.identity.backstory': 'Trasfondo personal',
   'sheet.milestone': 'Niveles por hitos',
-  'prepared.title': 'Cambiar conjuros preparados',
-  'prepared.changeOne':
-    'Al terminar un descanso largo, {class} puede sustituir un conjuro preparado por otro.',
-  'prepared.changeAny':
+  'restChange.title': 'Cambios tras un descanso',
+  'restChange.moment': 'Descanso que acabas de terminar',
+  'restChange.preparedAny':
     'Al terminar un descanso largo, {class} puede cambiar cualquiera de sus conjuros preparados.',
-  'prepared.afterRest':
-    'Tras este descanso puedes cambiar tus conjuros preparados.',
-  'prepared.save': 'Guardar conjuros',
+  'restChange.preparedOne':
+    'Al terminar un descanso largo, {class} puede sustituir un conjuro preparado por otro.',
+  'restChange.preparedShort':
+    'Al terminar un descanso corto, {class} puede sustituir un conjuro preparado por otro del libro de conjuros.',
+  'restChange.cantripOne':
+    'Al terminar un descanso largo, {class} puede sustituir un truco por otro de su lista.',
+  'restChange.masteryOne':
+    'Al terminar un descanso largo, {class} puede cambiar una de sus elecciones de maestría con armas.',
+  'restChange.masteryAny':
+    'Al terminar un descanso largo, {class} puede cambiar cualquiera de sus elecciones de maestría con armas.',
+  'restChange.mastery': 'Maestría con armas',
+  'restChange.cantrip': 'Truco',
+  'restChange.none': 'Este personaje no tiene nada que cambiar tras un descanso.',
+  'restChange.incomplete': 'Elige algo en lugar de lo que has dejado.',
+  'restChange.afterRest': 'Tras este descanso puedes cambiar algunas de tus elecciones.',
+  'restChange.save': 'Guardar cambios',
   'sheet.xpAmount': 'Puntos de experiencia que añadir o quitar',
   'sheet.xpAdd': 'Añadir PX',
   'sheet.xpRemove': 'Quitar PX',
@@ -307,6 +321,7 @@ export const ES = {
   'sheet.rollKind.proficiency': 'fracción de competencia',
   'sheet.rollKind.ability': 'fracción de característica',
   'sheet.rollKind.level': 'fracción de nivel',
+  'sheet.rollKind.autoFail': 'fallo automático',
   'sheet.coins.gp': '{count} po',
   'sheet.coins.sp': '{count} pp',
   'sheet.coins.cp': '{count} pc',
@@ -701,7 +716,7 @@ export const ES = {
   'action.spell.save': 'Salvación de {ability} del objetivo contra CD {dc}.',
   'action.spell.cast': 'Lanza {name}.',
   'action.spell.concentration': 'Concentración',
-  'action.spell.granted': 'Concedido: no gasta espacio.',
+  'action.spell.granted': 'Siempre preparado.',
   'action.spell.ritual': 'Ritual: 10 minutos, sin espacio.',
   'action.spell.freeAtWill': 'A voluntad: no gasta espacio.',
   'action.spell.freeCastUse': 'Uso gratuito',
@@ -1236,6 +1251,7 @@ export const ES = {
   'creation.featureChoices.openPool':
     'Este paquete deja el grupo abierto. Registra la elección en la hoja; se conserva tal como está escrita.',
   'creation.featureChoices.level': 'Nivel {level}',
+  'creation.featureChoices.needs': 'Requiere {needs}',
   'choice.ability': 'Puntuación de característica',
   'choice.skill': 'Habilidad',
   'choice.skillExpertise': 'Pericia',
@@ -1247,6 +1263,8 @@ export const ES = {
   'choice.originFeat': 'Dote de origen',
   'choice.invocation': 'Invocación',
   'choice.featureOption': 'Opción',
+  'choice.fightingStyle': 'Elige un estilo de combate',
+  'choice.skillOrTool': 'Elige habilidades o herramientas',
   'creation.background.title': 'Trasfondo',
   'creation.background.hint':
     'El trasfondo fija tres bonificadores de característica, una dote de origen y sus competencias de habilidad y herramienta.',
@@ -1543,7 +1561,12 @@ export const ES = {
   'levelUp.subclassRequired': 'Se requiere una subclase en este nivel.',
   'levelUp.newFeatures': 'Rasgos nuevos',
   'levelUp.featureSync':
-    'Un rasgo cuyo texto abre una elección se responde en la lista de rasgos de la hoja una vez escrito el nivel; la misma comprobación de sincronización solo conserva elecciones legales.',
+    'Un rasgo que abre una elección la pide en Elecciones de rasgos.',
+  'levelUp.choicesHint':
+    'Una elección anterior solo puede cambiar donde las reglas permiten sustituirla en este nivel.',
+  'levelUp.openPicks': 'Elecciones pendientes: {count}',
+  'levelUp.cantripReplace':
+    'También puedes sustituir un truco por otro de la misma lista.',
   'levelUp.openSlots':
     'Aún abiertos: {count} espacio(s) con contenido que la página todavía no puede rellenar.',
   'levelUp.slotOpen': 'pendiente',
@@ -1561,6 +1584,7 @@ export const ES = {
   'levelUp.reviewAction': 'Revisar subida de nivel',
   'levelUp.problem.missingCharacter': 'No hay ningún personaje guardado con el uuid "{uuid}".',
   'packs.title': 'Paquetes',
+  'packs.customItems': 'Objetos personalizados',
   'packs.subtitle':
     'Los paquetes de contenido añaden especies, clases, dotes, conjuros y equipo. El núcleo del SRD está incluido; importa aquí el material casero.',
   'packs.import': 'Importar paquete',
@@ -1957,6 +1981,7 @@ export const ES = {
   'homebrew.itemForm.armourType': 'Tipo de armadura',
   'homebrew.itemForm.baseAc': 'CA base',
   'homebrew.itemForm.maxDex': 'Límite de Destreza',
+  'homebrew.itemForm.strength': 'Fuerza necesaria',
   'homebrew.itemForm.stealth': 'Desventaja en Sigilo',
   'homebrew.itemForm.save': 'Crear objeto',
   'homebrew.itemForm.cancel': 'Cancelar',

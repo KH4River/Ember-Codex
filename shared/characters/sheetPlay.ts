@@ -1,5 +1,5 @@
 import type { MessageRef } from '../i18n/messages';
-import type { AbilityCode } from '../models/ContentPack';
+import type { AbilityCode, Ref } from '../models/ContentPack';
 import type { ActionDetail, ActionStep, SheetData } from '../models/Sheet';
 import { spellCastAt } from './actions';
 import type { RollMode } from './advantage';
@@ -20,7 +20,7 @@ import {
 } from './sheetOutcomes';
 import { markActionUsed, restActionUsed, type Spent } from './sheetRest';
 import { exhaustionPenalty } from './sheetExhaustion';
-import { rollBonus, rollContext, rollScopes } from './sheetRolls';
+import { rollBonus, rollContext, rollScopes, skillSlug } from './sheetRolls';
 import { ACTIVATION_LABELS } from './sheetText';
 import { actionOverrideFor } from './sheetViews';
 
@@ -165,15 +165,17 @@ export function checkRoll(
     kind: 'check' | 'save' | 'initiative';
     ability: AbilityCode | null;
     proficient: boolean;
-    skill: boolean;
+    skill: Ref | null;
   },
   mode: RollMode,
   spent: Spent,
   env: RollEnv,
 ): DeferredRoll {
   const effects = liveEffects(sheet);
-  const context = rollContext(sheet.character, effects, check.proficient);
-  const scopes = rollScopes(check.kind, check.skill);
+  const context = rollContext(sheet.character, effects, check.proficient, {
+    skill: skillSlug(check.skill),
+  });
+  const scopes = rollScopes(check.kind, check.skill !== null);
   const fired = rollBonus(effects, scopes, check.ability, context, spent);
   const roll = rollD20(check.modifier + fired.bonus.modifier - exhaustionPenalty(sheet), mode, env.random);
   const riders = rollEffectDice(fired.bonus.dice, env);

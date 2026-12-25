@@ -37,6 +37,8 @@ export interface DiceRoll {
 export function rollDice(
   formula: string,
   random: RandomSource = Math.random,
+  /** A die that lands lower counts as this. */
+  least = 1,
 ): DiceRoll | null {
   if (/^\s*\d+\s*$/.test(formula)) return { dice: [], total: Number(formula) };
   const match = /^\s*(\d*)d(\d+)\s*([+-]\s*\d+)?\s*$/i.exec(formula);
@@ -48,7 +50,7 @@ export function rollDice(
   const modifier = match[3] === undefined ? 0 : Number(match[3].replace(/\s+/g, ''));
   const dice: number[] = [];
   for (let index = 0; index < count; index++) {
-    dice.push(1 + Math.floor(clamp(random()) * sides));
+    dice.push(Math.max(least, 1 + Math.floor(clamp(random()) * sides)));
   }
   return { dice, total: dice.reduce((sum, value) => sum + value, 0) + modifier };
 }

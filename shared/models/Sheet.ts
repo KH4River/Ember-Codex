@@ -1,4 +1,5 @@
 import type { RollPreferences } from './Advantage';
+import type { MessageKey } from '../i18n/en';
 import type { DisplayText } from '../i18n/messages';
 
 import type {
@@ -6,13 +7,17 @@ import type {
   ArmourType,
   AttackProficiency,
   CastingProgression,
+  ChoiceChange,
   PreparedChange,
   DamageRelation,
   MasteryProperty,
   PackAbilityDamage,
+  PackCantripRange,
   PackDuration,
   PackMetamagicEffect,
   PackRollCondition,
+  PackSpellFilter,
+  PackWeaponStyle,
   Ref,
   SenseKind,
   SpeedKind,
@@ -86,6 +91,8 @@ export interface PackStepBonus {
   amount?: number;
   ability?: AbilityCode;
   class?: Ref;
+  /** Omitted means 1. */
+  multiplier?: number;
 }
 
 export interface PackResource {
@@ -145,7 +152,14 @@ export type PackAbilityStep =
       label?: string;
       bonus?: PackStepBonus;
     }
-  | { kind: 'heal'; dice: string; label?: string; bonus?: PackStepBonus }
+  | {
+      kind: 'heal';
+      dice: string;
+      label?: string;
+      bonus?: PackStepBonus;
+      /** The step grants temporary hit points. */
+      temporary?: boolean;
+    }
   | { kind: 'spend'; resource: Ref; amount: number }
   | {
       kind: 'regain';
@@ -166,6 +180,8 @@ export interface PackAbilityAction {
   trigger?: RestTrigger;
   /** Its own uses, tracked with the same counters a resource uses. */
   oncePer?: RestUse;
+  /** The owner's level that opens the action, when later than the owner's. */
+  minLevel?: number;
   /** A rest action that gives spell slots back instead of rolling. */
   slotRestore?: PackActionSlotRestore;
   /** A reaction that halves or reduces incoming damage. */
@@ -336,6 +352,10 @@ export interface ActionStep {
   /** What adds the proficiency bonus: weapon training, the spellcasting class
    *  or nothing. A weapon the character is untrained with reads 'none'. */
   proficiency: AttackProficiency;
+  /** A weapon attack's kind of weapon, for the bonuses only one kind gets. */
+  weaponRange?: 'melee' | 'ranged';
+  /** The weapon is held in two hands for this attack. */
+  twoHanded?: boolean;
   bonus: number;
   /** A flat added to each damage roll: the ability modifier and the weapon's
    *  own bonus. Content steps carry 0 and roll their dice as written. */
@@ -432,8 +452,10 @@ export interface ActionDetail {
   attacks?: number;
   /** Spells only: the slot level the cast uses, 0 for a cantrip. */
   slotLevel?: number;
-  /** Spells only: the slot pool the cast spends from. Null when nothing is
-   *  spent (a cantrip, a ritual or a granted spell). */
+  /** Spells only: the slot the cast costs once its free uses are spent. */
+  slotCost?: ActionCost;
+  /** Spells only: the slot pool the cast spends from. Null when no slot is
+   *  spent (a cantrip or a free cast). */
   slotPool?: 'spellcasting' | 'pact' | null;
   /** Spells only: the rows a higher slot level selects. A cantrip's rows are
    *  keyed by character level and are already applied to its base damage. */
@@ -466,6 +488,7 @@ export type EffectRollKind =
   | 'dice'
   | 'reroll_higher'
   | 'reroll_lower'
+  | 'auto_fail'
   | 'proficiency'
   | 'ability'
   | 'level';
@@ -489,6 +512,8 @@ export interface SheetEffectArmourClass {
   requiresNoShield: boolean;
   /** Skips medium and heavy armour but allows light armour (Bladesong). */
   requiresNoHeavyArmour: boolean;
+  /** Applies only while Light, Medium or Heavy armour is worn. */
+  requiresArmour?: boolean;
 }
 
 export interface SheetEffectRollModifier {
@@ -509,6 +534,14 @@ export interface SheetEffectRollModifier {
   when: PackRollCondition | null;
   /** A rider that fires once per turn or once per rest. */
   limit: 'none' | 'turn' | 'rest';
+  /** Only attacks with weapons of this range; absent means any. */
+  weaponRange?: 'melee' | 'ranged';
+  /** Only the damage of these spells; absent means any. */
+  spell?: PackSpellFilter;
+  /** Only checks with this skill, by slug; absent means any roll. */
+  skill?: string;
+  /** The least an `ability`, `level` or `proficiency` row adds. */
+  minAmount?: number;
 }
 
 export type EffectConditionRelation = 'resistant' | 'immune' | 'vulnerable';
@@ -557,6 +590,8 @@ export interface SheetEffect {
   /** The content row that carries the effect. */
   source: Ref;
   name: string;
+  /** The catalogue's name, for an effect the app itself states. */
+  nameKey?: MessageKey;
   speeds: SheetEffectSpeed[];
   senses: SheetSense[];
   abilityModifiers: SheetEffectAbilityModifier[];
@@ -576,6 +611,9 @@ export interface SheetEffect {
   extraActions: number;
   /** What this effect adds to the hit point maximum at the owner's level now. */
   hpMaxBonus: number;
+  weaponStyle?: PackWeaponStyle;
+  /** Present once the owner's level opens it. */
+  cantripRange?: Pick<PackCantripRange, 'class' | 'minRange' | 'bonusRange'>;
   recharge: SheetEffectRecharge | null;
 }
 
@@ -712,6 +750,8 @@ export interface SheetSpellContent {
   prepared: boolean;
   inSpellbook: boolean;
   granted: boolean;
+  /** The feat whose pick gave the spell, whose casting ability it uses. */
+  grantedBy?: Ref;
   attack: { ability: AbilityCode | null; bonus: number } | null;
   save: { ability: AbilityCode } | null;
   damage: SheetSpellDamage[];
@@ -727,7 +767,8 @@ export type FeatureOwnerKind =
   | 'subclass'
   | 'species'
   | 'variant'
-  | 'background';
+  | 'background'
+  | 'feat';
 
 export interface SheetFeatureContent {
   ref: Ref;
@@ -746,6 +787,8 @@ export interface SheetFeatureContent {
   metamagic?: boolean;
   /** The class feature this subclass feature adds to; both stay on the sheet. */
   expands?: { ref: Ref; name: string };
+  /** When something the feature gave may be replaced. Absent means never. */
+  changes?: ChoiceChange[];
 }
 
 /** A Metamagic option the character can apply to a spell. `resource` is the
@@ -807,6 +850,9 @@ export interface SheetClassContent {
   spellcastingAbility: AbilityCode | null;
   castingProgression: CastingProgression;
   preparedChange?: PreparedChange | null;
+  cantripChange?: 'level_up' | 'long_rest_one' | null;
+  /** When the picks of the class's grant slots may be replaced. */
+  grantChanges?: PreparedChange[];
 }
 
 /** What the sheet computes from the character and the content. */

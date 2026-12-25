@@ -264,6 +264,12 @@ function armourFields({ t }: Context, armour: PackArmour): ItemField[] {
       (maxDexBonus) => edits.patchArmour({ maxDexBonus }),
       { min: 0 }
     ),
+    optionalNumber(
+      label(t, 'homebrew.itemForm.strength'),
+      armour.strength,
+      (strength) => edits.patchArmour({ strength }),
+      { min: 1 }
+    ),
     toggleField(
       label(t, 'homebrew.itemForm.stealth'),
       armour.stealthDisadvantage,

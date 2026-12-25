@@ -138,8 +138,8 @@ async function insertRollModifiers(
       `INSERT INTO effect_roll_modifier
          (id, effect_id, scope_id, kind, amount, dice, damage_type_id, trigger_text,
           ability_id, basis_id, multiplier_num, multiplier_den, when_kind,
-          when_ability_id, when_min, limit_kind)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          when_ability_id, when_min, limit_kind, weapon_range)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         modifierId,
         effectId,
@@ -163,6 +163,7 @@ async function insertRollModifiers(
           : null,
         when !== undefined && when.kind === 'ability_at_least' ? when.score : null,
         modifier.limit ?? 'none',
+        modifier.weaponRange ?? null,
       ],
     );
     for (const row of modifier.byLevel ?? []) {
@@ -368,8 +369,8 @@ async function insertArmourClass(
   await port.run(
     `INSERT INTO effect_armour_class
        (effect_id, kind, base_ac, requires_no_armour, requires_no_shield,
-        requires_no_heavy_armour)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+        requires_no_heavy_armour, requires_armour)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       effectId,
       armourClass.kind,
@@ -377,6 +378,7 @@ async function insertArmourClass(
       bool(armourClass.requiresNoArmour ?? armourClass.kind === 'formula'),
       bool(armourClass.requiresNoShield ?? false),
       bool(armourClass.requiresNoHeavyArmour ?? false),
+      bool(armourClass.requiresArmour ?? false),
     ],
   );
   for (const ability of armourClass.abilities ?? []) {

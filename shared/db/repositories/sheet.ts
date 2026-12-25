@@ -1,4 +1,5 @@
 import { COIN_KINDS } from '../../characters/coins';
+import { withCantripRange } from '../../characters/cantripRange';
 import { writeRollPreferences } from './characters';
 import { message, text, type DisplayText } from '../../i18n/messages';
 import type { DatabasePort } from '../DatabasePort';
@@ -37,7 +38,7 @@ import type {
 } from '../../models/Sheet';
 import type { PackAbilityAction, PackResourceRecovery, PackResourceTerm, PackStepBonus } from '../../models/Sheet';
 import type { ArmourChoice, CharacterRollLogEntry, CharacterCondition, CharacterEffectUses, CharacterSpellSlotSpend, ContentChoice } from '../../models/Character';
-import type { AbilityCode, ArmourType, CastingProgression, DamageRelation, MasteryProperty, PackDuration, PackRollCondition, PreparedChange, Ref, WeaponCategory, WeaponProperty } from '../../models/ContentPack';
+import type { AbilityCode, ArmourType, CastingProgression, ChoiceChange, DamageRelation, MasteryProperty, PackDuration, PackRollCondition, PackSpellFilter, PreparedChange, Ref, SpellSchool, WeaponCategory, WeaponProperty } from '../../models/ContentPack';
 import type { PackStepAmountKind } from '../../models/Sheet';
 import { loadCharacter, findCharacterId } from './characters';
 import { deriveActions } from '../../characters/actions';
@@ -74,8 +75,9 @@ export async function loadSheet(
   // Content tables list every pack's rows. The character owns only the
   // features its classes, subclass, species and background reach.
   const owned = await readOwnedFeatures(port, character);
+  const features = [...owned.contents, ...(await readSheetFeats(port, character))];
   const items = await readSheetItems(port, character);
-  const spells = await readSheetSpells(port, character, owned.levels);
+  const listedSpells = await readSheetSpells(port, character, owned);
   const classes = await readSheetClasses(port, character);
   const training = await readSheetTraining(port, character, owned.levels);
   const effects = await readSheetEffects(
@@ -84,8 +86,9 @@ export async function loadSheet(
     character,
     owned.levels,
     owned.contents,
-    spells,
+    listedSpells,
   );
+  const spells = withCantripRange(listedSpells, effects);
   const metamagics = await readMetamagics(port);
   const spellFreeCasts = [
     ...(await readSpellFreeCasts(port)),
@@ -105,7 +108,7 @@ export async function loadSheet(
     effects,
     resources,
     actions: packActions,
-    features: owned.contents,
+    features,
     metamagics,
     spellFreeCasts,
   });
@@ -127,7 +130,7 @@ export async function loadSheet(
     classes,
     items,
     spells,
-    features: owned.contents,
+    features,
     metamagics,
     spellFreeCasts,
     effects,
@@ -196,6 +199,87 @@ interface FeatureOwnerRow {
   background_owner: string | null;
   background_name: string | null;
   option_child: number;
+  /** The parent is itself an option, so the pick that names it decides. */
+  option_grandchild: number;
+  parent_slug: string | null;
+  parent_owner: string | null;
+}
+
+/** The feats the character holds, as rows beside its other features. */
+async function readSheetFeats(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<SheetFeatureContent[]> {
+  const held = ownedFeatRefs(character);
+  const rows = await port.all<{
+    slug: string;
+    owner: string | null;
+    name: string;
+    description: string;
+    free_cast: 'at_will' | 'short_rest' | 'long_rest' | null;
+    resource_slug: string | null;
+    resource_owner: string | null;
+  }>(
+    `SELECT f.slug, o.slug AS owner, f.name, f.description, f.free_cast,
+            r.slug AS resource_slug, ro.slug AS resource_owner
+       FROM feat f
+       LEFT JOIN source o ON o.id = f.source_id
+       LEFT JOIN feat_free_cast_resource ffr ON ffr.feat_id = f.id
+       LEFT JOIN resource r ON r.id = ffr.resource_id
+       LEFT JOIN source ro ON ro.id = r.source_id
+      ORDER BY f.name COLLATE NOCASE, o.slug, f.slug`,
+  );
+  const changes = await readChanges(
+    port,
+    `SELECT f.slug, o.slug AS owner, ch.change_rule AS change
+       FROM feat_choice ch
+       JOIN feat f ON f.id = ch.feat_id
+       LEFT JOIN source o ON o.id = f.source_id
+      WHERE ch.change_rule IS NOT NULL`,
+  );
+  const feats: SheetFeatureContent[] = [];
+  for (const row of rows) {
+    const ref = reference(row.owner, row.slug);
+    if (!held.has(ref)) continue;
+    feats.push({
+      ref,
+      name: row.name,
+      description: row.description,
+      ownerKind: 'feat',
+      owner: 'feat',
+      ownerName: '',
+      level: null,
+      ...changesOf(changes, ref),
+      ...(row.free_cast === null ? {} : { freeCast: row.free_cast }),
+      ...(row.resource_slug === null
+        ? {}
+        : { freeCastResource: reference(row.resource_owner, row.resource_slug) }),
+    });
+  }
+  return feats;
+}
+
+/** When something each feature or feat gave may be replaced, by its ref. */
+async function readChanges(
+  port: DatabasePort,
+  sql: string,
+): Promise<Map<Ref, Set<ChoiceChange>>> {
+  const rows = await port.all<{ slug: string; owner: string | null; change: ChoiceChange }>(sql);
+  const changes = new Map<Ref, Set<ChoiceChange>>();
+  for (const row of rows) {
+    const ref = reference(row.owner, row.slug);
+    changes.set(ref, (changes.get(ref) ?? new Set()).add(row.change));
+  }
+  return changes;
+}
+
+function changesOf(
+  changes: ReadonlyMap<Ref, ReadonlySet<ChoiceChange>>,
+  ref: Ref,
+): Pick<SheetFeatureContent, 'changes'> {
+  const own = changes.get(ref);
+  if (own === undefined) return {};
+  return { changes: [...own] };
 }
 
 interface OwnedFeatures {
@@ -227,11 +311,18 @@ async function readOwnedFeatures(
                WHERE o.option_feature_id = f.id
             ) AS option_child,
             EXISTS (
+              SELECT 1 FROM feature_choice_option o
+               WHERE o.option_feature_id = f.parent_feature_id
+            ) AS option_grandchild,
+            pf.slug AS parent_slug, pfo.slug AS parent_owner,
+            EXISTS (
               SELECT 1 FROM feature_choice fc
                WHERE fc.feature_id = f.id AND fc.kind = 'metamagic'
             ) AS metamagic
        FROM feature f
        LEFT JOIN source fo ON fo.id = f.source_id
+       LEFT JOIN feature pf ON pf.id = f.parent_feature_id
+       LEFT JOIN source pfo ON pfo.id = pf.source_id
        LEFT JOIN feature_free_cast_resource ffr ON ffr.feature_id = f.id
        LEFT JOIN resource fr ON fr.id = ffr.resource_id
        LEFT JOIN source fro ON fro.id = fr.source_id
@@ -251,6 +342,25 @@ async function readOwnedFeatures(
        LEFT JOIN source xfo ON xfo.id = xf.source_id`,
   );
 
+  const changes = await readChanges(
+    port,
+    `SELECT f.slug, o.slug AS owner, ch.change_rule AS change
+       FROM feature_choice ch
+       JOIN feature f ON f.id = ch.feature_id
+       LEFT JOIN source o ON o.id = f.source_id
+      WHERE ch.change_rule IS NOT NULL
+     UNION
+     SELECT f.slug, o.slug, f.prepared_change
+       FROM feature f
+       LEFT JOIN source o ON o.id = f.source_id
+      WHERE f.prepared_change IS NOT NULL
+     UNION
+     SELECT f.slug, o.slug, 'long_rest_one'
+       FROM granted_spell gs
+       JOIN feature f ON f.id = gs.feature_id
+       LEFT JOIN source o ON o.id = f.source_id
+      WHERE gs.swap_class_id IS NOT NULL`,
+  );
   const classLevels = new Map<Ref, number>();
   const subclassLevels = new Map<Ref, number>();
   for (const entry of character.classes) {
@@ -268,6 +378,9 @@ async function readOwnedFeatures(
   for (const row of rows) {
     const ref = reference(row.owner, row.slug);
     if (row.option_child === 1 && !picked.has(ref)) continue;
+    if (row.option_grandchild === 1 && row.parent_slug !== null) {
+      if (!picked.has(reference(row.parent_owner, row.parent_slug))) continue;
+    }
     let reached: number | null = null;
     if (row.class_slug !== null) {
       reached = classLevels.get(reference(row.class_owner, row.class_slug)) ?? null;
@@ -303,6 +416,7 @@ async function readOwnedFeatures(
       owner: owner.ref,
       ownerName: owner.name,
       level: row.level,
+      ...changesOf(changes, ref),
       ...(row.free_cast === null ? {} : { freeCast: row.free_cast }),
       ...(row.free_cast_resource_slug === null
         ? {}
@@ -414,6 +528,7 @@ function stepValueBonus(row: {
   bonus_ability: AbilityCode | null;
   bonus_class_slug: string | null;
   bonus_class_owner: string | null;
+  bonus_multiplier: number | null;
 }): PackStepBonus | null {
   if (row.bonus_kind === null) return null;
   return {
@@ -424,6 +539,7 @@ function stepValueBonus(row: {
       row.bonus_class_slug === null
         ? undefined
         : reference(row.bonus_class_owner, row.bonus_class_slug),
+    multiplier: row.bonus_multiplier ?? 1,
   };
 }
 
@@ -582,6 +698,36 @@ async function readFeatFreeCasts(
           ? null
           : reference(row.resource_owner, row.resource_slug),
     }));
+}
+
+function spellFilterOf(row: {
+  spell_cantrip: number;
+  spell_school: SpellSchool | null;
+  spell_class_slug: string | null;
+  spell_class_owner: string | null;
+  spell_damage_type: string | null;
+}): { spell?: PackSpellFilter } {
+  const spell: PackSpellFilter = {};
+  if (row.spell_cantrip === 1) spell.cantrip = true;
+  if (row.spell_school !== null) spell.school = row.spell_school;
+  if (row.spell_class_slug !== null) {
+    spell.class = reference(row.spell_class_owner, row.spell_class_slug);
+  }
+  if (row.spell_damage_type !== null) spell.damageType = row.spell_damage_type;
+  if (Object.keys(spell).length === 0) return {};
+  return { spell };
+}
+
+function weaponStyleOf(
+  row: { off_hand_modifier: number; two_handed_minimum: number | null } | undefined,
+): Pick<SheetEffect, 'weaponStyle'> {
+  if (row === undefined) return {};
+  return {
+    weaponStyle: {
+      offHandModifier: row.off_hand_modifier === 1,
+      ...(row.two_handed_minimum === null ? {} : { twoHandedMinimum: row.two_handed_minimum }),
+    },
+  };
 }
 
 async function readSheetEffects(
@@ -773,17 +919,34 @@ async function readSheetEffects(
     when_ability: AbilityCode | null;
     when_min: number | null;
     limit_kind: 'none' | 'turn' | 'rest';
+    weapon_range: 'melee' | 'ranged' | null;
+    skill_slug: string | null;
+    skill_owner: string | null;
+    min_amount: number | null;
+    spell_cantrip: number;
+    spell_school: SpellSchool | null;
+    spell_class_slug: string | null;
+    spell_class_owner: string | null;
+    spell_damage_type: string | null;
   }>(
     `SELECT m.id AS modifier_id, m.effect_id, s.code AS scope, a.code AS ability,
             m.kind, m.amount, m.dice, dt.slug AS damage_type, m.trigger_text,
             b.code AS basis, m.multiplier_num, m.multiplier_den, m.when_kind,
-            wa.code AS when_ability, m.when_min, m.limit_kind
+            wa.code AS when_ability, m.when_min, m.limit_kind, m.weapon_range,
+            m.spell_cantrip, m.spell_school, sc.slug AS spell_class_slug,
+            sco.slug AS spell_class_owner, sdt.slug AS spell_damage_type,
+            sk.slug AS skill_slug, sko.slug AS skill_owner, m.min_amount
        FROM effect_roll_modifier m
        JOIN roll_scope s ON s.id = m.scope_id
        LEFT JOIN ability a ON a.id = m.ability_id
        LEFT JOIN ability b ON b.id = m.basis_id
        LEFT JOIN ability wa ON wa.id = m.when_ability_id
-       LEFT JOIN damage_type dt ON dt.id = m.damage_type_id`,
+       LEFT JOIN damage_type dt ON dt.id = m.damage_type_id
+       LEFT JOIN class sc ON sc.id = m.spell_class_id
+       LEFT JOIN source sco ON sco.id = sc.source_id
+       LEFT JOIN damage_type sdt ON sdt.id = m.spell_damage_type_id
+       LEFT JOIN skill sk ON sk.id = m.skill_id
+       LEFT JOIN source sko ON sko.id = sk.source_id`,
   );
   const rollLevels = await port.all<{
     modifier_id: number;
@@ -855,9 +1018,10 @@ async function readSheetEffects(
     requires_no_armour: number;
     requires_no_shield: number;
     requires_no_heavy_armour: number;
+    requires_armour: number;
   }>(
     `SELECT effect_id, kind, base_ac, requires_no_armour, requires_no_shield,
-            requires_no_heavy_armour
+            requires_no_heavy_armour, requires_armour
        FROM effect_armour_class`,
   );
   const armourClassAbilities = await port.all<{ effect_id: number; ability: AbilityCode }>(
@@ -876,6 +1040,24 @@ async function readSheetEffects(
   );
   const extraActions = await port.all<{ effect_id: number; amount: number }>(
     'SELECT effect_id, amount FROM effect_extra_action',
+  );
+  const weaponStyles = await port.all<{
+    effect_id: number;
+    off_hand_modifier: number;
+    two_handed_minimum: number | null;
+  }>('SELECT effect_id, off_hand_modifier, two_handed_minimum FROM effect_weapon_style');
+  const cantripRanges = await port.all<{
+    effect_id: number;
+    slug: string;
+    owner: string | null;
+    owner_level: number;
+    min_range: number;
+    bonus_range: number;
+  }>(
+    `SELECT r.effect_id, c.slug, o.slug AS owner, r.owner_level, r.min_range, r.bonus_range
+       FROM effect_cantrip_range r
+       JOIN class c ON c.id = r.class_id
+       LEFT JOIN source o ON o.id = c.source_id`,
   );
   const hpMaxPerLevel = await port.all<{ effect_id: number; per_level: number }>(
     'SELECT effect_id, per_level FROM effect_hp_max',
@@ -911,6 +1093,9 @@ async function readSheetEffects(
     const crit = crits.find((entry) => entry.effect_id === row.id);
     const recharge = recharges.find((entry) => entry.effect_id === row.id);
     const armourClass = armourClasses.find((entry) => entry.effect_id === row.id);
+    const cantripRange = cantripRanges.find(
+      (entry) => entry.effect_id === row.id && entry.owner_level <= ownerLevel,
+    );
     effects.push({
       ref: reference(row.owner, row.slug),
       source,
@@ -949,6 +1134,7 @@ async function readSheetEffects(
               requiresNoArmour: armourClass.requires_no_armour === 1,
               requiresNoShield: armourClass.requires_no_shield === 1,
               requiresNoHeavyArmour: armourClass.requires_no_heavy_armour === 1,
+              ...(armourClass.requires_armour === 1 ? { requiresArmour: true } : {}),
             },
       rollModifiers: rolls
         .filter((entry) => entry.effect_id === row.id)
@@ -973,6 +1159,10 @@ async function readSheetEffects(
             },
             when: rollCondition(entry),
             limit: entry.limit_kind,
+            ...(entry.weapon_range === null ? {} : { weaponRange: entry.weapon_range }),
+            ...(entry.skill_slug === null ? {} : { skill: entry.skill_slug }),
+            ...(entry.min_amount === null ? {} : { minAmount: entry.min_amount }),
+            ...spellFilterOf(entry),
           };
         }),
       requiresActive: !passive.has(row.id),
@@ -1001,6 +1191,16 @@ async function readSheetEffects(
         hpMaxPerLevel.find((entry) => entry.effect_id === row.id)?.per_level ?? 0,
         ownerLevel,
       ),
+      ...weaponStyleOf(weaponStyles.find((entry) => entry.effect_id === row.id)),
+      ...(cantripRange === undefined
+        ? {}
+        : {
+            cantripRange: {
+              class: reference(cantripRange.owner, cantripRange.slug),
+              minRange: cantripRange.min_range,
+              bonusRange: cantripRange.bonus_range,
+            },
+          }),
       recharge:
         recharge === undefined
           ? null
@@ -1399,15 +1599,26 @@ async function readSheetClasses(
     ability: AbilityCode | null;
     progression: CastingProgression;
     prepared_change: PreparedChange | null;
+    cantrip_change: SheetClassContent['cantripChange'];
   }>(
     `SELECT c.slug, c.name, o.slug AS owner, c.hit_die, a.code AS ability,
-            c.casting_progression AS progression, c.prepared_change
+            c.casting_progression AS progression, c.prepared_change, c.cantrip_change
        FROM class c
        LEFT JOIN source o ON o.id = c.source_id
        LEFT JOIN ability a ON a.id = c.spellcasting_ability_id
       ORDER BY o.slug, c.slug`,
   );
   const result: SheetClassContent[] = [];
+  const grantChanges = await port.all<{
+    slug: string;
+    owner: string | null;
+    change: PreparedChange;
+  }>(
+    `SELECT DISTINCT c.slug, o.slug AS owner, g.change_rule AS change
+       FROM class_grant_change g
+       JOIN class c ON c.id = g.class_id
+       LEFT JOIN source o ON o.id = c.source_id`,
+  );
   const martialDies = await port.all<{
     class_slug: string;
     class_owner: string | null;
@@ -1439,6 +1650,10 @@ async function readSheetClasses(
       spellcastingAbility: row.ability,
       castingProgression: row.progression,
       preparedChange: row.prepared_change,
+      cantripChange: row.cantrip_change,
+      grantChanges: grantChanges
+        .filter((candidate) => reference(candidate.owner, candidate.slug) === entry.class)
+        .map((candidate) => candidate.change),
     });
   }
   return result;
@@ -1466,11 +1681,13 @@ async function readSheetItems(
     base_ac: number | null;
     max_dex_bonus: number | null;
     stealth_disadvantage: number | null;
+    strength: number | null;
   }>(
     `SELECT i.slug, i.name, o.slug AS owner, i.weight, i.cost_cp,
             i.requires_attunement, i.is_magical_item, i.description,
             EXISTS (SELECT 1 FROM item_effect ie WHERE ie.item_id = i.id) AS has_effects,
-            a.armour_type, a.base_ac, a.max_dex_bonus, a.stealth_disadvantage
+            a.armour_type, a.base_ac, a.max_dex_bonus, a.stealth_disadvantage,
+            a.strength
        FROM item i
        LEFT JOIN source o ON o.id = i.source_id
        LEFT JOIN armour a ON a.item_id = i.id
@@ -1577,6 +1794,7 @@ function armourOf(row: {
   base_ac: number | null;
   max_dex_bonus: number | null;
   stealth_disadvantage: number | null;
+  strength: number | null;
 }): ArmourChoice | null {
   if (row.armour_type === null || row.base_ac === null) return null;
   return {
@@ -1584,6 +1802,7 @@ function armourOf(row: {
     baseAc: row.base_ac,
     maxDexBonus: row.max_dex_bonus,
     stealthDisadvantage: row.stealth_disadvantage === 1,
+    ...(row.strength === null ? {} : { strength: row.strength }),
   };
 }
 
@@ -1742,7 +1961,7 @@ async function readSpellRolls(port: DatabasePort): Promise<Map<number, SpellRoll
 async function readSheetSpells(
   port: DatabasePort,
   character: SheetData['character'],
-  ownedLevels: ReadonlyMap<Ref, number>,
+  owned: OwnedFeatures,
 ): Promise<SheetSpellContent[]> {
   const rows = await port.all<SpellRow>(
     `SELECT s.id, s.slug, s.name, o.slug AS owner, s.spell_level, s.school,
@@ -1760,9 +1979,10 @@ async function readSheetSpells(
     spell_slug: string;
     spell_owner: string | null;
     grant_level: number | null;
+    replaceable: number;
   }>(
     `SELECT f.slug AS feature_slug, fo.slug AS feature_owner,
-            s.slug AS spell_slug, so.slug AS spell_owner, gs.grant_level
+            s.slug AS spell_slug, so.slug AS spell_owner, gs.grant_level, gs.replaceable
        FROM granted_spell gs
        JOIN feature f ON f.id = gs.feature_id
        LEFT JOIN source fo ON fo.id = f.source_id
@@ -1823,19 +2043,18 @@ async function readSheetSpells(
     );
   }
   // A granted spell is derived from the feature that owns it, not stored on
-  // the character. A swap in character_granted_spell replaces the one grant
-  // it names; the feature's other grants still show.
-  const swapped = new Map(
-    character.grantedSpells.map((entry) => [entry.feature, entry.spell]),
-  );
+  // the character. A swap in character_granted_spell takes the place of the
+  // feature's replaceable grant; its other grants still show.
+  const swapped = new Set(character.grantedSpells.map((entry) => entry.feature));
   const shown = new Set(spells.map((spell) => spell.ref));
+  const classByFeature = castingClasses(character, owned.contents);
   for (const grant of grantedRows) {
     const feature = reference(grant.feature_owner, grant.feature_slug);
-    const ownerLevel = ownedLevels.get(feature);
+    const ownerLevel = owned.levels.get(feature);
     if (ownerLevel === undefined) continue;
     if (grant.grant_level !== null && grant.grant_level > ownerLevel) continue;
     const spellRef = reference(grant.spell_owner, grant.spell_slug);
-    if (swapped.get(feature) === spellRef) continue;
+    if (swapped.has(feature) && grant.replaceable === 1) continue;
     if (shown.has(spellRef)) continue;
     const row = byRef.get(spellRef);
     if (row === undefined) continue;
@@ -1843,34 +2062,82 @@ async function readSheetSpells(
     spells.push(
       spellContent(
         row,
-        null,
+        classByFeature.get(feature) ?? null,
         { prepared: false, inSpellbook: false, granted: true },
         rolls.get(row.id) ?? NO_ROLLS,
       ),
     );
   }
-  for (const spellRef of await readFeatGrantedSpells(port, ownedFeatRefs(character))) {
-    if (shown.has(spellRef)) continue;
-    const row = byRef.get(spellRef);
+  const heldFeats = ownedFeatRefs(character);
+  for (const { spell, feat } of [
+    ...pickedFeatSpells(character, heldFeats),
+    ...(await readFeatGrantedSpells(port, heldFeats)),
+  ]) {
+    if (shown.has(spell)) continue;
+    const row = byRef.get(spell);
     if (row === undefined) continue;
-    shown.add(spellRef);
-    spells.push(
-      spellContent(
+    shown.add(spell);
+    spells.push({
+      ...spellContent(
         row,
-        null,
+        styleClass(character, feat),
         { prepared: false, inSpellbook: false, granted: true },
         rolls.get(row.id) ?? NO_ROLLS,
       ),
-    );
+      grantedBy: feat,
+    });
   }
   return spells;
+}
+
+/** The class each class or subclass feature belongs to: a spell the feature
+ *  grants is cast as one of that class's. */
+function castingClasses(
+  character: SheetData['character'],
+  features: readonly SheetFeatureContent[],
+): Map<Ref, Ref> {
+  const byFeature = new Map<Ref, Ref>();
+  for (const feature of features) {
+    const entry = character.classes.find((row) => {
+      if (feature.ownerKind === 'class') return row.class === feature.owner;
+      return feature.ownerKind === 'subclass' && row.subclass === feature.owner;
+    });
+    if (entry !== undefined) byFeature.set(feature.ref, entry.class);
+  }
+  return byFeature;
+}
+
+/** The spells of a Fighting Style count as those of the class it came from. */
+function styleClass(character: SheetData['character'], feat: Ref): Ref | null {
+  const slot = character.grantPicks.find(
+    (pick) => pick.kind === 'fighting_style' && pick.feat === feat,
+  );
+  return slot?.class ?? null;
+}
+
+interface FeatSpell {
+  feat: Ref;
+  spell: Ref;
+}
+
+/** The spells the character chose for a feat (Magic Initiate). */
+function pickedFeatSpells(
+  character: SheetData['character'],
+  heldFeats: ReadonlySet<Ref>,
+): FeatSpell[] {
+  const picked: FeatSpell[] = [];
+  for (const pick of character.featureChoices) {
+    if (!('spell' in pick.payload) || !heldFeats.has(pick.feature)) continue;
+    picked.push({ feat: pick.feature, spell: pick.payload.spell });
+  }
+  return picked;
 }
 
 /** The spells the feats the character holds say are always prepared. */
 async function readFeatGrantedSpells(
   port: DatabasePort,
   heldFeats: ReadonlySet<Ref>,
-): Promise<Ref[]> {
+): Promise<FeatSpell[]> {
   const rows = await port.all<{
     feat_source: string | null;
     feat_slug: string;
@@ -1887,8 +2154,11 @@ async function readFeatGrantedSpells(
       ORDER BY fs.slug, f.slug, ss.slug, s.slug`,
   );
   return rows
-    .filter((row) => heldFeats.has(reference(row.feat_source, row.feat_slug)))
-    .map((row) => reference(row.spell_source, row.spell_slug));
+    .map((row) => ({
+      feat: reference(row.feat_source, row.feat_slug),
+      spell: reference(row.spell_source, row.spell_slug),
+    }))
+    .filter((row) => heldFeats.has(row.feat));
 }
 
 function spellContent(
@@ -2176,6 +2446,7 @@ async function readActions(
     activation: PackAbilityAction['activation'];
     trigger: ActionDetail['trigger'];
     once_per: ActionDetail['oncePer'];
+    min_level: number | null;
     note: string | null;
     feature_slug: string | null;
     feature_owner: string | null;
@@ -2185,7 +2456,7 @@ async function readActions(
     item_owner: string | null;
   }>(
     `SELECT a.id, a.slug, a.name, o.slug AS owner, a.activation, a.trigger,
-            a.once_per, a.note,
+            a.once_per, a.min_level, a.note,
             f.slug AS feature_slug, fo.slug AS feature_owner,
             s.slug AS spell_slug, so.slug AS spell_owner,
             i.slug AS item_slug, io.slug AS item_owner
@@ -2247,6 +2518,8 @@ async function readActions(
     bonus_ability: AbilityCode | null;
     bonus_class_slug: string | null;
     bonus_class_owner: string | null;
+    bonus_multiplier: number | null;
+    temporary: number;
     note: string | null;
     text: string | null;
     skill_slug: string | null;
@@ -2265,8 +2538,8 @@ async function readActions(
             amc.slug AS amount_class_slug, amco.slug AS amount_class_owner,
             bo.kind AS bonus_kind, bo.amount AS bonus_amount,
             bao.code AS bonus_ability, bc.slug AS bonus_class_slug,
-            bco.slug AS bonus_class_owner,
-            st.note, st.text, sk.slug AS skill_slug, sko.slug AS skill_owner
+            bco.slug AS bonus_class_owner, bo.multiplier AS bonus_multiplier,
+            st.temporary, st.note, st.text, sk.slug AS skill_slug, sko.slug AS skill_owner
        FROM ability_action_step st
        LEFT JOIN skill sk ON sk.id = st.skill_id
        LEFT JOIN source sko ON sko.id = sk.source_id
@@ -2359,7 +2632,10 @@ async function readActions(
   return rows
     .filter((row) => {
       const ownerKind = actionOwner(row);
-      if (ownerKind.kind === 'feature') return ownedFeatures.has(ownerKind.owner);
+      if (ownerKind.kind === 'feature') {
+        const level = ownedFeatures.get(ownerKind.owner);
+        return level !== undefined && level >= (row.min_level ?? 0);
+      }
       if (ownerKind.kind === 'spell') {
         return (
           character.spells.some((entry) => entry.spell === ownerKind.owner) ||
@@ -2497,6 +2773,10 @@ async function readActions(
                 ? null
                 : reference(step.amount_class_owner, step.amount_class_slug),
             valueBonus: stepValueBonus(step),
+            // Temporary hit points go to whoever the player names.
+            ...(step.temporary === 1
+              ? { temporary: true, healsSelf: true, askOnSelf: true }
+              : {}),
           })),
       };
     });

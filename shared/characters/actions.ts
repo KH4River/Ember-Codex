@@ -32,6 +32,7 @@ import type {
 import { durationFromRounds, isInstantaneous } from './combat';
 import type { ResourceContext } from './combat';
 import { abilityModifier, effectiveAbilityScore } from './derive';
+import { ownedFeatRefs } from './ownedFeats';
 
 /** What every character can do, derived from the rules and the equip list.
  *  Nothing here names a class, a weapon or a spell: a pack's weapon and a
@@ -380,6 +381,8 @@ function weaponAction(
       damageDice: weaponDamageDice(weapon.damageDice, weapon, martialDie),
       damageType: weapon.damageType,
       damageBonus: modifier + weapon.damageBonus,
+      weaponRange: weaponRange(weapon),
+      twoHanded: weaponRange(weapon) === 'melee' && weapon.properties.includes('two_handed'),
       label: message('action.weapon.attack'),
     }),
   ];
@@ -392,6 +395,8 @@ function weaponAction(
         damageDice: weaponDamageDice(weapon.versatileDice, weapon, martialDie),
         damageType: weapon.damageType,
         damageBonus: modifier + weapon.damageBonus,
+        weaponRange: weaponRange(weapon),
+        twoHanded: weaponRange(weapon) === 'melee',
         label: message('action.weapon.twoHanded'),
       }),
     );
@@ -444,11 +449,30 @@ function offHandAction(
         bonus: weapon.attackBonus,
         damageDice: weaponDamageDice(weapon.damageDice, weapon, martialDie),
         damageType: weapon.damageType,
-        damageBonus: Math.min(0, modifier) + weapon.damageBonus,
+        damageBonus: offHandModifier(input, modifier) + weapon.damageBonus,
+        weaponRange: weaponRange(weapon),
         label: message('action.weapon.offHandStep'),
       }),
     ],
   };
+}
+
+function hasTwoWeaponFighting(input: ActionInput): boolean {
+  return (input.effects ?? []).some((effect) => effect.weaponStyle?.offHandModifier === true);
+}
+
+/** The extra attack drops a positive modifier unless Two-Weapon Fighting adds
+ *  it back. */
+function offHandModifier(input: ActionInput, modifier: number): number {
+  if (hasTwoWeaponFighting(input)) return modifier;
+  return Math.min(0, modifier);
+}
+
+function weaponRange(weapon: SheetWeaponContent): 'melee' | 'ranged' {
+  if (weapon.category === 'simple_ranged' || weapon.category === 'martial_ranged') {
+    return 'ranged';
+  }
+  return 'melee';
 }
 
 /** The off-hand note states the damage rule, then the weapon's mastery line, so
@@ -459,7 +483,8 @@ function offHandNote(
   weapon: SheetWeaponContent,
   ability: AbilityCode,
 ): DisplayText {
-  const notes: DisplayText = [...message('action.weapon.offHandNote')];
+  const notes: DisplayText = [];
+  if (!hasTwoWeaponFighting(input)) notes.push(...message('action.weapon.offHandNote'));
   const mastery = masteryNote(input, item, weapon, ability);
   if (mastery !== null) notes.push(...mastery);
   return notes;
@@ -474,9 +499,7 @@ function attackAbility(
   effects: readonly SheetEffect[],
   martialDie: number,
 ): AbilityCode {
-  if (weapon.category === 'simple_ranged' || weapon.category === 'martial_ranged') {
-    return 'DEX';
-  }
+  if (weaponRange(weapon) === 'ranged') return 'DEX';
   if (weapon.properties.includes('finesse') || martialDie > 0) {
     return betterOfStrengthAndDexterity(character, effects);
   }
@@ -623,6 +646,8 @@ interface AttackSpec {
   damageDice: string;
   damageType: Ref;
   damageBonus: number;
+  weaponRange?: 'melee' | 'ranged';
+  twoHanded?: boolean;
   label: DisplayText;
 }
 
@@ -688,13 +713,18 @@ function spellActions(input: ActionInput): ActionDetail[] {
   return input.spells.map((spell) => spellAction(input, spell));
 }
 
+/** The action that casts this row of the spell list. */
+export function spellActionRef(spell: Pick<SheetSpellContent, 'ref' | 'classRef'>): Ref {
+  return `spell:${spell.ref}:${spell.classRef ?? 'granted'}`;
+}
+
 function spellAction(input: ActionInput, content: SheetSpellContent): ActionDetail {
   const spell = withPlainDice(content);
   const caster = input.classes.find((entry) => entry.ref === spell.classRef);
   const ability =
     spell.attack?.ability ??
     caster?.spellcastingAbility ??
-    chosenLineageAbility(input.character, spell) ??
+    chosenGrantAbility(input.character, spell) ??
     highestCastingAbility(input);
   const modifier = ability === null ? 0 : modifierOf(input.character, ability, input.effects ?? []);
   const dc = 8 + modifier + input.proficiencyBonus;
@@ -769,9 +799,12 @@ function spellAction(input: ActionInput, content: SheetSpellContent): ActionDeta
   if (steps.length === 0) steps.push(noteStep(message('action.spell.cast', { name: spell.name })));
 
   const freeCast = freeCastFor(input, spell) ?? freeSpellFor(input, spell);
-  const costs = freeCast === null ? spellCosts(spell, caster) : freeCastCosts(freeCast);
+  const slotCost = spellSlotCost(spell, slotPoolFor(input.classes, spell, caster));
+  let costs: ActionCost[] = [];
+  if (freeCast !== null) costs = freeCastCosts(freeCast);
+  else if (slotCost !== null) costs = [slotCost];
   return {
-    ref: `spell:${spell.ref}:${spell.classRef ?? 'granted'}`,
+    ref: spellActionRef(spell),
     key: spell.ref,
     name: text(spell.name),
     source: 'spell',
@@ -787,6 +820,7 @@ function spellAction(input: ActionInput, content: SheetSpellContent): ActionDeta
     healsHalf: content.heal === HALF_HEAL,
     slotLevel: spell.level,
     slotPool: slotPoolOf(costs),
+    ...(slotCost !== null && freeCast?.resource != null ? { slotCost } : {}),
     scaling: spell.scaling,
     metamagics: knownMetamagics(input),
   };
@@ -809,6 +843,7 @@ function freeCastFor(
   input: ActionInput,
   spell: SheetSpellContent,
 ): FreeCastUse | null {
+  if (spell.level === 0) return null;
   const pick = input.character.featureChoices.find(
     (entry) => 'spell' in entry.payload && entry.payload.spell === spell.ref,
   );
@@ -972,27 +1007,39 @@ function replaceHeal(steps: ActionStep[], heal: string | null): ActionStep[] {
   });
 }
 
-function spellCosts(
+/** A spell no class gave is cast from whatever slots the character has. Null
+ *  when there are none. */
+function slotPoolFor(
+  classes: readonly SheetClassContent[],
   spell: SheetSpellContent,
   caster: SheetClassContent | undefined,
-): ActionCost[] {
-  if (spell.level === 0) return [];
-  if (spell.granted) return [];
-  const pool = caster?.castingProgression === 'pact' ? 'pact' : 'spellcasting';
+): 'spellcasting' | 'pact' | null {
+  if (caster?.castingProgression === 'pact') return 'pact';
+  const casts = caster !== undefined && caster.castingProgression !== 'none';
+  if (casts || !spell.granted) return 'spellcasting';
+  const progressions = classes.map((entry) => entry.castingProgression);
+  if (progressions.some((entry) => entry !== 'none' && entry !== 'pact')) return 'spellcasting';
+  if (progressions.includes('pact')) return 'pact';
+  return null;
+}
+
+function spellSlotCost(
+  spell: SheetSpellContent,
+  pool: 'spellcasting' | 'pact' | null,
+): ActionCost | null {
+  if (spell.level === 0 || pool === null) return null;
   const label =
     pool === 'pact'
       ? message('action.spell.pactSlot', { level: spell.level })
       : message('action.spell.levelSlot', { level: spell.level });
-  return [
-    {
-      kind: 'spell_slot',
-      label,
-      resource: null,
-      level: spell.level,
-      amount: 1,
-      pool,
-    },
-  ];
+  return {
+    kind: 'spell_slot',
+    label,
+    resource: null,
+    level: spell.level,
+    amount: 1,
+    pool,
+  };
 }
 
 function spellNote(
@@ -1035,10 +1082,13 @@ function characterLevel(character: Character): number {
 
 /** A spell a lineage, legacy or feat grants is cast with the ability the
  *  player chose for that trait, whatever the character's classes use. */
-function chosenLineageAbility(character: Character, spell: SheetSpellContent): AbilityCode | null {
-  if (!spell.granted || spell.classRef !== null) return null;
+function chosenGrantAbility(character: Character, spell: SheetSpellContent): AbilityCode | null {
+  const feats = ownedFeatRefs(character);
+  if (!spell.granted) return null;
   for (const choice of character.featureChoices) {
     if (choice.choiceKey !== 'casting-ability') continue;
+    if (spell.grantedBy !== undefined && choice.feature !== spell.grantedBy) continue;
+    if (spell.grantedBy === undefined && feats.has(choice.feature)) continue;
     if ('ability' in choice.payload) return choice.payload.ability;
   }
   return null;
@@ -1162,6 +1212,8 @@ function attackStep(spec: AttackSpec): ActionStep {
     label: spec.label,
     ability: spec.ability,
     proficiency: spec.proficiency,
+    weaponRange: spec.weaponRange,
+    twoHanded: spec.twoHanded,
     bonus: spec.bonus ?? 0,
     damageBonus: spec.damageBonus,
     dc: null,

@@ -14,7 +14,7 @@ import type {
 } from '../models/Sheet';
 import type { AbilityCode } from '../models/ContentPack';
 import type { Translate } from '../packs/diagnostics';
-import { mitigationFlat, rerollBonus, spellCastAt } from './actions';
+import { mitigationFlat, rerollBonus, spellActionRef, spellCastAt } from './actions';
 import type { RollMode } from './advantage';
 import {
   abilityModifier,
@@ -26,6 +26,7 @@ import {
   type ResourceContext,
 } from './combat';
 import {
+  type RolledSpell,
   criticalThreshold,
   effectiveAbilityScore,
   liveEffects,
@@ -51,6 +52,7 @@ import {
   attackModifier,
   attackScopes,
   isModeNote,
+  skillSlug,
   proficiencyBonus,
   rollBonus,
   rollContext,
@@ -185,7 +187,13 @@ function stepBonusValue(step: ActionStep, context: ResourceContext): number {
   const bonus = step.valueBonus;
   if (bonus === undefined || bonus === null) return 0;
   const terms: PackResourceTerm[] = [
-    { kind: bonus.kind, amount: bonus.amount, ability: bonus.ability, class: bonus.class },
+    {
+      kind: bonus.kind,
+      amount: bonus.amount,
+      ability: bonus.ability,
+      class: bonus.class,
+      multiplier: bonus.multiplier,
+    },
   ];
   return termsMax(terms, context) ?? 0;
 }
@@ -208,7 +216,9 @@ function attackOutcome(
 ): SpendingOutcome {
   const character = sheet.character;
   const effects = liveEffects(sheet);
-  const context = rollContext(character, effects, step.proficiency !== 'none');
+  const context = rollContext(character, effects, step.proficiency !== 'none', {
+    weaponRange: step.weaponRange,
+  });
   const fired = rollBonus(effects, attackScopes(step), step.ability, context, spent);
   const modifier = attackModifier(character, step, effects) + fired.bonus.modifier - exhaustionPenalty(sheet);
   const roll = rollD20(modifier, mode, env.random);
@@ -241,7 +251,7 @@ function checkOutcome(
 ): SpendingOutcome {
   const character = sheet.character;
   const effects = liveEffects(sheet);
-  const context = rollContext(character, effects, false);
+  const context = rollContext(character, effects, false, { skill: skillSlug(step.skill) });
   const scopes = rollScopes('check', step.skill != null);
   const fired = rollBonus(effects, scopes, step.ability, context, spent);
   let base = step.bonus;
@@ -364,13 +374,17 @@ function damageRolls(
   const effects = liveEffects(sheet);
   let scopes: EffectRollScope[] = ['spell_damage'];
   if (step.kind === 'attack' && step.proficiency !== 'spell') scopes = ['weapon_damage'];
-  const context = rollContext(sheet.character, effects, false);
+  const context = rollContext(sheet.character, effects, false, {
+    weaponRange: step.weaponRange,
+    spell: rolledSpell(sheet, action, step),
+  });
   const fired = rollBonus(effects, scopes, step.ability, context, spent);
+  const leastDie = leastDamageDie(effects, step);
   const riders = rollEffectDice(fired.bonus.dice, env);
   const entries: CharacterRollLogEntry[] = [];
   const lines: RollLine[] = [];
   for (const [index, damage] of step.damage.entries()) {
-    const roll = rollDice(damage.dice, env.random);
+    const roll = rollDice(damage.dice, env.random, leastDie);
     if (roll === null) continue;
     const extraModifier = index === 0 ? fired.bonus.modifier : 0;
     const extraDice = index === 0 ? riders.total : 0;
@@ -397,6 +411,30 @@ function damageRolls(
     });
   }
   return { entries, lines, spent: fired.spent };
+}
+
+/** What a damage bonus for some spells only needs to know about this one. */
+function rolledSpell(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+): RolledSpell | undefined {
+  if (action.ownerKind !== 'spell') return undefined;
+  const spell = sheet.spells.find((entry) => spellActionRef(entry) === action.ref);
+  if (spell === undefined) return undefined;
+  return {
+    level: spell.level,
+    classRef: spell.classRef,
+    school: spell.school,
+    damageTypes: step.damage.map((damage) => damage.type),
+  };
+}
+
+/** Great Weapon Fighting: the lowest value a die counts as while the weapon is
+ *  held in two hands. */
+function leastDamageDie(effects: readonly SheetEffect[], step: ActionStep): number {
+  if (step.twoHanded !== true) return 1;
+  return Math.max(1, ...effects.map((effect) => effect.weaponStyle?.twoHandedMinimum ?? 1));
 }
 
 /** A draining spell returns half of what it dealt, rounded down. */

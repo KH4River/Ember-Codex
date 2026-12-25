@@ -42,11 +42,13 @@ export const EN = {
   'sheet.roll.effect.dice': '{effect}: {dice}',
   'sheet.roll.effect.flat': '{effect}: {amount}',
   'sheet.roll.effect.other': '{effect}: {kind}',
+  'sheet.roll.effect.autoFail': '{effect}: this save fails automatically',
   'owner.class': 'Class',
   'owner.subclass': 'Subclass',
   'owner.species': 'Species',
   'owner.variant': 'Variant',
   'owner.background': 'Background',
+  'owner.feat': 'Feats',
   'actionGroup.standard': 'Standard actions',
   'actionGroup.attack': 'Attack',
   'actionGroup.magic': 'Magic',
@@ -227,14 +229,26 @@ export const EN = {
   'details.identity.flaws': 'Flaws',
   'details.identity.backstory': 'Backstory',
   'sheet.milestone': 'Milestone levelling',
-  'prepared.title': 'Change prepared spells',
-  'prepared.changeOne':
-    'When you finish a Long Rest, {class} can replace one prepared spell with another.',
-  'prepared.changeAny':
+  'restChange.title': 'Changes after a rest',
+  'restChange.moment': 'Rest just finished',
+  'restChange.preparedAny':
     'When you finish a Long Rest, {class} can change any of its prepared spells.',
-  'prepared.afterRest':
-    'After this rest you can change your prepared spells.',
-  'prepared.save': 'Save spells',
+  'restChange.preparedOne':
+    'When you finish a Long Rest, {class} can replace one prepared spell with another.',
+  'restChange.preparedShort':
+    'When you finish a Short Rest, {class} can replace one prepared spell with another from the spellbook.',
+  'restChange.cantripOne':
+    'When you finish a Long Rest, {class} can replace one cantrip with another from its list.',
+  'restChange.masteryOne':
+    'When you finish a Long Rest, {class} can change one of its weapon mastery choices.',
+  'restChange.masteryAny':
+    'When you finish a Long Rest, {class} can change any of its weapon mastery choices.',
+  'restChange.mastery': 'Weapon mastery',
+  'restChange.cantrip': 'Cantrip',
+  'restChange.none': 'This character has nothing to change after a rest.',
+  'restChange.incomplete': 'Choose something in place of what you gave up.',
+  'restChange.afterRest': 'After this rest you can change some of your choices.',
+  'restChange.save': 'Save changes',
   'sheet.xpAmount': 'Experience points to add or remove',
   'sheet.xpAdd': 'Add XP',
   'sheet.xpRemove': 'Remove XP',
@@ -307,6 +321,7 @@ export const EN = {
   'sheet.rollKind.proficiency': 'proficiency fraction',
   'sheet.rollKind.ability': 'ability fraction',
   'sheet.rollKind.level': 'level fraction',
+  'sheet.rollKind.autoFail': 'automatic failure',
   'sheet.coins.gp': '{count} gp',
   'sheet.coins.sp': '{count} sp',
   'sheet.coins.cp': '{count} cp',
@@ -700,7 +715,7 @@ export const EN = {
   'action.spell.save': 'Target’s {ability} save against DC {dc}.',
   'action.spell.cast': 'Cast {name}.',
   'action.spell.concentration': 'Concentration',
-  'action.spell.granted': 'Granted: no slot is spent.',
+  'action.spell.granted': 'Always prepared.',
   'action.spell.ritual': 'Ritual: 10 minutes, no slot.',
   'action.spell.freeAtWill': 'At will: no slot is spent.',
   'action.spell.freeCastUse': 'Free use',
@@ -1230,6 +1245,7 @@ export const EN = {
   'creation.featureChoices.openPool':
     'This pack leaves the pool open. Record the pick on the sheet; the choice is kept as written.',
   'creation.featureChoices.level': 'Level {level}',
+  'creation.featureChoices.needs': 'Needs {needs}',
   'choice.ability': 'Ability score',
   'choice.skill': 'Skill',
   'choice.skillExpertise': 'Expertise',
@@ -1241,6 +1257,8 @@ export const EN = {
   'choice.originFeat': 'Origin feat',
   'choice.invocation': 'Invocation',
   'choice.featureOption': 'Option',
+  'choice.fightingStyle': 'Choose a Fighting Style',
+  'choice.skillOrTool': 'Choose skills or tools',
   'creation.background.title': 'Background',
   'creation.background.hint':
     'The background sets three ability bonuses, an Origin feat, and its skill and tool proficiencies.',
@@ -1536,7 +1554,12 @@ export const EN = {
   'levelUp.subclassRequired': 'A subclass is required at this level.',
   'levelUp.newFeatures': 'New features',
   'levelUp.featureSync':
-    "A feature whose text opens a choice is answered on the sheet's feature list once the level is written; the same sync gate keeps only legal picks.",
+    'A feature that opens a choice asks for it under Feature choices.',
+  'levelUp.choicesHint':
+    'A pick you made before can only change where the rules let you replace it at this level.',
+  'levelUp.openPicks': 'Picks still to make: {count}',
+  'levelUp.cantripReplace':
+    'You can also replace one cantrip with another from the same list.',
   'levelUp.openSlots':
     'Still open: {count} slot(s) with content the page cannot fill yet.',
   'levelUp.slotOpen': 'open',
@@ -1554,6 +1577,7 @@ export const EN = {
   'levelUp.reviewAction': 'Review level up',
   'levelUp.problem.missingCharacter': 'No character with uuid "{uuid}" is stored.',
   'packs.title': 'Packs',
+  'packs.customItems': 'Custom items',
   'packs.subtitle':
     'Content packs add species, classes, feats, spells and equipment. The SRD core is built in; import homebrew here.',
   'packs.import': 'Import pack',
@@ -1941,6 +1965,7 @@ export const EN = {
   'homebrew.itemForm.armourType': 'Armour type',
   'homebrew.itemForm.baseAc': 'Base AC',
   'homebrew.itemForm.maxDex': 'Dexterity cap',
+  'homebrew.itemForm.strength': 'Strength needed',
   'homebrew.itemForm.stealth': 'Stealth disadvantage',
   'homebrew.itemForm.save': 'Create item',
   'homebrew.itemForm.cancel': 'Cancel',

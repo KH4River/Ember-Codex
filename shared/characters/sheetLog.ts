@@ -1,4 +1,4 @@
-import type { MessageRef } from '../i18n/messages';
+import type { MessageRef, MessageValues } from '../i18n/messages';
 import type { CharacterRollLogEntry } from '../models/Character';
 import type { SheetData } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
@@ -42,7 +42,7 @@ export function appendLogs(
 /** The app's lookup of a stored key; null when the build has no such message. */
 export type StoredText = (
   key: string,
-  values: Record<string, string | number> | null,
+  values: MessageValues | null,
 ) => string | null;
 
 export function logTime(entry: CharacterRollLogEntry): string {

@@ -45,12 +45,13 @@ import {
   saveModifier,
   saveProficient,
   skillBase,
+  skillSlug,
   type D20Request,
 } from './sheetRolls';
 import { ABILITY_NAMES } from './sheetText';
 import type { MessageRef } from '../i18n/messages';
 import { skillLabel } from '../i18n/vocabulary';
-import type { AbilityCode } from '../models/ContentPack';
+import type { AbilityCode, Ref } from '../models/ContentPack';
 import type { AdvantagePreference, RollKind } from '../models/Advantage';
 import type { CharacterRollLogEntry } from '../models/Character';
 import type {
@@ -299,15 +300,16 @@ export function rollFlow(
     kind: 'check' | 'save' | 'initiative',
     ability: AbilityCode,
     proficient = false,
-    skill = false
+    skill: Ref | null = null
   ): void {
     const roll = { label, modifier, kind, ability, proficient, skill };
     const request: D20Request = {
-      kind: checkKind(kind, skill),
+      kind: checkKind(kind, skill !== null),
       label,
-      scopes: rollScopes(kind, skill),
+      scopes: rollScopes(kind, skill !== null),
       ability,
       proficient,
+      skill: skillSlug(skill),
     };
     withMode(sheet, request, (past, mode, spent, rollEnv) =>
       checkRoll(past, roll, mode, spent, rollEnv)
@@ -441,7 +443,7 @@ export function rollFlow(
         'check',
         skill.ability,
         skill.proficient || skill.expertise,
-        true
+        skill.ref
       );
     },
     /** Returns the hit dice spent: no more of a size than are left. A rest

@@ -845,7 +845,7 @@ describe('sheet repository', () => {
     const spells = (await loadSheet(port, characterFixture.uuid))?.spells ?? [];
 
     expect(spells.find((spell) => spell.ref === 'srd-lite/fireball')).toMatchObject({
-      classRef: null,
+      classRef: 'my-homebrew/fighter',
       prepared: false,
       inSpellbook: false,
       granted: true,

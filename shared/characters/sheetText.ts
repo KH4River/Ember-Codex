@@ -264,6 +264,7 @@ export const ROLL_KIND_LABELS: Record<SheetEffectRollModifier['kind'], MessageKe
   proficiency: 'sheet.rollKind.proficiency',
   ability: 'sheet.rollKind.ability',
   level: 'sheet.rollKind.level',
+  auto_fail: 'sheet.rollKind.autoFail',
 };
 
 export function resourcePipLabel(name: string, pip: Pip, t: Translate): string {

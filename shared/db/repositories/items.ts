@@ -125,14 +125,15 @@ export async function insertArmour(
 ): Promise<void> {
   await port.run(
     `INSERT INTO armour
-       (item_id, armour_type, base_ac, max_dex_bonus, stealth_disadvantage)
-     VALUES (?, ?, ?, ?, ?)`,
+       (item_id, armour_type, base_ac, max_dex_bonus, stealth_disadvantage, strength)
+     VALUES (?, ?, ?, ?, ?, ?)`,
     [
       itemId,
       armour.armourType,
       armour.baseAc,
       armour.maxDexBonus ?? null,
       bool(armour.stealthDisadvantage),
+      armour.strength ?? null,
     ],
   );
 }

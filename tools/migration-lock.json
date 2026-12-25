@@ -77,5 +77,7 @@
   "076_feat_granted_spell.sql": "1b6d7a92e21d0e77e34c4b4787248674551f74cf754504b26d8ae935e16b47b6",
   "077_hit_point_maximum_bonus.sql": "24b50cbeb077aa37938aa5d3d853a01ebfb16ec02518184582bc65c8e6cb6760",
   "078_hit_dice_spent.sql": "5f2f85f86ea0ddce5b671eb249c1b7a441c1fe3d7bc363315ea4250334c6ff3f",
-  "079_class_prepared_change.sql": "aa83caa2fb5b296f13eaf3bee5351b8247b6b0f32435a4d71dd7c910e531a29c"
+  "079_class_prepared_change.sql": "aa83caa2fb5b296f13eaf3bee5351b8247b6b0f32435a4d71dd7c910e531a29c",
+  "080_rule_conditions.sql": "03c08ed99514d131e529c5cc452090e2c116543a66dd6ba8a1e27f308f3fc492",
+  "081_changeable_choices.sql": "9426142d75670bf8c2b4b5b15f4f20d2e9f1a00e0da4a71637cdb15bdb04e3bb"
 }

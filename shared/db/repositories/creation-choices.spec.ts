@@ -54,6 +54,7 @@ describe('creation choices', () => {
         abilityMax: 20,
         countBasis: 'level',
         ritualOnly: false,
+        change: null,
       },
     ]);
   });

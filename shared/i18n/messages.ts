@@ -14,8 +14,11 @@ export function isLocale(value: unknown): value is Locale {
  *  does not have is a compile error. */
 export interface MessageRef {
   key: MessageKey;
-  values?: Record<string, string | number>;
+  values?: MessageValues;
 }
+
+/** A value can be a message of its own: the name of a condition is UI copy. */
+export type MessageValues = Record<string, string | number | { key: MessageKey }>;
 
 /** A sentence assembled from content text and catalogue messages. A list, not
  *  one string: a weapon note may be a pack sentence plus a mastery sentence,
@@ -61,6 +64,7 @@ export function translate(catalog: Catalog, message: MessageRef): string {
   return template.replaceAll(/\{(\w+)\}/g, (placeholder, name: string) => {
     const value = message.values?.[name];
     if (value === undefined) return placeholder;
+    if (typeof value === 'object') return catalog[value.key];
     return String(value);
   });
 }
@@ -75,7 +79,7 @@ export function hasMessage(catalog: Catalog, key: string): key is MessageKey {
 export function storedMessage(
   catalog: Catalog,
   key: string,
-  values: Record<string, string | number> | null,
+  values: MessageValues | null,
 ): string | null {
   if (!hasMessage(catalog, key)) return null;
   return translate(catalog, { key, values: values ?? undefined });

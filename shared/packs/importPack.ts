@@ -12,6 +12,7 @@ import type {
   PackBackground,
   PackClass,
   PackDamageModifierRef,
+  ChoiceChange,
   PackEffect,
   PackEffectSpeed,
   PackFeat,
@@ -457,14 +458,15 @@ class ImportSession implements DatabasePort {
     abilityMax: number | null = null,
     countBasis: 'level' | 'proficiency' = 'level',
     ritualOnly = 0,
+    change: ChoiceChange | null = null,
   ): Promise<number> {
     const id = await this.allocateId('feature_choice');
     await this.run(
       `INSERT INTO feature_choice
          (id, feature_id, choice_key, kind, choose, pool_kind, pool_any_class,
           min_spell_level, max_spell_level, ability_bonus, ability_max,
-          count_basis, ritual_only)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          count_basis, ritual_only, change_rule)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         featureId,
@@ -479,6 +481,7 @@ class ImportSession implements DatabasePort {
         abilityMax,
         countBasis,
         ritualOnly,
+        change,
       ],
     );
     const choices = await this.choicesFor(featureId);
@@ -925,13 +928,19 @@ function collectFeatures(file: PackFile): FeatureEntry[] {
   return entries;
 }
 
+/** A named option carries its own effects, pools and actions, at any depth. */
+function withOptions(entry: FeatureEntry): FeatureEntry[] {
+  const options = (entry.feature.options ?? []).map((feature) => ({ ...entry, feature }));
+  return [entry, ...options.flatMap(withOptions)];
+}
+
 function collectEffects(file: PackFile, features: readonly FeatureEntry[]): PackEffect[] {
   const effects: PackEffect[] = [];
   for (const effect of file.effects ?? []) effects.push(effect);
   for (const feat of file.feats ?? []) {
     for (const effect of feat.effects ?? []) effects.push(effect);
   }
-  for (const { feature } of features) {
+  for (const { feature } of features.flatMap(withOptions)) {
     for (const effect of feature.effects ?? []) effects.push(effect);
   }
   for (const item of file.items ?? []) {
@@ -982,13 +991,22 @@ async function upsertFeature(
     'feature',
     sourceId,
     feature.key,
-    ['name', 'description', 'level', 'parent_feature_id', 'free_cast', ...FEATURE_OWNERS],
+    [
+      'name',
+      'description',
+      'level',
+      'parent_feature_id',
+      'free_cast',
+      'prepared_change',
+      ...FEATURE_OWNERS,
+    ],
     [
       feature.name,
       feature.description,
       feature.level,
       parentId,
       feature.freeCast ?? null,
+      feature.preparedChange ?? null,
       ...ownerIds,
     ],
   );
@@ -1188,13 +1206,21 @@ async function writeClasses(
         'class',
         sourceId,
         classEntry.key,
-        ['name', 'hit_die', 'spellcasting_ability_id', 'casting_progression', 'prepared_change'],
+        [
+          'name',
+          'hit_die',
+          'spellcasting_ability_id',
+          'casting_progression',
+          'prepared_change',
+          'cantrip_change',
+        ],
         [
           classEntry.name,
           classEntry.hitDie,
           abilityId,
           classEntry.castingProgression,
           classEntry.preparedChange ?? null,
+          classEntry.cantripChange ?? null,
         ],
       ),
     );
@@ -1206,6 +1232,13 @@ async function writeClasses(
       await port.run(
         'INSERT INTO class_martial_die (class_id, class_level, die_sides) VALUES (?, ?, ?)',
         [classId, row.level, row.dieSides],
+      );
+    }
+    await port.run('DELETE FROM class_grant_change WHERE class_id = ?', [classId]);
+    for (const row of classEntry.grantChanges ?? []) {
+      await port.run(
+        'INSERT INTO class_grant_change (class_id, grant_kind, change_rule) VALUES (?, ?, ?)',
+        [classId, row.kind, row.change],
       );
     }
     await port.run('DELETE FROM class_prepared_pool WHERE class_id = ?', [classId]);
@@ -1501,6 +1534,14 @@ async function writeFeatFreeSpells(
   feat: PackFeat,
 ): Promise<void> {
   const featId = ids.feats.get(feat.key)!;
+  await port.run('UPDATE feat SET free_cast = ? WHERE id = ?', [feat.freeCast ?? null, featId]);
+  await port.run('DELETE FROM feat_free_cast_resource WHERE feat_id = ?', [featId]);
+  if (feat.freeCastResource !== undefined) {
+    await port.run('INSERT INTO feat_free_cast_resource (feat_id, resource_id) VALUES (?, ?)', [
+      featId,
+      await requiredReference(port, 'resource', feat.freeCastResource, sourceId),
+    ]);
+  }
   await port.run('DELETE FROM feat_free_cast WHERE feat_id = ?', [featId]);
   for (const free of feat.freeSpells ?? []) {
     const spellId = await requiredReference(port, 'spell', free.spell, sourceId);
@@ -1560,7 +1601,7 @@ async function writeResources(
       await writeResource(port, sourceId, ids, resource, order, { classId });
     }
   }
-  for (const entry of features) {
+  for (const entry of features.flatMap(withOptions)) {
     const featureId = ids.features.get(entry.feature.key)!;
     for (const resource of entry.feature.resources ?? []) {
       order += 1;
@@ -1704,7 +1745,7 @@ async function writeActions(
   ids: PackIds,
   features: readonly FeatureEntry[],
 ): Promise<void> {
-  for (const entry of features) {
+  for (const entry of features.flatMap(withOptions)) {
     const featureId = ids.features.get(entry.feature.key)!;
     for (const action of entry.feature.actions ?? []) {
       await writeAction(port, sourceId, ids, action, {
@@ -1748,7 +1789,17 @@ async function writeAction(
     'ability_action',
     sourceId,
     action.key,
-    ['name', 'feature_id', 'spell_id', 'item_id', 'activation', 'note', 'trigger', 'once_per'],
+    [
+      'name',
+      'feature_id',
+      'spell_id',
+      'item_id',
+      'activation',
+      'note',
+      'trigger',
+      'once_per',
+      'min_level',
+    ],
     [
       action.name,
       owner.featureId,
@@ -1758,6 +1809,7 @@ async function writeAction(
       action.note ?? null,
       action.trigger ?? null,
       action.oncePer ?? null,
+      action.minLevel ?? null,
     ],
   );
   ids.actions.set(action.key, actionId);
@@ -1912,8 +1964,9 @@ async function writeStep(
     `INSERT INTO ability_action_step
        (id, action_id, step_no, kind, ability_id, proficient, bonus, label, dc,
         dc_ability_id, skill_id, duration_id, condition_id, effect_id, concentration,
-        resource_id, amount, amount_kind, amount_ability_id, amount_class_id, note, text)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        resource_id, amount, amount_kind, amount_ability_id, amount_class_id, note, text,
+        temporary)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       stepId,
       actionId,
@@ -1941,6 +1994,7 @@ async function writeStep(
         : step.kind === 'damage' || step.kind === 'heal'
           ? step.dice
           : null,
+      bool(step.kind === 'heal' && step.temporary === true),
     ],
   );
   if (step.kind === 'attack') {
@@ -1976,9 +2030,16 @@ async function writeStep(
         : await requiredReference(port, 'class', bonus.class, sourceId);
     await port.run(
       `INSERT INTO ability_action_step_bonus
-         (step_id, kind, amount, ability_id, class_id)
-       VALUES (?, ?, ?, ?, ?)`,
-      [stepId, bonus.kind, bonus.amount ?? null, bonusAbility, bonusClass],
+         (step_id, kind, amount, ability_id, class_id, multiplier)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        stepId,
+        bonus.kind,
+        bonus.amount ?? null,
+        bonusAbility,
+        bonusClass,
+        bonus.multiplier ?? 1,
+      ],
     );
   }
 }
@@ -2052,6 +2113,7 @@ async function writeOneFeatureChoices(
     await ensureChoiceKind(port, kind);
     const choiceId = await upsertChoice(port, featureId, choice, kind);
     await writeSpellClass(port, sourceId, 'feature_choice', choiceId, choice.spellClass);
+    await writeSpellFilter(port, sourceId, 'feature_choice', choiceId, choice);
 
     await port.run('DELETE FROM feature_choice_count WHERE choice_id = ?', [choiceId]);
     for (const count of choice.counts ?? []) {
@@ -2102,7 +2164,7 @@ async function upsertChoice(
       `UPDATE feature_choice
           SET kind = ?, choose = ?, pool_kind = ?, pool_any_class = ?,
               min_spell_level = ?, max_spell_level = ?, ability_bonus = ?,
-              ability_max = ?, count_basis = ?, ritual_only = ?
+              ability_max = ?, count_basis = ?, ritual_only = ?, change_rule = ?
         WHERE id = ?`,
       [
         kind,
@@ -2115,6 +2177,7 @@ async function upsertChoice(
         choice.abilityMax ?? null,
         choice.countBasis ?? 'level',
         bool(choice.ritualOnly ?? false),
+        choice.change ?? null,
         existing,
       ],
     );
@@ -2133,6 +2196,7 @@ async function upsertChoice(
     choice.abilityMax ?? null,
     choice.countBasis ?? 'level',
     bool(choice.ritualOnly ?? false),
+    choice.change ?? null,
   );
 }
 
@@ -2147,6 +2211,27 @@ async function writeSpellClass(
   let classId: number | null = null;
   if (spellClass !== undefined) classId = await requiredReference(port, 'class', spellClass, sourceId);
   await port.run(`UPDATE ${table} SET spell_class_id = ? WHERE id = ?`, [classId, choiceId]);
+}
+
+/** The school and the several class lists a spell choice is narrowed to. */
+async function writeSpellFilter(
+  port: ImportSession,
+  sourceId: number,
+  table: 'feature_choice' | 'feat_choice',
+  choiceId: number,
+  choice: PackFeatureChoice,
+): Promise<void> {
+  await port.run(`UPDATE ${table} SET spell_school = ? WHERE id = ?`, [
+    choice.spellSchool ?? null,
+    choiceId,
+  ]);
+  await port.run(`DELETE FROM ${table}_spell_class WHERE choice_id = ?`, [choiceId]);
+  for (const spellClass of choice.spellClasses ?? []) {
+    await port.run(`INSERT INTO ${table}_spell_class (choice_id, class_id) VALUES (?, ?)`, [
+      choiceId,
+      await requiredReference(port, 'class', spellClass, sourceId),
+    ]);
+  }
 }
 
 interface ChoiceOptionColumn {
@@ -3147,6 +3232,10 @@ async function writeFeatSatellites(
 ): Promise<void> {
   const featId = ids.feats.get(feat.key)!;
 
+  await port.run('UPDATE feat SET ability_prereq_mode = ? WHERE id = ?', [
+    feat.abilityPrereqMode ?? 'all',
+    featId,
+  ]);
   await port.run('DELETE FROM feat_ability_prereq WHERE feat_id = ?', [featId]);
   for (const prereq of feat.abilityPrereqs ?? []) {
     const abilityId = await requiredCode(port, 'ability', prereq.ability);
@@ -3207,6 +3296,7 @@ async function writeOneFeatChoices(
       choice.pool === 'any_class' ? 1 : 0,
       choice.minSpellLevel ?? null,
       choice.maxSpellLevel ?? null,
+      choice.change ?? null,
     ];
     // The character pick references (feat, choice key), not the choice id.
     // Updating the row in place preserves it; deleting the choice would fail
@@ -3222,8 +3312,8 @@ async function writeOneFeatChoices(
         `INSERT INTO feat_choice
            (id, feat_id, choice_key, kind, choose, ability_bonus, ability_max,
             count_basis, ritual_only, pool_kind, pool_any_class, min_spell_level,
-            max_spell_level)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            max_spell_level, change_rule)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [choiceId, featId, choice.key, ...values],
       );
     } else {
@@ -3232,12 +3322,13 @@ async function writeOneFeatChoices(
         `UPDATE feat_choice
             SET kind = ?, choose = ?, ability_bonus = ?, ability_max = ?,
                 count_basis = ?, ritual_only = ?, pool_kind = ?, pool_any_class = ?,
-                min_spell_level = ?, max_spell_level = ?
+                min_spell_level = ?, max_spell_level = ?, change_rule = ?
           WHERE id = ?`,
         [...values, choiceId],
       );
     }
     await writeSpellClass(port, sourceId, 'feat_choice', choiceId, choice.spellClass);
+    await writeSpellFilter(port, sourceId, 'feat_choice', choiceId, choice);
     await port.run('DELETE FROM feat_choice_count WHERE choice_id = ?', [choiceId]);
     for (const count of choice.counts ?? []) {
       await port.run(
@@ -3292,9 +3383,14 @@ async function writeFeatureSatellites(
   await port.run('DELETE FROM granted_spell WHERE feature_id = ?', [featureId]);
   for (const granted of feature.grantedSpells ?? []) {
     const spellId = await requiredReference(port, 'spell', granted.spell, sourceId);
+    let swapClassId: number | null = null;
+    if (granted.swapClass !== undefined) {
+      swapClassId = await requiredReference(port, 'class', granted.swapClass, sourceId);
+    }
     await port.run(
-      'INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable) VALUES (?, ?, ?, ?)',
-      [featureId, spellId, granted.grantLevel, bool(granted.replaceable)],
+      `INSERT INTO granted_spell (feature_id, spell_id, grant_level, replaceable, swap_class_id)
+       VALUES (?, ?, ?, ?, ?)`,
+      [featureId, spellId, granted.grantLevel, bool(granted.replaceable), swapClassId],
     );
   }
 
@@ -3428,7 +3524,7 @@ async function writeEffectSatellites(
 ): Promise<void> {
   const effectId = ids.effects.get(effect.key)!;
 
-  await writeRollModifiers(port, effect, effectId);
+  await writeRollModifiers(port, sourceId, effect, effectId);
   await writeRecharge(port, effect, effectId);
   await writeAbilityModifiers(port, effect, effectId);
   await writeSpeed(port, effect, effectId);
@@ -3442,6 +3538,30 @@ async function writeEffectSatellites(
   await writeEffectSaveProficiencies(port, effect, effectId);
   await writeActionEconomy(port, effect, effectId);
   await writeArmourClass(port, effect, effectId);
+  await writeCantripRange(port, effect, effectId, sourceId);
+}
+
+async function writeCantripRange(
+  port: ImportSession,
+  effect: PackEffect,
+  effectId: number,
+  sourceId: number,
+): Promise<void> {
+  await port.run('DELETE FROM effect_cantrip_range WHERE effect_id = ?', [effectId]);
+  if (effect.cantripRange !== undefined) {
+    const range = effect.cantripRange;
+    await port.run(
+      `INSERT INTO effect_cantrip_range (effect_id, class_id, owner_level, min_range, bonus_range)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        effectId,
+        await requiredReference(port, 'class', range.class, sourceId),
+        range.ownerLevel ?? 1,
+        range.minRange,
+        range.bonusRange,
+      ],
+    );
+  }
 }
 
 async function writeActionEconomy(
@@ -3463,6 +3583,25 @@ async function writeActionEconomy(
       'INSERT INTO effect_extra_action (effect_id, amount) VALUES (?, ?)',
       [effectId, effect.extraActions],
     );
+  }
+  await port.run('DELETE FROM effect_weapon_style WHERE effect_id = ?', [effectId]);
+  if (effect.weaponStyle !== undefined) {
+    await port.run(
+      `INSERT INTO effect_weapon_style (effect_id, off_hand_modifier, two_handed_minimum)
+       VALUES (?, ?, ?)`,
+      [
+        effectId,
+        bool(effect.weaponStyle.offHandModifier ?? false),
+        effect.weaponStyle.twoHandedMinimum ?? null,
+      ],
+    );
+  }
+  await port.run('DELETE FROM effect_attunement WHERE effect_id = ?', [effectId]);
+  if (effect.attunementMax !== undefined) {
+    await port.run('INSERT INTO effect_attunement (effect_id, max_items) VALUES (?, ?)', [
+      effectId,
+      effect.attunementMax,
+    ]);
   }
   await port.run('DELETE FROM effect_hp_max WHERE effect_id = ?', [effectId]);
   if (effect.hpMaxPerLevel !== undefined) {
@@ -3508,6 +3647,7 @@ async function writeEffectSaveProficiencies(
 
 async function writeRollModifiers(
   port: ImportSession,
+  sourceId: number,
   effect: PackEffect,
   effectId: number,
 ): Promise<void> {
@@ -3531,13 +3671,26 @@ async function writeRollModifiers(
       when !== undefined && when.kind === 'ability_at_least'
         ? await requiredCode(port, 'ability', when.ability)
         : null;
+    let spellClassId: number | null = null;
+    if (modifier.spell?.class !== undefined) {
+      spellClassId = await requiredReference(port, 'class', modifier.spell.class, sourceId);
+    }
+    let spellDamageTypeId: number | null = null;
+    if (modifier.spell?.damageType !== undefined) {
+      spellDamageTypeId = await requiredCode(port, 'damage_type', modifier.spell.damageType);
+    }
+    let skillId: number | null = null;
+    if (modifier.skill !== undefined) {
+      skillId = await requiredReference(port, 'skill', modifier.skill, sourceId);
+    }
     const modifierId = await port.allocateId('effect_roll_modifier');
     await port.run(
       `INSERT INTO effect_roll_modifier
          (id, effect_id, scope_id, kind, amount, dice, damage_type_id, trigger_text,
           ability_id, basis_id, multiplier_num, multiplier_den, when_kind,
-          when_ability_id, when_min, limit_kind)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          when_ability_id, when_min, limit_kind, weapon_range, spell_cantrip,
+          spell_class_id, spell_school, spell_damage_type_id, skill_id, min_amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         modifierId,
         effectId,
@@ -3555,6 +3708,13 @@ async function writeRollModifiers(
         whenAbilityId,
         when !== undefined && when.kind === 'ability_at_least' ? when.score : null,
         modifier.limit ?? 'none',
+        modifier.weaponRange ?? null,
+        bool(modifier.spell?.cantrip ?? false),
+        spellClassId,
+        modifier.spell?.school ?? null,
+        spellDamageTypeId,
+        skillId,
+        modifier.minAmount ?? null,
       ],
     );
     for (const row of modifier.byLevel ?? []) {
@@ -3581,8 +3741,8 @@ async function writeArmourClass(
   await port.run(
     `INSERT INTO effect_armour_class
        (effect_id, kind, base_ac, requires_no_armour, requires_no_shield,
-        requires_no_heavy_armour)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+        requires_no_heavy_armour, requires_armour)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       effectId,
       armourClass.kind,
@@ -3590,6 +3750,7 @@ async function writeArmourClass(
       (armourClass.requiresNoArmour ?? armourClass.kind === 'formula') ? 1 : 0,
       armourClass.requiresNoShield === true ? 1 : 0,
       armourClass.requiresNoHeavyArmour === true ? 1 : 0,
+      bool(armourClass.requiresArmour ?? false),
     ],
   );
   for (const ability of armourClass.abilities ?? []) {
@@ -3892,11 +4053,13 @@ async function writeArmour(
     armour.baseAc,
     armour.maxDexBonus ?? null,
     bool(armour.stealthDisadvantage),
+    armour.strength ?? null,
   ];
   if (await port.hasArmour(itemId)) {
     await port.run(
       `UPDATE armour
-          SET armour_type = ?, base_ac = ?, max_dex_bonus = ?, stealth_disadvantage = ?
+          SET armour_type = ?, base_ac = ?, max_dex_bonus = ?, stealth_disadvantage = ?,
+              strength = ?
         WHERE item_id = ?`,
       [...values, itemId],
     );
@@ -3904,8 +4067,8 @@ async function writeArmour(
   }
   await port.run(
     `INSERT INTO armour
-       (item_id, armour_type, base_ac, max_dex_bonus, stealth_disadvantage)
-     VALUES (?, ?, ?, ?, ?)`,
+       (item_id, armour_type, base_ac, max_dex_bonus, stealth_disadvantage, strength)
+     VALUES (?, ?, ?, ?, ?, ?)`,
     [itemId, ...values],
   );
   port.rememberArmour(itemId, true);

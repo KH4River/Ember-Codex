@@ -627,6 +627,15 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
     );
   }
 
+  for (const [index, change] of (classEntry.grantChanges ?? []).entries()) {
+    references.addVocabularyReference(
+      'class_grant_kind',
+      change.kind,
+      heldBy,
+      `${atPath}.grantChanges[${index}].kind`,
+    );
+  }
+
   collectProficiencies(references, heldBy, atPath, classEntry);
   for (const [index, requirement] of (classEntry.masteryRequirements ?? []).entries()) {
     references.addVocabularyReference(
@@ -786,6 +795,12 @@ function collectFeat(references: ReferenceCollector, feat: PackFeat, index: numb
     );
   }
   for (const [choiceIndex, choice] of (feat.choices ?? []).entries()) {
+    references.addPackReferences(
+      'class',
+      choice.spellClasses,
+      heldBy,
+      `${atPath}.choices[${choiceIndex}].spellClasses`,
+    );
     if (choice.spellClass === undefined) continue;
     references.addPackReference(
       'class',
@@ -883,6 +898,14 @@ function collectFeatures(
         heldBy,
         `${featurePath}.grantedSpells[${grantIndex}].spell`,
       );
+      if (granted.swapClass !== undefined) {
+        references.addPackReference(
+          'class',
+          granted.swapClass,
+          heldBy,
+          `${featurePath}.grantedSpells[${grantIndex}].swapClass`,
+        );
+      }
     }
     for (const [effectIndex, effect] of (feature.effects ?? []).entries()) {
       collectEffect(references, effect, heldBy, `${featurePath}.effects[${effectIndex}]`);
@@ -911,6 +934,12 @@ function collectFeatureChoices(
     if (choice.spellClass !== undefined) {
       references.addPackReference('class', choice.spellClass, heldBy, `${choicePath}.spellClass`);
     }
+    references.addPackReferences(
+      'class',
+      choice.spellClasses,
+      heldBy,
+      `${choicePath}.spellClasses`,
+    );
     for (const [optionIndex, option] of (choice.options ?? []).entries()) {
       const atPath = `${choicePath}.options[${optionIndex}]`;
       if ('skill' in option) {
@@ -967,6 +996,22 @@ function collectEffect(
         `${atPath}.rollModifiers[${index}].damageType`,
       );
     }
+    if (modifier.spell?.class !== undefined) {
+      references.addPackReference(
+        'class',
+        modifier.spell.class,
+        heldBy,
+        `${atPath}.rollModifiers[${index}].spell.class`,
+      );
+    }
+    if (modifier.spell?.damageType !== undefined) {
+      references.addVocabularyReference(
+        'damage_type',
+        modifier.spell.damageType,
+        heldBy,
+        `${atPath}.rollModifiers[${index}].spell.damageType`,
+      );
+    }
     if (modifier.ability !== undefined) {
       references.addVocabularyReference(
         'ability',
@@ -983,6 +1028,14 @@ function collectEffect(
         `${atPath}.rollModifiers[${index}].basis`,
       );
     }
+    if (modifier.skill !== undefined) {
+      references.addPackReference(
+        'skill',
+        modifier.skill,
+        heldBy,
+        `${atPath}.rollModifiers[${index}].skill`,
+      );
+    }
     if (modifier.when !== undefined && modifier.when.kind === 'ability_at_least') {
       references.addVocabularyReference(
         'ability',
@@ -991,6 +1044,14 @@ function collectEffect(
         `${atPath}.rollModifiers[${index}].when.ability`,
       );
     }
+  }
+  if (effect.cantripRange !== undefined) {
+    references.addPackReference(
+      'class',
+      effect.cantripRange.class,
+      heldBy,
+      `${atPath}.cantripRange.class`,
+    );
   }
   const armourClass = effect.armourClass;
   if (armourClass !== undefined) {
@@ -1151,6 +1212,7 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
   }
   for (const entry of file.feats ?? []) {
     add('feat', entry.key);
+    addResources(entry.resources);
     for (const effect of entry.effects ?? []) add('effect', effect.key);
   }
   for (const entry of file.spells ?? []) {
@@ -2076,6 +2138,7 @@ function collectFeatureChoiceWarnings(
 function optionMatchesKind(kind: string, option: unknown): boolean {
   if (!isJsonObject(option)) return false;
   if ('text' in option) return true;
+  if (kind === 'skill_or_tool') return 'skill' in option || 'tool' in option;
   const expected = OPTION_KEY_FOR_KIND[kind];
   if (expected === undefined) return false;
   return expected in option;
@@ -2095,6 +2158,7 @@ const OPTION_KEY_FOR_KIND: Readonly<Record<string, string>> = {
   feature_option: 'feature',
   invocation: 'invocation',
   metamagic: 'metamagic',
+  fighting_style: 'feat',
 };
 
 function backgroundToolChoiceWarnings(file: PackFile, t: Translate): string[] {
