@@ -235,6 +235,9 @@ export const EN = {
   'prepared.afterRest':
     'After this rest you can change your prepared spells.',
   'prepared.save': 'Save spells',
+  'sheet.xpAmount': 'Experience points to add or remove',
+  'sheet.xpAdd': 'Add XP',
+  'sheet.xpRemove': 'Remove XP',
   'sheet.xpToNext': '{xp} XP to level {level}.',
   'sheet.xpReady': 'Enough XP for level {level}. Level up when your table does.',
   'sheet.physical': 'Physical',

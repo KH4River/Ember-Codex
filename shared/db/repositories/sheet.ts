@@ -2803,6 +2803,7 @@ export async function saveCombatState(
               hit_dice_spent_d10 = ?, hit_dice_spent_d12 = ?, inspiration = ?,
               short_rest_count = ?, long_rest_count = ?, gold_cp = ?,
               coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
+              experience_points = ?,
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
         WHERE id = ?`,
       [
@@ -2819,6 +2820,7 @@ export async function saveCombatState(
         state.rests.long,
         state.goldCp,
         ...COIN_KINDS.map((kind) => state.coins?.[kind] ?? 0),
+        state.experiencePoints,
         characterId,
       ],
     );

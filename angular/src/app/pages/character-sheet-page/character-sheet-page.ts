@@ -96,6 +96,8 @@ import { movedIndex, viewForKey } from '@/characters/sheetKeys';
 import { ABILITY_CODES } from '@/models/Character';
 import {
   canLevelUp,
+  changeExperience,
+  experienceAmount,
   experienceNotice,
   experienceText,
   identityRows,
@@ -536,6 +538,14 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (sheet === null) return null;
     return experienceNotice(sheet, this.t);
   });
+
+  /** Adds the typed amount to the total, or takes it away, and clears it. */
+  changeExperience(field: HTMLInputElement, sign: 1 | -1): void {
+    const amount = experienceAmount(field.value);
+    if (amount === null) return;
+    this.update((sheet) => changeExperience(sheet, sign * amount));
+    field.value = '';
+  }
 
   readonly canChangePrepared = computed(() => {
     const sheet = this.sheet();

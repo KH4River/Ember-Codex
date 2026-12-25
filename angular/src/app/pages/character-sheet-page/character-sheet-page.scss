@@ -880,6 +880,29 @@ button.roll-box:focus-visible {
   margin-inline-start: auto;
 }
 
+.xp-change {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.xp-change input {
+  flex: 0 1 7rem;
+  min-width: 3.5rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: inherit;
+  font: inherit;
+}
+
+.xp-change button {
+  flex: none;
+}
+
 .condition-add {
   display: flex;
   align-items: center;

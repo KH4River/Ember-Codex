@@ -1561,6 +1561,23 @@
             @if (experienceNotice(); as notice) {
               <p class="hint xp-notice">{{ notice }}</p>
             }
+            @if (data.character.experiencePoints !== null) {
+              <div class="xp-change">
+                <input
+                  #xp
+                  type="number"
+                  min="1"
+                  [attr.aria-label]="locale.t({ key: 'sheet.xpAmount' })"
+                  (keydown.enter)="changeExperience(xp, 1)"
+                />
+                <button matButton="outlined" type="button" (click)="changeExperience(xp, 1)">
+                  {{ locale.t({ key: 'sheet.xpAdd' }) }}
+                </button>
+                <button matButton type="button" (click)="changeExperience(xp, -1)">
+                  {{ locale.t({ key: 'sheet.xpRemove' }) }}
+                </button>
+              </div>
+            }
           </section>
         </div>
       }

@@ -235,6 +235,9 @@ export const ES = {
   'prepared.afterRest':
     'Tras este descanso puedes cambiar tus conjuros preparados.',
   'prepared.save': 'Guardar conjuros',
+  'sheet.xpAmount': 'Puntos de experiencia que añadir o quitar',
+  'sheet.xpAdd': 'Añadir PX',
+  'sheet.xpRemove': 'Quitar PX',
   'sheet.xpToNext': '{xp} PX para el nivel {level}.',
   'sheet.xpReady': 'PX suficientes para el nivel {level}. Sube de nivel cuando lo haga tu mesa.',
   'sheet.physical': 'Físico',

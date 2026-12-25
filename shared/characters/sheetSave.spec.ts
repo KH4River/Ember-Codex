@@ -45,6 +45,7 @@ describe('toCombatSave', () => {
       'combat',
       'concentration',
       'conditions',
+      'experiencePoints',
       'goldCp',
       'hp',
       'inspiration',

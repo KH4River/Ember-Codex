@@ -71,6 +71,7 @@ export async function patchSheet(
       const { character } = sheet;
       await bridge.saveCombatState(id, {
         hp: change.hp ?? character.hp,
+        experiencePoints: character.experiencePoints,
         inspiration: character.inspiration,
         rests: character.rests,
         items: character.items,

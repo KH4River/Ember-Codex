@@ -5,6 +5,7 @@ import type { SheetCombatSave, SheetData } from '../models/Sheet';
 export function toCombatSave(sheet: SheetData): SheetCombatSave {
   return {
     hp: sheet.character.hp,
+    experiencePoints: sheet.character.experiencePoints,
     inspiration: sheet.character.inspiration,
     rests: sheet.character.rests,
     items: sheet.character.items,

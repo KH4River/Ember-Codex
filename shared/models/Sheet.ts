@@ -868,6 +868,8 @@ export interface SpellcastingSummary {
 
 export interface SheetCombatSave {
   hp: Character['hp'];
+  /** Null for milestone levelling. */
+  experiencePoints: Character['experiencePoints'];
   inspiration: boolean;
   rests: Character['rests'];
   /** The carried rows, replaced as a set: the sheet's AC reads them. */

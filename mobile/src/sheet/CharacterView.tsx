@@ -23,11 +23,15 @@ interface Props {
   sheet: SheetData;
   store: SheetStore;
   defaults: RollPreferences;
+  openExperience: () => void;
 }
 
 /** Who the character is, the rolls so far and its advantage habits. */
-export function CharacterView({ sheet, store, defaults }: Props) {
+export function CharacterView({ sheet, store, defaults, openExperience }: Props) {
   const { t, translate } = useAppearance();
+  let press: (() => void) | undefined = openExperience;
+  // Milestone levelling has no total to change.
+  if (sheet.character.experiencePoints === null) press = undefined;
   const group = useOneOpen('identity');
   const identity = identityRows(sheet, translate);
   return (
@@ -55,6 +59,7 @@ export function CharacterView({ sheet, store, defaults }: Props) {
         name={t('sheet.experience')}
         value={experienceText(sheet, translate)}
         detail={experienceNotice(sheet, translate) ?? undefined}
+        press={press}
       />
     </View>
   );

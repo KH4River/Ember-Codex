@@ -42,6 +42,31 @@ test('the sheet says how much XP is missing for the next level', async () => {
   await expect(page.getByText('Enough XP for level 2')).toHaveCount(0);
 });
 
+test('XP is added and removed on the sheet, and stays after a reload', async () => {
+  await openSheet(page, rookie, 'features');
+  const amount = page.getByLabel('Experience points to add or remove');
+  await amount.fill('250');
+  await page.getByRole('button', { name: 'Add XP' }).click();
+  await expect(page.getByText('Enough XP for level 2', { exact: false })).toBeVisible();
+  await page.screenshot({ path: 'test-results/xp-card.png', fullPage: true });
+
+  await amount.fill('100');
+  await page.getByRole('button', { name: 'Remove XP' }).click();
+  await expect(page.getByText('50 XP to level 2.')).toBeVisible();
+  await expect(amount).toHaveValue('');
+
+  await openSheet(page, rookie, 'spells');
+  await openSheet(page, rookie, 'features');
+  await expect(page.getByText('50 XP to level 2.')).toBeVisible();
+
+  await amount.fill('150');
+  await page.getByRole('button', { name: 'Remove XP' }).click();
+  await expect(page.getByText('200 XP to level 2.')).toBeVisible();
+  // Leave the sheet inside the app, so its last change is written.
+  await page.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/character/${rookie.uuid}`));
+});
+
 test('the sheet says when the XP reaches the next level and still offers Level up', async () => {
   await openSheet(page, ready, 'features');
   await expect(
@@ -54,6 +79,7 @@ test('milestone levelling shows no XP notice and Level up stays available', asyn
   await openSheet(page, milestone, 'features');
   await expect(page.getByText('Milestone levelling')).toBeVisible();
   await expect(page.getByText(/XP to level|Enough XP/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add XP' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Level up' })).toBeVisible();
 });
 

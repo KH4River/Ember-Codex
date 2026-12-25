@@ -112,6 +112,20 @@ test('a Wizard prepares from the spellbook and keeps the book', async () => {
   await expect(old).toBeVisible();
 });
 
+test('a sheet change made just before is still there after the spells are saved', async () => {
+  await openSheet(page, casters['cleric']!, 'features');
+  await page.getByLabel('Experience points to add or remove').fill('120');
+  await page.getByRole('button', { name: 'Add XP' }).click();
+  await page.getByRole('button', { name: /^Spells/ }).first().click();
+  await page.getByRole('link', { name: 'Change prepared spells' }).click();
+  await expect(checked().first()).toBeVisible();
+  await uncheckFirst();
+  await page.getByRole('button', { name: 'Save spells' }).click();
+  await expect(page).toHaveURL(/\/sheet\?view=spells/);
+  await openSheet(page, casters['cleric']!, 'features');
+  await expect(page.getByText('180 XP to level 2.')).toBeVisible();
+});
+
 test('a Bard changes a spell only on gaining a level', async () => {
   await openSheet(page, casters['bard']!, 'spells');
   await expect(page.getByRole('link', { name: 'Change prepared spells' })).toHaveCount(0);

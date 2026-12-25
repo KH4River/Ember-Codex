@@ -57,6 +57,24 @@ export function experienceNotice(sheet: SheetData, t: Translate): string | null 
   return t({ key: 'sheet.xpToNext', values: { xp: missing, level: level + 1 } });
 }
 
+/** The XP field: a whole number above 0, or null when there is nothing to add. */
+export function experienceAmount(text: string): number | null {
+  const amount = Number(text);
+  if (!Number.isInteger(amount) || amount <= 0) return null;
+  return amount;
+}
+
+/** Adds to the XP total, or takes from it with a negative amount, never below
+ *  0. Milestone levelling has no total to change. */
+export function changeExperience(sheet: SheetData, amount: number): SheetData {
+  const { experiencePoints } = sheet.character;
+  if (experiencePoints === null) return sheet;
+  return {
+    ...sheet,
+    character: { ...sheet.character, experiencePoints: Math.max(0, experiencePoints + amount) },
+  };
+}
+
 /** Armour, weapons, tools and languages; an empty group is left out. */
 export function trainingRows(sheet: SheetData, t: Translate): LabelledList[] {
   const training = sheet.training;

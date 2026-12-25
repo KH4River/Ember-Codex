@@ -44,6 +44,7 @@ const translation = JSON.stringify({
 
 const combatSave = {
   hp: { max: 10, current: 4, temp: 0 },
+  experiencePoints: 0,
   inspiration: true,
   rests: { short: 1, long: 0 },
   items: [],

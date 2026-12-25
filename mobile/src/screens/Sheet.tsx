@@ -47,6 +47,7 @@ import { AbilitiesView } from '../sheet/AbilitiesView';
 import { CharacterView } from '../sheet/CharacterView';
 import { RestSheet } from '../sheet/RestSheet';
 import { CoinSheet } from '../sheet/CoinSheet';
+import { ExperienceSheet } from '../sheet/ExperienceSheet';
 import type { RollPreferences } from '../../../shared/models/Advantage';
 import { BottomStrip, type Tile } from '../ui/BottomStrip';
 import { LoadingBar } from '../ui/LoadingBar';
@@ -133,6 +134,7 @@ type Prompt =
   | 'hp'
   | 'status'
   | 'coins'
+  | 'experience'
   | { rest: 'short' | 'long' }
   | SheetInfo
   | { cast: SpellCast; level: number }
@@ -282,7 +284,12 @@ function Loaded({
                 />
               )}
               {view === 'character' && (
-                <CharacterView sheet={sheet} store={store} defaults={defaults} />
+                <CharacterView
+                  sheet={sheet}
+                  store={store}
+                  defaults={defaults}
+                  openExperience={() => setPrompt('experience')}
+                />
               )}
             </ScrollView>
           ))}
@@ -299,6 +306,9 @@ function Loaded({
         {rolling === null && prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
         {rolling === null && prompt === 'coins' && (
           <CoinSheet sheet={sheet} store={store} close={close} />
+        )}
+        {rolling === null && prompt === 'experience' && (
+          <ExperienceSheet store={store} close={close} />
         )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'rest' in prompt && (
           <RestSheet

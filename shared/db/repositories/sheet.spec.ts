@@ -117,6 +117,7 @@ const ki: CharacterResource = {
 function combatSave(overrides: Partial<SheetCombatSave> = {}): SheetCombatSave {
   return {
     hp: { max: 12, current: 4, temp: 3 },
+    experiencePoints: 0,
     inspiration: true,
     rests: { short: 2, long: 1 },
     items: [],
@@ -200,6 +201,15 @@ describe('sheet repository', () => {
     const sheet = await loadSheet(port, characterFixture.uuid);
     expect(sheet?.character.goldCp).toBe(250);
     expect(sheet?.character.coins).toEqual({ pp: 0, gp: 2, ep: 1, sp: 0, cp: 0 });
+  });
+
+  it('stores the experience total, or none for milestone levelling', async () => {
+    await saveCharacter(port, characterFixture);
+    await saveCombatState(port, characterFixture.uuid, combatSave({ experiencePoints: 450 }));
+    expect((await loadSheet(port, characterFixture.uuid))?.character.experiencePoints).toBe(450);
+
+    await saveCombatState(port, characterFixture.uuid, combatSave({ experiencePoints: null }));
+    expect((await loadSheet(port, characterFixture.uuid))?.character.experiencePoints).toBeNull();
   });
 
   it('reads the combined casting pool at the class level reached', async () => {

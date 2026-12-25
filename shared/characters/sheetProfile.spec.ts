@@ -7,6 +7,8 @@ import { sheetWith } from '../testing/sheet-fixture';
 import {
   canLevelUp,
   canLevelUpAt,
+  changeExperience,
+  experienceAmount,
   experienceNotice,
   experienceText,
   identityRows,
@@ -120,6 +122,28 @@ describe('levels', () => {
     expect(levelAndClass(classed(['Wizard', 3]), t)).toBe('Level 3 Wizard');
     expect(levelAndClass(classed(['Wizard', 3], ['Cleric', 1]), t)).toBe('Wizard 3 / Cleric 1');
     expect(levelAndClass(classed(), t)).toBe('Level 0');
+  });
+});
+
+describe('changing the experience total', () => {
+  const at = (experiencePoints: number | null): SheetData =>
+    ({ character: { experiencePoints } }) as unknown as SheetData;
+
+  it('adds and removes, never below 0', () => {
+    expect(changeExperience(at(250), 50).character.experiencePoints).toBe(300);
+    expect(changeExperience(at(250), -50).character.experiencePoints).toBe(200);
+    expect(changeExperience(at(30), -50).character.experiencePoints).toBe(0);
+  });
+
+  it('leaves milestone levelling alone', () => {
+    const milestone = at(null);
+    expect(changeExperience(milestone, 50)).toBe(milestone);
+  });
+
+  it('reads a whole amount above 0', () => {
+    expect(['150', '0', '-5', '1.5', 'x', ''].map(experienceAmount)).toEqual([
+      150, null, null, null, null, null,
+    ]);
   });
 });
 
