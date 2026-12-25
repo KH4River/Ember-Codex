@@ -93,7 +93,9 @@ export function levelUpView(
   const openSlots = openSlotCount(plan, choices.grants);
   const spellExtra =
     (selection.cantrips?.length ?? 0) > plan.cantrips.gained ||
-    (selection.preparedSpells?.length ?? 0) > plan.prepared.gained;
+    (selection.preparedSpells?.length ?? 0) >
+      plan.prepared.gained + (selection.replacedSpells?.length ?? 0) ||
+    (selection.replacedSpells?.length ?? 0) > (plan.replaceable ? 1 : 0);
   const openChoices = openSlots + openIncreaseCount(plan, selection.asi ?? null);
   return {
     plan,
@@ -109,7 +111,7 @@ export function levelUpView(
     grantOptions: { ...plan.options, feats: Object.values(plan.featPools).flat() },
     openSlotsText: openSlotsText(openSlots, t),
     showSpells: showsSpells(plan),
-    keptSpells: keptSpells(context.character, plan.classRef),
+    keptSpells: keptSpells(context.character, plan, selection.replacedSpells ?? []),
     spellsHint: spellsHint(plan, t),
     spellExtra,
     reviewRows: reviewRows(plan, choices, selection.asi ?? null, hpGain, chosen, t),
@@ -298,18 +300,30 @@ function showsSpells(plan: LevelUpPlan): boolean {
   return plan.cantrips.to > 0 || plan.maxSpellLevel > 0 || plan.options.spells.length > 0;
 }
 
-function keptSpells(character: Character, classRef: Ref): Ref[] {
+/** Stored cantrips stay. Stored prepared spells stay too, except that a class
+ *  which may replace one is free to give one up until it has. */
+function keptSpells(character: Character, plan: LevelUpPlan, replaced: readonly Ref[]): Ref[] {
+  const classRef = plan.classRef;
   const cantrips = character.cantrips.filter((row) => row.class === classRef);
   const prepared = character.spells.filter((row) => row.class === classRef && row.prepared);
-  return [...cantrips, ...prepared].map((row) => row.spell);
+  const spent = replaced.length > 0 || !plan.replaceable;
+  const locked = prepared.filter((row) => row.granted === true || spent);
+  return [...cantrips, ...locked].map((row) => row.spell);
 }
 
 function spellsHint(plan: LevelUpPlan, t: Translate): string | null {
-  if (plan.cantrips.gained === 0 && plan.prepared.gained === 0) return null;
-  return t({
-    key: 'levelUp.spellsNew',
-    values: { cantrips: plan.cantrips.gained, spells: plan.prepared.gained },
-  });
+  const parts: string[] = [];
+  if (plan.cantrips.gained > 0 || plan.prepared.gained > 0) {
+    parts.push(
+      t({
+        key: 'levelUp.spellsNew',
+        values: { cantrips: plan.cantrips.gained, spells: plan.prepared.gained },
+      }),
+    );
+  }
+  if (plan.replaceable) parts.push(t({ key: 'levelUp.spellsReplace' }));
+  if (parts.length === 0) return null;
+  return parts.join(' ');
 }
 
 function reviewRows(

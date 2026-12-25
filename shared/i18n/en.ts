@@ -882,6 +882,8 @@ export const EN = {
   'problem.levelUp.spellNotLegal': '{ref} is not a {class} spell at this level',
   'problem.levelUp.spellbook':
     'add "{ref}" to the {class} spellbook before preparing it',
+  'problem.levelUp.replaceNotLegal':
+    'gaining a level lets {class} replace one prepared spell of its own, and only if it prepares from a list',
   'problem.levelUp.preparedLimit':
     'choose at most {count} new {class} prepared spell(s) at level {level}',
   'problem.character.totalLevels':
@@ -1521,6 +1523,8 @@ export const EN = {
   'levelUp.slotOpen': 'open',
   'levelUp.spellsNew':
     "This level offers {cantrips} new cantrip(s) and {spells} new prepared spell(s); the totals are the class table's totals.",
+  'levelUp.spellsReplace':
+    'You can also replace one prepared spell with another from the same list.',
   'levelUp.spellExtra':
     'Remove the extra spells: this level only adds the difference between the old and new totals.',
   'levelUp.review': 'Review',

@@ -173,6 +173,7 @@ describe('levelUpView', () => {
       asi: { kind: 'bonuses', bonuses: [{ ability: 'STR', bonus: 2 }] },
       grants: [{ kind: 'weapon_mastery', pickNo: 1, feat: null, item: 'test/longsword' }],
       preparedSpells: [],
+      replacedSpells: [],
       cantrips: [],
     });
   });

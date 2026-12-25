@@ -888,6 +888,8 @@ export const ES = {
   'problem.levelUp.spellNotLegal': '{ref} no es un conjuro de {class} en este nivel',
   'problem.levelUp.spellbook':
     'añade "{ref}" al libro de conjuros de {class} antes de prepararlo',
+  'problem.levelUp.replaceNotLegal':
+    'al subir de nivel, {class} puede sustituir un conjuro preparado propio, y solo si prepara desde una lista',
   'problem.levelUp.preparedLimit':
     'elige como máximo {count} conjuros preparados nuevos de {class} en el nivel {level}',
   'problem.character.totalLevels':
@@ -1528,6 +1530,8 @@ export const ES = {
   'levelUp.slotOpen': 'pendiente',
   'levelUp.spellsNew':
     'Este nivel ofrece {cantrips} truco(s) nuevo(s) y {spells} conjuro(s) preparado(s) nuevo(s); los totales son los de la tabla de clase.',
+  'levelUp.spellsReplace':
+    'También puedes sustituir un conjuro preparado por otro de la misma lista.',
   'levelUp.spellExtra':
     'Quita los conjuros extra: este nivel solo añade la diferencia entre los totales antiguos y nuevos.',
   'levelUp.review': 'Revisar',

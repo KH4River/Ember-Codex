@@ -425,6 +425,7 @@ describe('what a level adds', () => {
     expect(added).toEqual({
       preparedSpells: ['test/booked', 'test/new'],
       cantrips: ['test/spark'],
+      replacedSpells: [],
     });
   });
 
@@ -623,5 +624,60 @@ describe('level-up prepared pool', () => {
 
   it('never offers a pooled cantrip', () => {
     expect(offered(9)).not.toContain('test/sacred-flame');
+  });
+
+  const knowing = (level: number) => ({
+    ...bardAt(level),
+    spells: [
+      { spell: 'test/healing-word', class: bard.ref, prepared: true, inSpellbook: false },
+    ],
+  });
+  const levelUpFrom = (level: number) =>
+    planLevelUp(knowing(level), bard, null, bardList, [bard], undefined, lists);
+
+  it('replaces one prepared Bard spell with a pooled one on reaching level 10', () => {
+    const plan = levelUpFrom(9);
+    const next = applyLevelUp(knowing(9), plan, {
+      replacedSpells: ['test/healing-word'],
+      preparedSpells: ['test/spirit-guardians'],
+    });
+
+    expect(next.spells.map((row) => [row.spell, row.class])).toEqual([
+      ['test/spirit-guardians', bard.ref],
+    ]);
+  });
+
+  it('refuses a pooled spell as the replacement below level 10', () => {
+    expect(() =>
+      applyLevelUp(knowing(8), levelUpFrom(8), {
+        replacedSpells: ['test/healing-word'],
+        preparedSpells: ['test/spirit-guardians'],
+      }),
+    ).toThrow();
+  });
+
+  it('allows only one replacement, and only of the class\'s own prepared spells', () => {
+    const plan = levelUpFrom(9);
+
+    expect(() =>
+      applyLevelUp(knowing(9), plan, { replacedSpells: ['test/healing-word', 'test/other'] }),
+    ).toThrow();
+    expect(() => applyLevelUp(knowing(9), plan, { replacedSpells: ['test/other'] })).toThrow();
+  });
+
+  it('reads the replacement from what the player deselected and chose', () => {
+    const target = knowing(9);
+    const picked = {
+      cantrips: [],
+      spells: [
+        { spell: 'test/spirit-guardians', class: bard.ref, prepared: true, inSpellbook: false },
+      ],
+    };
+
+    expect(levelUpSpells(target, bard.ref, picked)).toEqual({
+      cantrips: [],
+      preparedSpells: ['test/spirit-guardians'],
+      replacedSpells: ['test/healing-word'],
+    });
   });
 });

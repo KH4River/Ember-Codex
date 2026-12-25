@@ -263,6 +263,31 @@ test('a Cleric spell chosen at Bard 10 is a Bard spell on the sheet', async () =
   await expect(page.getByText('Bard 10').first()).toBeVisible();
 });
 
+// 2024 Bard, Magical Secrets (level 10): "In addition, whenever you replace a
+// spell prepared for this class, you can replace it with a spell from those
+// lists." Bard, Changing Your Prepared Spells: "Whenever you gain a Bard level,
+// you can replace one spell on your list with another Bard spell for which you
+// have spell slots."
+test('Bard 10 replaces one prepared spell with a Cleric spell, which is then a Bard spell', async () => {
+  const { uuid } = await openBardLevelUp('human');
+  for (let step = 0; step < 4; step += 1) await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.locator('body')).toContainText('replace one prepared spell');
+  const stored = page
+    .locator('app-character-creator-spells input[type=checkbox]:checked:not(:disabled)')
+    .first();
+  const given = (await stored.getAttribute('aria-label')) ?? '';
+  expect(given).not.toBe('');
+  await stored.uncheck({ force: true });
+  await page.getByRole('checkbox', { name: 'Bless', exact: true }).check({ force: true });
+  await page.getByRole('button', { name: 'Review level up' }).click();
+  await page.getByRole('button', { name: 'Confirm level up' }).click();
+  await expect(page).toHaveURL(new RegExp(`/characters/${uuid}/sheet`));
+  await page.goto(`${APP_URL}/#/characters/${uuid}/sheet?view=spells`);
+  await page.reload();
+  await expect(page.getByText('Bless', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(given, { exact: true })).toHaveCount(0);
+});
+
 // 2024 Dwarf, Dwarven Toughness (see above): the bonus is 1 per level, so
 // the level-up gain of a Dwarf is one more than a Human with the same scores.
 test('the level-up hit points include the Dwarf bonus', async () => {

@@ -283,10 +283,28 @@ describe('CharacterLevelUpPage', () => {
     expect(saved.classes[0].subclass).toBe('test/champion');
   });
 
-  it('locks a spell the character already has', async () => {
+  it('lets one stored spell be replaced and saves the replacement', async () => {
     await open(seer, prayers, praying());
 
-    expect(box('Aid').disabled).toBe(true);
-    expect(box('Bane').disabled).toBe(false);
+    expect(box('Aid').disabled).toBe(false);
+    await tick('Aid');
+    await tick('Bane');
+    const saved = await confirmed();
+
+    expect(saved.spells.map((row) => row.spell)).toEqual(['test/Bane']);
+  });
+
+  it('locks a stored spell again once another has been given up', async () => {
+    const two = baseCharacter({
+      spells: [
+        { spell: 'test/Aid', class: fighter.ref, prepared: true, inSpellbook: false },
+        { spell: 'test/Bane', class: fighter.ref, prepared: true, inSpellbook: false },
+      ],
+    });
+    await open(seer, prayers, two);
+
+    await tick('Aid');
+
+    expect(box('Bane').disabled).toBe(true);
   });
 });
