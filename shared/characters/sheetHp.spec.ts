@@ -144,6 +144,10 @@ describe('canAct', () => {
     expect(canAct(at({ max: 10, current: 0, temp: 0 }, { successes: 3, failures: 0 }))).toBe(false);
     expect(canAct(at({ max: 10, current: 1, temp: 0 }))).toBe(true);
   });
+
+  it('is false for a character with three failures and hit points left', () => {
+    expect(canAct(at({ max: 10, current: 5, temp: 0 }, { successes: 0, failures: 3 }))).toBe(false);
+  });
 });
 
 describe('healing', () => {

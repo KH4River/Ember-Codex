@@ -24,9 +24,11 @@ export function withDeathSaves(combat: CombatState, counts: DeathSaveCounts): Co
   };
 }
 
-/** At 0 hit points a character is Unconscious: nothing to do but death saves. */
+/** At 0 hit points a character is Unconscious: nothing to do but death saves.
+ *  Three failed saves mean death, even when an effect such as sixth-level
+ *  exhaustion left hit points behind. */
 export function canAct(sheet: SheetData): boolean {
-  return sheet.character.hp.current > 0;
+  return sheet.character.hp.current > 0 && sheet.combat.deathSaveFailures < 3;
 }
 
 /** Temporary hit points go first. Damage that lands on a character already at
