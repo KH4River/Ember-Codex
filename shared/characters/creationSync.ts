@@ -27,6 +27,7 @@ import {
   type FeatureSpellPick,
 } from './featureChoices';
 import { buildGrantPlan, syncGrants } from './grants';
+import { repeatableFeatRefs } from './ownedFeats';
 import { syncProficiencies } from './proficiencies';
 import {
   buildSpellPlan,
@@ -73,11 +74,12 @@ export function projectChoices(
 
   const feats = gone(before.originFeats, after.originFeats);
   const held = featsHeldElsewhere(character);
-  const orphaned = character.featureChoices.filter(
-    (pick) => !feats.has(pick.feature) || held.has(pick.feature)
+  const kept = character.featureChoices.filter(
+    (pick) =>
+      (!feats.has(pick.feature) || held.has(pick.feature)) && !isPastItsFeat(pick, scopes, sources)
   );
-  if (orphaned.length < character.featureChoices.length) {
-    return projectChoices({ ...character, featureChoices: orphaned }, previous, sources);
+  if (kept.length < character.featureChoices.length) {
+    return projectChoices({ ...character, featureChoices: kept }, previous, sources);
   }
 
   const plan = proficiencyPlanFor(sources, character);
@@ -105,7 +107,11 @@ export function projectChoices(
       after.languages
     ),
     originFeats: mergeOriginFeats(
-      character.originFeats.filter((entry) => entry.origin !== 'species' || !feats.has(entry.feat)),
+      character.originFeats.filter(
+        (entry) =>
+          entry.origin !== 'species' ||
+          (!feats.has(entry.feat) && !after.originFeats.includes(entry.feat))
+      ),
       after.originFeats
     ),
     invocations: mergeInvocations(
@@ -151,6 +157,16 @@ function withoutExpertise(picks: { skills: string[]; expertise: string[] }): str
   const given = [...picks.skills];
   for (const skill of picks.expertise) given.splice(given.indexOf(skill), 1);
   return given;
+}
+
+/** A feat taken twice and then once no longer opens its second set of picks. */
+function isPastItsFeat(
+  pick: CharacterFeatureChoice,
+  scopes: readonly FeatureScope[],
+  sources: CreationSources
+): boolean {
+  if (!repeatableFeatRefs(sources.content.feats ?? []).has(pick.feature)) return false;
+  return syncFeatureChoices([pick], scopes).removed.length > 0;
 }
 
 /** The feats the character holds by a route other than a feature pick. */

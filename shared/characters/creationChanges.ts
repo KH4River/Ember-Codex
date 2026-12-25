@@ -8,7 +8,7 @@ import type {
 } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
 import { xpAfterLevelChange } from './experience';
-import { recordedPicks } from './creationEquipment';
+import { ATTUNEMENT_CAP, recordedPicks } from './creationEquipment';
 import { classChoiceFor, totalLevel, type CreationContext } from './creationSources';
 import { projectChoices, recalculateHp, syncAll } from './creationSync';
 import { backgroundPackages, classPackages, packageSelection } from './equipment';
@@ -246,6 +246,7 @@ function withStartingKit(
     classPackages: owned,
     backgroundPackages: backgroundPackages(context.content, previous),
     allowCustomEquipment: previous.rules.allowCustomEquipment,
+    attunementCap: ATTUNEMENT_CAP,
     picks: {},
   });
   const gave = packageSelection(chosen, context.content, picks);

@@ -4,7 +4,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import { setEquipment } from '../../../shared/characters/creationChanges';
 import {
   applyEquipment,
-  ATTUNEMENT_CAP,
   equipmentView,
   selectPackage,
   setAttuned,
@@ -18,6 +17,7 @@ import {
   type EquipmentView,
   type PackageRow,
 } from '../../../shared/characters/creationEquipment';
+import { attunementCap } from '../../../shared/characters/creationPools';
 import { STEP_LABELS, type CreationPosition } from '../../../shared/characters/creationSteps';
 import { backgroundPackages, classPackages } from '../../../shared/characters/equipment';
 import type { StartingEquipmentDetail } from '../../../shared/models/Character';
@@ -66,6 +66,7 @@ export function GearStep({
     startingOptions: character.startingOptions,
     purchases: character.purchases,
     allowCustomEquipment: state.rules.allowCustomEquipment,
+    attunementCap: attunementCap(state, character),
     picks: memory.picks,
   };
   const view = equipmentView(inputs, '', translate);
@@ -117,7 +118,7 @@ export function GearStep({
         <Hint
           text={t('creation.equipment.attunedCount', {
             attuned: view.attunedCount,
-            cap: ATTUNEMENT_CAP,
+            cap: inputs.attunementCap,
           })}
         />
       </Card>

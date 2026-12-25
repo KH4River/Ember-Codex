@@ -31,6 +31,7 @@ import {
   classTextFor,
   emptyClassOptions,
   spellOptionsFor,
+  spellSubclassFor,
   subclassChoiceFor,
   totalLevel,
 } from '../../../shared/characters/creationSources';
@@ -253,7 +254,7 @@ function ClassGives({
           options={spellOptionsFor(state, entry)}
           spells={state.character.spells}
           cantrips={state.character.cantrips}
-          subclass={subclassChoiceFor(state, entry)}
+          subclass={spellSubclassFor(state, state.character, entry)}
           bookSpells={bookSpellsFor(state, state.character, entry)}
           change={(selection) => store.edit(setSpells(selection))}
         />

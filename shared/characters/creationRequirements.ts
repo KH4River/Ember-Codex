@@ -5,6 +5,7 @@ import {
   type CharacterBackgroundAsi,
   type CharacterClass,
 } from '../models/Character';
+import { repeatableFeatRefs } from './ownedFeats';
 import { abilityScoreProblems } from './abilityScores';
 import { ownedProficiencies } from './creationPools';
 import { featureRefsReached, visibleClassFeatures } from './creationReplacement';
@@ -81,7 +82,8 @@ export function grantProblems(sheet: CreationSheet, t: Translate): string[] {
       character.grantPicks,
       character.asiBonuses,
       true,
-      t
+      t,
+      repeatableFeatRefs(sheet.content.feats ?? [])
     ),
     ...featNeedProblems(sheet, t),
   ];

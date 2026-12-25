@@ -50,6 +50,7 @@ export class CharacterCreatorEquipment {
   startingOptions = input.required<Ref[]>();
   purchases = input.required<CharacterPurchase[]>();
   allowCustomEquipment = input.required<boolean>();
+  attunementCap = input(ATTUNEMENT_CAP);
 
   equipmentChanged = output<EquipmentState>();
   allowCustomEquipmentChanged = output<boolean>();
@@ -59,7 +60,6 @@ export class CharacterCreatorEquipment {
 
   readonly itemFilter = signal('');
   private readonly openGroups = signal<ReadonlySet<ItemType>>(new Set(['weapon']));
-  readonly attunementCap = ATTUNEMENT_CAP;
   protected readonly locale = inject(LocaleService);
   private readonly dialog = inject(MatDialog);
   private readonly homebrew = inject(HomebrewService);
@@ -77,6 +77,7 @@ export class CharacterCreatorEquipment {
     startingOptions: this.startingOptions(),
     purchases: this.purchases(),
     allowCustomEquipment: this.allowCustomEquipment(),
+    attunementCap: this.attunementCap(),
     picks: this.memory().picks,
   }));
 

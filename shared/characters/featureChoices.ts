@@ -205,6 +205,7 @@ function optionKey(option: FeatureChoiceDetail['options'][number]): string {
 export function payloadKind(kind: string): string {
   if (kind === 'spellbook') return 'spell';
   if (kind === 'skill_expertise') return 'skill';
+  if (kind === 'fighting_style') return 'origin_feat';
   return kind;
 }
 
@@ -239,18 +240,19 @@ export function featureChoiceProjections(
   const invocations: string[] = [];
   const spellPicks: FeatureSpellPick[] = [];
   for (const pick of choices) {
+    const kind = kinds.get(`${pick.feature}:${pick.choiceKey}`);
     if ('skill' in pick.payload) {
       skills.push(pick.payload.skill);
-      if (kinds.get(`${pick.feature}:${pick.choiceKey}`) === 'skill_expertise') {
+      if (kind === 'skill_expertise') {
         expertise.push(pick.payload.skill);
       }
     }
     if ('tool' in pick.payload) tools.push(pick.payload.tool);
     if ('language' in pick.payload) languages.push(pick.payload.language);
-    if ('feat' in pick.payload) originFeats.push(pick.payload.feat);
+    // A Fighting Style feat is held through its pick, not as an Origin feat.
+    if ('feat' in pick.payload && kind !== 'fighting_style') originFeats.push(pick.payload.feat);
     if ('invocation' in pick.payload) invocations.push(pick.payload.invocation);
     if ('spell' in pick.payload) {
-      const kind = kinds.get(`${pick.feature}:${pick.choiceKey}`);
       if (kind === 'spell' || kind === 'spellbook') {
         spellPicks.push({
           feature: pick.feature,

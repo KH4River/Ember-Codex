@@ -10,6 +10,7 @@ import {
   type FeatureChoiceDetail,
   type FeatureChoiceOption,
   type FeatureDetail,
+  type InvocationChoice,
   type SpellChoice,
 } from '../models/Character';
 import type { AbilityCode } from '../models/ContentPack';
@@ -42,7 +43,11 @@ export interface ChoiceInputs {
   originFeats: readonly ContentChoice[];
   /** Origin feats another part of creation already granted. */
   excludedFeats: readonly string[];
-  invocations: readonly ContentChoice[];
+  /** Every feat the character has, for a choice that asks for another one. */
+  heldFeats: readonly string[];
+  invocations: readonly InvocationChoice[];
+  /** Picks already made that cannot be taken back here. */
+  locked?: readonly CharacterFeatureChoice[];
 }
 
 /** One option of a choice. A text-only option has no ref and no tick. */
@@ -83,6 +88,8 @@ const CHOICE_TITLES: Record<string, MessageKey> = {
   origin_feat: 'choice.originFeat',
   invocation: 'choice.invocation',
   feature_option: 'choice.featureOption',
+  fighting_style: 'choice.fightingStyle',
+  skill_or_tool: 'choice.skillOrTool',
 };
 
 /** Kinds whose open pool is answered from installed content. An empty pool is
@@ -95,6 +102,7 @@ const POOL_KINDS = new Set([
   'language',
   'origin_feat',
   'invocation',
+  'skill_or_tool',
 ]);
 
 export function featureChoiceGroups(
@@ -105,8 +113,11 @@ export function featureChoiceGroups(
     .filter((feature) => (feature.choices ?? []).length > 0)
     .map((feature) => ({
       feature,
-      groups: (feature.choices ?? []).map((choice) => choiceGroup(inputs, feature.ref, choice, t)),
-    }));
+      groups: (feature.choices ?? [])
+        .map((choice) => choiceGroup(inputs, feature.ref, choice, t))
+        .filter((group) => group.expected > 0 || group.picked.length > 0),
+    }))
+    .filter((entry) => entry.groups.length > 0);
 }
 
 /** The picks still to make across every choice. */
@@ -125,11 +136,28 @@ export function optionRows(
   let rows: OptionRow[];
   if (choice.options.length > 0) rows = choice.options.map((option) => namedRow(choice, option, t));
   else rows = poolRows(inputs, choice, t);
+  if (choice.kind === 'invocation') {
+    return rows.map((row) => ({ ...row, note: invocationNeed(inputs, row.ref, t) ?? row.note }));
+  }
   if (choice.kind !== 'origin_feat') return rows;
   return rows.map((row) => {
     if (!inputs.excludedFeats.includes(row.ref)) return row;
     return { ...row, note: t({ key: 'creation.featureChoices.alreadyChosen' }) };
   });
+}
+
+/** The names a choice's new picks read as, for a list of what changed. */
+export function pickNames(
+  inputs: ChoiceInputs,
+  feature: string,
+  choice: FeatureChoiceDetail,
+  picks: readonly CharacterFeatureChoice[],
+  t: Translate
+): string[] {
+  const options = optionRows(inputs, choice, t);
+  return picks
+    .filter((pick) => pick.feature === feature && pick.choiceKey === choice.key)
+    .map((pick) => pickName(options, pick));
 }
 
 export function toggleFeatureChoice(
@@ -144,19 +172,20 @@ export function toggleFeatureChoice(
     .find((entry) => entry.ref === feature)
     ?.choices?.find((entry) => entry.key === key);
   if (choice === undefined) return null;
+  const held = picksFor(inputs, feature, key).find((pick) => matches(pick, kind, ref));
   if (!checked) {
-    return inputs.choices.filter(
-      (pick) => !(pick.feature === feature && pick.choiceKey === key && matches(pick, kind, ref))
-    );
+    if (held === undefined || isHeldFast(inputs, held)) return null;
+    return inputs.choices.filter((pick) => pick !== held);
   }
   if (kind === 'origin_feat' && inputs.excludedFeats.includes(ref)) return null;
   if (heldRefs(inputs, choice.kind).has(ref)) return null;
+  if (kind === 'invocation' && !invocationNeedsMet(inputs, ref)) return null;
   const current = picksFor(inputs, feature, key);
   if (current.length >= expectedFor(inputs, choice)) return null;
   const pick: CharacterFeatureChoice = {
     feature,
     choiceKey: key,
-    pickNo: Math.max(0, ...current.map((entry) => entry.pickNo)) + 1,
+    pickNo: lowestFreePick(current),
     payload: payloadFor(kind, ref),
   };
   if (kind === 'ability' && choice.abilityBonus !== undefined && choice.abilityBonus !== null) {
@@ -184,11 +213,14 @@ function choiceGroup(
     expected,
     picked: picks.map((pick) => ({ pickNo: pick.pickNo, name: pickName(options, pick) })),
     rows: options.map((row) => {
-      const checked = picks.some((pick) => matches(pick, row.kind, row.ref));
+      const pick = picks.find((entry) => matches(entry, row.kind, row.ref));
+      if (pick !== undefined) return { ...row, checked: true, disabled: isHeldFast(inputs, pick) };
       // Unticking a pick takes what it gave, so what is held is not offered.
-      if (!checked && held.has(row.ref)) return { ...row, checked: true, disabled: true };
+      if (held.has(row.ref)) return { ...row, checked: true, disabled: true };
       const excluded = choice.kind === 'origin_feat' && inputs.excludedFeats.includes(row.ref);
-      return { ...row, checked, disabled: !checked && (excluded || picks.length >= expected) };
+      const unqualified = choice.kind === 'invocation' && !invocationNeedsMet(inputs, row.ref);
+      const disabled = excluded || unqualified || picks.length >= expected;
+      return { ...row, checked: false, disabled };
     }),
     emptyMessage: emptyMessage(options, choice, t),
   };
@@ -202,6 +234,67 @@ function expectedFor(inputs: ChoiceInputs, choice: FeatureChoiceDetail): number 
   return expectedCount(choice, inputs.level, inputs.proficiencyBonus);
 }
 
+/** The same answer to the same choice, whatever its number. */
+export function isSamePick(left: CharacterFeatureChoice, right: CharacterFeatureChoice): boolean {
+  return (
+    left.feature === right.feature &&
+    left.choiceKey === right.choiceKey &&
+    JSON.stringify(left.payload) === JSON.stringify(right.payload)
+  );
+}
+
+/** A pick is numbered into the first gap, so taking one back and choosing
+ *  another never counts past what the choice opens. */
+function lowestFreePick(picks: readonly CharacterFeatureChoice[]): number {
+  const used = new Set(picks.map((pick) => pick.pickNo));
+  let free = 1;
+  while (used.has(free)) free += 1;
+  return free;
+}
+
+/** A pick the player cannot take back: locked here, or an invocation another
+ *  chosen one needs. */
+function isHeldFast(inputs: ChoiceInputs, pick: CharacterFeatureChoice): boolean {
+  if ((inputs.locked ?? []).some((entry) => isSamePick(entry, pick))) return true;
+  if (!('invocation' in pick.payload)) return false;
+  const needed = pick.payload.invocation;
+  const chosen = chosenInvocations(inputs);
+  return inputs.invocations.some(
+    (entry) =>
+      chosen.has(entry.ref) && entry.invocationPrereqs.some((prereq) => prereq.ref === needed)
+  );
+}
+
+function chosenInvocations(inputs: ChoiceInputs): Set<string> {
+  const chosen = new Set<string>();
+  for (const pick of inputs.choices) {
+    if ('invocation' in pick.payload) chosen.add(pick.payload.invocation);
+  }
+  return chosen;
+}
+
+/** An invocation can ask for a class level and for other invocations. */
+function invocationNeedsMet(inputs: ChoiceInputs, ref: string): boolean {
+  const invocation = inputs.invocations.find((entry) => entry.ref === ref);
+  if (invocation === undefined) return true;
+  const chosen = chosenInvocations(inputs);
+  return (
+    invocation.minLevel <= inputs.level &&
+    invocation.invocationPrereqs.every((prereq) => chosen.has(prereq.ref))
+  );
+}
+
+function invocationNeed(inputs: ChoiceInputs, ref: string, t: Translate): string | null {
+  const invocation = inputs.invocations.find((entry) => entry.ref === ref);
+  if (invocation === undefined) return null;
+  const needs = invocation.invocationPrereqs.map((prereq) => prereq.name);
+  if (invocation.minLevel > 1) {
+    needs.unshift(t({ key: 'creation.featureChoices.level', values: { level: invocation.minLevel } }));
+  }
+  if (needs.length === 0) return null;
+  return t({ key: 'creation.featureChoices.needs', values: { needs: needs.join(', ') } });
+}
+
 /** What a pick of this kind would give that the character already has. A skill
  *  that already has Expertise cannot gain it again: the Ranger's feature says
  *  "Choose one of your skill proficiencies with which you lack Expertise". */
@@ -210,6 +303,10 @@ function heldRefs(inputs: ChoiceInputs, kind: string): Set<string> {
     const proficient = inputs.proficientSkills.filter((entry) => entry.proficient);
     return new Set(proficient.map((entry) => entry.skill));
   }
+  if (kind === 'skill_or_tool') {
+    return new Set([...heldRefs(inputs, 'skill'), ...heldRefs(inputs, 'tool')]);
+  }
+  if (kind === 'fighting_style') return new Set(inputs.heldFeats);
   if (kind === 'skill_expertise') {
     const expert = inputs.proficientSkills.filter((entry) => entry.expertise);
     return new Set(expert.map((entry) => entry.skill));
@@ -263,7 +360,7 @@ function emptyMessage(
   return t({ key: 'creation.featureChoices.openPool' });
 }
 
-function choiceTitle(choice: FeatureChoiceDetail, t: Translate): string {
+export function choiceTitle(choice: FeatureChoiceDetail, t: Translate): string {
   const key = CHOICE_TITLES[choice.kind];
   if (key !== undefined) return t({ key });
   return choice.kind
@@ -281,6 +378,12 @@ function spellPool(inputs: ChoiceInputs, choice: FeatureChoiceDetail): SpellChoi
   if (listClass !== undefined) {
     pool = inputs.allSpells.filter((spell) => spell.classes?.includes(listClass));
   }
+  const lists = choice.spellClasses;
+  if (lists !== undefined) {
+    pool = inputs.allSpells.filter((spell) => spell.classes?.some((ref) => lists.includes(ref)));
+  }
+  const school = choice.spellSchool;
+  if (school !== undefined) pool = pool.filter((spell) => spell.school === school);
   if (choice.pool === 'spellbook') {
     pool = pool.filter((spell) => inputs.bookSpells.includes(spell.ref));
   }
@@ -306,16 +409,9 @@ function poolRows(inputs: ChoiceInputs, choice: FeatureChoiceDetail, t: Translat
       cost: null,
     }));
   }
-  if (choice.kind === 'skill') {
-    return inputs.skills.map((entry) =>
-      poolRow('skill', entry.ref, skillLabel(entry.ref, entry.name, t))
-    );
-  }
-  if (choice.kind === 'tool') {
-    return inputs.tools.map((entry) =>
-      poolRow('tool', entry.ref, toolLabel(entry.ref, entry.name, t))
-    );
-  }
+  if (choice.kind === 'skill') return skillRows(inputs, t);
+  if (choice.kind === 'tool') return toolRows(inputs, t);
+  if (choice.kind === 'skill_or_tool') return [...skillRows(inputs, t), ...toolRows(inputs, t)];
   if (choice.kind === 'language') {
     return inputs.languages.map((entry) =>
       poolRow('language', entry.ref, languageLabel(entry.ref, entry.name, t))
@@ -324,6 +420,18 @@ function poolRows(inputs: ChoiceInputs, choice: FeatureChoiceDetail, t: Translat
   if (choice.kind === 'origin_feat') return namedRows('origin_feat', inputs.originFeats);
   if (choice.kind === 'invocation') return namedRows('invocation', inputs.invocations);
   return [];
+}
+
+function skillRows(inputs: ChoiceInputs, t: Translate): OptionRow[] {
+  return inputs.skills.map((entry) =>
+    poolRow('skill', entry.ref, skillLabel(entry.ref, entry.name, t))
+  );
+}
+
+function toolRows(inputs: ChoiceInputs, t: Translate): OptionRow[] {
+  return inputs.tools.map((entry) =>
+    poolRow('tool', entry.ref, toolLabel(entry.ref, entry.name, t))
+  );
 }
 
 /** Only a proficient skill can gain Expertise; an imported character can carry
@@ -353,9 +461,12 @@ function namedRow(choice: FeatureChoiceDetail, option: FeatureChoiceOption, t: T
   if (name === '') name = option.text ?? '';
   const label = VOCABULARY_LABELS[option.kind];
   if (label !== undefined && option.ref !== null) name = label(option.ref, name, t);
+  // A skill or tool choice writes whichever of the two the option is.
+  let kind = choice.kind;
+  if (kind === 'skill_or_tool') kind = option.kind;
   return {
     target: option.ref ?? name,
-    kind: choice.kind,
+    kind,
     ref: option.ref ?? '',
     name,
     note: null,

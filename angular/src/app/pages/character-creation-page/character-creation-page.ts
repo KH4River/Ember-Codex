@@ -210,6 +210,8 @@ export class CharacterCreationPage {
     reads.featureScopes(this.state(), this.character()),
   );
 
+  readonly attunementCap = computed(() => pools.attunementCap(this.state(), this.character()));
+
   readonly ownedProficiencies = computed(() =>
     pools.ownedProficiencies(this.state(), this.character()),
   );
@@ -452,6 +454,10 @@ export class CharacterCreationPage {
 
   updateConditions(conditions: CharacterCondition[]): void {
     this.edit(changes.setDetails({ conditions }));
+  }
+
+  spellSubclassFor(entry: CharacterClass): SubclassChoice | undefined {
+    return reads.spellSubclassFor(this.state(), this.character(), entry);
   }
 
   subclassChoiceFor(entry: CharacterClass): SubclassChoice | undefined {

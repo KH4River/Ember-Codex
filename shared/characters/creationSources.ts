@@ -6,18 +6,23 @@ import type {
   ClassChoice,
   ClassOptions,
   CreationContent,
+  FeatChoice,
+  FeatureChoiceDetail,
   FeatureDetail,
   ProficiencyPlan,
   SpeciesDetail,
   SpellChoice,
   SubclassChoice,
 } from '../models/Character';
+import type { Ref } from '../models/ContentPack';
 import type { MessageRef } from '../i18n/messages';
 import { visibleClassFeatures } from './creationReplacement';
 import { proficiencyBonusFor } from './derive';
+import { timesFeatTaken } from './ownedFeats';
 import type { FeatureScope } from './featureChoices';
 import { buildProficiencyPlanFor } from './proficiencies';
-import { optionsWithSubclassSpells, withPreparedPool } from './spells';
+import { plainProse } from './prose';
+import { optionsWithSubclassSpells, withPickedGrants, withPreparedPool } from './spells';
 
 export type Translate = (message: MessageRef) => string;
 
@@ -64,6 +69,17 @@ export function subclassChoiceFor(
   return classChoiceFor(sources, entry.class)?.subclasses.find(
     (choice) => choice.ref === entry.subclass
   );
+}
+
+/** The chosen subclass as the spell step reads it. */
+export function spellSubclassFor(
+  sources: CreationSources,
+  character: Character,
+  entry: CharacterClass
+): SubclassChoice | undefined {
+  const subclass = subclassChoiceFor(sources, entry);
+  if (subclass === undefined) return undefined;
+  return withPickedGrants(subclass, character.featureChoices);
 }
 
 export function backgroundDetail(
@@ -150,13 +166,25 @@ export function featFeatures(sources: CreationSources, character: Character): Fe
     result.push({
       ref: feat.ref,
       name: feat.name,
-      description: feat.description ?? '',
+      description: plainProse(feat.description ?? ''),
       level: null,
       grantedSpells: [],
-      choices: feat.choices,
+      choices: featChoices(character, feat),
     });
   }
   return result;
+}
+
+/** A feat taken twice opens each of its choices twice. */
+function featChoices(character: Character, feat: FeatChoice): FeatureChoiceDetail[] {
+  const choices = feat.choices ?? [];
+  if (feat.repeatable !== true) return choices;
+  const times = timesFeatTaken(character, feat.ref);
+  return choices.map((choice) => ({
+    ...choice,
+    choose: choice.choose * times,
+    counts: choice.counts.map((entry) => ({ ...entry, count: entry.count * times })),
+  }));
 }
 
 /** Features whose choices the character must answer. A class feature's scope is
@@ -180,6 +208,20 @@ export function featureScopes(sources: CreationSources, character: Character): F
     scopes.push({ feature, level, classRef: null, proficiencyBonus });
   }
   return scopes;
+}
+
+/** The classes whose spell lists these choices are picked from. */
+export function spellListClasses(
+  choices: readonly FeatureChoiceDetail[],
+  classes: readonly ClassChoice[]
+): Ref[] {
+  const refs = new Set<Ref>();
+  for (const choice of choices) {
+    if (choice.pool === 'any_class') classes.forEach((entry) => refs.add(entry.ref));
+    if (choice.spellClass !== undefined) refs.add(choice.spellClass);
+    for (const ref of choice.spellClasses ?? []) refs.add(ref);
+  }
+  return [...refs].filter((ref) => classes.some((entry) => entry.ref === ref));
 }
 
 /** The species traits and the chosen variant's, once they have arrived. */

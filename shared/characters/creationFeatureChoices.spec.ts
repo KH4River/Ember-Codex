@@ -35,6 +35,7 @@ function inputsFor(detail: FeatureChoiceDetail, patch: Partial<ChoiceInputs> = {
     languages: [],
     originFeats: [],
     excludedFeats: [],
+    heldFeats: [],
     invocations: [],
     ...patch,
   };
@@ -151,7 +152,7 @@ describe('creationFeatureChoices', () => {
     ).toBeNull();
   });
 
-  it('counts by level and numbers the next pick', () => {
+  it('counts by level and gives the next pick the lowest free number', () => {
     const inputs = inputsFor(
       choice({ kind: 'ability', counts: [{ level: 4, count: 2 }], abilityBonus: 2 }),
       {
@@ -164,7 +165,7 @@ describe('creationFeatureChoices', () => {
     expect(toggleFeatureChoice(inputs, 'pack/f', 'k', 'ability', 'DEX', true)?.[1]).toEqual({
       feature: 'pack/f',
       choiceKey: 'k',
-      pickNo: 4,
+      pickNo: 1,
       payload: { ability: 'DEX' },
       bonus: 2,
     });

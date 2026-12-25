@@ -1,6 +1,7 @@
 import type {
   Character,
   CharacterClass,
+  CharacterOriginFeat,
   ClassChoice,
   ContentChoice,
   FeatureDetail,
@@ -8,6 +9,7 @@ import type {
   SpellChoice,
 } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
+import { ATTUNEMENT_CAP } from './creationEquipment';
 import {
   backgroundDetail,
   classChoiceFor,
@@ -26,6 +28,7 @@ import { proficiencyBonusFor } from './derive';
 import { featureChoiceProjections } from './featureChoices';
 import { classPrereqText } from './multiclass';
 import { originFeatPool } from './originFeats';
+import { ownedFeatRefs, repeatableFeatRefs } from './ownedFeats';
 import { buildSpellPlan, spellbookPicks, type SpellPlan } from './spells';
 
 export function canAddClass(sources: CreationSources, character: Character): boolean {
@@ -135,18 +138,34 @@ export function offeredOriginFeats(
   const background = sources.content.backgrounds.find(
     (entry) => entry.ref === character.background
   );
-  const taken = new Set(
-    character.originFeats.filter((entry) => entry.origin === 'species').map((entry) => entry.feat)
-  );
+  const taken = new Set(takenOnce(sources, character, 'species'));
   const current = character.originFeats.find((entry) => entry.origin === 'background')?.feat;
   return originFeatPool(background, sources.content.originFeats).filter(
     (feat) => !taken.has(feat.ref) || feat.ref === current
   );
 }
 
+/** The feats of one origin that cannot be taken a second time. */
+function takenOnce(
+  sources: CreationSources,
+  character: Character,
+  origin: CharacterOriginFeat['origin']
+): string[] {
+  const repeatable = repeatableFeatRefs(sources.content.feats ?? []);
+  return originFeatRefs(character, origin).filter((ref) => !repeatable.has(ref));
+}
+
 /** Skills and tools a feature choice owns, so the details step does not call
  *  them unoffered. Expertise raises a skill the character already has, so it
  *  owns nothing and must not free a place in the class's own choice. */
+/** The most magic items any feature of the character allows. */
+export function attunementCap(sources: CreationSources, character: Character): number {
+  const allowed = featureScopes(sources, character).map(
+    (scope) => scope.feature.attunementMax ?? ATTUNEMENT_CAP
+  );
+  return Math.max(ATTUNEMENT_CAP, ...allowed);
+}
+
 export function ownedProficiencies(
   sources: CreationSources,
   character: Character
@@ -200,7 +219,7 @@ export function speciesFeatureChoices(
   return {
     ...openChoices(sources, character),
     features: speciesFeatures(sources, character),
-    excludedFeats: originFeatRefs(character, 'background'),
+    excludedFeats: takenOnce(sources, character, 'background'),
   };
 }
 
@@ -211,7 +230,7 @@ export function backgroundFeatureChoices(
   return {
     ...openChoices(sources, character),
     features: backgroundDetail(sources, character)?.features ?? [],
-    excludedFeats: originFeatRefs(character, 'species'),
+    excludedFeats: takenOnce(sources, character, 'species'),
   };
 }
 
@@ -235,6 +254,7 @@ function openChoices(sources: CreationSources, character: Character): ChoiceInpu
     languages: sources.content.languages,
     originFeats: sources.content.originFeats,
     excludedFeats: [],
+    heldFeats: [...ownedFeatRefs(character)],
     invocations: [],
   };
 }

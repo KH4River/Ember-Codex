@@ -42,6 +42,7 @@ const CHILD_TABLES = [
   'character_background_asi',
   'character_skill',
   'character_feature_choice',
+  'character_feat_choice',
   'character_tool',
   'character_language',
   'character_grant_pick',

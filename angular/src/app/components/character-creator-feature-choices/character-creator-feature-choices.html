@@ -1,6 +1,6 @@
 <section class="step">
   <h3>{{ locale.t({ key: 'creation.featureChoices.title' }) }}</h3>
-  @if (features().length === 0) {
+  @if (inputs().features.length === 0) {
     <p class="empty">{{ locale.t({ key: 'creation.featureChoices.none' }) }}</p>
   } @else {
     @for (entry of groups(); track entry.feature.ref) {
