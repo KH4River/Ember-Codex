@@ -138,7 +138,8 @@ export type PackAbilityStep =
     }
   | {
       kind: 'apply_effect';
-      name: string;
+      /** Omitted, the effect goes by its action's name. */
+      name?: string;
       /** The content effect whose modifiers apply while this window is open. */
       effect?: Ref;
       duration?: PackDuration;

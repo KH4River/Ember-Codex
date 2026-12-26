@@ -2883,7 +2883,7 @@ async function actionStep(
   if (row.kind === 'apply_effect') {
     return {
       kind: 'apply_effect',
-      name: label ?? 'Effect',
+      name: label ?? undefined,
       effect:
         row.effect_slug === null
           ? undefined

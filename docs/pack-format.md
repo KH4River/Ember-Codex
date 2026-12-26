@@ -579,6 +579,7 @@ it) or `none`. When it is omitted, the older `proficient` boolean decides:
 }
 ```
 
+`name` is what the sheet calls it; without one it goes by the action's name.
 `effect` names the content effect whose modifiers apply while the window is
 open. The effect is written at the pack's top level, not attached to the
 feature, so it stays off the sheet until an activation starts it.

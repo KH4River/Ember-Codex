@@ -855,6 +855,13 @@ async function requiredCode(
   return id;
 }
 
+/** The words the sheet shows for a step: a started effect has a name instead. */
+function packStepLabel(step: PackAbilityStep): string | null {
+  if (step.kind === 'apply_effect') return step.name ?? null;
+  if ('label' in step) return step.label ?? null;
+  return null;
+}
+
 /** A pack may state the mode, or carry only the older flag. `spell` and
  *  `weapon` both add the proficiency bonus; 023 stores which one. */
 function attackProficient(step: PackAbilityStep): boolean {
@@ -1976,7 +1983,7 @@ async function writeStep(
       ability,
       step.kind === 'attack' && attackProficient(step) ? 1 : 0,
       step.kind === 'attack' ? step.bonus ?? 0 : 0,
-      'label' in step ? step.label ?? null : null,
+      packStepLabel(step),
       step.kind === 'save' || step.kind === 'check' ? step.dc ?? null : null,
       dcAbility,
       skill,

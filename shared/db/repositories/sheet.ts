@@ -2805,7 +2805,7 @@ async function readActions(
           .filter((step) => step.action_id === row.id)
           .map((step) => ({
             kind: step.kind,
-            label: text(step.label ?? step.text ?? ''),
+            label: stepLabel(step),
             ability: step.ability,
             proficiency: step.proficient === 1 ? 'weapon' : 'none',
             bonus: step.bonus,
@@ -2863,6 +2863,13 @@ async function readActions(
           })),
       };
     });
+}
+
+/** A step with no words of its own goes by its action's name. */
+function stepLabel(step: { label: string | null; text: string | null }): DisplayText {
+  const words = step.label ?? step.text;
+  if (words === null) return [];
+  return text(words);
 }
 
 function actionOwner(row: {
