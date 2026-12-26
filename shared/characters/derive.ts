@@ -265,18 +265,22 @@ export function deriveSheet(sheet: SheetData): SheetDerived {
 }
 
 /** The effects that are always on, the ones an open active row names, and what
- *  worn armour and current conditions do. A
- *  timed effect is read into `sheet.effects` only while its row exists, and
- *  `requiresActive` keeps a hand-built sheet honest: closed means off. */
+ *  worn armour and current conditions do. */
 export function liveEffects(sheet: SheetData): SheetEffect[] {
-  const open = new Set<string>();
-  for (const active of sheet.activeEffects) {
-    if (active.effect !== null) open.add(active.effect);
-  }
-  const owned = sheet.effects.filter(
-    (effect) => !effect.requiresActive || open.has(effect.ref),
+  return [...openEffects(sheet.effects, sheet.activeEffects), ...situationEffects(sheet)];
+}
+
+/** `effects` also lists what a spell or a button could open; closed means off. */
+export function openEffects(
+  effects: readonly SheetEffect[],
+  activeEffects: SheetData['activeEffects'],
+): SheetEffect[] {
+  const open = new Set(activeEffects.map((active) => active.effect));
+  return effects.filter(
+    (effect) =>
+      (!effect.requiresActive || open.has(effect.ref)) &&
+      (effect.whileActive === undefined || open.has(effect.whileActive)),
   );
-  return [...owned, ...situationEffects(sheet)];
 }
 
 /** Exhaustion and heavy armour take feet off the Speed, never below 0; some
@@ -338,6 +342,7 @@ const SENSE_KINDS: readonly SenseKind[] = [
   'blindsight',
   'tremorsense',
   'truesight',
+  'magical_darkness',
 ];
 
 /** The highest range the character has for each sense. */
@@ -386,6 +391,8 @@ export interface EffectRollBonus {
   /** Limited riders that fired; the sheet remembers them by id. */
   usedTurn: number[];
   usedRest: number[];
+  /** The weapon's damage dice are rolled twice, and the better roll kept. */
+  rollTwice: boolean;
 }
 
 /** What a conditional roll modifier needs to know that the roll itself does
@@ -401,6 +408,10 @@ export interface RollContext {
   skill?: string;
   /** The kind of weapon the attack uses. */
   weaponRange?: 'melee' | 'ranged';
+  /** The attack is an Unarmed Strike, which has no weapon dice. */
+  unarmed?: boolean;
+  /** The save keeps Concentration. */
+  concentration?: boolean;
   /** The spell whose damage is rolled. */
   spell?: RolledSpell;
 }
@@ -431,8 +442,13 @@ export function effectRollBonus(
   const notes: MessageRef[] = [];
   const usedTurn: number[] = [];
   const usedRest: number[] = [];
+  let rollTwice = false;
   for (const effect of effects) {
     const name = effectName(effect);
+    if (context?.concentration && keepsConcentration(effect)) {
+      advantage = true;
+      notes.push({ key: 'sheet.roll.effect.advantage', values: { effect: name } });
+    }
     for (const roll of effect.rollModifiers) {
       if (!scopes.includes(roll.scope)) continue;
       if (roll.ability !== null && ability !== null && roll.ability !== ability) continue;
@@ -443,6 +459,8 @@ export function effectRollBonus(
         if (context === undefined) continue;
         if (!conditionHolds(roll.when, context)) continue;
       }
+      // Only a weapon has damage dice to roll a second time.
+      if (roll.kind === 'reroll_higher' && context?.unarmed === true) continue;
       if (roll.limit === 'turn' && spent?.turn.has(roll.id)) continue;
       if (roll.limit === 'rest' && spent?.rest.has(roll.id)) continue;
       if (roll.limit === 'turn') usedTurn.push(roll.id);
@@ -490,6 +508,7 @@ export function effectRollBonus(
         notes.push({ key: 'sheet.roll.effect.autoFail', values: { effect: name } });
         continue;
       }
+      if (roll.kind === 'reroll_higher') rollTwice = true;
       notes.push({
         key: 'sheet.roll.effect.other',
         values: { effect: name, kind: roll.kind },
@@ -499,7 +518,11 @@ export function effectRollBonus(
   let mode: EffectRollMode = 'normal';
   if (advantage && !disadvantage) mode = 'advantage';
   if (disadvantage && !advantage) mode = 'disadvantage';
-  return { modifier, mode, advantage, disadvantage, dice, notes, usedTurn, usedRest };
+  return { modifier, mode, advantage, disadvantage, dice, notes, usedTurn, usedRest, rollTwice };
+}
+
+function keepsConcentration(effect: SheetEffect): boolean {
+  return effect.traits?.some((trait) => trait.kind === 'concentration_advantage') === true;
 }
 
 function spellMatches(

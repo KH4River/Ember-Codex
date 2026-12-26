@@ -13,11 +13,12 @@ import type {
   SkillSummary,
 } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
-import { actionNeedsRow } from './actions';
+import { actionNeedsRow, canBePactWeapon } from './actions';
 import { abilityModifier, deathSaveState, durationToRounds } from './combat';
 import { effectiveAbilityScore, liveEffects } from './derive';
 import { healingItemRefs, itemAffects, orderInventory } from './inventory';
 import { resourceMax } from './sheetResources';
+import { hasTrait } from './sheetTraits';
 import { ABILITY_NAMES, PASSIVE_SPOTLIGHT, shortRef, type RenderText } from './sheetText';
 
 export interface PassiveRow {
@@ -37,6 +38,10 @@ export interface InventoryRow {
   quantity: number;
   equipped: boolean;
   attuned: boolean;
+  /** Bound as the pact weapon. */
+  pact: boolean;
+  /** The character can bind it with Pact of the Blade. */
+  pactable: boolean;
   requiresAttunement: boolean;
   isMagicalItem: boolean;
   /** A heal action of its own: first in the list. */
@@ -176,6 +181,7 @@ export function deathState(sheet: SheetData, t: Translate): string {
 export function inventoryRows(sheet: SheetData): InventoryRow[] {
   const actions = sheet.actions;
   const healing = healingItemRefs(actions);
+  const binds = hasTrait(liveEffects(sheet), 'pact_weapon');
   const rows = sheet.character.items.map((carried) => {
     const content = sheet.items.find((entry) => entry.ref === carried.item);
     return {
@@ -187,6 +193,8 @@ export function inventoryRows(sheet: SheetData): InventoryRow[] {
       quantity: carried.quantity,
       equipped: carried.equipped,
       attuned: carried.attuned,
+      pact: carried.pact === true,
+      pactable: binds && content?.weapon != null && canBePactWeapon(content.weapon),
       requiresAttunement: content?.requiresAttunement ?? false,
       isMagicalItem: content?.isMagicalItem ?? false,
       healing: healing.has(carried.item),

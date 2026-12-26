@@ -3,7 +3,7 @@ import type { DisplayText } from '../i18n/messages';
 import type { DeathSaveCode } from './combat';
 import type { Pip } from './sheetResources';
 import type { Translate } from '../packs/diagnostics';
-import type { AbilityCode, ArmourType, WeaponCategory } from '../models/ContentPack';
+import type { AbilityCode, ArmourType, EffectTraitKind, WeaponCategory } from '../models/ContentPack';
 import type {
   ActionDetail,
   ActionStep,
@@ -45,7 +45,11 @@ export const DAMAGE_NAMES: Readonly<Record<string, MessageKey | undefined>> = {
   radiant: 'damage.radiant',
   slashing: 'damage.slashing',
   thunder: 'damage.thunder',
+  weapon: 'damage.weapon',
 };
+
+/** The type of damage added to a hit that takes the type of the weapon. */
+export const WEAPON_DAMAGE = 'weapon';
 
 export const CONDITION_NAMES: Readonly<Record<string, MessageKey | undefined>> = {
   blinded: 'condition.blinded',
@@ -155,6 +159,7 @@ export const SENSE_LABELS: Record<SenseKind, MessageKey> = {
   blindsight: 'sheet.sense.blindsight',
   tremorsense: 'sheet.sense.tremorsense',
   truesight: 'sheet.sense.truesight',
+  magical_darkness: 'sheet.sense.magicalDarkness',
 };
 
 /** A closed outcome code, named here so the rules code holds no English. */
@@ -252,6 +257,22 @@ export const SCOPE_LABELS: Record<SheetEffectRollModifier['scope'], MessageKey> 
   death_save: 'sheet.scope.deathSave',
   all_attacks: 'sheet.scope.allAttacks',
   exhaustion_save: 'sheet.scope.exhaustionSave',
+};
+
+export const TRAIT_LABELS: Record<EffectTraitKind, MessageKey> = {
+  reroll_ones: 'sheet.trait.rerollOnes',
+  proficient_check_minimum: 'sheet.trait.proficientCheckMinimum',
+  score_floor: 'sheet.trait.scoreFloor',
+  concentration_advantage: 'sheet.trait.concentrationAdvantage',
+  death_save_twenty: 'sheet.trait.deathSaveTwenty',
+  heal_slot_bonus: 'sheet.trait.healSlotBonus',
+  heal_maximum: 'sheet.trait.healMaximum',
+  heal_caster_bonus: 'sheet.trait.healCasterBonus',
+  long_rest_inspiration: 'sheet.trait.longRestInspiration',
+  spell_recall: 'sheet.trait.spellRecall',
+  spell_die: 'sheet.trait.spellDie',
+  pact_weapon: 'sheet.trait.pactWeapon',
+  pact_weapon_attacks: 'sheet.trait.pactWeaponAttacks',
 };
 
 export const ROLL_KIND_LABELS: Record<SheetEffectRollModifier['kind'], MessageKey> = {

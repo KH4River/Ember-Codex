@@ -14,6 +14,7 @@ import type {
   PackAbilityDamage,
   PackCantripRange,
   PackDuration,
+  PackEffectTrait,
   PackMetamagicEffect,
   PackRollCondition,
   PackSpellFilter,
@@ -67,6 +68,8 @@ export interface PackResourceRecovery {
   fromLevel?: number;
   /** Omitted means all. Ignored when `terms` is present. */
   amount?: number;
+  /** Uses come back until this many are left, not beyond it. */
+  upTo?: number;
   /** A term sum: Sorcerous Restoration is half the Sorcerer level. */
   terms?: PackResourceTerm[];
   /** Dice for the number of long rests the use waits for after it is spent:
@@ -94,6 +97,14 @@ export interface PackStepBonus {
   class?: Ref;
   /** Omitted means 1. */
   multiplier?: number;
+  /** An ability modifier added on top. */
+  plusAbility?: AbilityCode;
+}
+
+/** The dice a step rolls from an owner level on. */
+export interface PackStepDice {
+  level: number;
+  dice: string;
 }
 
 export interface PackResource {
@@ -109,13 +120,18 @@ export interface PackResource {
   /** A floor after the table or the term sum: Bardic Inspiration is the
    *  Charisma modifier "minimum of once". */
   minimum?: number;
+  /** The dice a use rolls, when the use is a roll. */
+  useDice?: string;
   recovery: PackResourceRecovery[];
 }
 
 export type PackAbilityCost =
   | { kind: 'resource'; resource: Ref; amount: number }
-  | { kind: 'spell_slot'; level: number; amount?: number }
+  /** A pact slot is spent at the level the Warlock has reached. */
+  | { kind: 'spell_slot'; level: number; amount?: number; pool?: 'pact' }
   | { kind: 'use'; amount?: number };
+
+export type PackHealTarget = 'self' | 'other';
 
 export type PackAbilityStep =
   | {
@@ -150,17 +166,27 @@ export type PackAbilityStep =
   | {
       kind: 'damage';
       dice: string;
-      type: Ref;
+      /** Omitted means the type of the weapon that hit. */
+      type?: Ref;
+      /** In place of `type`: the player picks one of these on each roll. */
+      types?: Ref[];
       label?: string;
       bonus?: PackStepBonus;
+      byLevel?: PackStepDice[];
+      /** The dice are rolled once per point of this modifier, at least once. */
+      diceAbility?: AbilityCode;
     }
   | {
       kind: 'heal';
+      /** `HIT_DIE` spends one of the character's Hit Point Dice. */
       dice: string;
       label?: string;
       bonus?: PackStepBonus;
+      byLevel?: PackStepDice[];
       /** The step grants temporary hit points. */
       temporary?: boolean;
+      /** Who the hit points always go to. Omitted, the player is asked. */
+      target?: PackHealTarget;
     }
   | { kind: 'spend'; resource: Ref; amount: number }
   | {
@@ -172,7 +198,16 @@ export type PackAbilityStep =
       amountAbility?: AbilityCode;
       amountClass?: Ref;
     }
-  | { kind: 'note'; text: string };
+  /** With dice, the number the player adds or subtracts at the table. */
+  | { kind: 'note'; text: string; dice?: string; byLevel?: PackStepDice[] };
+
+/** A save the character makes; a success gives what the first step says. */
+export interface PackOwnSave {
+  ability: AbilityCode;
+  dc: number;
+  /** Added for each use already spent from the pool the action costs. */
+  dcPerUse?: number;
+}
 
 export interface PackAbilityAction {
   key: string;
@@ -184,6 +219,17 @@ export interface PackAbilityAction {
   oncePer?: RestUse;
   /** The owner's level that opens the action, when later than the owner's. */
   minLevel?: number;
+  /** The last owner level the action is offered at. */
+  maxLevel?: number;
+  /** Only a character with this invocation has the action. */
+  invocation?: Ref;
+  /** Usable only while this effect is open. */
+  whileActive?: Ref;
+  /** Usable only at 0 hit points. */
+  whenDown?: boolean;
+  /** The costs are paid only when the roll it helped succeeds. */
+  spendOnSuccess?: boolean;
+  ownSave?: PackOwnSave;
   /** A rest action that gives spell slots back instead of rolling. */
   slotRestore?: PackActionSlotRestore;
   /** A reaction that halves or reduces incoming damage. */
@@ -307,6 +353,10 @@ export interface ResourceDetail extends ContentChoice {
   featureRef: Ref | null;
   /** The feat that grants the pool, when no class or feature does. */
   featRef?: Ref;
+  /** The invocation that grants the pool. */
+  invocationRef?: Ref;
+  /** The dice a use rolls. */
+  useDice?: string;
   terms: PackResourceTerm[];
   /** The content's uses table, empty when the max comes from the terms. */
   maxByLevel: { level: number; max: number }[];
@@ -364,6 +414,8 @@ export interface ActionStep {
   damageBonus: number;
   dc: number | null;
   damage: PackAbilityDamage[];
+  /** The types the player picks from before the damage is rolled. */
+  damageTypes?: string[];
   dice: string | null;
   note: string | null;
   duration: PackDuration | null;
@@ -383,6 +435,10 @@ export interface ActionStep {
   amountClass?: Ref | null;
   /** A heal or damage step's added value, beside its dice. */
   valueBonus?: PackStepBonus | null;
+  /** The dice are not rolled: each counts as its highest number. */
+  maximumDice?: boolean;
+  /** A heal the caster gives to someone else. */
+  healsOther?: boolean;
 }
 
 /** An action that gives spell slots back at a rest. */
@@ -436,6 +492,10 @@ export interface ActionDetail {
   oncePer?: RestUse | null;
   /** An action that restores slots instead of rolling. */
   slotRestore?: SheetSlotRestore | null;
+  whileActive?: Ref;
+  whenDown?: boolean;
+  spendOnSuccess?: boolean;
+  ownSave?: PackOwnSave;
   /** An action that halves or reduces incoming damage. */
   mitigation?: SheetActionMitigation | null;
   /** The Metamagic options a spell action may use, when the character knows
@@ -618,6 +678,9 @@ export interface SheetEffect {
   cantripRange?: Pick<PackCantripRange, 'class' | 'minRange' | 'bonusRange' | 'picked'>;
   /** The spells picked for the invocation that carries the effect. */
   pickedSpells?: Ref[];
+  traits?: PackEffectTrait[];
+  /** The effect applies only while this other one is open. */
+  whileActive?: Ref;
   recharge: SheetEffectRecharge | null;
 }
 
@@ -817,12 +880,14 @@ export interface SheetMetamagicContent {
 
 /** A fixed spell a feature casts without a slot at a rest boundary. */
 export interface SheetSpellFreeCast {
-  /** The feature that grants the cast; the feat's own ref when `feat` is set. */
+  /** What grants the cast: a feature, or the feat or invocation `held` says. */
   feature: Ref;
-  /** The cast belongs to a feat the character already holds. */
-  feat?: true;
+  /** The cast belongs to a feat or invocation the character already holds. */
+  held?: true;
   spell: Ref;
-  interval: 'short_rest' | 'long_rest';
+  interval: 'at_will' | 'short_rest' | 'long_rest';
+  /** The dice are not rolled: each counts as its highest number. */
+  maximumDice?: boolean;
   /** The one-use pool; null for an at-will free cast. */
   resource?: Ref | null;
 }

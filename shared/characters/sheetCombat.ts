@@ -10,6 +10,7 @@ import {
   tickConditions,
   tickEffects,
 } from './combat';
+import { liveEffects } from './derive';
 import { appendLogs, logMessage } from './sheetLog';
 import { endConcentration, withoutConcentration } from './sheetConcentration';
 import { adjustResource, spendAmmunition, spendSlot } from './sheetResources';
@@ -287,7 +288,18 @@ export function applyEffect(
       now,
     ),
   };
-  return afterCondition(applied, step.condition, t, now);
+  return withoutImmune(afterCondition(applied, step.condition, t, now));
+}
+
+/** A condition the character has become immune to ends (Mindless Rage). */
+function withoutImmune(sheet: SheetData): SheetData {
+  const immune = new Set<Ref>();
+  for (const effect of liveEffects(sheet)) {
+    for (const modifier of effect.conditionModifiers) {
+      if (modifier.relation === 'immune') immune.add(modifier.condition);
+    }
+  }
+  return { ...sheet, conditions: sheet.conditions.filter((entry) => !immune.has(entry.condition)) };
 }
 
 export function applyCost(sheet: SheetData, cost: ActionCost): SheetData {

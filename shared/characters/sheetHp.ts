@@ -1,6 +1,6 @@
 import type { MessageKey } from '../i18n/en';
 import type { CharacterRollLogEntry } from '../models/Character';
-import type { CombatState, SheetData } from '../models/Sheet';
+import type { ActionDetail, CombatState, SheetData } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
 import {
   deathSaveState,
@@ -14,6 +14,7 @@ import {
 import { endConcentration } from './sheetConcentration';
 import { d20Formula } from './sheetDice';
 import { appendLogs, logMessage } from './sheetLog';
+import { resourceMax } from './sheetResources';
 import { DEATH_SAVE_KEYS } from './sheetText';
 
 export function withDeathSaves(combat: CombatState, counts: DeathSaveCounts): CombatState {
@@ -29,6 +30,26 @@ export function withDeathSaves(combat: CombatState, counts: DeathSaveCounts): Co
  *  exhaustion left hit points behind. */
 export function canAct(sheet: SheetData): boolean {
   return sheet.character.hp.current > 0 && sheet.combat.deathSaveFailures < 3;
+}
+
+/** Whether an action can be used now: some need another effect open, and some
+ *  are only for the moment the character drops to 0 hit points. */
+export function actionReady(sheet: SheetData, action: ActionDetail): boolean {
+  const window = action.whileActive;
+  if (window !== undefined && !sheet.activeEffects.some((entry) => entry.effect === window)) {
+    return false;
+  }
+  if (!action.whenDown) return canAct(sheet);
+  if (!hasUses(sheet, action)) return false;
+  return sheet.character.hp.current === 0 && sheet.combat.deathSaveFailures < 3;
+}
+
+function hasUses(sheet: SheetData, action: ActionDetail): boolean {
+  return action.costs.every((cost) => {
+    const pool = sheet.resources.find((entry) => entry.ref === cost.resource);
+    if (pool === undefined) return true;
+    return pool.spent + cost.amount <= (resourceMax(sheet, pool) ?? 0);
+  });
 }
 
 /** Temporary hit points go first. Damage that lands on a character already at

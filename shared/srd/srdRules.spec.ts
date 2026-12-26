@@ -221,7 +221,9 @@ describe('the SRD rules on a sheet', () => {
     const strike = adding(option('cleric-blessed-strikes', 'strike', 'divine-strike'));
     const dice = async (level: number) =>
       liveEffects(await sheetOf('cleric', level, null, strike)).flatMap((effect) =>
-        effect.rollModifiers.filter((row) => row.scope === 'weapon_damage').map((row) => row.dice),
+        effect.rollModifiers
+          .filter((row) => row.scope === 'weapon_damage' && row.kind === 'dice')
+          .map((row) => row.dice),
       );
 
     expect(await dice(7)).toEqual(['1d8']);

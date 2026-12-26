@@ -39,6 +39,7 @@ import type {
   PackAbilityAction,
   PackAbilityStep,
   PackResource,
+  PackStepDice,
 } from '../models/Sheet';
 import type { PackDuration } from '../models/ContentPack';
 import { defaultTranslate, tableName, type Translate } from './diagnostics';
@@ -1623,10 +1624,21 @@ async function writeResources(
       await writeResource(port, sourceId, ids, resource, order, { featId });
     }
   }
+  for (const invocation of file.invocations ?? []) {
+    const invocationId = ids.invocations.get(invocation.key)!;
+    for (const resource of invocation.resources ?? []) {
+      order += 1;
+      await writeResource(port, sourceId, ids, resource, order, { invocationId });
+    }
+  }
 }
 
 /** The one owner a resource hangs from. */
-type ResourceOwner = { classId: number } | { featureId: number } | { featId: number };
+type ResourceOwner =
+  | { classId: number }
+  | { featureId: number }
+  | { featId: number }
+  | { invocationId: number };
 
 async function writeResource(
   port: ImportSession,
@@ -1641,14 +1653,25 @@ async function writeResource(
     'resource',
     sourceId,
     resource.key,
-    ['name', 'class_id', 'feature_id', 'feat_id', 'display_order', 'max_minimum'],
+    [
+      'name',
+      'class_id',
+      'feature_id',
+      'feat_id',
+      'invocation_id',
+      'display_order',
+      'max_minimum',
+      'use_dice',
+    ],
     [
       resource.name,
       'classId' in owner ? owner.classId : null,
       'featureId' in owner ? owner.featureId : null,
       'featId' in owner ? owner.featId : null,
+      'invocationId' in owner ? owner.invocationId : null,
       order,
       resource.minimum ?? null,
+      resource.useDice ?? null,
     ],
   );
   ids.resources.set(resource.key, resourceId);
@@ -1689,14 +1712,16 @@ async function writeResource(
   await port.run('DELETE FROM resource_recovery_term WHERE resource_id = ?', [resourceId]);
   for (const recovery of resource.recovery) {
     await port.run(
-      `INSERT INTO resource_recovery (resource_id, event, amount, from_level, rest_dice)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO resource_recovery
+         (resource_id, event, amount, from_level, rest_dice, up_to)
+       VALUES (?, ?, ?, ?, ?, ?)`,
       [
         resourceId,
         recovery.event,
         recovery.amount ?? null,
         recovery.fromLevel ?? 1,
         recovery.restDice ?? null,
+        recovery.upTo ?? null,
       ],
     );
     for (const [index, term] of (recovery.terms ?? []).entries()) {
@@ -1807,6 +1832,11 @@ async function writeAction(
       'trigger',
       'once_per',
       'min_level',
+      'max_level',
+      'invocation_id',
+      'while_effect_id',
+      'spend_on_success',
+      'when_down',
     ],
     [
       action.name,
@@ -1818,9 +1848,33 @@ async function writeAction(
       action.trigger ?? null,
       action.oncePer ?? null,
       action.minLevel ?? null,
+      action.maxLevel ?? null,
+      action.invocation === undefined
+        ? null
+        : await requiredReference(port, 'invocation', action.invocation, sourceId),
+      action.whileActive === undefined
+        ? null
+        : await requiredReference(port, 'effect', action.whileActive, sourceId),
+      bool(action.spendOnSuccess ?? false),
+      bool(action.whenDown ?? false),
     ],
   );
   ids.actions.set(action.key, actionId);
+
+  await port.run('DELETE FROM ability_action_own_save WHERE action_id = ?', [actionId]);
+  if (action.ownSave !== undefined) {
+    const save = action.ownSave;
+    await port.run(
+      `INSERT INTO ability_action_own_save (action_id, ability_id, dc, dc_per_use)
+       VALUES (?, ?, ?, ?)`,
+      [
+        actionId,
+        await requiredCode(port, 'ability', save.ability),
+        save.dc,
+        save.dcPerUse ?? 0,
+      ],
+    );
+  }
 
   await port.run('DELETE FROM ability_action_slot_restore WHERE action_id = ?', [actionId]);
   if (action.slotRestore !== undefined) {
@@ -1891,8 +1945,8 @@ async function writeAction(
   for (const [index, cost] of (action.costs ?? []).entries()) {
     await port.run(
       `INSERT INTO ability_action_cost
-         (action_id, cost_no, kind, resource_id, slot_level, amount)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+         (action_id, cost_no, kind, resource_id, slot_level, amount, pool)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         actionId,
         index + 1,
@@ -1902,6 +1956,7 @@ async function writeAction(
           : null,
         cost.kind === 'spell_slot' ? cost.level : null,
         cost.kind === 'resource' ? cost.amount : cost.amount ?? 1,
+        cost.kind === 'spell_slot' ? cost.pool ?? null : null,
       ],
     );
   }
@@ -1967,14 +2022,19 @@ async function writeStep(
       ? await requiredReference(port, 'class', step.amountClass, sourceId)
       : null;
 
+  const diceAbility =
+    step.kind === 'damage' && step.diceAbility !== undefined
+      ? await requiredCode(port, 'ability', step.diceAbility)
+      : null;
+
   const stepId = await port.allocateId('ability_action_step');
   await port.run(
     `INSERT INTO ability_action_step
        (id, action_id, step_no, kind, ability_id, proficient, bonus, label, dc,
         dc_ability_id, skill_id, duration_id, condition_id, effect_id, concentration,
         resource_id, amount, amount_kind, amount_ability_id, amount_class_id, note, text,
-        temporary)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        temporary, target, dice_ability_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       stepId,
       actionId,
@@ -2003,8 +2063,16 @@ async function writeStep(
           ? step.dice
           : null,
       bool(step.kind === 'heal' && step.temporary === true),
+      step.kind === 'heal' ? step.target ?? null : null,
+      diceAbility,
     ],
   );
+  for (const row of stepDiceRows(step)) {
+    await port.run(
+      'INSERT INTO ability_action_step_dice (step_id, owner_level, dice) VALUES (?, ?, ?)',
+      [stepId, row.level, row.dice],
+    );
+  }
   if (step.kind === 'attack') {
     for (const [index, damage] of step.damage.entries()) {
       await port.run(
@@ -2019,12 +2087,21 @@ async function writeStep(
       );
     }
   }
-  if (step.kind === 'damage') {
+  if (step.kind === 'damage' && step.type !== undefined) {
     await port.run(
       `INSERT INTO ability_action_step_damage (step_id, damage_no, dice, damage_type_id)
        VALUES (?, 1, ?, ?)`,
       [stepId, step.dice, await requiredCode(port, 'damage_type', step.type)],
     );
+  }
+  if (step.kind === 'damage') {
+    for (const [index, type] of (step.types ?? []).entries()) {
+      await port.run(
+        `INSERT INTO ability_action_step_damage_choice (step_id, choice_no, damage_type_id)
+         VALUES (?, ?, ?)`,
+        [stepId, index + 1, await requiredCode(port, 'damage_type', type)],
+      );
+    }
   }
   if ((step.kind === 'heal' || step.kind === 'damage') && step.bonus !== undefined) {
     const bonus = step.bonus;
@@ -2038,8 +2115,8 @@ async function writeStep(
         : await requiredReference(port, 'class', bonus.class, sourceId);
     await port.run(
       `INSERT INTO ability_action_step_bonus
-         (step_id, kind, amount, ability_id, class_id, multiplier)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+         (step_id, kind, amount, ability_id, class_id, multiplier, plus_ability_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         stepId,
         bonus.kind,
@@ -2047,9 +2124,20 @@ async function writeStep(
         bonusAbility,
         bonusClass,
         bonus.multiplier ?? 1,
+        bonus.plusAbility === undefined
+          ? null
+          : await requiredCode(port, 'ability', bonus.plusAbility),
       ],
     );
   }
+}
+
+/** The dice a step rolls at each level. A note keeps its first dice here too,
+ *  because its text column holds the words. */
+function stepDiceRows(step: PackAbilityStep): PackStepDice[] {
+  if (step.kind === 'damage' || step.kind === 'heal') return step.byLevel ?? [];
+  if (step.kind !== 'note' || step.dice === undefined) return [];
+  return [{ level: 1, dice: step.dice }, ...(step.byLevel ?? [])];
 }
 
 async function writeDuration(
@@ -3571,6 +3659,40 @@ async function writeEffectSatellites(
   await writeActionEconomy(port, effect, effectId);
   await writeArmourClass(port, effect, effectId);
   await writeCantripRange(port, effect, effectId, sourceId);
+  await writeTraits(port, effect, effectId, sourceId);
+}
+
+async function writeTraits(
+  port: ImportSession,
+  effect: PackEffect,
+  effectId: number,
+  sourceId: number,
+): Promise<void> {
+  await port.run('UPDATE effect SET while_effect_id = ? WHERE id = ?', [
+    effect.whileActive === undefined
+      ? null
+      : await requiredReference(port, 'effect', effect.whileActive, sourceId),
+    effectId,
+  ]);
+  await port.run('DELETE FROM effect_trait WHERE effect_id = ?', [effectId]);
+  for (const trait of effect.traits ?? []) {
+    await port.run(
+      `INSERT INTO effect_trait (effect_id, kind, amount, ability_id, spell_id, resource_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        effectId,
+        trait.kind,
+        trait.amount ?? null,
+        trait.ability === undefined ? null : await requiredCode(port, 'ability', trait.ability),
+        trait.spell === undefined
+          ? null
+          : await requiredReference(port, 'spell', trait.spell, sourceId),
+        trait.resource === undefined
+          ? null
+          : await requiredReference(port, 'resource', trait.resource, sourceId),
+      ],
+    );
+  }
 }
 
 async function writeCantripRange(
@@ -4214,6 +4336,22 @@ async function writeInvocationSatellites(
     await port.run(
       'INSERT INTO invocation_effect (invocation_id, effect_id) VALUES (?, ?)',
       [invocationId, effectId],
+    );
+  }
+  await port.run('DELETE FROM invocation_spell WHERE invocation_id = ?', [invocationId]);
+  for (const free of invocation.freeSpells ?? []) {
+    await port.run(
+      `INSERT INTO invocation_spell (invocation_id, spell_id, interval, resource_id, maximum_dice)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        invocationId,
+        await requiredReference(port, 'spell', free.spell, sourceId),
+        free.interval,
+        free.resource === undefined
+          ? null
+          : await requiredReference(port, 'resource', free.resource, sourceId),
+        bool(free.maximumDice ?? false),
+      ],
     );
   }
 }

@@ -2257,6 +2257,63 @@ expectFail('one invocation opens a choice', () =>
 ins(`DELETE FROM invocation WHERE id = ?`, openingInvocation);
 expect('the link goes with the invocation', count('feature_choice_invocation'), 0);
 
+// 083 names the rules the sheet applies and the buttons that pay.
+const luckEffect = ins(
+  `INSERT INTO effect (source_id, slug, name, base_value) VALUES (?, 'test-traits', 'Test Traits', 0)`,
+  src,
+).lastInsertRowid;
+const addTrait = `INSERT INTO effect_trait (effect_id, kind, amount, ability_id) VALUES (?, ?, ?, ?)`;
+accepts('a trait needs no amount when its rule has none', () =>
+  ins(addTrait, luckEffect, 'reroll_ones', null, null));
+expectFail('an unknown trait is refused', () =>
+  ins(addTrait, luckEffect, 'always_twenty', null, null));
+expectFail('a score floor names its ability', () =>
+  ins(addTrait, luckEffect, 'score_floor', null, null));
+expectFail('a die minimum names its number', () =>
+  ins(addTrait, luckEffect, 'proficient_check_minimum', null, null));
+accepts('an effect can see in magical darkness', () =>
+  ins(`INSERT INTO effect_sense (effect_id, kind, range_feet) VALUES (?, 'magical_darkness', 120)`,
+    luckEffect));
+expectFail('an unknown sense is still refused', () =>
+  ins(`INSERT INTO effect_sense (effect_id, kind, range_feet) VALUES (?, 'smell', 30)`, luckEffect));
+
+const ruleInvocation = ins(
+  `INSERT INTO invocation (source_id, slug, name, description) VALUES (?, 'casts-free', 'Casts Free', 'Test.')`,
+  src,
+).lastInsertRowid;
+const ruleAction = ins(
+  `INSERT INTO ability_action
+     (source_id, slug, name, activation, feature_id, invocation_id, max_level)
+   VALUES (?, 'rule-action', 'Rule Action', 'free', ?, ?, 9)`,
+  src,
+  changingFeature,
+  ruleInvocation,
+).lastInsertRowid;
+expectFail('a last level over 20 is refused', () =>
+  ins(`UPDATE ability_action SET max_level = 21 WHERE id = ?`, ruleAction));
+expectFail('a save the character makes has a DC', () =>
+  ins(`INSERT INTO ability_action_own_save (action_id, ability_id, dc) VALUES (?, ?, 0)`,
+    ruleAction, strAbility));
+accepts('a pact slot can be a cost', () =>
+  ins(`INSERT INTO ability_action_cost (action_id, cost_no, kind, slot_level, amount, pool)
+       VALUES (?, 1, 'spell_slot', 1, 1, 'pact')`, ruleAction));
+const ruleStep = ins(
+  `INSERT INTO ability_action_step (action_id, step_no, kind, text) VALUES (?, 1, 'damage', '1d6')`,
+  ruleAction,
+).lastInsertRowid;
+const stepDice = `INSERT INTO ability_action_step_dice (step_id, owner_level, dice) VALUES (?, ?, ?)`;
+accepts('dice grow at an owner level', () => ins(stepDice, ruleStep, 3, '2d6'));
+expectFail('one row of dice per level', () => ins(stepDice, ruleStep, 3, '3d6'));
+const typeChoice = `INSERT INTO ability_action_step_damage_choice (step_id, choice_no, damage_type_id)
+                    VALUES (?, ?, (SELECT id FROM damage_type WHERE slug = ?))`;
+accepts('a damage step offers a type', () => ins(typeChoice, ruleStep, 1, 'necrotic'));
+expectFail('a type is offered once', () => ins(typeChoice, ruleStep, 2, 'necrotic'));
+expectFail('a heal reaches self or other', () =>
+  ins(`UPDATE ability_action_step SET target = 'everyone' WHERE id = ?`, ruleStep));
+ins(`DELETE FROM invocation WHERE id = ?`, ruleInvocation);
+expect('the type choices go with the step', count('ability_action_step_damage_choice'), 0);
+expect('the action and its dice go with the invocation', count('ability_action_step_dice'), 0);
+
 ins(`DELETE FROM player_character WHERE id = ?`, pc);
 expect('deleting a character cascades to its rows (no orphans)',
   count('character_grant_pick'), 0);

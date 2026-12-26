@@ -151,7 +151,7 @@ const always = (byLevel) =>
     spells.map((spell) => ({ spell, grantLevel: Number(level), replaceable: false })),
   );
 
-const passive = (key, name, fields) => ({ key, name, baseValue: 0, ...fields });
+export const passive = (key, name, fields) => ({ key, name, baseValue: 0, ...fields });
 
 const resists = (damageType) => ({ damageModifiers: [{ damageType, relation: 'resistant' }] });
 
@@ -653,13 +653,13 @@ function featRules(pack) {
 }
 
 /** An effect written without a name takes the one its owner prints. */
-function setRules(owner, rules) {
+export function setRules(owner, rules) {
   if (rules === undefined) return;
   Object.assign(owner, rules);
   for (const effect of owner.effects ?? []) effect.name ??= owner.name;
 }
 
-function eachFeature(pack, onFeature) {
+export function eachFeature(pack, onFeature) {
   const walk = (features) => {
     for (const feature of features ?? []) {
       onFeature(feature);

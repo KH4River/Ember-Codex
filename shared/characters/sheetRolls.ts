@@ -37,6 +37,8 @@ export interface D20Request {
   skill?: string;
   /** The kind of weapon an attack uses. */
   weaponRange?: 'melee' | 'ranged';
+  /** The save keeps Concentration. */
+  concentration?: boolean;
 }
 
 function totalLevel(character: SheetData['character']): number {
@@ -109,7 +111,7 @@ export function rollContext(
   character: SheetData['character'],
   effects: readonly SheetEffect[],
   proficient: boolean,
-  situation: Pick<RollContext, 'skill' | 'weaponRange' | 'spell'> = {},
+  situation: Pick<RollContext, 'skill' | 'weaponRange' | 'unarmed' | 'concentration' | 'spell'> = {},
 ): RollContext {
   const abilityScores = {} as Record<AbilityCode, number>;
   for (const ability of ABILITY_CODES) {
@@ -122,6 +124,8 @@ export function rollContext(
     level: totalLevel(character),
     skill: situation.skill,
     weaponRange: situation.weaponRange,
+    unarmed: situation.unarmed,
+    concentration: situation.concentration,
     spell: situation.spell,
   };
 }

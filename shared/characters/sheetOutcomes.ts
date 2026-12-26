@@ -22,6 +22,8 @@ import {
   resourceMax as termsMax,
   rollD20,
   rollDice,
+  type D20Roll,
+  type DiceRoll,
   type RandomSource,
   type ResourceContext,
 } from './combat';
@@ -61,6 +63,14 @@ import {
   saveProficient,
 } from './sheetRolls';
 import { damageLabel, join, type RenderText } from './sheetText';
+import {
+  d20Rules,
+  flooredTotal,
+  healsMaximum,
+  slotHealing,
+  traitOf,
+  type D20Test,
+} from './sheetTraits';
 
 /** What a roll needs from outside the sheet: the words, the clock, the dice,
  *  and why a pair of d20 was thrown, when it was. */
@@ -133,7 +143,7 @@ export function rollEffectDice(
 /** A d20 with advantage logs both dice, and every named modifier stays in the
  *  detail instead of being silently folded into the total. */
 export function rollDetail(
-  roll: { dice: number[]; natural: number },
+  roll: Pick<D20Roll, 'dice' | 'natural' | 'rerolled' | 'raised'>,
   bonus: EffectRollBonus,
   riders: { total: number; notes: string[] },
   effects: readonly SheetEffect[],
@@ -142,6 +152,10 @@ export function rollDetail(
 ): string | null {
   const parts: string[] = [];
   if (roll.dice.length > 1) parts.push(`d20: ${roll.dice.join(', ')}`);
+  if (roll.rerolled) parts.push(t({ key: 'sheet.log.rerolledOne' }));
+  if (roll.raised) {
+    parts.push(t({ key: 'sheet.log.raisedDie', values: { value: roll.natural } }));
+  }
   if (attack) {
     const threshold = criticalThreshold(effects);
     if (roll.natural >= threshold) {
@@ -173,8 +187,40 @@ export function withDamageBonus(dice: string, bonus: number): string {
 }
 
 /** The damage each of a step's rows deals, as the DMG column prints it. */
-export function damageForStep(step: ActionStep): string {
-  return step.damage.map((damage) => withDamageBonus(damage.dice, step.damageBonus)).join(' + ');
+export function damageForStep(sheet: SheetData, action: ActionDetail, step: ActionStep): string {
+  const flat = flatDamage(sheet, step);
+  const effects = damageEffects(sheet, action, step, NOTHING_SPENT).bonus.modifier;
+  return step.damage
+    .map((damage, index) => {
+      if (index === 0) return withDamageBonus(damage.dice, flat + effects);
+      return withDamageBonus(damage.dice, flat);
+    })
+    .join(' + ');
+}
+
+const NOTHING_SPENT: Spent = { turn: new Set(), rest: new Set() };
+
+/** What every damage row of a step adds to its dice. */
+function flatDamage(sheet: SheetData, step: ActionStep): number {
+  return step.damageBonus + stepBonusValue(step, resourceContext(sheet));
+}
+
+/** What the open effects add to a step's first damage row. */
+function damageEffects(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  spent: Spent,
+): ReturnType<typeof rollBonus> {
+  const effects = liveEffects(sheet);
+  let scopes: EffectRollScope[] = ['spell_damage'];
+  if (step.kind === 'attack' && step.proficiency !== 'spell') scopes = ['weapon_damage'];
+  const context = rollContext(sheet.character, effects, false, {
+    weaponRange: step.weaponRange,
+    unarmed: action.source === 'unarmed',
+    spell: rolledSpell(sheet, action, step),
+  });
+  return rollBonus(effects, scopes, step.ability, context, spent);
 }
 
 function rollLogKey(step: ActionStep): MessageKey {
@@ -195,10 +241,31 @@ function stepBonusValue(step: ActionStep, context: ResourceContext): number {
       multiplier: bonus.multiplier,
     },
   ];
+  if (bonus.plusAbility !== undefined) {
+    terms.push({ kind: 'ability_modifier', ability: bonus.plusAbility });
+  }
   return termsMax(terms, context) ?? 0;
 }
 
+/** A number the player adds or subtracts at the table. */
+function numberOutcome(action: ActionDetail, dice: string, env: RollEnv): RollOutcome {
+  const roll = rollDice(dice, env.random);
+  if (roll === null) return { entries: [], display: null };
+  const label: MessageRef = {
+    key: 'sheet.log.number',
+    values: { action: env.render(action.name) },
+  };
+  const entry: CharacterRollLogEntry = {
+    ...logMessage(label, 'other', env.t, env.now),
+    formula: dice,
+    total: roll.total,
+  };
+  const faces = roll.dice.map((value) => ({ sides: diceSides(dice), value }));
+  return { entries: [entry], display: rollCard(label, faces, roll.total, env) };
+}
+
 function noteOutcome(action: ActionDetail, step: ActionStep, env: RollEnv): RollOutcome {
+  if (step.dice !== null) return numberOutcome(action, step.dice, env);
   const values = { action: env.render(action.name), note: env.render(step.label) };
   return {
     entries: [logMessage({ key: 'sheet.log.note', values }, 'other', env.t, env.now)],
@@ -221,7 +288,8 @@ function attackOutcome(
   });
   const fired = rollBonus(effects, attackScopes(step), step.ability, context, spent);
   const modifier = attackModifier(character, step, effects) + fired.bonus.modifier - exhaustionPenalty(sheet);
-  const roll = rollD20(modifier, mode, env.random);
+  const rules = d20Rules(effects, { kind: 'attack', ability: step.ability, proficient: false });
+  const roll = rollD20(modifier, mode, env.random, rules);
   const riders = rollEffectDice(fired.bonus.dice, env);
   const total = roll.total + riders.total;
   const message: MessageRef = {
@@ -256,10 +324,22 @@ function checkOutcome(
   const fired = rollBonus(effects, scopes, step.ability, context, spent);
   let base = step.bonus;
   if (step.ability !== null) base = checkModifier(character, step, step.ability, effects);
-  const roll = rollD20(base + fired.bonus.modifier - exhaustionPenalty(sheet), mode, env.random);
+  const test: D20Test = {
+    kind: 'check',
+    ability: step.ability,
+    proficient: skillProficient(character, step),
+  };
+  const roll = rollD20(
+    base + fired.bonus.modifier - exhaustionPenalty(sheet),
+    mode,
+    env.random,
+    d20Rules(effects, test),
+  );
   const riders = rollEffectDice(fired.bonus.dice, env);
   const detail = rollDetail(roll, fired.bonus, riders, effects, false, env.t);
-  const total = roll.total + riders.total;
+  const total = flooredTotal(effects, test, roll.total + riders.total, (ability) =>
+    effectiveAbilityScore(character, ability, effects),
+  );
   const message: MessageRef = {
     key: 'sheet.log.check',
     values: { action: env.render(action.name) },
@@ -275,6 +355,11 @@ function checkOutcome(
     display: rollCard(message, d20Dice(roll), total, env),
     spent: fired.spent,
   };
+}
+
+function skillProficient(character: SheetData['character'], step: ActionStep): boolean {
+  const pick = character.skills.find((entry) => entry.skill === step.skill);
+  return pick?.proficient === true || pick?.expertise === true;
 }
 
 /** An ability check adds proficiency only from the skill it uses, never from
@@ -314,9 +399,15 @@ function diceOutcome(
   const none: RollOutcome = { entries: [], display: null };
   if (step.dice === null) return none;
   const dice = step.dice;
-  const roll = rollDice(dice, env.random);
+  const effects = liveEffects(sheet);
+  let least = 1;
+  if (step.maximumDice || (restores(step) && healsMaximum(effects, action))) {
+    least = diceSides(dice);
+  }
+  const roll = rollDice(dice, env.random, least);
   if (roll === null) return none;
-  const bonus = step.damageBonus + stepBonusValue(step, resourceContext(sheet));
+  let bonus = step.damageBonus + stepBonusValue(step, resourceContext(sheet));
+  if (restores(step)) bonus += slotHealing(effects, 'heal_slot_bonus', action);
   const total = roll.total + bonus;
   const message: MessageRef = {
     key: rollLogKey(step),
@@ -330,6 +421,11 @@ function diceOutcome(
   };
   const faces = roll.dice.map((value) => ({ sides: diceSides(dice), value }));
   return { entries: [entry], display: rollCard(message, faces, total, env) };
+}
+
+/** Temporary hit points are gained, never restored. */
+function restores(step: ActionStep): boolean {
+  return step.kind === 'heal' && step.temporary !== true;
 }
 
 function plainOutcome(
@@ -371,27 +467,24 @@ function damageRolls(
   spent: Spent,
   env: RollEnv,
 ): { entries: CharacterRollLogEntry[]; lines: RollLine[]; spent: Spent } {
-  const effects = liveEffects(sheet);
-  let scopes: EffectRollScope[] = ['spell_damage'];
-  if (step.kind === 'attack' && step.proficiency !== 'spell') scopes = ['weapon_damage'];
-  const context = rollContext(sheet.character, effects, false, {
-    weaponRange: step.weaponRange,
-    spell: rolledSpell(sheet, action, step),
-  });
-  const fired = rollBonus(effects, scopes, step.ability, context, spent);
-  const leastDie = leastDamageDie(effects, step);
+  const fired = damageEffects(sheet, action, step, spent);
+  const leastDie = leastDamageDie(liveEffects(sheet), step);
   const riders = rollEffectDice(fired.bonus.dice, env);
+  const flat = flatDamage(sheet, step);
   const entries: CharacterRollLogEntry[] = [];
   const lines: RollLine[] = [];
   for (const [index, damage] of step.damage.entries()) {
-    const roll = rollDice(damage.dice, env.random, leastDie);
+    const roll = weaponDice(damage.dice, fired.bonus.rollTwice, leastDie, env);
     if (roll === null) continue;
     const extraModifier = index === 0 ? fired.bonus.modifier : 0;
     const extraDice = index === 0 ? riders.total : 0;
-    const total = roll.total + step.damageBonus + extraModifier + extraDice;
+    const total = roll.total + flat + extraModifier + extraDice;
     const label = damageLabel(damage.type, env.t);
     let detail = label;
     if (index === 0 && riders.notes.length > 0) detail = join(label, riders.notes.join(' · '));
+    if (roll.other !== null) {
+      detail = join(detail, env.t({ key: 'sheet.log.rolledTwice', values: { other: roll.other } }));
+    }
     entries.push({
       ...logMessage(
         { key: 'sheet.log.actionDamage', values: { action: env.render(action.name) } },
@@ -406,11 +499,27 @@ function damageRolls(
     lines.push({
       label,
       dice: roll.dice.map((value) => ({ sides: diceSides(damage.dice), value })),
-      modifier: step.damageBonus + extraModifier,
+      modifier: flat + extraModifier,
       total,
     });
   }
   return { entries, lines, spent: fired.spent };
+}
+
+/** The dice of one damage row. Rolled twice, the better roll stands and `other`
+ *  is the total it beat. */
+function weaponDice(
+  dice: string,
+  twice: boolean,
+  least: number,
+  env: RollEnv,
+): (DiceRoll & { other: number | null }) | null {
+  const first = rollDice(dice, env.random, least);
+  if (first === null) return null;
+  if (!twice) return { ...first, other: null };
+  const second = rollDice(dice, env.random, least) ?? first;
+  if (second.total > first.total) return { ...second, other: first.total };
+  return { ...first, other: second.total };
 }
 
 /** What a damage bonus for some spells only needs to know about this one. */
@@ -636,10 +745,13 @@ export function concentrationSaveRoll(
 ): DeferredRoll {
   const character = sheet.character;
   const effects = liveEffects(sheet);
-  const context = rollContext(character, effects, saveProficient(character, 'CON', effects));
+  const context = rollContext(character, effects, saveProficient(character, 'CON', effects), {
+    concentration: true,
+  });
   const fired = rollBonus(effects, ['save'], 'CON', context, spent);
   const modifier = saveModifier(character, 'CON', effects) + fired.bonus.modifier - exhaustionPenalty(sheet);
-  const roll = rollD20(modifier, mode, env.random);
+  const rules = d20Rules(effects, { kind: 'save', ability: 'CON', proficient: false });
+  const roll = rollD20(modifier, mode, env.random, rules);
   const failed = roll.total < pending.dc;
   const message: MessageRef = {
     key: 'sheet.log.concentrationSave',
@@ -693,10 +805,12 @@ export function deathSaveRoll(
   const effects = liveEffects(sheet);
   const context = rollContext(sheet.character, effects, false);
   const fired = rollBonus(effects, ['death_save'], null, context, spent);
-  const roll = rollD20(fired.bonus.modifier - exhaustionPenalty(sheet), mode, env.random);
+  const rules = d20Rules(effects, { kind: 'save', ability: null, proficient: false });
+  const roll = rollD20(fired.bonus.modifier - exhaustionPenalty(sheet), mode, env.random, rules);
   const outcome = resolveDeathSave(
     { successes: sheet.combat.deathSaveSuccesses, failures: sheet.combat.deathSaveFailures },
     roll,
+    traitOf(effects, 'death_save_twenty')?.amount,
   );
   return {
     card: rollCard({ key: 'sheet.log.deathSave' }, d20Dice(roll), roll.total, env),

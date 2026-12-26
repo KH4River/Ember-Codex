@@ -646,9 +646,16 @@ async function writeItems(
   for (const item of resolved.items) {
     await port.run(
       `INSERT INTO character_item
-         (character_id, item_id, quantity, is_equipped, is_attuned)
-       VALUES (?, ?, ?, ?, ?)`,
-      [characterId, item.itemId, item.quantity, bool(item.equipped), bool(item.attuned)],
+         (character_id, item_id, quantity, is_equipped, is_attuned, is_pact)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        characterId,
+        item.itemId,
+        item.quantity,
+        bool(item.equipped),
+        bool(item.attuned),
+        bool(item.pact),
+      ],
     );
   }
 }
@@ -1454,10 +1461,10 @@ async function readCantrips(port: DatabasePort, characterId: number): Promise<Ch
 
 async function readItems(port: DatabasePort, characterId: number): Promise<CharacterItem[]> {
   const rows = await port.all<
-    RefRow & { quantity: number; equipped: number; attuned: number }
+    RefRow & { quantity: number; equipped: number; attuned: number; pact: number }
   >(
     `SELECT i.slug, o.slug AS owner, ci.quantity, ci.is_equipped AS equipped,
-            ci.is_attuned AS attuned
+            ci.is_attuned AS attuned, ci.is_pact AS pact
        FROM character_item ci
        JOIN item i ON i.id = ci.item_id
        LEFT JOIN source o ON o.id = i.source_id
@@ -1470,6 +1477,7 @@ async function readItems(port: DatabasePort, characterId: number): Promise<Chara
     quantity: row.quantity,
     equipped: row.equipped === 1,
     attuned: row.attuned === 1,
+    ...(row.pact === 1 ? { pact: true } : {}),
   }));
 }
 

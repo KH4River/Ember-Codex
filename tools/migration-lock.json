@@ -80,5 +80,6 @@
   "079_class_prepared_change.sql": "aa83caa2fb5b296f13eaf3bee5351b8247b6b0f32435a4d71dd7c910e531a29c",
   "080_rule_conditions.sql": "03c08ed99514d131e529c5cc452090e2c116543a66dd6ba8a1e27f308f3fc492",
   "081_changeable_choices.sql": "9426142d75670bf8c2b4b5b15f4f20d2e9f1a00e0da4a71637cdb15bdb04e3bb",
-  "082_invocation_choices.sql": "57483f5f703e20cdb15bc0a12dbb163d709363dc5968e859a5dc4f15cac1cf5d"
+  "082_invocation_choices.sql": "57483f5f703e20cdb15bc0a12dbb163d709363dc5968e859a5dc4f15cac1cf5d",
+  "083_sheet_rules.sql": "c60e43db3caf19d91d15cca277d878c515cbdeac6e30768d5be979b91fd473f3"
 }

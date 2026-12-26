@@ -21,6 +21,7 @@ import type {
   PackEffectArmourClass,
   PackEffectCrit,
   PackEffectSpeed,
+  PackEffectTrait,
   PackFeat,
   PackFeature,
   PackFreeSpell,
@@ -30,6 +31,7 @@ import type {
   PackFile,
   PackGrantedSpell,
   PackInvocation,
+  PackInvocationSpell,
   PackMetamagic,
   PackItem,
   PackLanguage,
@@ -69,9 +71,12 @@ import type {
 import type {
   PackAbilityAction,
   PackAbilityStep,
+  PackHealTarget,
+  PackOwnSave,
   PackResource,
   PackStepAmountKind,
   PackStepBonus,
+  PackStepDice,
 } from '../models/Sheet';
 import { defaultTranslate, type Translate } from './diagnostics';
 
@@ -1839,7 +1844,63 @@ async function effect(pack: Pack, row: EffectRow): Promise<PackEffect> {
     rollModifiers: orAbsent(await rollModifiers(pack, row.id)),
     recharge: await recharge(pack, row.id),
     modifiers: orAbsent(await effectModifiers(pack, row.id)),
+    traits: orAbsent(await effectTraits(pack, row.id)),
+    whileActive: await effectWhileActive(pack, row.id),
   };
+}
+
+async function effectTraits(pack: Pack, effectId: number): Promise<PackEffectTrait[]> {
+  const rows = await pack.port.all<{
+    kind: PackEffectTrait['kind'];
+    amount: number | null;
+    ability: AbilityCode | null;
+    spell_slug: string | null;
+    spell_owner: string | null;
+    resource_slug: string | null;
+    resource_owner: string | null;
+  }>(
+    `SELECT t.kind, t.amount, a.code AS ability,
+            s.slug AS spell_slug, so.slug AS spell_owner,
+            r.slug AS resource_slug, ro.slug AS resource_owner
+       FROM effect_trait t
+       LEFT JOIN ability a ON a.id = t.ability_id
+       LEFT JOIN spell s ON s.id = t.spell_id
+       LEFT JOIN source so ON so.id = s.source_id
+       LEFT JOIN resource r ON r.id = t.resource_id
+       LEFT JOIN source ro ON ro.id = r.source_id
+      WHERE t.effect_id = ?
+      ORDER BY t.kind`,
+    [effectId],
+  );
+  return rows.map((row) => ({
+    kind: row.kind,
+    amount: row.amount ?? undefined,
+    ability: row.ability ?? undefined,
+    spell: optionalReference(pack, row.spell_slug, row.spell_owner),
+    resource: optionalReference(pack, row.resource_slug, row.resource_owner),
+  }));
+}
+
+function optionalReference(
+  pack: Pack,
+  slug: string | null,
+  owner: string | null,
+): string | undefined {
+  if (slug === null) return undefined;
+  return reference(pack, { slug, owner });
+}
+
+async function effectWhileActive(pack: Pack, effectId: number): Promise<string | undefined> {
+  const row = await pack.port.get<{ slug: string; owner: string | null }>(
+    `SELECT w.slug, o.slug AS owner
+       FROM effect e
+       JOIN effect w ON w.id = e.while_effect_id
+       LEFT JOIN source o ON o.id = w.source_id
+      WHERE e.id = ?`,
+    [effectId],
+  );
+  if (row === undefined) return undefined;
+  return reference(pack, row);
 }
 
 async function effectArmourClass(
@@ -2360,9 +2421,42 @@ async function invocations(pack: Pack): Promise<PackInvocation[]> {
         await invocationReferenceList(pack, 'invocation_prereq_subclass', 'subclass', row.id),
       ),
       effects: orAbsent(await invocationEffects(pack, row.id)),
+      resources: orAbsent(await resources(pack, 'invocation_id', row.id)),
+      freeSpells: orAbsent(await invocationSpells(pack, row.id)),
     });
   }
   return result;
+}
+
+async function invocationSpells(
+  pack: Pack,
+  invocationId: number,
+): Promise<PackInvocationSpell[]> {
+  const rows = await pack.port.all<{
+    spell_slug: string;
+    spell_owner: string | null;
+    interval: PackInvocationSpell['interval'];
+    resource_slug: string | null;
+    resource_owner: string | null;
+    maximum_dice: number;
+  }>(
+    `SELECT s.slug AS spell_slug, so.slug AS spell_owner, i.interval,
+            r.slug AS resource_slug, ro.slug AS resource_owner, i.maximum_dice
+       FROM invocation_spell i
+       JOIN spell s ON s.id = i.spell_id
+       LEFT JOIN source so ON so.id = s.source_id
+       LEFT JOIN resource r ON r.id = i.resource_id
+       LEFT JOIN source ro ON ro.id = r.source_id
+      WHERE i.invocation_id = ?
+      ORDER BY s.slug`,
+    [invocationId],
+  );
+  return rows.map((row) => ({
+    spell: reference(pack, { slug: row.spell_slug, owner: row.spell_owner }),
+    interval: row.interval,
+    resource: optionalReference(pack, row.resource_slug, row.resource_owner),
+    ...(row.maximum_dice === 1 ? { maximumDice: true } : {}),
+  }));
 }
 
 async function invocationReferenceList(
@@ -2402,7 +2496,7 @@ async function invocationEffects(pack: Pack, invocationId: number): Promise<Pack
 
 async function resources(
   pack: Pack,
-  owner: 'class_id' | 'feature_id' | 'feat_id',
+  owner: 'class_id' | 'feature_id' | 'feat_id' | 'invocation_id',
   ownerId: number,
 ): Promise<PackResource[]> {
   const rows = await pack.port.all<{
@@ -2410,8 +2504,9 @@ async function resources(
     slug: string;
     name: string;
     max_minimum: number | null;
+    use_dice: string | null;
   }>(
-    `SELECT id, slug, name, max_minimum FROM resource WHERE ${owner} = ?
+    `SELECT id, slug, name, max_minimum, use_dice FROM resource WHERE ${owner} = ?
       ORDER BY display_order, slug`,
     [ownerId],
   );
@@ -2424,6 +2519,7 @@ async function resources(
       max: await resourceTerms(pack, row.id),
       ...(uses.length === 0 ? {} : { maxByLevel: uses }),
       ...(row.max_minimum === null ? {} : { minimum: row.max_minimum }),
+      ...(row.use_dice === null ? {} : { useDice: row.use_dice }),
       recovery: await resourceRecovery(pack, row.id),
     });
   }
@@ -2482,8 +2578,9 @@ async function resourceRecovery(
     amount: number | null;
     from_level: number;
     rest_dice: string | null;
+    up_to: number | null;
   }>(
-    `SELECT event, amount, from_level, rest_dice FROM resource_recovery
+    `SELECT event, amount, from_level, rest_dice, up_to FROM resource_recovery
       WHERE resource_id = ? ORDER BY event`,
     [resourceId],
   );
@@ -2513,6 +2610,7 @@ async function resourceRecovery(
       event: row.event,
       fromLevel: startsAfterFirst(row.from_level),
       restDice: orUndefined(row.rest_dice),
+      upTo: row.up_to ?? undefined,
       amount: eventTerms.length > 0 ? undefined : row.amount ?? undefined,
       terms: orAbsent(
         eventTerms.map((term) => ({
@@ -2544,10 +2642,25 @@ async function actions(
     trigger: PackAbilityAction['trigger'] | null;
     once_per: PackAbilityAction['oncePer'] | null;
     min_level: number | null;
+    max_level: number | null;
+    invocation_slug: string | null;
+    invocation_owner: string | null;
+    while_slug: string | null;
+    while_owner: string | null;
+    spend_on_success: number;
+    when_down: number;
     note: string | null;
   }>(
-    `SELECT id, slug, name, activation, trigger, once_per, min_level, note
-       FROM ability_action WHERE ${owner} = ? ORDER BY slug`,
+    `SELECT a.id, a.slug, a.name, a.activation, a.trigger, a.once_per, a.min_level,
+            a.max_level, a.spend_on_success, a.when_down, a.note,
+            i.slug AS invocation_slug, io.slug AS invocation_owner,
+            w.slug AS while_slug, wo.slug AS while_owner
+       FROM ability_action a
+       LEFT JOIN invocation i ON i.id = a.invocation_id
+       LEFT JOIN source io ON io.id = i.source_id
+       LEFT JOIN effect w ON w.id = a.while_effect_id
+       LEFT JOIN source wo ON wo.id = w.source_id
+      WHERE a.${owner} = ? ORDER BY a.slug`,
     [ownerId],
   );
   const result: PackAbilityAction[] = [];
@@ -2559,6 +2672,12 @@ async function actions(
       trigger: row.trigger ?? undefined,
       oncePer: row.once_per ?? undefined,
       minLevel: row.min_level ?? undefined,
+      maxLevel: row.max_level ?? undefined,
+      invocation: optionalReference(pack, row.invocation_slug, row.invocation_owner),
+      whileActive: optionalReference(pack, row.while_slug, row.while_owner),
+      whenDown: row.when_down === 1 ? true : undefined,
+      spendOnSuccess: row.spend_on_success === 1 ? true : undefined,
+      ownSave: await actionOwnSave(pack, row.id),
       slotRestore: await actionSlotRestore(pack, row.id),
       mitigation: await actionMitigation(pack, row.id),
       reroll: await actionReroll(pack, row.id),
@@ -2568,6 +2687,21 @@ async function actions(
     });
   }
   return result;
+}
+
+async function actionOwnSave(pack: Pack, actionId: number): Promise<PackOwnSave | undefined> {
+  const row = await pack.port.get<{ ability: AbilityCode; dc: number; dc_per_use: number }>(
+    `SELECT a.code AS ability, s.dc, s.dc_per_use
+       FROM ability_action_own_save s JOIN ability a ON a.id = s.ability_id
+      WHERE s.action_id = ?`,
+    [actionId],
+  );
+  if (row === undefined) return undefined;
+  return {
+    ability: row.ability,
+    dc: row.dc,
+    ...(row.dc_per_use === 0 ? {} : { dcPerUse: row.dc_per_use }),
+  };
 }
 
 async function actionMitigation(
@@ -2683,9 +2817,10 @@ async function actionCosts(
     resource_owner: string | null;
     slot_level: number | null;
     amount: number;
+    pool: 'pact' | null;
   }>(
     `SELECT c.kind, r.slug AS resource_slug, ro.slug AS resource_owner,
-            c.slot_level, c.amount
+            c.slot_level, c.amount, c.pool
        FROM ability_action_cost c
        LEFT JOIN resource r ON r.id = c.resource_id
        LEFT JOIN source ro ON ro.id = r.source_id
@@ -2705,7 +2840,12 @@ async function actionCosts(
       };
     }
     if (row.kind === 'spell_slot') {
-      return { kind: 'spell_slot', level: row.slot_level ?? 1, amount: row.amount };
+      return {
+        kind: 'spell_slot',
+        level: row.slot_level ?? 1,
+        amount: row.amount,
+        ...(row.pool === null ? {} : { pool: row.pool }),
+      };
     }
     return { kind: 'use', amount: row.amount };
   });
@@ -2746,6 +2886,9 @@ async function actionSteps(pack: Pack, actionId: number): Promise<PackAbilitySte
     bonus_class_owner: string | null;
     bonus_multiplier: number | null;
     temporary: number;
+    target: PackHealTarget | null;
+    bonus_plus_ability: AbilityCode | null;
+    dice_ability: AbilityCode | null;
     note: string | null;
     text: string | null;
   }>(
@@ -2761,7 +2904,8 @@ async function actionSteps(pack: Pack, actionId: number): Promise<PackAbilitySte
             bo.kind AS bonus_kind, bo.amount AS bonus_amount,
             bao.code AS bonus_ability, bco.slug AS bonus_class_slug,
             bcro.slug AS bonus_class_owner, bo.multiplier AS bonus_multiplier,
-            st.note, st.text, st.temporary
+            pao.code AS bonus_plus_ability, dab.code AS dice_ability,
+            st.note, st.text, st.temporary, st.target
        FROM ability_action_step st
        LEFT JOIN ability ab ON ab.id = st.ability_id
        LEFT JOIN ability dcab ON dcab.id = st.dc_ability_id
@@ -2770,6 +2914,8 @@ async function actionSteps(pack: Pack, actionId: number): Promise<PackAbilitySte
        LEFT JOIN source amco ON amco.id = amc.source_id
        LEFT JOIN ability_action_step_bonus bo ON bo.step_id = st.id
        LEFT JOIN ability bao ON bao.id = bo.ability_id
+       LEFT JOIN ability pao ON pao.id = bo.plus_ability_id
+       LEFT JOIN ability dab ON dab.id = st.dice_ability_id
        LEFT JOIN class bco ON bco.id = bo.class_id
        LEFT JOIN source bcro ON bcro.id = bco.source_id
        LEFT JOIN skill sk ON sk.id = st.skill_id
@@ -2826,6 +2972,9 @@ async function actionStep(
     bonus_class_owner: string | null;
     bonus_multiplier: number | null;
     temporary: number;
+    target: PackHealTarget | null;
+    bonus_plus_ability: AbilityCode | null;
+    dice_ability: AbilityCode | null;
     note: string | null;
     text: string | null;
   },
@@ -2845,8 +2994,11 @@ async function actionStep(
     return {
       kind: 'damage',
       dice: row.text ?? '',
-      type: (await stepDamage(pack, row.id))[0]?.type ?? 'fire',
+      type: (await stepDamage(pack, row.id))[0]?.type,
+      types: orAbsent(await stepDamageChoices(pack, row.id)),
       bonus: exportedStepBonus(pack, row),
+      byLevel: orAbsent(await stepDice(pack, row.id)),
+      diceAbility: row.dice_ability ?? undefined,
       label,
     };
   }
@@ -2855,8 +3007,10 @@ async function actionStep(
       kind: 'heal',
       dice: row.text ?? '',
       bonus: exportedStepBonus(pack, row),
+      byLevel: orAbsent(await stepDice(pack, row.id)),
       label,
       ...(row.temporary === 1 ? { temporary: true } : {}),
+      ...(row.target === null ? {} : { target: row.target }),
     };
   }
   if (row.kind === 'save') {
@@ -2928,7 +3082,21 @@ async function actionStep(
             }),
     };
   }
-  return { kind: 'note', text: row.text ?? '' };
+  const [first, ...later] = await stepDice(pack, row.id);
+  return {
+    kind: 'note',
+    text: row.text ?? '',
+    dice: first?.dice,
+    byLevel: orAbsent(later),
+  };
+}
+
+async function stepDice(pack: Pack, stepId: number): Promise<PackStepDice[]> {
+  return pack.port.all<PackStepDice>(
+    `SELECT owner_level AS level, dice FROM ability_action_step_dice
+      WHERE step_id = ? ORDER BY owner_level`,
+    [stepId],
+  );
 }
 
 function exportedStepBonus(
@@ -2940,6 +3108,7 @@ function exportedStepBonus(
     bonus_class_slug: string | null;
     bonus_class_owner: string | null;
     bonus_multiplier: number | null;
+    bonus_plus_ability: AbilityCode | null;
   },
 ): PackStepBonus | undefined {
   if (row.bonus_kind === null) return undefined;
@@ -2955,7 +3124,20 @@ function exportedStepBonus(
             owner: row.bonus_class_owner,
           }),
     ...((row.bonus_multiplier ?? 1) > 1 ? { multiplier: row.bonus_multiplier ?? 1 } : {}),
+    ...(row.bonus_plus_ability === null ? {} : { plusAbility: row.bonus_plus_ability }),
   };
+}
+
+async function stepDamageChoices(pack: Pack, stepId: number): Promise<string[]> {
+  const rows = await pack.port.all<{ type: string }>(
+    `SELECT dt.slug AS type
+       FROM ability_action_step_damage_choice c
+       JOIN damage_type dt ON dt.id = c.damage_type_id
+      WHERE c.step_id = ?
+      ORDER BY c.choice_no`,
+    [stepId],
+  );
+  return rows.map((row) => row.type);
 }
 
 async function stepDamage(

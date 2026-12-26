@@ -269,6 +269,8 @@ export interface CharacterItem {
   quantity: number;
   equipped: boolean;
   attuned: boolean;
+  /** The weapon of Pact of the Blade. */
+  pact?: true;
 }
 
 /** character_condition */

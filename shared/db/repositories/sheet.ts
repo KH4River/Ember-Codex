@@ -38,17 +38,23 @@ import type {
   SheetWeaponContent,
   SpeedKind,
 } from '../../models/Sheet';
-import type { PackAbilityAction, PackResourceRecovery, PackResourceTerm, PackStepBonus } from '../../models/Sheet';
+import type { PackAbilityAction, PackOwnSave, PackResourceRecovery, PackResourceTerm, PackStepBonus } from '../../models/Sheet';
 import type { ArmourChoice, CharacterRollLogEntry, CharacterCondition, CharacterEffectUses, CharacterSpellSlotSpend, ContentChoice, PickChange } from '../../models/Character';
-import type { AbilityCode, ArmourType, CastingProgression, ChoiceChange, DamageRelation, MasteryProperty, PackDuration, PackRollCondition, PackSpellFilter, PreparedChange, Ref, SpellSchool, WeaponCategory, WeaponProperty } from '../../models/ContentPack';
-import type { PackStepAmountKind } from '../../models/Sheet';
+import type { AbilityCode, ArmourType, CastingProgression, ChoiceChange, DamageRelation, MasteryProperty, PackDuration, PackEffectTrait, PackRollCondition, PackSpellFilter, PreparedChange, Ref, SpellSchool, WeaponCategory, WeaponProperty } from '../../models/ContentPack';
+import type { PackHealTarget, PackStepAmountKind } from '../../models/Sheet';
 import { loadCharacter, findCharacterId } from './characters';
 import { deriveActions } from '../../characters/actions';
 import type { ClassAttackCount } from '../../characters/actions';
-import { proficiencyBonusFor } from '../../characters/derive';
+import {
+  abilityModifier,
+  effectiveAbilityScore,
+  openEffects,
+  proficiencyBonusFor,
+} from '../../characters/derive';
 import { hpBonusFor } from '../../characters/hpBonus';
 import { ownedFeatRefs } from '../../characters/ownedFeats';
 import { casterLevel, type CasterLevelEntry } from '../../characters/multiclass';
+import { WEAPON_DAMAGE } from '../../characters/sheetText';
 import { ROLL_LOG_TTL_MS, rollLogIsFresh } from '../../characters/rollLog';
 
 /** The sheet reads content and state through this file. No component sees a
@@ -79,8 +85,12 @@ export async function loadSheet(
   const owned = await readOwnedFeatures(port, character);
   const features = [...owned.contents, ...(await readSheetFeats(port, character))];
   const items = await readSheetItems(port, character);
-  const listedSpells = await readSheetSpells(port, character, owned);
   const classes = await readSheetClasses(port, character);
+  const invocationCasts = await readInvocationCasts(port, character);
+  const listedSpells = await readSheetSpells(port, character, owned, {
+    casts: invocationCasts,
+    warlock: classes.find((entry) => entry.castingProgression === 'pact')?.ref ?? null,
+  });
   const training = await readSheetTraining(port, character, owned.levels);
   const invocations = await readSheetInvocations(port, character);
   const effects = await readSheetEffects(
@@ -92,15 +102,23 @@ export async function loadSheet(
     listedSpells,
     invocations,
   );
-  const spells = withCantripRange(listedSpells, effects);
+  const activeEffects = await readActiveEffects(port, id);
+  const open = openEffects(effects, activeEffects);
+  const spells = withCantripRange(listedSpells, open);
   const metamagics = await readMetamagics(port);
   const spellFreeCasts = [
     ...(await readSpellFreeCasts(port)),
     ...(await readFeatFreeCasts(port, ownedFeatRefs(character))),
+    ...invocationCasts,
   ];
   const level = character.classes.reduce((sum, entry) => sum + entry.level, 0);
   const resources = await readResources(port, id, character, owned.levels);
-  const packActions = await readActions(port, character, owned.levels);
+  const spellSlotMax = await readSpellSlotMax(port, character);
+  const packActions = await readActions(port, character, owned.levels, {
+    modifier: (ability) => abilityModifier(effectiveAbilityScore(character, ability, open)),
+    proficiencyBonus: proficiencyBonusFor(level),
+    pactLevel: spellSlotMax.find((entry) => entry.pool === 'pact')?.level ?? null,
+  });
   const derived = deriveActions({
     character,
     items,
@@ -109,7 +127,7 @@ export async function loadSheet(
     training,
     attackCounts: await readClassAttackCounts(port, character),
     proficiencyBonus: proficiencyBonusFor(level),
-    effects,
+    effects: open,
     resources,
     actions: packActions,
     features,
@@ -121,7 +139,7 @@ export async function loadSheet(
     character: withEffectHpMax(character, effects),
     resources,
     actions: [...packActions, ...derived],
-    activeEffects: await readActiveEffects(port, id),
+    activeEffects,
     concentration: await readConcentration(port, id),
     combat: await readCombat(port, id),
     conditions: character.conditions,
@@ -142,7 +160,7 @@ export async function loadSheet(
     training,
     speed: await readSpeciesSpeed(port, character.species),
     useDetails: await readUseDetails(port, character),
-    spellSlotMax: await readSpellSlotMax(port, character),
+    spellSlotMax,
   };
 }
 
@@ -534,6 +552,7 @@ function stepValueBonus(row: {
   bonus_class_slug: string | null;
   bonus_class_owner: string | null;
   bonus_multiplier: number | null;
+  bonus_plus_ability: AbilityCode | null;
 }): PackStepBonus | null {
   if (row.bonus_kind === null) return null;
   return {
@@ -545,6 +564,7 @@ function stepValueBonus(row: {
         ? undefined
         : reference(row.bonus_class_owner, row.bonus_class_slug),
     multiplier: row.bonus_multiplier ?? 1,
+    ...(row.bonus_plus_ability === null ? {} : { plusAbility: row.bonus_plus_ability }),
   };
 }
 
@@ -756,9 +776,53 @@ async function readFeatFreeCasts(
     .filter((row) => heldFeats.has(reference(row.feat_source, row.feat_slug)))
     .map((row) => ({
       feature: reference(row.feat_source, row.feat_slug),
-      feat: true,
+      held: true,
       spell: reference(row.spell_source, row.spell_slug),
       interval: row.interval,
+      resource:
+        row.resource_slug === null
+          ? null
+          : reference(row.resource_owner, row.resource_slug),
+    }));
+}
+
+/** The spells the character's invocations cast without a slot. */
+async function readInvocationCasts(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<SheetSpellFreeCast[]> {
+  const rows = await port.all<{
+    invocation_slug: string;
+    invocation_owner: string | null;
+    spell_slug: string;
+    spell_owner: string | null;
+    interval: 'at_will' | 'long_rest';
+    maximum_dice: number;
+    resource_slug: string | null;
+    resource_owner: string | null;
+  }>(
+    `SELECT i.slug AS invocation_slug, io.slug AS invocation_owner,
+            s.slug AS spell_slug, so.slug AS spell_owner,
+            isp.interval, isp.maximum_dice,
+            r.slug AS resource_slug, ro.slug AS resource_owner
+       FROM invocation_spell isp
+       JOIN invocation i ON i.id = isp.invocation_id
+       LEFT JOIN source io ON io.id = i.source_id
+       JOIN spell s ON s.id = isp.spell_id
+       LEFT JOIN source so ON so.id = s.source_id
+       LEFT JOIN resource r ON r.id = isp.resource_id
+       LEFT JOIN source ro ON ro.id = r.source_id
+      ORDER BY i.slug, s.slug`,
+  );
+  const held = new Set(character.invocations);
+  return rows
+    .filter((row) => held.has(reference(row.invocation_owner, row.invocation_slug)))
+    .map((row) => ({
+      feature: reference(row.invocation_owner, row.invocation_slug),
+      held: true,
+      spell: reference(row.spell_owner, row.spell_slug),
+      interval: row.interval,
+      ...(row.maximum_dice === 1 ? { maximumDice: true } : {}),
       resource:
         row.resource_slug === null
           ? null
@@ -911,6 +975,36 @@ async function readSheetEffects(
     if (chosen.has(row.effect_id)) continue;
     chosen.set(row.effect_id, ref);
   }
+  // So is the effect an action of a feature or an item opens: Rage has to
+  // count from the press, not from the next time the sheet is read.
+  const windowRows = await port.all<{
+    effect_id: number;
+    feature_slug: string | null;
+    feature_owner: string | null;
+    item_slug: string | null;
+    item_owner: string | null;
+  }>(
+    `SELECT st.effect_id, f.slug AS feature_slug, fo.slug AS feature_owner,
+            i.slug AS item_slug, io.slug AS item_owner
+       FROM ability_action_step st
+       JOIN ability_action a ON a.id = st.action_id
+       LEFT JOIN feature f ON f.id = a.feature_id
+       LEFT JOIN source fo ON fo.id = f.source_id
+       LEFT JOIN item i ON i.id = a.item_id
+       LEFT JOIN source io ON io.id = i.source_id
+      WHERE st.effect_id IS NOT NULL`,
+  );
+  const carried = new Set(character.items.map((entry) => entry.item));
+  for (const row of windowRows) {
+    if (chosen.has(row.effect_id)) continue;
+    if (row.feature_slug !== null) {
+      const feature = reference(row.feature_owner, row.feature_slug);
+      if (ownedFeatures.has(feature)) chosen.set(row.effect_id, feature);
+    } else if (row.item_slug !== null) {
+      const item = reference(row.item_owner, row.item_slug);
+      if (carried.has(item)) chosen.set(row.effect_id, item);
+    }
+  }
   // An effect named by an open active row is read here, so its rows reach
   // `liveEffects`; when the window closes it leaves this list again.
   const activeRows = await port.all<{
@@ -941,10 +1035,15 @@ async function readSheetEffects(
     slug: string;
     name: string;
     owner: string | null;
+    while_slug: string | null;
+    while_owner: string | null;
   }>(
-    `SELECT e.id, e.slug, e.name, o.slug AS owner
+    `SELECT e.id, e.slug, e.name, o.slug AS owner,
+            w.slug AS while_slug, wo.slug AS while_owner
        FROM effect e
        LEFT JOIN source o ON o.id = e.source_id
+       LEFT JOIN effect w ON w.id = e.while_effect_id
+       LEFT JOIN source wo ON wo.id = w.source_id
       ORDER BY o.slug, e.slug`,
   );
   const speeds = await port.all<{
@@ -1133,6 +1232,27 @@ async function readSheetEffects(
        JOIN class c ON c.id = r.class_id
        LEFT JOIN source o ON o.id = c.source_id`,
   );
+  const traits = await port.all<{
+    effect_id: number;
+    kind: PackEffectTrait['kind'];
+    amount: number | null;
+    ability: AbilityCode | null;
+    spell_slug: string | null;
+    spell_owner: string | null;
+    resource_slug: string | null;
+    resource_owner: string | null;
+  }>(
+    `SELECT t.effect_id, t.kind, t.amount, a.code AS ability,
+            s.slug AS spell_slug, so.slug AS spell_owner,
+            r.slug AS resource_slug, ro.slug AS resource_owner
+       FROM effect_trait t
+       LEFT JOIN ability a ON a.id = t.ability_id
+       LEFT JOIN spell s ON s.id = t.spell_id
+       LEFT JOIN source so ON so.id = s.source_id
+       LEFT JOIN resource r ON r.id = t.resource_id
+       LEFT JOIN source ro ON ro.id = r.source_id
+      ORDER BY t.effect_id, t.kind`,
+  );
   const hpMaxPerLevel = await port.all<{ effect_id: number; per_level: number }>(
     'SELECT effect_id, per_level FROM effect_hp_max',
   );
@@ -1284,6 +1404,10 @@ async function readSheetEffects(
             },
           }),
       ...(picked.length === 0 ? {} : { pickedSpells: picked }),
+      ...(row.while_slug === null
+        ? {}
+        : { whileActive: reference(row.while_owner, row.while_slug) }),
+      ...traitsOf(traits.filter((entry) => entry.effect_id === row.id)),
       recharge:
         recharge === undefined
           ? null
@@ -1297,6 +1421,31 @@ async function readSheetEffects(
   return effects.sort(
     (a, b) => a.source.localeCompare(b.source) || a.name.localeCompare(b.name),
   );
+}
+
+function traitsOf(
+  rows: readonly {
+    kind: PackEffectTrait['kind'];
+    amount: number | null;
+    ability: AbilityCode | null;
+    spell_slug: string | null;
+    spell_owner: string | null;
+    resource_slug: string | null;
+    resource_owner: string | null;
+  }[],
+): Pick<SheetEffect, 'traits'> {
+  if (rows.length === 0) return {};
+  return {
+    traits: rows.map((row) => ({
+      kind: row.kind,
+      ...(row.amount === null ? {} : { amount: row.amount }),
+      ...(row.ability === null ? {} : { ability: row.ability }),
+      ...(row.spell_slug === null ? {} : { spell: reference(row.spell_owner, row.spell_slug) }),
+      ...(row.resource_slug === null
+        ? {}
+        : { resource: reference(row.resource_owner, row.resource_slug) }),
+    })),
+  };
 }
 
 async function readUseDetails(
@@ -1442,7 +1591,8 @@ async function readResources(
 }
 
 /** The level a resource's uses table is read at: the class level for a class
- *  pool, the character level for a feat's, the feature's reach otherwise. */
+ *  pool, the character level for a feat's or an invocation's, the feature's
+ *  reach otherwise. */
 function resourceOwnerLevel(
   character: SheetData['character'],
   resource: ResourceDetail,
@@ -1450,14 +1600,14 @@ function resourceOwnerLevel(
   ownedFeatures: ReadonlyMap<Ref, number>,
 ): number {
   if (resource.classRef !== null) return classLevels.get(resource.classRef) ?? 0;
-  if (resource.featRef !== undefined) {
+  if (resource.featRef !== undefined || resource.invocationRef !== undefined) {
     return character.classes.reduce((sum, entry) => sum + entry.level, 0);
   }
   return ownedFeatures.get(resource.featureRef ?? '') ?? 0;
 }
 
 /** A resource belongs to a character through its class, the feature that
- *  grants it, or a feat it holds. A pack-level row with none is nobody's. */
+ *  grants it, or a feat or invocation it holds. A pack-level row with none is nobody's. */
 function ownsResource(
   character: SheetData['character'],
   resource: ResourceDetail,
@@ -1468,6 +1618,9 @@ function ownsResource(
   }
   if (resource.featureRef !== null) return ownedFeatures.has(resource.featureRef);
   if (resource.featRef !== undefined) return ownedFeatRefs(character).has(resource.featRef);
+  if (resource.invocationRef !== undefined) {
+    return character.invocations.includes(resource.invocationRef);
+  }
   return false;
 }
 
@@ -1482,14 +1635,18 @@ interface ResourceDetailRow {
   feature_owner: string | null;
   feat_slug: string | null;
   feat_owner: string | null;
+  invocation_slug: string | null;
+  invocation_owner: string | null;
   max_minimum: number | null;
+  use_dice: string | null;
 }
 
 async function readResourceDetails(
   port: DatabasePort,
 ): Promise<{ id: number; resource: ResourceDetail }[]> {
   const rows = await port.all<ResourceDetailRow>(
-    `SELECT r.id, r.slug, r.name, o.slug AS owner, r.max_minimum,
+    `SELECT r.id, r.slug, r.name, o.slug AS owner, r.max_minimum, r.use_dice,
+            iv.slug AS invocation_slug, ivo.slug AS invocation_owner,
             c.slug AS class_slug, co.slug AS class_owner,
             f.slug AS feature_slug, fo.slug AS feature_owner,
             ft.slug AS feat_slug, fto.slug AS feat_owner
@@ -1501,6 +1658,8 @@ async function readResourceDetails(
        LEFT JOIN source fo ON fo.id = f.source_id
        LEFT JOIN feat ft ON ft.id = r.feat_id
        LEFT JOIN source fto ON fto.id = ft.source_id
+       LEFT JOIN invocation iv ON iv.id = r.invocation_id
+       LEFT JOIN source ivo ON ivo.id = iv.source_id
       ORDER BY r.display_order, r.slug`,
   );
   const terms = await port.all<{
@@ -1527,8 +1686,9 @@ async function readResourceDetails(
     amount: number | null;
     from_level: number;
     rest_dice: string | null;
+    up_to: number | null;
   }>(
-    `SELECT resource_id, event, amount, from_level, rest_dice
+    `SELECT resource_id, event, amount, from_level, rest_dice, up_to
        FROM resource_recovery ORDER BY resource_id, event`,
   );
   const recoveryTerms = await port.all<{
@@ -1588,6 +1748,10 @@ async function readResourceDetails(
         ...(row.feat_slug === null
           ? {}
           : { featRef: reference(row.feat_owner, row.feat_slug) }),
+        ...(row.invocation_slug === null
+          ? {}
+          : { invocationRef: reference(row.invocation_owner, row.invocation_slug) }),
+        ...(row.use_dice === null ? {} : { useDice: row.use_dice }),
         terms: resourceTerms,
         maxByLevel: maxByLevel
           .filter((entry) => entry.resource_id === row.id)
@@ -1618,6 +1782,7 @@ async function readResourceDetails(
             };
             if (entry.from_level > 1) recovery.fromLevel = entry.from_level;
             if (entry.rest_dice !== null) recovery.restDice = entry.rest_dice;
+            if (entry.up_to !== null) recovery.upTo = entry.up_to;
             return recovery;
           }),
         manual: resourceTerms.some((term) => term.kind === 'manual'),
@@ -2045,6 +2210,7 @@ async function readSheetSpells(
   port: DatabasePort,
   character: SheetData['character'],
   owned: OwnedFeatures,
+  invocations: { casts: readonly SheetSpellFreeCast[]; warlock: Ref | null },
 ): Promise<SheetSpellContent[]> {
   const rows = await port.all<SpellRow>(
     `SELECT s.id, s.slug, s.name, o.slug AS owner, s.spell_level, s.school,
@@ -2169,6 +2335,20 @@ async function readSheetSpells(
       ),
       grantedBy: feat,
     });
+  }
+  for (const { spell } of invocations.casts) {
+    if (shown.has(spell)) continue;
+    const row = byRef.get(spell);
+    if (row === undefined) continue;
+    shown.add(spell);
+    spells.push(
+      spellContent(
+        row,
+        invocations.warlock,
+        { prepared: false, inSpellbook: false, granted: true },
+        rolls.get(row.id) ?? NO_ROLLS,
+      ),
+    );
   }
   return spells;
 }
@@ -2516,10 +2696,19 @@ async function readSpeciesSpeed(
   return row.speed;
 }
 
+/** The character's numbers an action's dice and DC are built from. */
+interface ActionNumbers {
+  modifier: (ability: AbilityCode) => number;
+  proficiencyBonus: number;
+  /** The level of a pact slot, when the character has them. */
+  pactLevel: number | null;
+}
+
 async function readActions(
   port: DatabasePort,
   character: SheetData['character'],
   ownedFeatures: ReadonlyMap<Ref, number>,
+  numbers: ActionNumbers,
 ): Promise<ActionDetail[]> {
   const rows = await port.all<{
     id: number;
@@ -2530,7 +2719,17 @@ async function readActions(
     trigger: ActionDetail['trigger'];
     once_per: ActionDetail['oncePer'];
     min_level: number | null;
+    max_level: number | null;
+    spend_on_success: number;
+    when_down: number;
     note: string | null;
+    invocation_slug: string | null;
+    invocation_owner: string | null;
+    while_slug: string | null;
+    while_owner: string | null;
+    save_ability: AbilityCode | null;
+    save_dc: number | null;
+    save_dc_per_use: number | null;
     feature_slug: string | null;
     feature_owner: string | null;
     spell_slug: string | null;
@@ -2539,7 +2738,10 @@ async function readActions(
     item_owner: string | null;
   }>(
     `SELECT a.id, a.slug, a.name, o.slug AS owner, a.activation, a.trigger,
-            a.once_per, a.min_level, a.note,
+            a.once_per, a.min_level, a.max_level, a.spend_on_success, a.when_down, a.note,
+            iv.slug AS invocation_slug, ivo.slug AS invocation_owner,
+            w.slug AS while_slug, wo.slug AS while_owner,
+            sa.code AS save_ability, os.dc AS save_dc, os.dc_per_use AS save_dc_per_use,
             f.slug AS feature_slug, fo.slug AS feature_owner,
             s.slug AS spell_slug, so.slug AS spell_owner,
             i.slug AS item_slug, io.slug AS item_owner
@@ -2551,6 +2753,12 @@ async function readActions(
        LEFT JOIN source so ON so.id = s.source_id
        LEFT JOIN item i ON i.id = a.item_id
        LEFT JOIN source io ON io.id = i.source_id
+       LEFT JOIN invocation iv ON iv.id = a.invocation_id
+       LEFT JOIN source ivo ON ivo.id = iv.source_id
+       LEFT JOIN effect w ON w.id = a.while_effect_id
+       LEFT JOIN source wo ON wo.id = w.source_id
+       LEFT JOIN ability_action_own_save os ON os.action_id = a.id
+       LEFT JOIN ability sa ON sa.id = os.ability_id
       ORDER BY a.slug`,
   );
   const costs = await port.all<{
@@ -2560,10 +2768,11 @@ async function readActions(
     resource_owner: string | null;
     slot_level: number | null;
     amount: number;
+    pool: 'pact' | null;
     resource_name: string | null;
   }>(
     `SELECT c.action_id, c.kind, r.slug AS resource_slug, ro.slug AS resource_owner,
-            c.slot_level, c.amount, r.name AS resource_name
+            c.slot_level, c.amount, c.pool, r.name AS resource_name
        FROM ability_action_cost c
        LEFT JOIN resource r ON r.id = c.resource_id
        LEFT JOIN source ro ON ro.id = r.source_id
@@ -2579,6 +2788,9 @@ async function readActions(
     bonus: number;
     label: string | null;
     dc: number | null;
+    dc_ability: AbilityCode | null;
+    dice_ability: AbilityCode | null;
+    target: PackHealTarget | null;
     duration_id: number | null;
     duration_kind: PackDuration['kind'] | null;
     duration_amount: number | null;
@@ -2602,6 +2814,7 @@ async function readActions(
     bonus_class_slug: string | null;
     bonus_class_owner: string | null;
     bonus_multiplier: number | null;
+    bonus_plus_ability: AbilityCode | null;
     temporary: number;
     note: string | null;
     text: string | null;
@@ -2610,6 +2823,7 @@ async function readActions(
   }>(
     `SELECT st.id, st.action_id, st.step_no, st.kind, ab.code AS ability,
             st.proficient, st.bonus, st.label, st.dc,
+            dca.code AS dc_ability, dia.code AS dice_ability, st.target,
             st.duration_id,
             d.kind AS duration_kind, d.amount AS duration_amount,
             d.expires_on AS duration_expires_on,
@@ -2622,6 +2836,7 @@ async function readActions(
             bo.kind AS bonus_kind, bo.amount AS bonus_amount,
             bao.code AS bonus_ability, bc.slug AS bonus_class_slug,
             bco.slug AS bonus_class_owner, bo.multiplier AS bonus_multiplier,
+            bpa.code AS bonus_plus_ability,
             st.temporary, st.note, st.text, sk.slug AS skill_slug, sko.slug AS skill_owner
        FROM ability_action_step st
        LEFT JOIN skill sk ON sk.id = st.skill_id
@@ -2632,6 +2847,9 @@ async function readActions(
        LEFT JOIN source amco ON amco.id = amc.source_id
        LEFT JOIN ability_action_step_bonus bo ON bo.step_id = st.id
        LEFT JOIN ability bao ON bao.id = bo.ability_id
+       LEFT JOIN ability bpa ON bpa.id = bo.plus_ability_id
+       LEFT JOIN ability dca ON dca.id = st.dc_ability_id
+       LEFT JOIN ability dia ON dia.id = st.dice_ability_id
        LEFT JOIN class bc ON bc.id = bo.class_id
        LEFT JOIN source bco ON bco.id = bc.source_id
        LEFT JOIN duration d ON d.id = st.duration_id
@@ -2653,6 +2871,11 @@ async function readActions(
       ORDER BY owner_level`,
   );
 
+  const stepDice = await port.all<{ step_id: number; owner_level: number; dice: string }>(
+    `SELECT step_id, owner_level, dice
+       FROM ability_action_step_dice
+      ORDER BY step_id, owner_level`,
+  );
   const damage = await port.all<{
     step_id: number;
     dice: string;
@@ -2662,6 +2885,12 @@ async function readActions(
        FROM ability_action_step_damage dd
        JOIN damage_type dt ON dt.id = dd.damage_type_id
       ORDER BY dd.step_id, dd.damage_no`,
+  );
+  const damageChoices = await port.all<{ step_id: number; damage_type: string }>(
+    `SELECT c.step_id, dt.slug AS damage_type
+       FROM ability_action_step_damage_choice c
+       JOIN damage_type dt ON dt.id = c.damage_type_id
+      ORDER BY c.step_id, c.choice_no`,
   );
   const slotRestores = await port.all<{
     action_id: number;
@@ -2717,7 +2946,12 @@ async function readActions(
       const ownerKind = actionOwner(row);
       if (ownerKind.kind === 'feature') {
         const level = ownedFeatures.get(ownerKind.owner);
-        return level !== undefined && level >= (row.min_level ?? 0);
+        if (level === undefined || level < (row.min_level ?? 0)) return false;
+        if (level > (row.max_level ?? level)) return false;
+        if (row.invocation_slug === null) return true;
+        return character.invocations.includes(
+          reference(row.invocation_owner, row.invocation_slug),
+        );
       }
       if (ownerKind.kind === 'spell') {
         return (
@@ -2733,6 +2967,15 @@ async function readActions(
       const totalLevel = character.classes.reduce((total, entry) => total + entry.level, 0);
       const ownerLevel =
         ownerKind.kind === 'feature' ? ownedFeatures.get(ownerKind.owner) ?? totalLevel : totalLevel;
+      const diceFor = (step: { id: number; text: string | null; dice_ability: AbilityCode | null }) => {
+        const scaled = atLevel(
+          stepDice.filter((entry) => entry.step_id === step.id),
+          ownerLevel,
+        );
+        const dice = scaled?.dice ?? step.text;
+        if (dice === null || step.dice_ability === null) return dice;
+        return dice.replace(/^\d*/, `${Math.max(1, numbers.modifier(step.dice_ability))}`);
+      };
       return {
         ref: reference(row.owner, row.slug),
         key: row.slug,
@@ -2742,6 +2985,12 @@ async function readActions(
         activation: row.activation,
         trigger: row.trigger,
         oncePer: row.once_per,
+        ...(row.while_slug === null
+          ? {}
+          : { whileActive: reference(row.while_owner, row.while_slug) }),
+        ...(row.when_down === 1 ? { whenDown: true } : {}),
+        ...(row.spend_on_success === 1 ? { spendOnSuccess: true } : {}),
+        ...ownSaveOf(row),
         slotRestore: (() => {
           const restore = slotRestores.find((entry) => entry.action_id === row.id);
           if (restore === undefined) return null;
@@ -2792,14 +3041,14 @@ async function readActions(
           .filter((cost) => cost.action_id === row.id)
           .map((cost) => ({
             kind: cost.kind,
-            label: costLabel(cost.kind, cost.resource_name, cost.slot_level, cost.amount),
+            label: costLabel(cost, numbers.pactLevel),
             resource:
               cost.resource_slug === null
                 ? null
                 : reference(cost.resource_owner, cost.resource_slug),
-            level: cost.slot_level,
+            level: cost.pool === 'pact' ? numbers.pactLevel : cost.slot_level,
             amount: cost.amount,
-            pool: null,
+            pool: cost.pool,
           })),
         steps: steps
           .filter((step) => step.action_id === row.id)
@@ -2810,11 +3059,13 @@ async function readActions(
             proficiency: step.proficient === 1 ? 'weapon' : 'none',
             bonus: step.bonus,
             damageBonus: 0,
-            dc: step.dc,
-            damage: damage
-              .filter((entry) => entry.step_id === step.id)
-              .map((entry) => ({ dice: entry.dice, type: entry.damage_type })),
-            dice: step.kind === 'damage' || step.kind === 'heal' ? step.text : null,
+            dc: stepDc(step, numbers),
+            damage: stepDamageRows(
+              step.kind,
+              diceFor(step),
+              damage.filter((entry) => entry.step_id === step.id),
+            ),
+            dice: stepDiceText(step.kind, diceFor(step), step.text),
             note: step.note,
             duration:
               step.duration_kind === null
@@ -2856,13 +3107,41 @@ async function readActions(
                 ? null
                 : reference(step.amount_class_owner, step.amount_class_slug),
             valueBonus: stepValueBonus(step),
-            // Temporary hit points go to whoever the player names.
-            ...(step.temporary === 1
-              ? { temporary: true, healsSelf: true, askOnSelf: true }
+            ...(step.temporary === 1 ? { temporary: true } : {}),
+            ...(step.kind === 'heal'
+              ? { healsSelf: step.target !== 'other', askOnSelf: step.target === null }
               : {}),
+            ...damageChoice(damageChoices.filter((entry) => entry.step_id === step.id)),
           })),
       };
     });
+}
+
+/** The DC as written, or 8 plus the ability's modifier and proficiency. */
+function stepDc(
+  step: { dc: number | null; dc_ability: AbilityCode | null },
+  numbers: ActionNumbers,
+): number | null {
+  if (step.dc !== null || step.dc_ability === null) return step.dc;
+  return 8 + numbers.modifier(step.dc_ability) + numbers.proficiencyBonus;
+}
+
+/** A damage step's one row takes the dice of the owner's level; without a type
+ *  it deals the type of the weapon that hit. */
+function stepDamageRows(
+  kind: ActionStep['kind'],
+  dice: string | null,
+  rows: readonly { dice: string; damage_type: string }[],
+): ActionStep['damage'] {
+  if (kind !== 'damage') {
+    return rows.map((entry) => ({ dice: entry.dice, type: entry.damage_type }));
+  }
+  return [{ dice: dice ?? '', type: rows[0]?.damage_type ?? WEAPON_DAMAGE }];
+}
+
+function damageChoice(rows: readonly { damage_type: string }[]): Pick<ActionStep, 'damageTypes'> {
+  if (rows.length === 0) return {};
+  return { damageTypes: rows.map((entry) => entry.damage_type) };
 }
 
 /** A step with no words of its own goes by its action's name. */
@@ -2870,6 +3149,32 @@ function stepLabel(step: { label: string | null; text: string | null }): Display
   const words = step.label ?? step.text;
   if (words === null) return [];
   return text(words);
+}
+
+/** A note's words are its text, so it has dice only when a row gives them. */
+function stepDiceText(
+  kind: ActionStep['kind'],
+  dice: string | null,
+  words: string | null,
+): string | null {
+  if (kind === 'damage' || kind === 'heal') return dice;
+  if (kind === 'note' && dice !== words) return dice;
+  return null;
+}
+
+function ownSaveOf(row: {
+  save_ability: AbilityCode | null;
+  save_dc: number | null;
+  save_dc_per_use: number | null;
+}): { ownSave?: PackOwnSave } {
+  if (row.save_ability === null || row.save_dc === null) return {};
+  return {
+    ownSave: {
+      ability: row.save_ability,
+      dc: row.save_dc,
+      dcPerUse: row.save_dc_per_use ?? 0,
+    },
+  };
 }
 
 function actionOwner(row: {
@@ -2890,21 +3195,28 @@ function actionOwner(row: {
 }
 
 function costLabel(
-  kind: ActionCost['kind'],
-  resourceName: string | null,
-  slotLevel: number | null,
-  amount: number,
+  cost: {
+    kind: ActionCost['kind'];
+    resource_name: string | null;
+    slot_level: number | null;
+    amount: number;
+    pool: 'pact' | null;
+  },
+  pactLevel: number | null,
 ): DisplayText {
-  if (kind === 'resource') {
+  if (cost.kind === 'resource') {
     return message('action.cost.resource', {
-      amount,
-      name: resourceName ?? 'resource',
+      amount: cost.amount,
+      name: cost.resource_name ?? 'resource',
     });
   }
-  if (kind === 'spell_slot') {
-    return message('action.cost.slot', { level: slotLevel ?? '?' });
+  if (cost.pool === 'pact') {
+    return message('action.spell.pactSlot', { level: pactLevel ?? '?' });
   }
-  return message('action.cost.uses', { amount });
+  if (cost.kind === 'spell_slot') {
+    return message('action.cost.slot', { level: cost.slot_level ?? '?' });
+  }
+  return message('action.cost.uses', { amount: cost.amount });
 }
 
 async function readActionUses(
@@ -3201,14 +3513,15 @@ export async function saveCombatState(
       if (itemId === undefined) continue;
       await port.run(
         `INSERT INTO character_item
-           (character_id, item_id, quantity, is_equipped, is_attuned)
-         VALUES (?, ?, ?, ?, ?)`,
+           (character_id, item_id, quantity, is_equipped, is_attuned, is_pact)
+         VALUES (?, ?, ?, ?, ?, ?)`,
         [
           characterId,
           itemId,
           Math.max(0, item.quantity),
           item.equipped ? 1 : 0,
           item.attuned ? 1 : 0,
+          item.pact ? 1 : 0,
         ],
       );
     }

@@ -345,7 +345,13 @@ function Loaded({
           typeof prompt === 'object' &&
           prompt !== null &&
           'damage' in prompt && (
-            <DamageSheet action={prompt.damage} steps={prompt.steps} flow={flow} close={close} />
+            <DamageSheet
+              sheet={sheet}
+              action={prompt.damage}
+              steps={prompt.steps}
+              flow={flow}
+              close={close}
+            />
           )}
       </BottomSheet>
     </>

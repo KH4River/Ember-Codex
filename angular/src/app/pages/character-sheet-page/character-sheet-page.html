@@ -1164,7 +1164,7 @@
                           [disabled]="isDown()"
                           (click)="rollDamage(action, step)"
                         >
-                          {{ damageForStep(step) }}
+                          {{ damageForStep(data, action, step) }}
                         </button>
                       }
                     </td>

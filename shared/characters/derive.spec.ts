@@ -560,6 +560,7 @@ describe('derived character values', () => {
       notes: [],
       usedTurn: [],
       usedRest: [],
+      rollTwice: false,
     });
   });
 

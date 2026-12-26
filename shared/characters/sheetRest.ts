@@ -14,6 +14,8 @@ import { appendLogs, logMessage } from './sheetLog';
 import { endTurn, withoutConcentration } from './sheetCombat';
 import type { SheetStore } from './sheetStore';
 import { withDeathSaves } from './sheetHp';
+import { liveEffects } from './derive';
+import { hasTrait } from './sheetTraits';
 import { loweredExhaustion, EXHAUSTION } from './sheetExhaustion';
 import { HIT_DIE_SIDES, spendTotal, withSpent, type HitDiceSpend } from './sheetHitDice';
 import {
@@ -108,10 +110,12 @@ export function longRest(
       longRestGeneration: resource.longRestGeneration + 1,
     };
   });
+  const inspired = hasTrait(liveEffects(sheet), 'long_rest_inspiration');
   return {
     ...sheet,
     character: {
       ...sheet.character,
+      inspiration: sheet.character.inspiration || inspired,
       rests: { ...sheet.character.rests, long: sheet.character.rests.long + 1 },
       hp: { ...sheet.character.hp, current: sheet.character.hp.max, temp: 0, hitDiceSpent: {} },
     },

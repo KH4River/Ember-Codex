@@ -39,17 +39,18 @@ export function usesText(max: number, spent: number): string {
 }
 
 /** The number a resource's pips are measured against, or null when the player
- *  must type it. It reads the sheet's raw effects, as the page always did. */
+ *  must type it. */
 export function resourceMax(sheet: SheetData, resource: SheetResource): number | null {
   if (resource.maxOverride !== null) return resource.maxOverride;
   const character = sheet.character;
+  const effects = liveEffects(sheet);
   const characterLevel = character.classes.reduce((sum, entry) => sum + entry.level, 0);
   return resourceTotal(resource, {
     characterLevel,
     classLevel: (classRef) =>
       character.classes.find((entry) => entry.class === classRef)?.level ?? 0,
     abilityModifier: (ability) =>
-      abilityModifier(effectiveAbilityScore(character, ability, sheet.effects)),
+      abilityModifier(effectiveAbilityScore(character, ability, effects)),
     proficiencyBonus: 2 + Math.floor((characterLevel - 1) / 4),
   });
 }
@@ -175,7 +176,7 @@ export function spendAmmunition(sheet: SheetData, ref: Ref): SheetData {
 /** What a rest leaves of a pool's spent pips. */
 export function recovered(
   resource: SheetResource,
-  event: 'short_rest' | 'long_rest',
+  event: 'short_rest' | 'long_rest' | 'initiative',
   context: ResourceContext,
 ): number {
   const recovery = resource.recovery.find(
@@ -185,6 +186,21 @@ export function recovered(
   const amount = recoveryTotal(recovery, context);
   if (amount === null) return 0;
   return Math.max(0, resource.spent - amount);
+}
+
+/** Rolling Initiative gives back what the pools say, up to the uses they name. */
+export function recoverOnInitiative(sheet: SheetData): SheetData {
+  const context = resourceContext(sheet);
+  return {
+    ...sheet,
+    resources: sheet.resources.map((resource) => {
+      const spent = recovered(resource, 'initiative', context);
+      const recovery = resource.recovery.find((entry) => entry.event === 'initiative');
+      if (recovery?.upTo === undefined) return { ...resource, spent };
+      const kept = Math.max(0, (resourceMax(sheet, resource) ?? 0) - recovery.upTo);
+      return { ...resource, spent: Math.min(resource.spent, Math.max(spent, kept)) };
+    }),
+  };
 }
 
 export interface LongRestResult {

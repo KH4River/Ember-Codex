@@ -587,6 +587,19 @@ export interface PackInvocation {
   invocationPrereqs?: Ref[];
   subclassPrereqs?: Ref[];
   effects?: PackEffect[];
+  /** Pools of limited uses the invocation grants. */
+  resources?: PackResource[];
+  /** Spells cast without a slot, as spells of the Warlock. */
+  freeSpells?: PackInvocationSpell[];
+}
+
+export interface PackInvocationSpell {
+  spell: Ref;
+  interval: 'at_will' | 'long_rest';
+  /** The one-use pool of a `long_rest` cast. */
+  resource?: Ref;
+  /** The dice are not rolled: each counts as its highest number. */
+  maximumDice?: boolean;
 }
 
 /** A Sorcerer Metamagic option: a point cost and the pool it spends. A pack
@@ -655,6 +668,45 @@ export interface PackEffect {
   rollModifiers?: PackRollModifier[];
   recharge?: PackRecharge;
   modifiers?: PackAbilityModifier[];
+  /** Rules that change a roll in a way no modifier states. */
+  traits?: PackEffectTrait[];
+  /** The effect applies only while this other one is open. */
+  whileActive?: Ref;
+}
+
+export type EffectTraitKind =
+  /** A 1 on the d20 of a check, attack or save is rolled again. */
+  | 'reroll_ones'
+  /** A d20 lower than `amount` counts as it, with a proficient skill or tool. */
+  | 'proficient_check_minimum'
+  /** A check or save of `ability` is never lower than its score. */
+  | 'score_floor'
+  /** Advantage on the save that keeps Concentration. */
+  | 'concentration_advantage'
+  /** A death save of `amount` or higher counts as a 20. */
+  | 'death_save_twenty'
+  /** Healing cast with a slot restores `amount` plus the slot level more. */
+  | 'heal_slot_bonus'
+  /** Healing dice of a spell, or of an action that spends `resource`, are not
+   *  rolled: each counts as its highest number. */
+  | 'heal_maximum'
+  /** Healing someone else with a slot gives the caster `amount` plus its level. */
+  | 'heal_caster_bonus'
+  | 'long_rest_inspiration'
+  /** A slot of level 1 to 4 is kept when a d4 rolls its level. */
+  | 'spell_recall'
+  /** `spell` rolls dice of `amount` sides. */
+  | 'spell_die'
+  | 'pact_weapon'
+  /** The Attack action makes `amount` attacks with the pact weapon. */
+  | 'pact_weapon_attacks';
+
+export interface PackEffectTrait {
+  kind: EffectTraitKind;
+  amount?: number;
+  ability?: AbilityCode;
+  spell?: Ref;
+  resource?: Ref;
 }
 
 /** From `ownerLevel`, a cantrip of the class with at least `minRange` feet of
@@ -693,7 +745,13 @@ export interface PackEffectSpeed {
 export type SpeedKind = 'walk' | 'fly' | 'climb' | 'swim' | 'hover';
 
 /** A sense and its range in feet. */
-export type SenseKind = 'darkvision' | 'blindsight' | 'tremorsense' | 'truesight';
+export type SenseKind =
+  | 'darkvision'
+  | 'blindsight'
+  | 'tremorsense'
+  | 'truesight'
+  /** Sight in Darkness, magical Darkness included. */
+  | 'magical_darkness';
 
 export interface PackSense {
   kind: SenseKind;

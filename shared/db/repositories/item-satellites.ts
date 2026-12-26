@@ -586,8 +586,8 @@ async function insertStep(
       await insertStepDamage(port, stepId, index + 1, damage);
     }
   }
-  if (step.kind === 'damage') {
-    await insertStepDamage(port, stepId, 1, step);
+  if (step.kind === 'damage' && step.type !== undefined) {
+    await insertStepDamage(port, stepId, 1, { dice: step.dice, type: step.type });
   }
   if ((step.kind === 'heal' || step.kind === 'damage') && step.bonus !== undefined) {
     await insertStepBonus(port, stepId, step.bonus);

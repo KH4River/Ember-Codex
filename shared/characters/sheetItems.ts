@@ -8,7 +8,7 @@ import { coinText, optionalNumber } from './sheetText';
 import { carriedWeight, inventoryRows, type InventoryRow } from './sheetViews';
 
 export interface ItemBadge {
-  kind: 'magic' | 'healing' | 'equipped' | 'attuned';
+  kind: 'magic' | 'healing' | 'equipped' | 'attuned' | 'pact';
   label: string;
 }
 
@@ -21,6 +21,8 @@ export interface InventoryEntry extends InventoryRow {
   equipLabel: string;
   /** Null when the item needs no attunement. */
   attuneLabel: string | null;
+  /** Null when the character cannot bind it as a pact weapon. */
+  pactLabel: string | null;
 }
 
 export function toggleEquipped(sheet: SheetData, ref: Ref): SheetData {
@@ -29,6 +31,16 @@ export function toggleEquipped(sheet: SheetData, ref: Ref): SheetData {
 
 export function toggleAttuned(sheet: SheetData, ref: Ref): SheetData {
   return changeCarried(sheet, ref, (carried) => ({ ...carried, attuned: !carried.attuned }));
+}
+
+/** Binds the pact weapon, or lets it go. Binding one ends the bond with any
+ *  other. */
+export function togglePact(sheet: SheetData, ref: Ref): SheetData {
+  const items = sheet.character.items.map(({ pact, ...carried }): CharacterItem => {
+    if (carried.item !== ref || pact === true) return carried;
+    return { ...carried, pact: true };
+  });
+  return { ...sheet, character: { ...sheet.character, items } };
 }
 
 /** The sheet itself when the item is not carried. */
@@ -88,6 +100,7 @@ function entryOf(row: InventoryRow, t: Translate): InventoryEntry {
     costText,
     equipLabel,
     attuneLabel: attuneLabel(row, t),
+    pactLabel: pactLabel(row, t),
   };
 }
 
@@ -97,7 +110,14 @@ function badgesOf(row: InventoryRow, t: Translate): ItemBadge[] {
   if (row.healing) badges.push({ kind: 'healing', label: t({ key: 'sheet.healing' }) });
   if (row.equipped) badges.push({ kind: 'equipped', label: t({ key: 'sheet.equipped' }) });
   if (row.attuned) badges.push({ kind: 'attuned', label: t({ key: 'sheet.attuned' }) });
+  if (row.pact && row.pactable) badges.push({ kind: 'pact', label: t({ key: 'sheet.pactWeapon' }) });
   return badges;
+}
+
+function pactLabel(row: InventoryRow, t: Translate): string | null {
+  if (!row.pactable) return null;
+  if (row.pact) return t({ key: 'sheet.unbindPact' });
+  return t({ key: 'sheet.bindPact' });
 }
 
 function attuneLabel(row: InventoryRow, t: Translate): string | null {

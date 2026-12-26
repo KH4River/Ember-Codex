@@ -255,7 +255,7 @@ export function spellDamage(
   if (cast === null) return null;
   const steps = cast.steps.filter((step) => step.damage.length > 0);
   if (steps.length === 0) return null;
-  let text = steps.map(damageForStep).join(' + ');
+  let text = steps.map((step) => damageForStep(sheet, cast, step)).join(' + ');
   if (damageType !== null) text = `${text} (${damageLabel(damageType, t)})`;
   return { cast, step: steps[0], text };
 }
@@ -273,7 +273,7 @@ export function spellSeparate(
   const cast = castAtRow(sheet, spell, level, damageType);
   const step = cast?.separateDamage;
   if (cast === null || step === undefined) return null;
-  const dice = damageForStep(step);
+  const dice = damageForStep(sheet, cast, step);
   if (step.ability === null) return { cast, step, text: dice };
   // The DC and its ability wrap together on a narrow column.
   const save = saveText(casting, spell, step.ability, t).replace(' ', '\u00a0');

@@ -97,7 +97,7 @@ export interface ResolvedCharacter {
   grantedSpells: { featureId: number; spellId: number }[];
   spells: { spellId: number; classId: number; prepared: boolean; inSpellbook: boolean }[];
   cantrips: { spellId: number; classId: number }[];
-  items: { itemId: number; quantity: number; equipped: boolean; attuned: boolean }[];
+  items: { itemId: number; quantity: number; equipped: boolean; attuned: boolean; pact: boolean }[];
   goldCp: number;
   coins?: Character['coins'];
   startingOptions: { optionId: number }[];
@@ -1051,6 +1051,7 @@ async function items(
         quantity: item.quantity,
         equipped: item.equipped,
         attuned: item.attuned,
+        pact: item.pact === true,
       });
     }
   }

@@ -220,6 +220,7 @@ describe('starter premades', () => {
       }),
     ).toBe(2);
     expect(focus.recovery).toEqual([
+      { event: 'initiative', fromLevel: 15, upTo: 4 },
       { event: 'long_rest' },
       { event: 'short_rest' },
     ]);

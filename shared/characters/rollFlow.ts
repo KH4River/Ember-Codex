@@ -4,8 +4,15 @@ import { abilityModifier, concentrationSaveDc, deathSaveState } from './combat';
 import { deriveSheet, effectiveAbilityScore, liveEffects } from './derive';
 import { defaultPreference } from './rollDefaults';
 import type { RollDisplay } from './sheetDice';
-import { applyDamage, canAct } from './sheetHp';
-import { affordableSpend, spendTotal, type HitDiceSpend } from './sheetHitDice';
+import { applyCost } from './sheetCombat';
+import { actionReady, applyDamage, canAct } from './sheetHp';
+import {
+  affordableSpend,
+  biggestHitDie,
+  HIT_DIE,
+  spendTotal,
+  type HitDiceSpend,
+} from './sheetHitDice';
 import {
   castAt,
   concentrationSaveRoll,
@@ -19,6 +26,8 @@ import {
   asksOnSelf,
   castElsewhere,
   checkRoll,
+  ownSaveDc,
+  ownSaveRoll,
   resolveStep,
   useOverride as resolveOverride,
   useReaction as resolveReaction,
@@ -48,7 +57,7 @@ import {
   skillSlug,
   type D20Request,
 } from './sheetRolls';
-import { ABILITY_NAMES } from './sheetText';
+import { ABILITY_NAMES, damageLabel } from './sheetText';
 import type { MessageRef } from '../i18n/messages';
 import { skillLabel } from '../i18n/vocabulary';
 import type { AbilityCode, Ref } from '../models/ContentPack';
@@ -57,6 +66,7 @@ import type { CharacterRollLogEntry } from '../models/Character';
 import type {
   ActionDetail,
   ActionStep,
+  PackOwnSave,
   SheetData,
   SheetMetamagicContent,
   SkillSummary,
@@ -74,6 +84,12 @@ import type { SheetStore } from './sheetStore';
  *  dice are thrown. */
 export type Prompt =
   | { kind: 'replace'; name: string; held: string; confirm: () => void }
+  | {
+      kind: 'damageType';
+      name: string;
+      types: { type: string; label: string }[];
+      choose: (type: string) => void;
+    }
   | { kind: 'onSelf'; name: string; choose: (onSelf: boolean) => void }
   | {
       kind: 'mode';
@@ -85,6 +101,9 @@ export type Prompt =
       choose: (mode: RollMode) => void;
     }
   | { kind: 'concentrationSave'; dc: number; roll: () => void }
+  /** Whether the number just rolled turned the failure into a success: only
+   *  then is `cost` paid. */
+  | { kind: 'worked'; name: string; cost: string; choose: (worked: boolean) => void }
   | { kind: 'result'; card: RollDisplay }
   /** What a press with no roll to show wrote down. */
   | { kind: 'logged'; entries: CharacterRollLogEntry[] };
@@ -111,6 +130,8 @@ export function rollFlow(
   let current: Prompt | null = null;
   /** The DCs of saves owed for damage, waiting for the open prompt. */
   const saves: number[] = [];
+  /** The actions rolled whose cost waits for how it went. */
+  const owedCosts: ActionDetail[] = [];
   /** The DC of the save whose dice question is open. */
   let askedDc = 0;
   /** The damage type each spell was last cast with, by action ref. */
@@ -120,12 +141,31 @@ export function rollFlow(
   /** Shows the next owed save when nothing else is open, and tells the views. */
   function settle(): void {
     if (current === null) openOwedSave();
+    if (current === null) openOwedCost();
     listeners.forEach((listener) => listener());
   }
 
   function openOwedSave(): void {
     const dc = saves.shift();
     if (dc !== undefined) current = savePrompt(dc);
+  }
+
+  function openOwedCost(): void {
+    const action = owedCosts.shift();
+    if (action !== undefined) current = workedPrompt(action);
+  }
+
+  function workedPrompt(action: ActionDetail): Prompt {
+    const prompt: Prompt = {
+      kind: 'worked',
+      name: env.render(action.name),
+      cost: action.costs.map((cost) => env.render(cost.label)).join(', '),
+      choose: (worked) =>
+        answer(prompt, () => {
+          if (worked) store.update((past) => action.costs.reduce(applyCost, past));
+        }),
+    };
+    return prompt;
   }
 
   function asksConcentrationSave(): boolean {
@@ -250,6 +290,24 @@ export function rollFlow(
     current = prompt;
   }
 
+  /** A step that deals one of several types asks for it before it is thrown. */
+  function withType(action: ActionDetail, step: ActionStep, next: (step: ActionStep) => void): void {
+    if (step.damageTypes === undefined) {
+      next(step);
+      return;
+    }
+    const prompt: Prompt = {
+      kind: 'damageType',
+      name: env.render(action.name),
+      types: step.damageTypes.map((type) => ({ type, label: damageLabel(type, env.t) })),
+      choose: (type) =>
+        answer(prompt, () =>
+          next({ ...step, damage: step.damage.map((damage) => ({ ...damage, type })) })
+        ),
+    };
+    current = prompt;
+  }
+
   function askReplace(sheet: SheetData, play: PlayStep, after?: () => void): void {
     const replaces = [play.step, ...play.effects].some((step) =>
       replacesConcentration(step, play.action, sheet, env.render)
@@ -281,6 +339,7 @@ export function rollFlow(
             kind: 'concentration_save',
             label: { key: 'sheet.log.concentrationSave', values: { dc } },
             scopes: ['save'],
+            concentration: true,
             ability: 'CON',
             proficient: saveProficient(sheet.character, 'CON', liveEffects(sheet)),
           };
@@ -320,6 +379,7 @@ export function rollFlow(
   /** A rest ends whatever roll was waiting; nothing was spent on it. */
   function beginRest(event: 'shortRest' | 'longRest'): void {
     saves.length = 0;
+    owedCosts.length = 0;
     current = null;
     store.spend(spentAfter(event, store.state().spent));
   }
@@ -327,7 +387,7 @@ export function rollFlow(
   /** Each die size asked for is rolled and adds CON; one card shows them all. */
   function spendHitDice(sheet: SheetData, spend: HitDiceSpend): void {
     const constitution = abilityModifier(
-      effectiveAbilityScore(sheet.character, 'CON', sheet.effects)
+      effectiveAbilityScore(sheet.character, 'CON', liveEffects(sheet))
     );
     const rolled = rollHitDicePool(spend, constitution, env.random);
     const count = spendTotal(spend);
@@ -347,11 +407,40 @@ export function rollFlow(
     return defaultDamageType(sheet, action);
   }
 
+  /** The save the character makes for the action itself. */
+  function ownSave(sheet: SheetData, action: ActionDetail, save: PackOwnSave): void {
+    const request: D20Request = {
+      kind: 'save',
+      label: {
+        key: 'sheet.log.ownSave',
+        values: { action: env.render(action.name), dc: ownSaveDc(sheet, action, save) },
+      },
+      scopes: rollScopes('save'),
+      ability: save.ability,
+      proficient: saveProficient(sheet.character, save.ability, liveEffects(sheet)),
+    };
+    withMode(sheet, request, (past, mode, spent, rollEnv) =>
+      ownSaveRoll(past, action, save, mode, spent, rollEnv)
+    );
+  }
+
   /** `after` runs once the cast has happened, never on a cancel. */
   function start(play: PlayStep, after?: () => void): void {
     const sheet = idle();
-    if (sheet === null || !hasSlotFor(sheet, play.action)) return;
-    askReplace(sheet, play, after);
+    const { action, step } = play;
+    if (sheet === null || !hasSlotFor(sheet, action) || !actionReady(sheet, action)) return;
+    if (action.ownSave !== undefined) {
+      ownSave(sheet, action, action.ownSave);
+    } else if (step.dice === HIT_DIE) {
+      const spend = biggestHitDie(sheet);
+      if (spend !== null) spendHitDice(sheet, spend);
+    } else if (action.spendOnSuccess) {
+      askReplace(sheet, { ...play, action: { ...action, costs: [] } }, () => {
+        owedCosts.push(action);
+      });
+    } else {
+      withType(action, step, (typed) => askReplace(sheet, { ...play, step: typed }, after));
+    }
     settle();
   }
 
@@ -367,6 +456,11 @@ export function rollFlow(
   /** Damage on its own: the hit was decided by an earlier roll. */
   function damageRoll(action: ActionDetail, step: ActionStep): void {
     if (idle() === null) return;
+    withType(action, step, (typed) => throwDamage(action, typed));
+    settle();
+  }
+
+  function throwDamage(action: ActionDetail, step: ActionStep): void {
     const cast = castAt(action, step, null, damageType(action.ref));
     const run: Throw = (sheet, _mode, spent, rollEnv) => {
       const outcome = damageOutcome(sheet, cast.action, cast.step, spent, rollEnv);
@@ -377,7 +471,6 @@ export function rollFlow(
       return { card: outcome.display, commit, spent: outcome.spent };
     };
     throwDice(run, 'normal', null);
-    settle();
   }
 
   return {
@@ -504,7 +597,7 @@ export function rollFlow(
     reaction(action: ActionDetail): void {
       const sheet = idle();
       if (sheet === null || restActionUsed(sheet, action)) return;
-      if (!hasSlotFor(sheet, action)) return;
+      if (!hasSlotFor(sheet, action) || !actionReady(sheet, action)) return;
       const run: Throw = (past, mode, spent, rollEnv) => {
         const result = resolveReaction(past, action, mode, spent, rollEnv);
         if (result === null) return null;

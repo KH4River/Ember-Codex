@@ -1001,8 +1001,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.flow().damageRoll(action, step);
   }
 
-  damageForStep(step: ActionStep): string {
-    return damageForStep(step);
+  damageForStep(sheet: SheetData, action: ActionDetail, step: ActionStep): string {
+    return damageForStep(sheet, action, step);
   }
 
   /** A reaction row is one button, not a step: the reduction or the reroll is

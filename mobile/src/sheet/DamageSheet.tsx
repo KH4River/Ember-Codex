@@ -1,18 +1,20 @@
 import { StyleSheet, Text } from 'react-native';
 
 import { damageChoiceLabel } from '../../../shared/characters/sheetActions';
-import type { ActionDetail, ActionStep } from '../../../shared/models/Sheet';
+import type { ActionDetail, ActionStep, SheetData } from '../../../shared/models/Sheet';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import type { RollFlow } from '../../../shared/characters/rollFlow';
 
 /** Which of an action's damage rolls to throw, such as one hand or two. */
 export function DamageSheet({
+  sheet,
   action,
   steps,
   flow,
   close,
 }: {
+  sheet: SheetData;
   action: ActionDetail;
   steps: ActionStep[];
   flow: RollFlow;
@@ -34,7 +36,7 @@ export function DamageSheet({
         <Button
           key={index}
           tone="outlined"
-          text={damageChoiceLabel(step, index, render)}
+          text={damageChoiceLabel(sheet, action, step, index, render)}
           onPress={() => roll(step)}
         />
       ))}

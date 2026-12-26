@@ -132,7 +132,7 @@ function Damage({ sheet, flow, action, openDamage }: Props) {
   const { t, render } = useAppearance();
   const { damage } = rowButtons(sheet, action);
   if (damage.length === 0) return null;
-  const dice = damage.map(damageForStep);
+  const dice = damage.map((step) => damageForStep(sheet, action, step));
 
   function press() {
     if (damage.length > 1) {

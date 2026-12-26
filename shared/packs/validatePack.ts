@@ -450,6 +450,20 @@ function collectActions(
 ): void {
   for (const [actionIndex, action] of (actions ?? []).entries()) {
     const path = `${atPath}.actions[${actionIndex}]`;
+    if (action.invocation !== undefined) {
+      references.addPackReference('invocation', action.invocation, heldBy, `${path}.invocation`);
+    }
+    if (action.whileActive !== undefined) {
+      references.addPackReference('effect', action.whileActive, heldBy, `${path}.whileActive`);
+    }
+    if (action.ownSave !== undefined) {
+      references.addVocabularyReference(
+        'ability',
+        action.ownSave.ability,
+        heldBy,
+        `${path}.ownSave.ability`,
+      );
+    }
     if (action.slotRestore?.class !== undefined) {
       references.addPackReference(
         'class',
@@ -526,8 +540,18 @@ function collectActions(
           );
         }
       }
-      if (step.kind === 'damage') {
+      if (step.kind === 'damage' && step.type !== undefined) {
         references.addVocabularyReference('damage_type', step.type, heldBy, `${stepPath}.type`);
+      }
+      if (step.kind === 'damage') {
+        for (const [typeIndex, type] of (step.types ?? []).entries()) {
+          references.addVocabularyReference(
+            'damage_type',
+            type,
+            heldBy,
+            `${stepPath}.types[${typeIndex}]`,
+          );
+        }
       }
       if (step.kind === 'apply_effect' && step.condition !== undefined) {
         references.addPackReference(
@@ -595,6 +619,14 @@ function collectInvocation(
   );
   for (const [effectIndex, effect] of (invocation.effects ?? []).entries()) {
     collectEffect(references, effect, heldBy, `${atPath}.effects[${effectIndex}]`);
+  }
+  collectResources(references, invocation.resources, heldBy, atPath);
+  for (const [index, free] of (invocation.freeSpells ?? []).entries()) {
+    const path = `${atPath}.freeSpells[${index}]`;
+    references.addPackReference('spell', free.spell, heldBy, `${path}.spell`);
+    if (free.resource !== undefined) {
+      references.addPackReference('resource', free.resource, heldBy, `${path}.resource`);
+    }
   }
 }
 
@@ -1053,6 +1085,21 @@ function collectEffect(
       );
     }
   }
+  for (const [index, trait] of (effect.traits ?? []).entries()) {
+    const path = `${atPath}.traits[${index}]`;
+    if (trait.ability !== undefined) {
+      references.addVocabularyReference('ability', trait.ability, heldBy, `${path}.ability`);
+    }
+    if (trait.spell !== undefined) {
+      references.addPackReference('spell', trait.spell, heldBy, `${path}.spell`);
+    }
+    if (trait.resource !== undefined) {
+      references.addPackReference('resource', trait.resource, heldBy, `${path}.resource`);
+    }
+  }
+  if (effect.whileActive !== undefined) {
+    references.addPackReference('effect', effect.whileActive, heldBy, `${atPath}.whileActive`);
+  }
   if (effect.cantripRange !== undefined) {
     references.addPackReference(
       'class',
@@ -1236,6 +1283,7 @@ export function declaredKeys(file: PackFile): Map<KeyedTable, Set<string>> {
   }
   for (const entry of file.invocations ?? []) {
     add('invocation', entry.key);
+    addResources(entry.resources);
     for (const effect of entry.effects ?? []) add('effect', effect.key);
   }
   for (const entry of file.metamagics ?? []) add('metamagic', entry.key);
