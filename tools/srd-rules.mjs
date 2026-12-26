@@ -316,7 +316,7 @@ function featureRules(s, pack) {
               name: s.colossusSlayer[0],
               activation: 'free',
               note: s.colossusSlayer[2],
-              steps: [{ kind: 'damage', dice: '1d8', type: 'piercing' }],
+              steps: [{ kind: 'damage', dice: '1d8' }],
             },
           ],
         },

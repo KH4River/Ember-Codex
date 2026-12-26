@@ -5,6 +5,7 @@ import { quickBuildCharacter } from '../characters/quickBuild';
 import { saveCharacter } from '../characters/saveCharacter';
 import { damageOutcome, type RollEnv } from '../characters/sheetOutcomes';
 import { primaryStep, resolveStep } from '../characters/sheetPlay';
+import { WEAPON_DAMAGE } from '../characters/sheetText';
 import { toCombatSave } from '../characters/sheetSave';
 import { spellActionRef } from '../characters/actions';
 import { runMigrations } from '../db/migrate';
@@ -239,6 +240,8 @@ describe('the SRD rules on a sheet', () => {
 
     expect(has(slayer)).toBe(true);
     expect(has(breaker)).toBe(false);
+    const roll = slayer.actions.find((action) => action.key === 'colossus-slayer');
+    expect(roll?.steps[0].damage).toEqual([{ dice: '1d8', type: WEAPON_DAMAGE }]);
   });
 
   it('casts the Magic Initiate spell free once, then with a slot, by the chosen ability', async () => {
