@@ -9,6 +9,7 @@ import {
   setQuantity,
   toggleAttuned,
   toggleEquipped,
+  togglePact,
   type InventoryEntry,
 } from '../../../shared/characters/sheetItems';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
@@ -215,13 +216,20 @@ function Item({
       <Button
         tone="tonal"
         text={entry.equipLabel}
-        onPress={() => store.update((past) => toggleEquipped(past, entry.ref))}
+        onPress={() => store.updateGear((past) => toggleEquipped(past, entry.ref))}
       />
       {entry.attuneLabel !== null && (
         <Button
           tone="outlined"
           text={entry.attuneLabel}
           onPress={() => store.update((past) => toggleAttuned(past, entry.ref))}
+        />
+      )}
+      {entry.pactLabel !== null && (
+        <Button
+          tone="outlined"
+          text={entry.pactLabel}
+          onPress={() => store.updateGear((past) => togglePact(past, entry.ref))}
         />
       )}
       <Button

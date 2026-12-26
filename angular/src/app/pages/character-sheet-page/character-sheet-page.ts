@@ -120,6 +120,7 @@ import {
   setQuantity,
   toggleAttuned,
   toggleEquipped,
+  togglePact,
   type InventoryEntry,
 } from '@/characters/sheetItems';
 import {
@@ -245,7 +246,7 @@ const VIEW_TABS: ViewTab[] = [
 const DEFAULT_VIEW: SheetView = 'actions';
 
 /** The tumble a roll takes before it settles: 20 ticks of 50 ms, one second. */
-const DESKTOP_SUBTITLE: readonly SubtitlePart[] = ['source', 'activation', 'override', 'attacks'];
+const DESKTOP_SUBTITLE: readonly SubtitlePart[] = ['source', 'activation', 'override', 'attacks', 'moment'];
 
 const NO_CELLS: SpellCells = {
   source: '',
@@ -371,6 +372,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly prompt = signal<Prompt | null>(null);
   readonly pendingReplace = computed(() => this.promptOf('replace'));
   readonly pendingTarget = computed(() => this.promptOf('onSelf'));
+  readonly pendingType = computed(() => this.promptOf('damageType'));
+  readonly pendingWorked = computed(() => this.promptOf('worked'));
   readonly pendingRoll = computed(() => this.promptOf('mode'));
   readonly pendingConcentrationSave = computed(() => this.promptOf('concentrationSave'));
 
@@ -398,6 +401,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     read: ElementRef<HTMLElement>,
   });
   private readonly targetConfirm = viewChild('targetConfirm', {
+    read: ElementRef<HTMLElement>,
+  });
+  private readonly typeOption = viewChild('typeOption', {
+    read: ElementRef<HTMLElement>,
+  });
+  private readonly workedConfirm = viewChild('workedConfirm', {
     read: ElementRef<HTMLElement>,
   });
   private readonly replaceConfirm = viewChild('replaceConfirm', {
@@ -942,7 +951,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   useBlocked(use: NonNullable<RowButtons['use']>, action: ActionDetail): boolean {
-    if (this.isDown()) return true;
     return use === 'reaction' && this.restActionUsed(action);
   }
 
@@ -1246,11 +1254,15 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   toggleEquipped(row: InventoryRow): void {
-    this.update((sheet) => toggleEquipped(sheet, row.ref));
+    void this.store().updateGear((sheet) => toggleEquipped(sheet, row.ref));
   }
 
   toggleAttuned(row: InventoryRow): void {
     this.update((sheet) => toggleAttuned(sheet, row.ref));
+  }
+
+  togglePact(row: InventoryRow): void {
+    void this.store().updateGear((sheet) => togglePact(sheet, row.ref));
   }
 
   /** The box goes back to the count when what was typed changed nothing. */
@@ -1296,6 +1308,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     watch(() => this.rollConfirm()?.nativeElement.focus());
     watch(() => this.settingsClose()?.nativeElement.focus());
     watch(() => this.targetConfirm()?.nativeElement.focus());
+    watch(() => this.typeOption()?.nativeElement.focus());
+    watch(() => this.workedConfirm()?.nativeElement.focus());
     watch(() => this.replaceConfirm()?.nativeElement.focus());
     watch(() => this.saveConfirm()?.nativeElement.focus());
   }
@@ -1547,6 +1561,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   cancelTarget(): void {
     this.cancelPrompt(this.pendingTarget());
+  }
+
+  cancelType(): void {
+    this.cancelPrompt(this.pendingType());
   }
 
   private promptOf<K extends Prompt['kind']>(kind: K): Extract<Prompt, { kind: K }> | null {

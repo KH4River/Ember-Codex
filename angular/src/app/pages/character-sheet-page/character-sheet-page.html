@@ -923,6 +923,56 @@
     </div>
   }
 
+  @if (pendingType(); as pending) {
+    <div class="info-layer" (click)="cancelType()" (keydown.escape)="cancelType()">
+      <div
+        class="card info-card prompt"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="locale.t({ key: 'sheet.metamagic.damageType' })"
+        (click)="$event.stopPropagation()"
+      >
+        <h2 class="card-title">{{ locale.t({ key: 'sheet.metamagic.damageType' }) }}</h2>
+        <p class="hint">{{ pending.name }}</p>
+        <div class="actions">
+          @for (option of pending.types; track option.type) {
+            <button #typeOption matButton="outlined" type="button" (click)="pending.choose(option.type)">
+              {{ option.label }}
+            </button>
+          }
+          <button mat-button type="button" (click)="cancelType()">
+            {{ locale.t({ key: 'sheet.cancel' }) }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (pendingWorked(); as pending) {
+    <div class="info-layer">
+      <div
+        class="card info-card prompt"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="locale.t({ key: 'sheet.worked.title' })"
+      >
+        <h2 class="card-title">{{ locale.t({ key: 'sheet.worked.title' }) }}</h2>
+        <p class="hint">
+          {{ pending.name }}.
+          {{ locale.t({ key: 'sheet.worked.body', values: { cost: pending.cost } }) }}
+        </p>
+        <div class="actions">
+          <button #workedConfirm matButton="filled" type="button" (click)="pending.choose(true)">
+            {{ locale.t({ key: 'sheet.worked.yes' }) }}
+          </button>
+          <button matButton="outlined" type="button" (click)="pending.choose(false)">
+            {{ locale.t({ key: 'sheet.worked.no' }) }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
   @if (pendingRoll(); as pending) {
     <div class="info-layer" (click)="cancelRoll()" (keydown.escape)="cancelRoll()">
       <div
@@ -1144,7 +1194,7 @@
                           <button
                             type="button"
                             class="roll-box"
-                            [disabled]="isDown() || row.noSlot"
+                            [disabled]="!row.ready || row.noSlot"
                             (click)="rollPrimary(action)"
                           >
                             {{ hit }}
@@ -1161,7 +1211,7 @@
                         <button
                           type="button"
                           class="roll-box"
-                          [disabled]="isDown()"
+                          [disabled]="!row.ready"
                           (click)="rollDamage(action, step)"
                         >
                           {{ damageForStep(data, action, step) }}
@@ -1173,7 +1223,7 @@
                         <button
                           type="button"
                           class="roll-box"
-                          [disabled]="useBlocked(use, action) || row.noSlot"
+                          [disabled]="!row.ready || row.noSlot || useBlocked(use, action)"
                           (click)="useRow(use, action)"
                         >
                           {{ useText(use, action) }}
@@ -1452,6 +1502,11 @@
                   @if (row.attuneLabel !== null) {
                     <button mat-button type="button" class="attune" (click)="toggleAttuned(row)">
                       {{ row.attuneLabel }}
+                    </button>
+                  }
+                  @if (row.pactLabel !== null) {
+                    <button mat-button type="button" class="attune" (click)="togglePact(row)">
+                      {{ row.pactLabel }}
                     </button>
                   }
                   <button
