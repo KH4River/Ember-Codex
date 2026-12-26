@@ -38,7 +38,7 @@ const fighter = {
   preparedCounts: [],
   spellSlots: [],
   multiclassPrereqs: [],
-  features: [{ ref: 'test/surge', name: 'Surge', level: 4 }],
+  features: [{ ref: 'test/surge', name: 'Surge', level: 4, grantedSpells: [] }],
 } as unknown as ClassChoice;
 
 const options = {

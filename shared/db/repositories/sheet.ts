@@ -1,5 +1,6 @@
 import { COIN_KINDS } from '../../characters/coins';
 import { withCantripRange } from '../../characters/cantripRange';
+import { invocationPicks } from '../../characters/invocationChoices';
 import { writeRollPreferences } from './characters';
 import { message, text, type DisplayText } from '../../i18n/messages';
 import type { DatabasePort } from '../DatabasePort';
@@ -24,6 +25,7 @@ import type {
   SheetEffect,
   SheetFeatureContent,
   SheetItemContent,
+  SheetInvocationContent,
   SheetMetamagicContent,
   SheetResource,
   SheetSkillContent,
@@ -37,7 +39,7 @@ import type {
   SpeedKind,
 } from '../../models/Sheet';
 import type { PackAbilityAction, PackResourceRecovery, PackResourceTerm, PackStepBonus } from '../../models/Sheet';
-import type { ArmourChoice, CharacterRollLogEntry, CharacterCondition, CharacterEffectUses, CharacterSpellSlotSpend, ContentChoice } from '../../models/Character';
+import type { ArmourChoice, CharacterRollLogEntry, CharacterCondition, CharacterEffectUses, CharacterSpellSlotSpend, ContentChoice, PickChange } from '../../models/Character';
 import type { AbilityCode, ArmourType, CastingProgression, ChoiceChange, DamageRelation, MasteryProperty, PackDuration, PackRollCondition, PackSpellFilter, PreparedChange, Ref, SpellSchool, WeaponCategory, WeaponProperty } from '../../models/ContentPack';
 import type { PackStepAmountKind } from '../../models/Sheet';
 import { loadCharacter, findCharacterId } from './characters';
@@ -80,6 +82,7 @@ export async function loadSheet(
   const listedSpells = await readSheetSpells(port, character, owned);
   const classes = await readSheetClasses(port, character);
   const training = await readSheetTraining(port, character, owned.levels);
+  const invocations = await readSheetInvocations(port, character);
   const effects = await readSheetEffects(
     port,
     id,
@@ -87,6 +90,7 @@ export async function loadSheet(
     owned.levels,
     owned.contents,
     listedSpells,
+    invocations,
   );
   const spells = withCantripRange(listedSpells, effects);
   const metamagics = await readMetamagics(port);
@@ -132,6 +136,7 @@ export async function loadSheet(
     spells,
     features,
     metamagics,
+    invocations,
     spellFreeCasts,
     effects,
     training,
@@ -590,6 +595,67 @@ function withEffectHpMax(
   return { ...character, hp: { ...hp, max, current, maxBonus: owned } };
 }
 
+/** The invocations the character has, with the choices each one opens. */
+async function readSheetInvocations(
+  port: DatabasePort,
+  character: SheetData['character'],
+): Promise<SheetInvocationContent[]> {
+  const rows = await port.all<{
+    id: number;
+    slug: string;
+    owner: string | null;
+    name: string;
+    description: string;
+  }>(
+    `SELECT i.id, i.slug, o.slug AS owner, i.name, i.description
+       FROM invocation i
+       LEFT JOIN source o ON o.id = i.source_id
+      ORDER BY i.name COLLATE NOCASE, o.slug, i.slug`,
+  );
+  const opened = await port.all<{
+    invocation_id: number;
+    key: string;
+    choose: number;
+    every_rest: number;
+  }>(
+    `SELECT l.invocation_id, c.choice_key AS key, c.choose, l.every_rest
+       FROM feature_choice_invocation l
+       JOIN feature_choice c ON c.id = l.choice_id
+      ORDER BY c.choice_key`,
+  );
+  const changeOf = (everyRest: number): PickChange | null => {
+    if (everyRest === 1) return 'short_rest_any';
+    return null;
+  };
+  return rows
+    .map(({ id, slug, owner, name, description }) => ({
+      ref: reference(owner, slug),
+      name,
+      description,
+      opens: opened
+        .filter((choice) => choice.invocation_id === id)
+        .map(({ key, choose, every_rest }) => ({ key, choose, change: changeOf(every_rest) })),
+    }))
+    .filter((invocation) => character.invocations.includes(invocation.ref));
+}
+
+/** The spells an invocation's own picks name. */
+function pickedSpellsOf(
+  character: SheetData['character'],
+  invocations: readonly SheetInvocationContent[],
+  source: Ref,
+): Ref[] {
+  const invocation = invocations.find((entry) => entry.ref === source);
+  if (invocation === undefined) return [];
+  const [taken] = invocationPicks(character.featureChoices, source);
+  const keys = invocation.opens.map((choice) => choice.key);
+  return character.featureChoices.flatMap((pick) => {
+    if (pick.feature !== taken?.feature || !keys.includes(pick.choiceKey)) return [];
+    if (!('spell' in pick.payload)) return [];
+    return [pick.payload.spell];
+  });
+}
+
 /** Every path a character can own an effect through. An unequipped item and an
  *  invocation the character did not pick never reach this list. */
 async function readMetamagics(port: DatabasePort): Promise<SheetMetamagicContent[]> {
@@ -706,6 +772,7 @@ function spellFilterOf(row: {
   spell_class_slug: string | null;
   spell_class_owner: string | null;
   spell_damage_type: string | null;
+  spell_picked: number;
 }): { spell?: PackSpellFilter } {
   const spell: PackSpellFilter = {};
   if (row.spell_cantrip === 1) spell.cantrip = true;
@@ -714,6 +781,7 @@ function spellFilterOf(row: {
     spell.class = reference(row.spell_class_owner, row.spell_class_slug);
   }
   if (row.spell_damage_type !== null) spell.damageType = row.spell_damage_type;
+  if (row.spell_picked === 1) spell.picked = true;
   if (Object.keys(spell).length === 0) return {};
   return { spell };
 }
@@ -737,6 +805,7 @@ async function readSheetEffects(
   ownedFeatures: ReadonlyMap<Ref, number>,
   features: readonly SheetFeatureContent[],
   spells: readonly SheetSpellContent[],
+  invocationContents: readonly SheetInvocationContent[],
 ): Promise<SheetEffect[]> {
   const links: EffectOwnerLink[] = [];
   const featureRows = await port.all<{
@@ -928,6 +997,7 @@ async function readSheetEffects(
     spell_class_slug: string | null;
     spell_class_owner: string | null;
     spell_damage_type: string | null;
+    spell_picked: number;
   }>(
     `SELECT m.id AS modifier_id, m.effect_id, s.code AS scope, a.code AS ability,
             m.kind, m.amount, m.dice, dt.slug AS damage_type, m.trigger_text,
@@ -935,7 +1005,8 @@ async function readSheetEffects(
             wa.code AS when_ability, m.when_min, m.limit_kind, m.weapon_range,
             m.spell_cantrip, m.spell_school, sc.slug AS spell_class_slug,
             sco.slug AS spell_class_owner, sdt.slug AS spell_damage_type,
-            sk.slug AS skill_slug, sko.slug AS skill_owner, m.min_amount
+            sk.slug AS skill_slug, sko.slug AS skill_owner, m.min_amount,
+            m.spell_picked
        FROM effect_roll_modifier m
        JOIN roll_scope s ON s.id = m.scope_id
        LEFT JOIN ability a ON a.id = m.ability_id
@@ -1053,8 +1124,11 @@ async function readSheetEffects(
     owner_level: number;
     min_range: number;
     bonus_range: number;
+    per_level: number;
+    spell_picked: number;
   }>(
-    `SELECT r.effect_id, c.slug, o.slug AS owner, r.owner_level, r.min_range, r.bonus_range
+    `SELECT r.effect_id, c.slug, o.slug AS owner, r.owner_level, r.min_range, r.bonus_range,
+            r.per_level, r.spell_picked
        FROM effect_cantrip_range r
        JOIN class c ON c.id = r.class_id
        LEFT JOIN source o ON o.id = c.source_id`,
@@ -1082,6 +1156,12 @@ async function readSheetEffects(
     }
     return characterLevel;
   };
+  /** How often a longer range is added: once, or once a level of its class. */
+  const rangeSteps = (row: { slug: string; owner: string | null; per_level: number }): number => {
+    if (row.per_level === 0) return 1;
+    const ref = reference(row.owner, row.slug);
+    return character.classes.find((entry) => entry.class === ref)?.level ?? 0;
+  };
   for (const row of rows) {
     const source = chosen.get(row.id);
     if (source === undefined) continue;
@@ -1093,6 +1173,7 @@ async function readSheetEffects(
     const crit = crits.find((entry) => entry.effect_id === row.id);
     const recharge = recharges.find((entry) => entry.effect_id === row.id);
     const armourClass = armourClasses.find((entry) => entry.effect_id === row.id);
+    const picked = pickedSpellsOf(character, invocationContents, source);
     const cantripRange = cantripRanges.find(
       (entry) => entry.effect_id === row.id && entry.owner_level <= ownerLevel,
     );
@@ -1198,9 +1279,11 @@ async function readSheetEffects(
             cantripRange: {
               class: reference(cantripRange.owner, cantripRange.slug),
               minRange: cantripRange.min_range,
-              bonusRange: cantripRange.bonus_range,
+              bonusRange: cantripRange.bonus_range * rangeSteps(cantripRange),
+              ...(cantripRange.spell_picked === 1 ? { picked: true } : {}),
             },
           }),
+      ...(picked.length === 0 ? {} : { pickedSpells: picked }),
       recharge:
         recharge === undefined
           ? null

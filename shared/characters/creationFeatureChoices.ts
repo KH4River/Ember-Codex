@@ -13,9 +13,11 @@ import {
   type InvocationChoice,
   type SpellChoice,
 } from '../models/Character';
-import type { AbilityCode } from '../models/ContentPack';
+import type { AbilityCode, CantripNeed } from '../models/ContentPack';
+import { reaches } from './cantripRange';
 import type { Translate } from './creationSources';
 import { expectedCount, payloadKind } from './featureChoices';
+import { invocationPicks, picksOfCopy, withoutInvocation } from './invocationChoices';
 
 export interface ChoiceInputs {
   features: readonly FeatureDetail[];
@@ -46,6 +48,12 @@ export interface ChoiceInputs {
   /** Every feat the character has, for a choice that asks for another one. */
   heldFeats: readonly string[];
   invocations: readonly InvocationChoice[];
+  /** The choices those invocations open, as one copy opens them. */
+  invocationChoices: readonly FeatureChoiceDetail[];
+  /** The cantrips the character has as this class's. */
+  knownCantrips: readonly SpellChoice[];
+  /** Every spell the character already has prepared, cantrips included. */
+  preparedSpells: readonly string[];
   /** Picks already made that cannot be taken back here. */
   locked?: readonly CharacterFeatureChoice[];
 }
@@ -63,6 +71,8 @@ export interface OptionRow {
 }
 
 export interface ChoiceRow extends OptionRow {
+  /** Which pick the row shows, for an option that can be taken again. */
+  pickNo?: number;
   checked: boolean;
   disabled: boolean;
 }
@@ -90,6 +100,7 @@ const CHOICE_TITLES: Record<string, MessageKey> = {
   feature_option: 'choice.featureOption',
   fighting_style: 'choice.fightingStyle',
   skill_or_tool: 'choice.skillOrTool',
+  known_cantrip: 'choice.cantrip',
 };
 
 /** Kinds whose open pool is answered from installed content. An empty pool is
@@ -137,7 +148,7 @@ export function optionRows(
   if (choice.options.length > 0) rows = choice.options.map((option) => namedRow(choice, option, t));
   else rows = poolRows(inputs, choice, t);
   if (choice.kind === 'invocation') {
-    return rows.map((row) => ({ ...row, note: invocationNeed(inputs, row.ref, t) ?? row.note }));
+    return rows.map((row) => ({ ...row, ...invocationText(inputs, row.ref, t) }));
   }
   if (choice.kind !== 'origin_feat') return rows;
   return rows.map((row) => {
@@ -166,19 +177,25 @@ export function toggleFeatureChoice(
   key: string,
   kind: string,
   ref: string,
-  checked: boolean
+  checked: boolean,
+  pickNo?: number
 ): CharacterFeatureChoice[] | null {
   const choice = inputs.features
     .find((entry) => entry.ref === feature)
     ?.choices?.find((entry) => entry.key === key);
   if (choice === undefined) return null;
-  const held = picksFor(inputs, feature, key).find((pick) => matches(pick, kind, ref));
+  const held = picksFor(inputs, feature, key).find(
+    (pick) => matches(pick, kind, ref) && (pickNo === undefined || pick.pickNo === pickNo)
+  );
   if (!checked) {
     if (held === undefined || isHeldFast(inputs, held)) return null;
+    if (isInvocation(held)) {
+      return withoutInvocation(inputs.choices, held, inputs.invocationChoices);
+    }
     return inputs.choices.filter((pick) => pick !== held);
   }
   if (kind === 'origin_feat' && inputs.excludedFeats.includes(ref)) return null;
-  if (heldRefs(inputs, choice.kind).has(ref)) return null;
+  if (heldFor(inputs, choice).has(ref)) return null;
   if (kind === 'invocation' && !invocationNeedsMet(inputs, ref)) return null;
   const current = picksFor(inputs, feature, key);
   if (current.length >= expectedFor(inputs, choice)) return null;
@@ -206,24 +223,78 @@ function choiceGroup(
   const picks = picksFor(inputs, feature, choice.key);
   const expected = expectedFor(inputs, choice);
   const options = optionRows(inputs, choice, t);
-  const held = heldRefs(inputs, choice.kind);
+  const held = heldFor(inputs, choice);
+  const rows = options.flatMap((row): ChoiceRow[] | ChoiceRow => {
+    if (choice.kind === 'invocation') return invocationRows(inputs, feature, row, picks, expected, t);
+    const pick = picks.find((entry) => matches(entry, row.kind, row.ref));
+    if (pick !== undefined) return { ...row, checked: true, disabled: isHeldFast(inputs, pick) };
+    // Unticking a pick takes what it gave, so what is held is not offered.
+    if (held.has(row.ref)) return { ...row, checked: true, disabled: true };
+    const excluded = choice.kind === 'origin_feat' && inputs.excludedFeats.includes(row.ref);
+    const disabled = excluded || picks.length >= expected;
+    return { ...row, checked: false, disabled };
+  });
   return {
     key: choice.key,
-    title: choiceTitle(choice, t),
+    title: groupTitle(inputs, choice, t),
     expected,
-    picked: picks.map((pick) => ({ pickNo: pick.pickNo, name: pickName(options, pick) })),
-    rows: options.map((row) => {
-      const pick = picks.find((entry) => matches(entry, row.kind, row.ref));
-      if (pick !== undefined) return { ...row, checked: true, disabled: isHeldFast(inputs, pick) };
-      // Unticking a pick takes what it gave, so what is held is not offered.
-      if (held.has(row.ref)) return { ...row, checked: true, disabled: true };
-      const excluded = choice.kind === 'origin_feat' && inputs.excludedFeats.includes(row.ref);
-      const unqualified = choice.kind === 'invocation' && !invocationNeedsMet(inputs, row.ref);
-      const disabled = excluded || unqualified || picks.length >= expected;
-      return { ...row, checked: false, disabled };
-    }),
+    picked: picks.map((pick) => ({
+      pickNo: pick.pickNo,
+      name: rows.find((row) => row.pickNo === pick.pickNo)?.name ?? pickName(options, pick),
+    })),
+    rows,
     emptyMessage: emptyMessage(options, choice, t),
   };
+}
+
+/** A row for each time the invocation was taken, and one to take it when it is
+ *  not or can be again. */
+function invocationRows(
+  inputs: ChoiceInputs,
+  feature: string,
+  row: OptionRow,
+  picks: readonly CharacterFeatureChoice[],
+  expected: number,
+  t: Translate
+): ChoiceRow[] {
+  const taken = invocationPicks(picks, row.ref).map((pick, at) => ({
+    ...row,
+    name: invocationName(inputs, feature, row, at + 1, t),
+    target: `${row.target}:${pick.pickNo}`,
+    pickNo: pick.pickNo,
+    checked: true,
+    disabled: isHeldFast(inputs, pick),
+  }));
+  const isFull = picks.length >= expected;
+  const open = !isFull && invocationNeedsMet(inputs, row.ref);
+  if (taken.length > 0 && (!open || !isRepeatable(inputs, row.ref))) return taken;
+  return [...taken, { ...row, checked: false, disabled: !open }];
+}
+
+/** "Agonizing Blast (Eldritch Blast)": what tells one copy from the next. */
+function invocationName(
+  inputs: ChoiceInputs,
+  feature: string,
+  row: OptionRow,
+  copy: number,
+  t: Translate
+): string {
+  if (!isRepeatable(inputs, row.ref)) return row.name;
+  const names = openedBy(inputs, row.ref).flatMap((choice) => {
+    const options = optionRows(inputs, choice, t);
+    return picksOfCopy(inputs.choices, feature, choice, copy).map((pick) => pickName(options, pick));
+  });
+  if (names.length === 0) return row.name;
+  return `${row.name} (${names.join(', ')})`;
+}
+
+function isRepeatable(inputs: ChoiceInputs, ref: string): boolean {
+  return inputs.invocations.some((entry) => entry.ref === ref && entry.repeatable);
+}
+
+/** The choices one copy of the invocation opens. */
+function openedBy(inputs: ChoiceInputs, ref: string): FeatureChoiceDetail[] {
+  return inputs.invocationChoices.filter((choice) => choice.invocation === ref);
 }
 
 function picksFor(inputs: ChoiceInputs, feature: string, key: string): CharacterFeatureChoice[] {
@@ -280,8 +351,37 @@ function invocationNeedsMet(inputs: ChoiceInputs, ref: string): boolean {
   const chosen = chosenInvocations(inputs);
   return (
     invocation.minLevel <= inputs.level &&
-    invocation.invocationPrereqs.every((prereq) => chosen.has(prereq.ref))
+    invocation.invocationPrereqs.every((prereq) => chosen.has(prereq.ref)) &&
+    hasPickLeft(inputs, ref)
   );
+}
+
+/** Each copy of an invocation names something different, so one more needs
+ *  something no other copy named. */
+function hasPickLeft(inputs: ChoiceInputs, ref: string): boolean {
+  const copies = invocationPicks(inputs.choices, ref).length;
+  return openedBy(inputs, ref).every((choice) => {
+    if (choice.kind === 'known_cantrip') return eligibleCantrips(inputs, choice).length > copies;
+    if (choice.kind !== 'origin_feat') return true;
+    const free = inputs.originFeats.filter((feat) => !inputs.excludedFeats.includes(feat.ref));
+    return free.length > copies;
+  });
+}
+
+function isInvocation(
+  pick: CharacterFeatureChoice
+): pick is CharacterFeatureChoice & { payload: { invocation: string } } {
+  return 'invocation' in pick.payload;
+}
+
+/** What an invocation says and what it asks for. */
+function invocationText(
+  inputs: ChoiceInputs,
+  ref: string,
+  t: Translate
+): Pick<OptionRow, 'note' | 'text'> {
+  const text = inputs.invocations.find((entry) => entry.ref === ref)?.description ?? null;
+  return { note: invocationNeed(inputs, ref, t), text };
 }
 
 function invocationNeed(inputs: ChoiceInputs, ref: string, t: Translate): string | null {
@@ -291,8 +391,23 @@ function invocationNeed(inputs: ChoiceInputs, ref: string, t: Translate): string
   if (invocation.minLevel > 1) {
     needs.unshift(t({ key: 'creation.featureChoices.level', values: { level: invocation.minLevel } }));
   }
+  for (const { cantripNeeds } of openedBy(inputs, ref)) {
+    if (cantripNeeds !== undefined) needs.push(t({ key: CANTRIP_NEEDS[cantripNeeds] }));
+  }
   if (needs.length === 0) return null;
   return t({ key: 'creation.featureChoices.needs', values: { needs: needs.join(', ') } });
+}
+
+const CANTRIP_NEEDS: Record<CantripNeed, MessageKey> = {
+  damage: 'creation.featureChoices.damageCantrip',
+  ranged_damage: 'creation.featureChoices.rangedCantrip',
+  attack_damage: 'creation.featureChoices.attackCantrip',
+};
+
+/** The options of a choice the character already has. */
+function heldFor(inputs: ChoiceInputs, choice: FeatureChoiceDetail): Set<string> {
+  if (choice.unpreparedOnly === true) return new Set(inputs.preparedSpells);
+  return heldRefs(inputs, choice.kind);
 }
 
 /** What a pick of this kind would give that the character already has. A skill
@@ -353,6 +468,9 @@ function emptyMessage(
   t: Translate
 ): string | null {
   if (options.length > 0) return null;
+  if (choice.kind === 'known_cantrip') {
+    return t({ key: 'creation.featureChoices.noCantrips' });
+  }
   if (choice.kind === 'spell' || choice.kind === 'spellbook') {
     return t({ key: 'creation.featureChoices.noSpells' });
   }
@@ -360,13 +478,44 @@ function emptyMessage(
   return t({ key: 'creation.featureChoices.openPool' });
 }
 
-export function choiceTitle(choice: FeatureChoiceDetail, t: Translate): string {
+function choiceTitle(choice: FeatureChoiceDetail, t: Translate): string {
   const key = CHOICE_TITLES[choice.kind];
   if (key !== undefined) return t({ key });
   return choice.kind
     .split('_')
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ');
+}
+
+/** The invocation that opens the choice names it: a book opens two. */
+export function groupTitle(inputs: ChoiceInputs, choice: FeatureChoiceDetail, t: Translate): string {
+  const opener = inputs.invocations.find((entry) => entry.ref === choice.invocation);
+  if (opener === undefined) return choiceTitle(choice, t);
+  let kind = choiceTitle(choice, t);
+  if (choice.kind === 'spell' && choice.maxSpellLevel === 0) kind = t({ key: 'choice.cantrip' });
+  if (choice.ritualOnly === true) kind = t({ key: 'choice.ritual' });
+  return `${opener.name} · ${kind}`;
+}
+
+function eligibleCantrips(inputs: ChoiceInputs, choice: FeatureChoiceDetail): SpellChoice[] {
+  return inputs.knownCantrips.filter((spell) => {
+    if (!spell.dealsDamage) return false;
+    if (choice.cantripNeeds === 'ranged_damage') return reaches(spell.range, 10);
+    return choice.cantripNeeds !== 'attack_damage' || spell.attackRoll;
+  });
+}
+
+/** A cantrip picked before and given up since stays on the list, so the pick
+ *  has its name and can be taken back. */
+function cantripPool(inputs: ChoiceInputs, choice: FeatureChoiceDetail): SpellChoice[] {
+  const eligible = eligibleCantrips(inputs, choice);
+  const picked = inputs.choices
+    .filter((pick) => pick.choiceKey === choice.key)
+    .flatMap((pick) => Object.values(pick.payload));
+  const lost = inputs.allSpells.filter(
+    (spell) => picked.includes(spell.ref) && !eligible.some((entry) => entry.ref === spell.ref)
+  );
+  return [...eligible, ...lost];
 }
 
 /** A book holds leveled spells only; a plain `spell` choice may take a cantrip
@@ -388,6 +537,7 @@ function spellPool(inputs: ChoiceInputs, choice: FeatureChoiceDetail): SpellChoi
     pool = pool.filter((spell) => inputs.bookSpells.includes(spell.ref));
   }
   if (choice.kind === 'spellbook') pool = pool.filter((spell) => spell.level > 0);
+  if (choice.ritualOnly === true) pool = pool.filter((spell) => spell.ritual);
   const min = choice.minSpellLevel ?? 0;
   const max = choice.maxSpellLevel ?? inputs.maxSpellLevel;
   return pool.filter((spell) => spell.level >= min && spell.level <= max);
@@ -398,6 +548,7 @@ function poolRows(inputs: ChoiceInputs, choice: FeatureChoiceDetail, t: Translat
     return ABILITY_CODES.map((ability) => poolRow('ability', ability, ability));
   }
   if (choice.kind === 'skill_expertise') return expertiseRows(inputs, t);
+  if (choice.kind === 'known_cantrip') return cantripPool(inputs, choice).map(knownCantripRow);
   if (choice.kind === 'spell' || choice.kind === 'spellbook') {
     return spellPool(inputs, choice).map((spell) => ({
       target: spell.ref,
@@ -420,6 +571,10 @@ function poolRows(inputs: ChoiceInputs, choice: FeatureChoiceDetail, t: Translat
   if (choice.kind === 'origin_feat') return namedRows('origin_feat', inputs.originFeats);
   if (choice.kind === 'invocation') return namedRows('invocation', inputs.invocations);
   return [];
+}
+
+function knownCantripRow(spell: SpellChoice): OptionRow {
+  return { ...poolRow('known_cantrip', spell.ref, spell.name), text: spell.description };
 }
 
 function skillRows(inputs: ChoiceInputs, t: Translate): OptionRow[] {

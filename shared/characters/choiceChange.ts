@@ -1,5 +1,5 @@
 import type { MessageKey } from '../i18n/en';
-import type { ChoiceChange } from '../models/ContentPack';
+import type { PickChange } from '../models/Character';
 import type { SheetData } from '../models/Sheet';
 
 /** When a pick already made may be replaced. The content names a rule for each
@@ -8,15 +8,16 @@ import type { SheetData } from '../models/Sheet';
 export type ChangeMoment = 'level_up' | 'short_rest' | 'long_rest';
 export type ChangeCount = 'none' | 'one' | 'any';
 
-const RULES: Record<ChoiceChange, { moments: readonly ChangeMoment[]; count: ChangeCount }> = {
+const RULES: Record<PickChange, { moments: readonly ChangeMoment[]; count: ChangeCount }> = {
   level_up: { moments: ['level_up'], count: 'one' },
   long_rest_one: { moments: ['long_rest'], count: 'one' },
   long_rest_any: { moments: ['long_rest'], count: 'any' },
   short_rest_one: { moments: ['short_rest', 'long_rest'], count: 'one' },
+  short_rest_any: { moments: ['short_rest', 'long_rest'], count: 'any' },
 };
 
 export function changesAt(
-  change: ChoiceChange | null | undefined,
+  change: PickChange | null | undefined,
   moment: ChangeMoment,
 ): ChangeCount {
   if (change === null || change === undefined) return 'none';
@@ -42,13 +43,14 @@ export function restMomentOf(rest: string | undefined): RestMoment {
 
 /** The rests after which the sheet has something to change. */
 export function restChangeMoments(sheet: SheetData): RestMoment[] {
-  const rules: (ChoiceChange | null | undefined)[] = [
+  const rules: (PickChange | null | undefined)[] = [
     ...sheet.classes.flatMap((entry) => [
       entry.preparedChange,
       entry.cantripChange,
       ...(entry.grantChanges ?? []),
     ]),
     ...sheet.features.flatMap((feature) => feature.changes ?? []),
+    ...(sheet.invocations ?? []).flatMap((entry) => entry.opens.map((choice) => choice.change)),
   ];
   return REST_MOMENTS.filter((moment) => rules.some((rule) => changesAt(rule, moment) !== 'none'));
 }

@@ -33,6 +33,7 @@ import type {
   CharacterRollLogEntry,
   CharacterSpellSlotSpend,
   ContentChoice,
+  PickChange,
 } from './Character';
 
 export type ResourceTermKind =
@@ -612,8 +613,10 @@ export interface SheetEffect {
   /** What this effect adds to the hit point maximum at the owner's level now. */
   hpMaxBonus: number;
   weaponStyle?: PackWeaponStyle;
-  /** Present once the owner's level opens it. */
-  cantripRange?: Pick<PackCantripRange, 'class' | 'minRange' | 'bonusRange'>;
+  /** Present once the owner's level opens it, with the feet it adds there. */
+  cantripRange?: Pick<PackCantripRange, 'class' | 'minRange' | 'bonusRange' | 'picked'>;
+  /** The spells picked for the invocation that carries the effect. */
+  pickedSpells?: Ref[];
   recharge: SheetEffectRecharge | null;
 }
 
@@ -649,6 +652,7 @@ export interface SheetData {
   spells: SheetSpellContent[];
   features: SheetFeatureContent[];
   metamagics?: SheetMetamagicContent[];
+  invocations?: SheetInvocationContent[];
   spellFreeCasts?: SheetSpellFreeCast[];
   effects: SheetEffect[];
   training: SheetTraining;
@@ -789,6 +793,14 @@ export interface SheetFeatureContent {
   expands?: { ref: Ref; name: string };
   /** When something the feature gave may be replaced. Absent means never. */
   changes?: ChoiceChange[];
+}
+
+/** An invocation the character has, and the picks one copy of it opens. */
+export interface SheetInvocationContent {
+  ref: Ref;
+  name: string;
+  description: string;
+  opens: { key: string; choose: number; change: PickChange | null }[];
 }
 
 /** A Metamagic option the character can apply to a spell. `resource` is the

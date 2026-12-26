@@ -37,6 +37,7 @@ import type {
   AbilityCode,
   ArmourType,
   CastingProgression,
+  CantripNeed,
   ChoiceChange,
   PreparedChange,
   FeatCategory,
@@ -928,6 +929,42 @@ async function readChoiceSpellClasses(
   return lists;
 }
 
+type InvocationOpener = Pick<
+  FeatureChoiceDetail,
+  'invocation' | 'cantripNeeds' | 'unpreparedOnly' | 'change'
+>;
+
+/** What an invocation adds to the choice it opens. A feat's choice has none. */
+async function readInvocationOpeners(
+  port: DatabasePort,
+  tables: ChoiceReadTables,
+): Promise<Map<number, InvocationOpener>> {
+  const openers = new Map<number, InvocationOpener>();
+  if (tables !== FEATURE_CHOICE_TABLES) return openers;
+  const rows = await port.all<{
+    choice_id: number;
+    slug: string;
+    owner: string | null;
+    cantrip_needs: CantripNeed | null;
+    unprepared_only: number;
+    every_rest: number;
+  }>(
+    `SELECT l.choice_id, i.slug, o.slug AS owner, l.cantrip_needs, l.unprepared_only,
+            l.every_rest
+       FROM feature_choice_invocation l
+       JOIN invocation i ON i.id = l.invocation_id
+       LEFT JOIN source o ON o.id = i.source_id`,
+  );
+  for (const row of rows) {
+    const opener: InvocationOpener = { invocation: reference(row.owner, row.slug) };
+    if (row.cantrip_needs !== null) opener.cantripNeeds = row.cantrip_needs;
+    if (row.unprepared_only === 1) opener.unpreparedOnly = true;
+    if (row.every_rest === 1) opener.change = 'short_rest_any';
+    openers.set(row.choice_id, opener);
+  }
+  return openers;
+}
+
 function spellFilterOf(
   school: SpellSchool | null,
   lists: Ref[] | undefined,
@@ -990,6 +1027,7 @@ async function readChoices(
   );
   const options = await readChoiceOptions(port, tables);
   const spellClasses = await readChoiceSpellClasses(port, tables);
+  const openers = await readInvocationOpeners(port, tables);
 
   const byOwner = new Map<number, FeatureChoiceDetail[]>();
   for (const choice of choices) {
@@ -1011,6 +1049,7 @@ async function readChoices(
       countBasis: choice.count_basis,
       ritualOnly: choice.ritual_only === 1,
       change: choice.change_rule,
+      ...openers.get(choice.id),
     });
   }
   return byOwner;
@@ -1045,6 +1084,7 @@ async function readChoiceOptions(
     invocation_slug: string | null;
     invocation_name: string | null;
     invocation_owner: string | null;
+    invocation_repeatable: number | null;
     metamagic_slug: string | null;
     metamagic_name: string | null;
     metamagic_owner: string | null;
@@ -1062,6 +1102,7 @@ async function readChoiceOptions(
             of.slug AS option_feature_slug, of.name AS option_feature_name,
             ofo.slug AS option_feature_owner, of.description AS option_feature_description,
             inv.slug AS invocation_slug, inv.name AS invocation_name,
+            inv.repeatable AS invocation_repeatable,
             invo.slug AS invocation_owner,
             mm.slug AS metamagic_slug, mm.name AS metamagic_name,
             mmo.slug AS metamagic_owner, mm.description AS metamagic_description,
@@ -1118,6 +1159,7 @@ function choiceOption(row: {
   invocation_slug: string | null;
   invocation_name: string | null;
   invocation_owner: string | null;
+  invocation_repeatable: number | null;
   metamagic_slug: string | null;
   metamagic_name: string | null;
   metamagic_owner: string | null;
@@ -1195,6 +1237,7 @@ function choiceOption(row: {
       name: row.invocation_name,
       description: null,
       text: null,
+      repeatable: row.invocation_repeatable === 1,
     };
   }
   if (row.metamagic_slug !== null && row.metamagic_name !== null) {
@@ -1776,6 +1819,8 @@ interface SpellRow extends OwnedRow {
   somatic: number;
   material: number;
   description: string | null;
+  dealsDamage: number;
+  attackRoll: number;
 }
 
 function spellChoice(row: SpellRow): SpellChoice {
@@ -1791,6 +1836,8 @@ function spellChoice(row: SpellRow): SpellChoice {
     duration: row.duration,
     components: componentText(row),
     description: row.description,
+    dealsDamage: row.dealsDamage === 1,
+    attackRoll: row.attackRoll === 1,
   };
 }
 
@@ -1807,7 +1854,9 @@ async function readClassSpells(port: DatabasePort, classId: number): Promise<Spe
     `SELECT s.slug, s.name, s.spell_level AS level, s.school, s.ritual,
             s.concentration, s.casting_time AS castingTime,
             s.spell_range AS range, s.duration, s.verbal, s.somatic,
-            s.material, s.description, o.slug AS owner
+            s.material, s.description, o.slug AS owner,
+            EXISTS (SELECT 1 FROM spell_damage d WHERE d.spell_id = s.id) AS dealsDamage,
+            EXISTS (SELECT 1 FROM spell_attack a WHERE a.spell_id = s.id) AS attackRoll
        FROM class_spell cs
        JOIN spell s ON s.id = cs.spell_id
        LEFT JOIN source o ON o.id = s.source_id

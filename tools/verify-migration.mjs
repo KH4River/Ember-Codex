@@ -2237,6 +2237,26 @@ expectFail('a coin count cannot be negative', () =>
 accepts('all five coins are stored', () =>
   ins(`UPDATE player_character SET coin_pp = 1, coin_gp = 2, coin_ep = 3, coin_sp = 4, coin_cp = 5`));
 
+// 082 lets an invocation open picks of its own.
+const openingInvocation = ins(
+  `INSERT INTO invocation (source_id, slug, name, description) VALUES (?, 'opens-picks', 'Opens Picks', 'Test.')`,
+  src,
+).lastInsertRowid;
+const openedChoice = ins(
+  `INSERT INTO feature_choice (feature_id, choice_key, kind, choose) VALUES (?, 'opened', 'known_cantrip', 1)`,
+  changingFeature,
+).lastInsertRowid;
+const openPick = `INSERT INTO feature_choice_invocation (choice_id, invocation_id, cantrip_needs)
+                  VALUES (?, ?, ?)`;
+expectFail('an unknown cantrip need is refused', () =>
+  ins(openPick, openedChoice, openingInvocation, 'healing'));
+accepts('an invocation opens a choice of a known cantrip', () =>
+  ins(openPick, openedChoice, openingInvocation, 'ranged_damage'));
+expectFail('one invocation opens a choice', () =>
+  ins(openPick, openedChoice, openingInvocation, null));
+ins(`DELETE FROM invocation WHERE id = ?`, openingInvocation);
+expect('the link goes with the invocation', count('feature_choice_invocation'), 0);
+
 ins(`DELETE FROM player_character WHERE id = ?`, pc);
 expect('deleting a character cascades to its rows (no orphans)',
   count('character_grant_pick'), 0);

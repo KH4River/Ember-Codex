@@ -37,6 +37,9 @@ function inputsFor(detail: FeatureChoiceDetail, patch: Partial<ChoiceInputs> = {
     excludedFeats: [],
     heldFeats: [],
     invocations: [],
+    invocationChoices: [],
+    knownCantrips: [],
+    preparedSpells: [],
     ...patch,
   };
 }

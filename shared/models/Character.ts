@@ -15,6 +15,7 @@ import type {
   AbilityCode,
   ArmourType,
   CastingProgression,
+  CantripNeed,
   ChoiceChange,
   PreparedChange,
   DamageRelation,
@@ -468,6 +469,10 @@ export interface SpellChoice extends ContentChoice {
   /** "V, S, M" in that order; empty when the spell needs no component. */
   components: string;
   description: string | null;
+  /** The spell rolls damage of its own. */
+  dealsDamage: boolean;
+  /** The spell asks for an attack roll. */
+  attackRoll: boolean;
 }
 
 export interface WeaponChoice extends ContentChoice {
@@ -571,6 +576,8 @@ export interface FeatureChoiceOption {
   text: string | null;
   /** A metamagic option's point cost; null for every other kind. */
   cost?: number | null;
+  /** An invocation that can be taken more than once. */
+  repeatable?: boolean;
 }
 
 export interface FeatureChoiceDetail {
@@ -595,8 +602,17 @@ export interface FeatureChoiceDetail {
   /** A spell choice that offers rituals only. */
   ritualOnly?: boolean;
   /** When a pick may be replaced; null or absent means never. */
-  change?: ChoiceChange | null;
+  change?: PickChange | null;
+  /** The invocation that opens the choice, once for each time it is taken. */
+  invocation?: Ref;
+  /** What a known cantrip must do to be picked. */
+  cantripNeeds?: CantripNeed;
+  /** Only spells the character does not have prepared already. */
+  unpreparedOnly?: boolean;
 }
+
+/** `short_rest_any` is every pick, after a short or a long rest. */
+export type PickChange = ChoiceChange | 'short_rest_any';
 
 /** A creation step's choice. Refs are resolved by the repository. */
 export interface SubclassChoice {

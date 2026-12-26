@@ -104,8 +104,11 @@ function choiceWarnings(
     );
   }
 
-  const unique = new Set(picks.map((pick) => payloadKey(pick.payload)));
-  if (unique.size !== picks.length) {
+  const repeatable = new Set(
+    choice.options.filter((option) => option.repeatable === true).map((option) => optionKey(option)),
+  );
+  const once = picks.map((pick) => payloadKey(pick.payload)).filter((key) => !repeatable.has(key));
+  if (new Set(once).size !== once.length) {
     warnings.push(t({ key: 'problem.choice.repeats', values: { label } }));
   }
 
@@ -200,10 +203,11 @@ function optionKey(option: FeatureChoiceDetail['options'][number]): string {
   return `${payloadKind(option.kind)}:${option.ref}`;
 }
 
-/** The payload field a kind writes. A book pick is stored as a spell, and the
- *  Expertise choice as a skill, so the pool and the pick agree. */
+/** The payload field a kind writes. A book pick and a known cantrip are stored
+ *  as spells, and the Expertise choice as a skill, so the pool and the pick
+ *  agree. */
 export function payloadKind(kind: string): string {
-  if (kind === 'spellbook') return 'spell';
+  if (kind === 'spellbook' || kind === 'known_cantrip') return 'spell';
   if (kind === 'skill_expertise') return 'skill';
   if (kind === 'fighting_style') return 'origin_feat';
   return kind;

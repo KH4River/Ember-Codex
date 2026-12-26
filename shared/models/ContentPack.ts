@@ -49,6 +49,7 @@ export const FEATURE_CHOICE_KINDS = [
   'metamagic',
   'fighting_style',
   'skill_or_tool',
+  'known_cantrip',
 ] as const;
 
 export type FeatureChoiceKind = (typeof FEATURE_CHOICE_KINDS)[number];
@@ -504,6 +505,22 @@ export interface PackFeatureChoice {
   ritualOnly?: boolean;
   /** When a pick may be replaced. Omitted means never. */
   change?: ChoiceChange;
+  /** The invocation that opens the choice. Omitted means the feature does. */
+  invocation?: PackInvocationChoice;
+}
+
+/** What a `known_cantrip` pick must do; `ranged_damage` is a range of 10 feet
+ *  or more. */
+export type CantripNeed = 'damage' | 'ranged_damage' | 'attack_damage';
+
+/** A choice opened by an invocation, once for each time it is taken. */
+export interface PackInvocationChoice {
+  ref: Ref;
+  cantripNeeds?: CantripNeed;
+  /** Only spells the character does not have prepared already. */
+  unpreparedOnly?: boolean;
+  /** Every pick may be made again after a short or a long rest. */
+  everyRest?: boolean;
 }
 
 export type PackFeatureChoiceOption =
@@ -647,6 +664,10 @@ export interface PackCantripRange {
   ownerLevel?: number;
   minRange: number;
   bonusRange: number;
+  /** `bonusRange` is multiplied by the level in the class. */
+  perLevel?: boolean;
+  /** Only the cantrips picked for the invocation that carries the effect. */
+  picked?: boolean;
 }
 
 /** A standard action whose activation the effect changes. */
@@ -758,6 +779,8 @@ export interface PackSpellFilter {
   school?: SpellSchool;
   /** A spell that deals this damage. */
   damageType?: Ref;
+  /** A cantrip picked for the invocation that carries the effect. */
+  picked?: boolean;
 }
 
 export interface PackRecharge {

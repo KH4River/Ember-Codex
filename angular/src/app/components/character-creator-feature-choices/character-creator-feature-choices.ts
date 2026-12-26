@@ -4,6 +4,7 @@ import {
   featureChoiceGroups,
   toggleFeatureChoice,
   type ChoiceInputs,
+  type ChoiceRow,
 } from '@/characters/creationFeatureChoices';
 import type { MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
@@ -40,11 +41,18 @@ export class CharacterCreatorFeatureChoices {
   toggle(
     feature: FeatureDetail,
     key: string,
-    kind: string,
-    ref: string,
+    row: Pick<ChoiceRow, 'kind' | 'ref' | 'pickNo'>,
     checked: boolean,
   ): void {
-    const next = toggleFeatureChoice(this.inputs(), feature.ref, key, kind, ref, checked);
+    const next = toggleFeatureChoice(
+      this.inputs(),
+      feature.ref,
+      key,
+      row.kind,
+      row.ref,
+      checked,
+      row.pickNo,
+    );
     if (next !== null) this.choicesChanged.emit(next);
   }
 

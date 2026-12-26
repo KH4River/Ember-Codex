@@ -125,6 +125,8 @@ function spellChoice(ref: string, level: number): SpellChoice {
     duration: 'Instantaneous',
     components: 'V, S',
     description: null,
+    dealsDamage: false,
+    attackRoll: false,
   };
 }
 

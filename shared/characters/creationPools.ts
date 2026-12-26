@@ -13,6 +13,7 @@ import { ATTUNEMENT_CAP } from './creationEquipment';
 import {
   backgroundDetail,
   classChoiceFor,
+  classTextFor,
   featFeatures,
   featureScopes,
   featuresForClass,
@@ -190,16 +191,60 @@ export function classFeatureChoices(
   character: Character,
   entry: CharacterClass
 ): ChoiceInputs {
+  const features = featuresForClass(sources, character, entry);
+  const allSpells = allClassSpells(sources);
+  const known = character.cantrips.filter((row) => row.class === entry.class);
   return {
     ...openChoices(sources, character),
-    features: featuresForClass(sources, character, entry),
+    features,
     level: entry.level,
     spells: featureSpellOptions(sources, character, entry),
     bookSpells: bookSpellsFor(sources, character, entry),
-    allSpells: allClassSpells(sources),
+    allSpells,
     maxSpellLevel: maxSpellLevelFor(sources, entry),
+    excludedFeats: featsHeldOutside(sources, character, features),
     invocations: sources.classOptions[entry.class]?.invocations ?? [],
+    invocationChoices: classTextFor(sources, entry)
+      .flatMap((feature) => feature.choices ?? [])
+      .filter((choice) => choice.invocation !== undefined),
+    knownCantrips: allSpells.filter((spell) => known.some((row) => row.spell === spell.ref)),
+    preparedSpells: preparedSpellRefs(sources, character),
   };
+}
+
+/** The feats that cannot be taken a second time and that something other than
+ *  these features gave. */
+function featsHeldOutside(
+  sources: CreationSources,
+  character: Character,
+  features: readonly FeatureDetail[]
+): string[] {
+  const own = new Set(features.map((feature) => feature.ref));
+  const picks = character.featureChoices.filter((pick) => own.has(pick.feature));
+  const given = new Set(picks.flatMap((pick) => ('feat' in pick.payload ? [pick.payload.feat] : [])));
+  const repeatable = repeatableFeatRefs(sources.content.feats ?? []);
+  return [...ownedFeatRefs(character)].filter((ref) => !given.has(ref) && !repeatable.has(ref));
+}
+
+/** Every spell the character has prepared, wherever it comes from. */
+function preparedSpellRefs(sources: CreationSources, character: Character): string[] {
+  const granted = featureScopes(sources, character).flatMap(({ feature, level }) =>
+    feature.grantedSpells
+      .filter((grant) => grant.grantLevel === null || grant.grantLevel <= level)
+      .map((grant) => grant.spell)
+  );
+  const feats = new Set(featFeatures(sources, character).map((feat) => feat.ref));
+  const fromFeats = character.featureChoices.flatMap((pick) => {
+    if (!feats.has(pick.feature) || !('spell' in pick.payload)) return [];
+    return [pick.payload.spell];
+  });
+  return [
+    ...character.cantrips.map((row) => row.spell),
+    ...character.spells.filter((row) => row.prepared).map((row) => row.spell),
+    ...character.grantedSpells.map((row) => row.spell),
+    ...granted,
+    ...fromFeats,
+  ];
 }
 
 export function featFeatureChoices(sources: CreationSources, character: Character): ChoiceInputs {
@@ -256,6 +301,9 @@ function openChoices(sources: CreationSources, character: Character): ChoiceInpu
     excludedFeats: [],
     heldFeats: [...ownedFeatRefs(character)],
     invocations: [],
+    invocationChoices: [],
+    knownCantrips: [],
+    preparedSpells: [],
   };
 }
 

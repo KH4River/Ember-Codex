@@ -513,7 +513,7 @@ function chooseSpells(
 ): SpellChoices {
   const plan = buildSpellPlan(classChoice, 1, subclass);
   const pool = optionsWithSubclassSpells(options, subclass).spells;
-  // A cantrip a feature or feat already gave would be wasted.
+  // A spell a feature or feat already gave would be wasted.
   const given = new Set<Ref>();
   for (const entry of choices) {
     if ('spell' in entry.payload) given.add(entry.payload.spell);
@@ -527,7 +527,7 @@ function chooseSpells(
   // cannot drift apart.
   const preparedOptions = plan.spellbook
     ? bookOptions(spellOptions, book)
-    : spellOptions;
+    : spellOptions.filter((spell) => !given.has(spell.ref));
   const spells = pickMany(preparedOptions, plan.preparedCap, random);
 
   const notes: string[] = [];

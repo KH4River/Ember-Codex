@@ -46,7 +46,7 @@
                       [attr.aria-label]="row.name"
                       [disabled]="row.disabled"
                       (change)="
-                        toggle(entry.feature, group.key, row.kind, row.ref, $any($event.target).checked)
+                        toggle(entry.feature, group.key, row, $any($event.target).checked)
                       "
                     />
                   }

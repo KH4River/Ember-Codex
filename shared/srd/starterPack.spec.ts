@@ -273,7 +273,8 @@ describe('starter premades', () => {
     const feature = warlock?.features.find(
       (entry) => entry.ref === 'srd-5.2.1/warlock-eldritch-invocations',
     );
-    expect(feature?.choices?.[0].options).toHaveLength(28);
+    const offered = feature?.choices?.find((choice) => choice.kind === 'invocation');
+    expect(offered?.options).toHaveLength(28);
   });
 
   it('shows a level-1 Fighter only the resource its own class grants', async () => {

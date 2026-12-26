@@ -15,6 +15,7 @@ import type {
   PackConditionModifier,
   PackDamageModifierRef,
   PackDuration,
+  CantripNeed,
   ChoiceChange,
   PackEffect,
   PackEffectArmourClass,
@@ -536,6 +537,7 @@ async function readChoices(
       ...(row.count_basis === 'proficiency' ? { countBasis: 'proficiency' } : {}),
       ...(row.ritual_only === 1 ? { ritualOnly: true } : {}),
       change: row.change_rule ?? undefined,
+      ...(await invocationOpener(pack, tables, row.id)),
       counts: orAbsent(
         await pack.port.all<{ level: number; count: number }>(
           `SELECT level, count FROM ${tables.count}
@@ -547,6 +549,38 @@ async function readChoices(
     });
   }
   return choices;
+}
+
+/** The invocation that opens the choice. A feat's choice has none. */
+async function invocationOpener(
+  pack: Pack,
+  tables: ChoiceTables,
+  choiceId: number,
+): Promise<Pick<PackFeatureChoice, 'invocation'>> {
+  if (tables !== FEATURE_CHOICE_TABLES) return {};
+  const row = await pack.port.get<{
+    slug: string;
+    owner: string | null;
+    cantrip_needs: CantripNeed | null;
+    unprepared_only: number;
+    every_rest: number;
+  }>(
+    `SELECT i.slug, o.slug AS owner, l.cantrip_needs, l.unprepared_only, l.every_rest
+       FROM feature_choice_invocation l
+       JOIN invocation i ON i.id = l.invocation_id
+       LEFT JOIN source o ON o.id = i.source_id
+      WHERE l.choice_id = ?`,
+    [choiceId],
+  );
+  if (row === undefined) return {};
+  return {
+    invocation: {
+      ref: reference(pack, row),
+      cantripNeeds: row.cantrip_needs ?? undefined,
+      ...(row.unprepared_only === 1 ? { unpreparedOnly: true } : {}),
+      ...(row.every_rest === 1 ? { everyRest: true } : {}),
+    },
+  };
 }
 
 async function choiceSpellClasses(
@@ -2046,8 +2080,11 @@ async function effectCantripRange(
     owner_level: number;
     min_range: number;
     bonus_range: number;
+    per_level: number;
+    spell_picked: number;
   }>(
-    `SELECT c.slug, o.slug AS owner, r.owner_level, r.min_range, r.bonus_range
+    `SELECT c.slug, o.slug AS owner, r.owner_level, r.min_range, r.bonus_range,
+            r.per_level, r.spell_picked
        FROM effect_cantrip_range r
        JOIN class c ON c.id = r.class_id
        LEFT JOIN source o ON o.id = c.source_id
@@ -2060,6 +2097,8 @@ async function effectCantripRange(
     ownerLevel: row.owner_level,
     minRange: row.min_range,
     bonusRange: row.bonus_range,
+    ...(row.per_level === 1 ? { perLevel: true } : {}),
+    ...(row.spell_picked === 1 ? { picked: true } : {}),
   };
 }
 
@@ -2123,6 +2162,7 @@ async function rollModifiers(pack: Pack, effectId: number): Promise<PackRollModi
     skill_slug: string | null;
     skill_owner: string | null;
     min_amount: number | null;
+    spell_picked: number;
   }>(
     `SELECT m.id AS modifier_id, rs.code AS scope, ab.code AS ability, m.kind, m.amount, m.dice,
             dt.slug AS damage_type, m.trigger_text, ba.code AS basis,
@@ -2130,7 +2170,8 @@ async function rollModifiers(pack: Pack, effectId: number): Promise<PackRollModi
             wa.code AS when_ability, m.when_min, m.limit_kind, m.weapon_range,
             m.spell_cantrip, m.spell_school, sc.slug AS spell_class_slug,
             sco.slug AS spell_class_owner, sdt.slug AS spell_damage_type,
-            sk.slug AS skill_slug, sko.slug AS skill_owner, m.min_amount
+            sk.slug AS skill_slug, sko.slug AS skill_owner, m.min_amount,
+            m.spell_picked
        FROM effect_roll_modifier m
        JOIN roll_scope rs ON rs.id = m.scope_id
        LEFT JOIN ability ab ON ab.id = m.ability_id
@@ -2200,6 +2241,7 @@ function exportedSpellFilter(
     spell_class_slug: string | null;
     spell_class_owner: string | null;
     spell_damage_type: string | null;
+    spell_picked: number;
   },
 ): PackSpellFilter | undefined {
   const filter: PackSpellFilter = {};
@@ -2209,6 +2251,7 @@ function exportedSpellFilter(
   }
   if (row.spell_school !== null) filter.school = row.spell_school;
   if (row.spell_damage_type !== null) filter.damageType = row.spell_damage_type;
+  if (row.spell_picked === 1) filter.picked = true;
   if (Object.keys(filter).length === 0) return undefined;
   return filter;
 }

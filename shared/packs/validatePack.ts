@@ -940,6 +940,14 @@ function collectFeatureChoices(
       heldBy,
       `${choicePath}.spellClasses`,
     );
+    if (choice.invocation !== undefined) {
+      references.addPackReference(
+        'invocation',
+        choice.invocation.ref,
+        heldBy,
+        `${choicePath}.invocation.ref`,
+      );
+    }
     for (const [optionIndex, option] of (choice.options ?? []).entries()) {
       const atPath = `${choicePath}.options[${optionIndex}]`;
       if ('skill' in option) {

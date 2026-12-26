@@ -423,6 +423,7 @@ function rolledSpell(
   const spell = sheet.spells.find((entry) => spellActionRef(entry) === action.ref);
   if (spell === undefined) return undefined;
   return {
+    ref: spell.ref,
     level: spell.level,
     classRef: spell.classRef,
     school: spell.school,

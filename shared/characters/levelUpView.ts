@@ -13,7 +13,7 @@ import {
 import type { Ref } from '../models/ContentPack';
 import { changeableChoices, newPicks } from './changeableChoices';
 import {
-  choiceTitle,
+  groupTitle,
   featureChoiceGroups,
   pickNames,
   type ChoiceInputs,
@@ -403,7 +403,7 @@ function choiceRow(
 ): LevelUpRow[] {
   const names = pickNames(inputs, feature, choice, made, t);
   if (names.length === 0) return [];
-  return [{ label: choiceTitle(choice, t), value: names.join(', '), step: 'choices' }];
+  return [{ label: groupTitle(inputs, choice, t), value: names.join(', '), step: 'choices' }];
 }
 
 function levelUpPlan(

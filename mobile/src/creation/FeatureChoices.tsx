@@ -29,7 +29,15 @@ export function FeatureChoices({
       return undefined;
     }
     return () => {
-      const next = toggleFeatureChoice(inputs, feature, key, row.kind, row.ref, !row.checked);
+      const next = toggleFeatureChoice(
+        inputs,
+        feature,
+        key,
+        row.kind,
+        row.ref,
+        !row.checked,
+        row.pickNo,
+      );
       if (next !== null) {
         change(next);
       }

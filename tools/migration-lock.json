@@ -79,5 +79,6 @@
   "078_hit_dice_spent.sql": "5f2f85f86ea0ddce5b671eb249c1b7a441c1fe3d7bc363315ea4250334c6ff3f",
   "079_class_prepared_change.sql": "aa83caa2fb5b296f13eaf3bee5351b8247b6b0f32435a4d71dd7c910e531a29c",
   "080_rule_conditions.sql": "03c08ed99514d131e529c5cc452090e2c116543a66dd6ba8a1e27f308f3fc492",
-  "081_changeable_choices.sql": "9426142d75670bf8c2b4b5b15f4f20d2e9f1a00e0da4a71637cdb15bdb04e3bb"
+  "081_changeable_choices.sql": "9426142d75670bf8c2b4b5b15f4f20d2e9f1a00e0da4a71637cdb15bdb04e3bb",
+  "082_invocation_choices.sql": "57483f5f703e20cdb15bc0a12dbb163d709363dc5968e859a5dc4f15cac1cf5d"
 }

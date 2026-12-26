@@ -22,6 +22,7 @@ import type {
   PackFile,
   PackItem,
   PackInvocation,
+  PackInvocationChoice,
   PackPremade,
   PackPreparedCount,
   PackAbilityDamage,
@@ -2114,6 +2115,7 @@ async function writeOneFeatureChoices(
     const choiceId = await upsertChoice(port, featureId, choice, kind);
     await writeSpellClass(port, sourceId, 'feature_choice', choiceId, choice.spellClass);
     await writeSpellFilter(port, sourceId, 'feature_choice', choiceId, choice);
+    await writeInvocationChoice(port, sourceId, choiceId, choice.invocation);
 
     await port.run('DELETE FROM feature_choice_count WHERE choice_id = ?', [choiceId]);
     for (const count of choice.counts ?? []) {
@@ -2211,6 +2213,29 @@ async function writeSpellClass(
   let classId: number | null = null;
   if (spellClass !== undefined) classId = await requiredReference(port, 'class', spellClass, sourceId);
   await port.run(`UPDATE ${table} SET spell_class_id = ? WHERE id = ?`, [classId, choiceId]);
+}
+
+/** The invocation that opens the choice, or none. */
+async function writeInvocationChoice(
+  port: ImportSession,
+  sourceId: number,
+  choiceId: number,
+  opener: PackInvocationChoice | undefined,
+): Promise<void> {
+  await port.run('DELETE FROM feature_choice_invocation WHERE choice_id = ?', [choiceId]);
+  if (opener === undefined) return;
+  await port.run(
+    `INSERT INTO feature_choice_invocation
+       (choice_id, invocation_id, cantrip_needs, unprepared_only, every_rest)
+     VALUES (?, ?, ?, ?, ?)`,
+    [
+      choiceId,
+      await requiredReference(port, 'invocation', opener.ref, sourceId),
+      opener.cantripNeeds ?? null,
+      bool(opener.unpreparedOnly ?? false),
+      bool(opener.everyRest ?? false),
+    ],
+  );
 }
 
 /** The school and the several class lists a spell choice is narrowed to. */
@@ -3551,14 +3576,17 @@ async function writeCantripRange(
   if (effect.cantripRange !== undefined) {
     const range = effect.cantripRange;
     await port.run(
-      `INSERT INTO effect_cantrip_range (effect_id, class_id, owner_level, min_range, bonus_range)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO effect_cantrip_range
+         (effect_id, class_id, owner_level, min_range, bonus_range, per_level, spell_picked)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         effectId,
         await requiredReference(port, 'class', range.class, sourceId),
         range.ownerLevel ?? 1,
         range.minRange,
         range.bonusRange,
+        bool(range.perLevel ?? false),
+        bool(range.picked ?? false),
       ],
     );
   }
@@ -3689,8 +3717,9 @@ async function writeRollModifiers(
          (id, effect_id, scope_id, kind, amount, dice, damage_type_id, trigger_text,
           ability_id, basis_id, multiplier_num, multiplier_den, when_kind,
           when_ability_id, when_min, limit_kind, weapon_range, spell_cantrip,
-          spell_class_id, spell_school, spell_damage_type_id, skill_id, min_amount)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          spell_class_id, spell_school, spell_damage_type_id, skill_id, min_amount,
+          spell_picked)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         modifierId,
         effectId,
@@ -3715,6 +3744,7 @@ async function writeRollModifiers(
         spellDamageTypeId,
         skillId,
         modifier.minAmount ?? null,
+        bool(modifier.spell?.picked ?? false),
       ],
     );
     for (const row of modifier.byLevel ?? []) {

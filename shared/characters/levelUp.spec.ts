@@ -612,6 +612,8 @@ describe('level-up prepared pool', () => {
     duration: 'Instantaneous',
     components: 'V',
     description: null,
+    dealsDamage: false,
+    attackRoll: false,
   });
   const bard = classChoice({
     ref: 'test/bard',

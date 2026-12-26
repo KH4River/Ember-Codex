@@ -19,6 +19,7 @@ import { changesAt } from './choiceChange';
 import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { abilityModifier, effectiveAbilityScore } from './derive';
 import { characterHpBonus, equippedRefs, grownHp, ownedHpPerLevel } from './hpBonus';
+import { withOpenedChoices } from './invocationChoices';
 import { ownedFeatRefs, repeatableFeatRefs } from './ownedFeats';
 import {
   syncFeatureChoices,
@@ -219,6 +220,7 @@ export function planLevelUp(
       toLevel,
       subclass,
       [],
+      [],
     ),
     hpSources,
     newFeatures: featurePlan.filter(
@@ -365,7 +367,7 @@ function classScopes(
   const chosen = chosenOptionFeatures(features, picks);
   return [...features, ...chosen]
     .filter((feature) => feature.level === null || feature.level <= level)
-    .map((feature) => ({ feature, level }));
+    .map((feature) => ({ feature: withOpenedChoices(feature, picks), level }));
 }
 
 function chosenOptionFeatures(
@@ -664,7 +666,18 @@ export function levelUpHpBonusGain(
     plan.toLevel,
     plan.chosenSubclass,
     newFeatRefs(selection),
+    lostFeatRefs(character, selection),
   );
+}
+
+/** The feats that go with a pick the level replaces. */
+function lostFeatRefs(character: Character, selection: LevelUpSelection): Ref[] {
+  if (selection.featureChoices === undefined) return [];
+  const kept = newFeatRefs(selection);
+  return character.featureChoices.flatMap((pick) => {
+    if (!('feat' in pick.payload) || kept.includes(pick.payload.feat)) return [];
+    return [pick.payload.feat];
+  });
 }
 
 function hpBonusGainFor(
@@ -675,6 +688,7 @@ function hpBonusGainFor(
   toLevel: number,
   subclass: SubclassChoice | null,
   newFeats: readonly Ref[],
+  lostFeats: readonly Ref[],
 ): number {
   const classes = character.classes.map((entry) => {
     if (entry.class !== classRef) return entry;
@@ -685,7 +699,7 @@ function hpBonusGainFor(
   const owned = ownedHpPerLevel(sources.feats, held, sources.items, equipped);
   const grown = ownedHpPerLevel(
     sources.feats,
-    new Set([...held, ...newFeats]),
+    new Set([...[...held].filter((ref) => !lostFeats.includes(ref)), ...newFeats]),
     sources.items,
     equipped,
   );

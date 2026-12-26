@@ -406,6 +406,7 @@ export interface RollContext {
 }
 
 export interface RolledSpell {
+  ref: Ref;
   level: number;
   classRef: Ref | null;
   school: string;
@@ -437,7 +438,7 @@ export function effectRollBonus(
       if (roll.ability !== null && ability !== null && roll.ability !== ability) continue;
       if (roll.skill !== undefined && roll.skill !== context?.skill) continue;
       if (roll.weaponRange !== undefined && roll.weaponRange !== context?.weaponRange) continue;
-      if (roll.spell !== undefined && !spellMatches(roll.spell, context?.spell)) continue;
+      if (roll.spell !== undefined && !spellMatches(roll.spell, context?.spell, effect)) continue;
       if (roll.when !== null) {
         if (context === undefined) continue;
         if (!conditionHolds(roll.when, context)) continue;
@@ -501,8 +502,13 @@ export function effectRollBonus(
   return { modifier, mode, advantage, disadvantage, dice, notes, usedTurn, usedRest };
 }
 
-function spellMatches(filter: PackSpellFilter, spell: RolledSpell | undefined): boolean {
+function spellMatches(
+  filter: PackSpellFilter,
+  spell: RolledSpell | undefined,
+  effect: SheetEffect,
+): boolean {
   if (spell === undefined) return false;
+  if (filter.picked === true && !effect.pickedSpells?.includes(spell.ref)) return false;
   if (filter.cantrip === true && spell.level > 0) return false;
   if (filter.class !== undefined && filter.class !== spell.classRef) return false;
   if (filter.school !== undefined && filter.school !== spell.school) return false;

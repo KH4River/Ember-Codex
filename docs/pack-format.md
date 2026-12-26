@@ -413,6 +413,7 @@ below the owner's level wins. `choose` is the fallback when no row applies.
 | `origin_feat` | `{ "feat": "alert" }` | Every installed Origin feat |
 | `ability` | `{ "ability": "WIS" }` | The six abilities |
 | `spell`, `spellbook` | `{ "spell": "fireball" }` | The class's spell list at this level; `spellbook` offers leveled spells only |
+| `known_cantrip` | `{ "spell": "eldritch-blast" }` | The cantrips the character has as this class's |
 
 A `spell` pick is granted: it enters the character's cantrips or spells by the
 spell's own level and does not count against the class's cap. A `spellbook`
@@ -445,6 +446,26 @@ lists for the Warlock, is offered with no change to the choice.
 `minSpellLevel` and `maxSpellLevel` are inclusive; 0 is a cantrip. Mystic
 Arcanum uses `class_spell` with one exact level; Spell Mastery and Signature
 Spells use `spellbook`.
+
+An invocation that asks for a pick of its own states it as a choice on the
+feature that offers the invocations. `invocation` names the one that opens it,
+and the choice opens once for each time that invocation is taken:
+
+```json
+{ "key": "agonizing-blast", "kind": "known_cantrip", "choose": 1,
+  "invocation": { "ref": "agonizing-blast", "cantripNeeds": "damage" } }
+```
+
+| Field of `invocation` | What it declares |
+|---|---|
+| `ref` | The invocation that opens the choice |
+| `cantripNeeds` | What a `known_cantrip` pick must do: `damage`, `ranged_damage` (a range of 10 feet or more) or `attack_damage` (an attack roll) |
+| `unpreparedOnly` | Only spells the character does not have prepared already |
+| `everyRest` | Every pick may be made again after a short or a long rest |
+
+An effect of that invocation reaches the picked cantrips with `"picked": true`,
+in the `spell` filter of a roll modifier or in a `cantripRange`. `perLevel` on a
+`cantripRange` multiplies `bonusRange` by the level in the class.
 
 A feature may also declare `freeCast` (`at_will`, `short_rest` or `long_rest`):
 the spells its choice picks cost no slot. `freeCastResource` names the one-use

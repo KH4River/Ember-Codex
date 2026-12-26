@@ -18,6 +18,7 @@ import type { Ref } from '../models/ContentPack';
 import type { MessageRef } from '../i18n/messages';
 import { visibleClassFeatures } from './creationReplacement';
 import { proficiencyBonusFor } from './derive';
+import { timesOver, withOpenedChoices } from './invocationChoices';
 import { timesFeatTaken } from './ownedFeats';
 import type { FeatureScope } from './featureChoices';
 import { buildProficiencyPlanFor } from './proficiencies';
@@ -136,13 +137,16 @@ export function classTextFor(sources: CreationSources, entry: CharacterClass): F
   return ownedAt(visibleClassFeatures(choice, subclass ?? null, entry.level), entry.level);
 }
 
-/** The class text plus the child features of the options the player chose. */
+/** The class text plus the child features of the options the player chose, with
+ *  the picks the chosen invocations open. */
 export function featuresForClass(
   sources: CreationSources,
   character: Character,
   entry: CharacterClass
 ): FeatureDetail[] {
-  return withChosenOptions(classTextFor(sources, entry), pickedOptions(character));
+  return withChosenOptions(classTextFor(sources, entry), pickedOptions(character)).map((feature) =>
+    withOpenedChoices(feature, character.featureChoices)
+  );
 }
 
 /** The installed feat definitions for every feat the character owns and that
@@ -180,11 +184,7 @@ function featChoices(character: Character, feat: FeatChoice): FeatureChoiceDetai
   const choices = feat.choices ?? [];
   if (feat.repeatable !== true) return choices;
   const times = timesFeatTaken(character, feat.ref);
-  return choices.map((choice) => ({
-    ...choice,
-    choose: choice.choose * times,
-    counts: choice.counts.map((entry) => ({ ...entry, count: entry.count * times })),
-  }));
+  return choices.map((choice) => timesOver(choice, times));
 }
 
 /** Features whose choices the character must answer. A class feature's scope is

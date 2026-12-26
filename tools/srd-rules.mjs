@@ -732,6 +732,89 @@ function restoreSignatureSpells(feature) {
   }
 }
 
+/** The picks an invocation asks for. Those that improve a cantrip name one the
+ *  Warlock knows; Pact of the Tome names spells of any class, chosen again each
+ *  time the book is conjured. */
+const TOME = { unpreparedOnly: true, everyRest: true };
+const INVOCATION_CHOICES = [
+  {
+    key: 'agonizing-blast',
+    kind: 'known_cantrip',
+    choose: 1,
+    invocation: { ref: 'agonizing-blast', cantripNeeds: 'damage' },
+  },
+  {
+    key: 'eldritch-spear',
+    kind: 'known_cantrip',
+    choose: 1,
+    invocation: { ref: 'eldritch-spear', cantripNeeds: 'ranged_damage' },
+  },
+  {
+    key: 'repelling-blast',
+    kind: 'known_cantrip',
+    choose: 1,
+    invocation: { ref: 'repelling-blast', cantripNeeds: 'attack_damage' },
+  },
+  {
+    key: 'lessons-of-the-first-ones',
+    kind: 'origin_feat',
+    choose: 1,
+    invocation: { ref: 'lessons-of-the-first-ones' },
+  },
+  {
+    key: 'tome-cantrips',
+    kind: 'spell',
+    choose: 3,
+    pool: 'any_class',
+    minSpellLevel: 0,
+    maxSpellLevel: 0,
+    invocation: { ref: 'pact-of-the-tome', ...TOME },
+  },
+  {
+    key: 'tome-rituals',
+    kind: 'spell',
+    choose: 2,
+    pool: 'any_class',
+    minSpellLevel: 1,
+    maxSpellLevel: 1,
+    ritualOnly: true,
+    invocation: { ref: 'pact-of-the-tome', ...TOME },
+  },
+];
+
+const INVOCATION_EFFECTS = {
+  'agonizing-blast': {
+    rollModifiers: [
+      { scope: 'spell_damage', kind: 'ability', basis: 'CHA', spell: { picked: true } },
+    ],
+  },
+  'eldritch-spear': {
+    cantripRange: {
+      class: 'warlock',
+      ownerLevel: 1,
+      minRange: 10,
+      bonusRange: 30,
+      perLevel: true,
+      picked: true,
+    },
+  },
+};
+
+function openInvocationPicks(pack) {
+  eachFeature(pack, (feature) => {
+    if (feature.key !== 'warlock-eldritch-invocations') return;
+    feature.choices = [
+      ...feature.choices.filter((choice) => choice.kind === 'invocation'),
+      ...INVOCATION_CHOICES,
+    ];
+  });
+  for (const invocation of pack.invocations) {
+    const fields = INVOCATION_EFFECTS[invocation.key];
+    if (fields === undefined) continue;
+    invocation.effects = [passive(invocation.key, invocation.name, fields)];
+  }
+}
+
 function addSizeChoice(pack, s) {
   for (const key of ['human', 'tiefling']) {
     const species = pack.species.find((entry) => entry.key === key);
@@ -798,6 +881,7 @@ export function applySrdRules(pack, locale) {
     for (const choice of feature.choices) choice.change = change;
   });
   for (const cls of pack.classes) Object.assign(cls, CLASS_CHANGES[cls.key]);
+  openInvocationPicks(pack);
   openDragonWings(pack, s);
   addSizeChoice(pack, s);
   priceComponents(pack);

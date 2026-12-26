@@ -91,6 +91,8 @@ const classSpells: SpellChoice[] = [
     duration: '10 minutes',
     components: 'V, S',
     description: 'You sense magic nearby.',
+    dealsDamage: false,
+    attackRoll: false,
   },
   {
     ref: 'pack/find-familiar',
@@ -104,6 +106,8 @@ const classSpells: SpellChoice[] = [
     duration: 'Instantaneous',
     components: 'V, S, M',
     description: 'You gain a familiar.',
+    dealsDamage: false,
+    attackRoll: false,
   },
 ];
 
@@ -127,6 +131,9 @@ function inputsFor(features: FeatureDetail[], overrides: Partial<ChoiceInputs> =
     excludedFeats: [],
     heldFeats: [],
     invocations: [],
+    invocationChoices: [],
+    knownCantrips: [],
+    preparedSpells: [],
     ...overrides,
   };
 }
@@ -223,7 +230,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(order, 'order', 'feature_option', 'pack/protector', true);
+    fixture.componentInstance.toggle(order, 'order', { kind: 'feature_option', ref: 'pack/protector' }, true);
 
     expect(emitted).toEqual([
       [
@@ -275,7 +282,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     let emitted = false;
     fixture.componentInstance.choicesChanged.subscribe(() => (emitted = true));
 
-    fixture.componentInstance.toggle(order, 'order', 'feature_option', 'pack/thaumaturge', true);
+    fixture.componentInstance.toggle(order, 'order', { kind: 'feature_option', ref: 'pack/thaumaturge' }, true);
     await fixture.whenStable();
 
     expect(emitted).toBe(false);
@@ -301,7 +308,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
     expect(textOf(fixture)).toContain('pack/stealth');
-    fixture.componentInstance.toggle(expertise, 'expertise', 'skill', 'pack/stealth', true);
+    fixture.componentInstance.toggle(expertise, 'expertise', { kind: 'skill', ref: 'pack/stealth' }, true);
 
     expect(emitted[0]).toEqual([
       {
@@ -339,7 +346,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     for (const ability of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) {
       expect(text).toContain(ability);
     }
-    fixture.componentInstance.toggle(lineage, 'ability', 'ability', 'DEX', true);
+    fixture.componentInstance.toggle(lineage, 'ability', { kind: 'ability', ref: 'DEX' }, true);
 
     expect(emitted[0][0].payload).toEqual({ ability: 'DEX' });
   });
@@ -364,7 +371,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(spellcasting, 'spellbook', 'spellbook', 'pack/detect-magic', true);
+    fixture.componentInstance.toggle(spellcasting, 'spellbook', { kind: 'spellbook', ref: 'pack/detect-magic' }, true);
 
     expect(emitted[0]).toEqual([
       {
@@ -440,8 +447,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.toggle(
       spellcasting,
       'spellbook',
-      'spellbook',
-      'pack/detect-magic',
+      { kind: 'spellbook', ref: 'pack/detect-magic' },
       true,
     );
 
@@ -497,7 +503,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(versatile, 'origin-feat', 'origin_feat', 'pack/tough', true);
+    fixture.componentInstance.toggle(versatile, 'origin-feat', { kind: 'origin_feat', ref: 'pack/tough' }, true);
 
     expect(emitted[0][0].payload).toEqual({ feat: 'pack/tough' });
   });
@@ -526,7 +532,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     expect(tough.disabled).toBe(false);
     expect(textOf(fixture)).toContain('Already chosen elsewhere');
 
-    fixture.componentInstance.toggle(versatile, 'origin-feat', 'origin_feat', 'pack/alert', true);
+    fixture.componentInstance.toggle(versatile, 'origin-feat', { kind: 'origin_feat', ref: 'pack/alert' }, true);
     expect(emitted).toBe(false);
   });
 
@@ -549,7 +555,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(languages, 'language', 'language', 'pack/elvish', true);
+    fixture.componentInstance.toggle(languages, 'language', { kind: 'language', ref: 'pack/elvish' }, true);
 
     expect(emitted[0][0].payload).toEqual({ language: 'pack/elvish' });
   });
@@ -575,8 +581,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.toggle(
       invocations,
       'invocation',
-      'invocation',
-      'pack/agonizing-blast',
+      { kind: 'invocation', ref: 'pack/agonizing-blast' },
       true,
     );
     expect(emitted[0][0].payload).toEqual({ invocation: 'pack/agonizing-blast' });
@@ -613,8 +618,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.toggle(
       meta,
       'metamagic',
-      'metamagic',
-      'pack/quickened-spell',
+      { kind: 'metamagic', ref: 'pack/quickened-spell' },
       true,
     );
 
@@ -638,7 +642,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(feat, 'ability', 'ability', 'INT', true);
+    fixture.componentInstance.toggle(feat, 'ability', { kind: 'ability', ref: 'INT' }, true);
 
     expect(emitted[0][0]).toMatchObject({
       payload: { ability: 'INT' },
@@ -782,7 +786,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(tools, 'tools', 'tool', 'pack/thieves-tools', false);
+    fixture.componentInstance.toggle(tools, 'tools', { kind: 'tool', ref: 'pack/thieves-tools' }, false);
 
     expect(emitted[0]).toEqual([
       {
@@ -823,7 +827,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(tools, 'tools', 'tool', 'pack/herbalism-kit', true);
+    fixture.componentInstance.toggle(tools, 'tools', { kind: 'tool', ref: 'pack/herbalism-kit' }, true);
 
     expect(emitted[0].map((pick) => pick.pickNo)).toEqual([1, 2]);
   });

@@ -17,11 +17,12 @@ export function changeableChoices(
   moment: ChangeMoment,
 ): ChoiceInputs {
   const isShown = (feature: FeatureDetail, choice: FeatureChoiceDetail): boolean => {
-    const made = picksOf(stored.featureChoices, feature.ref, choice.key).length;
-    if (made > 0 && changesAt(choice.change, moment) !== 'none') return true;
+    const made = picksOf(stored.featureChoices, feature.ref, choice.key);
+    if (made.length > 0 && changesAt(choice.change, moment) !== 'none') return true;
     // Only a level opens picks; a rest replaces the ones already made.
     if (moment !== 'level_up') return false;
-    return expectedCount(choice, inputs.level, inputs.proficiencyBonus) > made;
+    const kept = made.length - missingPicks(made, inputs.choices).length;
+    return expectedCount(choice, inputs.level, inputs.proficiencyBonus) > kept;
   };
   const features = inputs.features
     .map((feature) => ({
@@ -47,10 +48,9 @@ function lockedPicks(
       count: changesAt(choice.change, moment),
     })),
   );
-  const swapped = rows.some(
-    ({ pick, count }) =>
-      count === 'one' && !inputs.choices.some((entry) => isSamePick(entry, pick)),
-  );
+  // An invocation taken again for another cantrip is the one change too.
+  const single = rows.filter(({ count }) => count !== 'any').map(({ pick }) => pick);
+  const swapped = missingPicks(single, inputs.choices).length > 0;
   return rows
     .filter(({ count }) => count === 'none' || (count === 'one' && swapped))
     .map(({ pick }) => pick);
@@ -69,5 +69,20 @@ export function newPicks(
   stored: Character,
   picks: readonly CharacterFeatureChoice[],
 ): CharacterFeatureChoice[] {
-  return picks.filter((pick) => !stored.featureChoices.some((entry) => isSamePick(entry, pick)));
+  return missingPicks(picks, stored.featureChoices);
+}
+
+/** The picks that have no equal of their own among the others: two of the same
+ *  invocation need two. */
+function missingPicks(
+  picks: readonly CharacterFeatureChoice[],
+  others: readonly CharacterFeatureChoice[],
+): CharacterFeatureChoice[] {
+  const free = [...others];
+  return picks.filter((pick) => {
+    const at = free.findIndex((entry) => isSamePick(entry, pick));
+    if (at < 0) return true;
+    free.splice(at, 1);
+    return false;
+  });
 }
