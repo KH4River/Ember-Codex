@@ -1,0 +1,34 @@
+<mat-form-field subscriptSizing="dynamic">
+  <mat-label>{{ locale.t({ key: 'authoring.packName' }) }}</mat-label>
+  <input
+    matInput
+    required
+    [value]="details().name"
+    (input)="changed.emit({ name: valueOf($event) })"
+  />
+</mat-form-field>
+<mat-form-field subscriptSizing="dynamic">
+  <mat-label>{{ locale.t({ key: 'authoring.version' }) }}</mat-label>
+  <input
+    matInput
+    [value]="details().version"
+    (input)="changed.emit({ version: valueOf($event) })"
+  />
+</mat-form-field>
+<mat-form-field subscriptSizing="dynamic">
+  <mat-label>{{ locale.t({ key: 'authoring.licence' }) }}</mat-label>
+  <input
+    matInput
+    [value]="details().license ?? ''"
+    (input)="changed.emit({ license: valueOf($event) })"
+  />
+</mat-form-field>
+<mat-form-field subscriptSizing="dynamic">
+  <mat-label>{{ locale.t({ key: 'authoring.credit' }) }}</mat-label>
+  <input
+    matInput
+    [value]="details().attribution ?? ''"
+    (input)="changed.emit({ attribution: valueOf($event) })"
+  />
+</mat-form-field>
+<p class="hint">{{ locale.t({ key: 'authoring.packHint' }) }}</p>

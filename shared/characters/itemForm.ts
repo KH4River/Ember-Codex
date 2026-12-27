@@ -28,7 +28,7 @@ export function createItemForm(api: { create(input: CustomItemInput): Promise<Cu
         set({ problems: result.problems });
         return null;
       }
-      return { ref: result.ref, input };
+      return { ref: result.ref, entry: input };
     } catch (error) {
       set({ problems: [messageOf(error)] });
       return null;

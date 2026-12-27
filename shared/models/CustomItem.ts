@@ -276,9 +276,9 @@ export const CASTING_PROGRESSIONS: readonly CastingProgression[] = [
 ];
 export const HIT_DICE: readonly PackClass['hitDie'][] = [6, 8, 10, 12];
 
-/** What a host needs after a save: the ref to carry the item, and the input
- *  that made it, so the host can show the row before the next load. */
+/** What a host needs after a save: the ref to carry the item, and the entry
+ *  it was saved as, so the host can show the row before the next load. */
 export interface CreatedItem {
   ref: Ref;
-  input: CustomItemInput;
+  entry: CustomItemInput;
 }

@@ -79,7 +79,7 @@ export function addCreatedItem(sheet: SheetData, created: CreatedItem): SheetDat
   const carried = { item: created.ref, quantity: 1, equipped: false, attuned: false };
   return {
     ...sheet,
-    items: [...sheet.items, customItemContent(created.ref, created.input)],
+    items: [...sheet.items, customItemContent(created.ref, created.entry)],
     character: { ...sheet.character, items: [...sheet.character.items, carried] },
   };
 }

@@ -37,9 +37,7 @@ import {
   signed,
   deriveSheet,
 } from '@/characters/derive';
-import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
-import { HomebrewService } from '@/homebrew/homebrew.service';
-import type { CreatedItem, ItemFormOptions } from '@/models/CustomItem';
+import { writeItem } from '@/components/entry-dialog/write-item';
 import type { MessageKey } from '@/i18n/en';
 import type { DisplayText, MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
@@ -285,7 +283,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   protected readonly locale = inject(LocaleService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
-  private readonly homebrew = inject(HomebrewService);
   /** The catalogue bound to this component; the label helpers take a
    *  `Translate` so the same rule serves the view and the log builders. */
   private readonly t: Translate = (message) => this.locale.t(message);
@@ -1274,13 +1271,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** Writes an item the player typed and carries one of it. */
   protected async newItem(): Promise<void> {
-    const options = await this.homebrew.itemFormOptions();
-    const ref = this.dialog.open<HomebrewItemForm, ItemFormOptions, CreatedItem>(
-      HomebrewItemForm,
-      { data: options, width: '44rem', maxWidth: '95vw' },
-    );
-    const created = await firstValueFrom(ref.afterClosed());
-    if (created === undefined || created === null) return;
+    const created = await writeItem(this.dialog);
+    if (created === undefined) return;
     this.update((sheet) => addCreatedItem(sheet, created));
   }
 

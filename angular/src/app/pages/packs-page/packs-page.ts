@@ -9,19 +9,22 @@ import type { ImportCount } from '@/packs/importPack';
 import { PacksService } from '@/packs/packs.service';
 import {
   countLine,
+  hasOwnDetails,
   packLabel,
   packsNoticeText,
   suggestedKey,
   totalsText,
   type ImportReport,
 } from '@/packs/packsStore';
+import type { PackDetails } from '@/models/Authoring';
 import { LocaleService } from '@/locale/locale.service';
 import { AppMenu } from '@/components/app-menu/app-menu';
+import { PackDetailsFields } from '@/components/pack-details/pack-details';
 
 /** The installed packs: import one or a translation of one, export, remove. */
 @Component({
   selector: 'app-packs-page',
-  imports: [AppMenu, MatButtonModule, MatProgressBarModule],
+  imports: [AppMenu, MatButtonModule, MatProgressBarModule, PackDetailsFields],
   templateUrl: './packs-page.html',
   styleUrl: './packs-page.scss',
 })
@@ -44,7 +47,9 @@ export class PacksPage {
   readonly newKey = computed(() => this.state().newKey);
   readonly lastImport = computed(() => this.state().lastImport);
   readonly importProgress = computed(() => this.state().importProgress);
+  readonly writing = computed(() => this.state().writing);
   readonly suggestedKey = suggestedKey;
+  readonly hasOwnDetails = hasOwnDetails;
   readonly label = (pack: PackSummary) => packLabel(pack, this.t);
   private readonly picked = signal<string | null>(null);
   readonly selected = computed<PackSummary | null>(() => {
@@ -95,6 +100,26 @@ export class PacksPage {
 
   exportPack(slug: string): Promise<void> {
     return this.store.exportPack(slug);
+  }
+
+  newPack(): void {
+    this.store.newPack();
+  }
+
+  editDetails(pack: PackSummary): void {
+    this.store.editDetails(pack);
+  }
+
+  writeDetails(change: Partial<PackDetails>): void {
+    this.store.writeDetails(change);
+  }
+
+  cancelDetails(): void {
+    this.store.cancelDetails();
+  }
+
+  saveDetails(): Promise<void> {
+    return this.store.saveDetails();
   }
 
   askToRemove(pack: PackSummary): void {

@@ -7,6 +7,9 @@
       </p>
     </div>
     <div class="header-actions">
+      <button matButton type="button" (click)="newPack()" [disabled]="busy()">
+        {{ locale.t({ key: 'authoring.createPack' }) }}
+      </button>
       <button matButton type="button" (click)="importTranslation()" [disabled]="busy()">
         {{ locale.t({ key: 'packs.importTranslation' }) }}
       </button>
@@ -27,6 +30,34 @@
         <li>{{ problem }}</li>
       }
     </ul>
+  }
+
+  @if (writing(); as draft) {
+    <form class="card pack-form" novalidate (submit)="saveDetails(); $event.preventDefault()">
+      <h2 class="card-title">
+        @if (draft.slug === null) {
+          {{ locale.t({ key: 'authoring.createPack' }) }}
+        } @else {
+          {{ locale.t({ key: 'authoring.editDetails' }) }}
+        }
+      </h2>
+      <app-pack-details [details]="draft.details" (changed)="writeDetails($event)" />
+      @if (draft.problems.length > 0) {
+        <ul class="problems" role="alert">
+          @for (problem of draft.problems; track problem) {
+            <li>{{ problem }}</li>
+          }
+        </ul>
+      }
+      <div class="actions">
+        <button matButton="filled" type="submit" [disabled]="busy()">
+          {{ locale.t({ key: 'authoring.save' }) }}
+        </button>
+        <button matButton type="button" (click)="cancelDetails()" [disabled]="busy()">
+          {{ locale.t({ key: 'authoring.cancel' }) }}
+        </button>
+      </div>
+    </form>
   }
 
   @if (pendingImport(); as pending) {
@@ -185,6 +216,11 @@
           </p>
 
           <div class="actions">
+            @if (hasOwnDetails(pack)) {
+              <button mat-button type="button" (click)="editDetails(pack)" [disabled]="busy()">
+                {{ locale.t({ key: 'authoring.editDetails' }) }}
+              </button>
+            }
             <button mat-button type="button" (click)="exportPack(pack.slug)" [disabled]="busy()">
               {{ locale.t({ key: 'packs.export' }) }}
             </button>

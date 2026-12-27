@@ -17,6 +17,8 @@ describe('PacksPage', () => {
     importTranslation: vi.fn(),
     exportPack: vi.fn(),
     removePack: vi.fn(),
+    createPack: vi.fn(),
+    editPack: vi.fn(),
   };
   const files = {
     openJson: vi.fn(),
@@ -134,6 +136,30 @@ describe('PacksPage', () => {
 
     expect(text(fixture)).toContain('My Homebrew');
     expect(text(fixture)).toContain('my-homebrew');
+  });
+
+  it('makes a pack in the app', async () => {
+    database.createPack.mockResolvedValue({ ok: true, slug: 'mine' });
+    const fixture = await open();
+    await click(fixture, 'New pack');
+    const name = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+    name.value = 'Mine';
+    name.dispatchEvent(new Event('input'));
+
+    await click(fixture, 'Save');
+
+    expect(database.createPack.mock.calls[0]![0]).toMatchObject({ name: 'Mine' });
+    expect(text(fixture)).toContain('Saved “Mine”.');
+  });
+
+  it('edits the details of a pack made here only', async () => {
+    database.listPacks.mockResolvedValue([homebrew]);
+    const imported = await open();
+    expect(buttons(imported, 'Edit details')).toEqual([]);
+
+    database.listPacks.mockResolvedValue([{ ...homebrew, isOwn: true }]);
+    const own = await open();
+    expect(buttons(own, 'Edit details').length).toBe(1);
   });
 
   it('imports the picked file and reloads the list', async () => {

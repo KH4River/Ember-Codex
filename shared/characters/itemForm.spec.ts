@@ -22,7 +22,7 @@ describe('the homebrew item form', () => {
 
     const input = create.mock.calls[0][0];
     expect(input.name).toBe('Stick');
-    expect(created).toEqual({ ref: 'ember-custom:item:stick', input });
+    expect(created).toEqual({ ref: 'ember-custom:item:stick', entry: input });
     expect(form.state().draft.name).toBe('  Stick ');
   });
 

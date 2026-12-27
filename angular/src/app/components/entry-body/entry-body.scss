@@ -1,0 +1,177 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  min-width: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.75rem var(--gap-md);
+  align-items: center;
+}
+
+.fields > .wide {
+  grid-column: 1 / -1;
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  padding-block-start: var(--gap-sm);
+}
+
+.part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+}
+
+.part-head h3 {
+  font: var(--mat-sys-title-small);
+}
+
+.group-heading {
+  margin-block-start: var(--gap-sm);
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
+
+.single,
+.inline {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-sm);
+}
+
+.single > app-entry-field,
+.inline > app-entry-body {
+  flex: 1;
+}
+
+.inline + .inline {
+  padding-block-start: var(--gap-sm);
+  border-block-start: 1px solid var(--line);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-block-start: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon:hover {
+  background: var(--surface-raised);
+}
+
+.icon:focus-visible,
+.record-head:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: -2px;
+}
+
+.record {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+// A record inside another is a line to follow, not a box in a box.
+.record.nested {
+  border: 0;
+  border-radius: 0;
+}
+
+.record.nested > .record-body {
+  margin-inline-start: 0.75rem;
+  padding: var(--gap-sm) 0 var(--gap-sm) 1rem;
+  border-inline-start: 1px solid var(--line);
+}
+
+.record-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.record-head:hover {
+  background: var(--surface-raised);
+}
+
+.record-title {
+  flex: none;
+  max-width: 60%;
+  overflow-wrap: anywhere;
+  font: var(--mat-sys-title-small);
+}
+
+.record-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: var(--mat-sys-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-head .material-symbols-outlined {
+  align-self: center;
+}
+
+.record-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  padding: var(--gap-sm) var(--gap-md) var(--gap-md);
+}
+
+.record-body > button {
+  align-self: flex-end;
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--gap-sm);
+}
+
+.danger {
+  --mat-button-text-label-text-color: var(--mat-sys-error);
+}
+
+.adds {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.menu {
+  align-self: flex-start;
+}
+
+.menu-heading {
+  padding: 0.75rem 1rem 0.25rem;
+  color: var(--muted);
+  font: var(--mat-sys-label-medium);
+}
