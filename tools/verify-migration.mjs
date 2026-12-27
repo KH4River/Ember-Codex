@@ -146,7 +146,7 @@ if (missing.length > 0) {
   }
 }
 
-// ---- Migrations must survive the Capacitor plugin's statement split ----
+// ---- Migrations must survive the one-at-a-time statement split ----
 // On Android the plugin splits the script on a literal ";\n" and strips line
 // comments from each chunk. A comment line ending in ";" can leave an empty
 // chunk that execSQL cannot prepare, so the app fails to open its database
@@ -156,12 +156,12 @@ for (const { name, sql } of sources) {
   sql.split('\n').forEach((line, i) => {
     if (/^\s*--.*;\s*$/.test(line)) {
       commentSemicolons++;
-      fail(`${name}:${i + 1} comment line ends with ";" — the Capacitor plugin splits on ";\\n" and builds an empty statement from the comment block`);
+      fail(`${name}:${i + 1} comment line ends with ";" — the phone's driver splits on ";\\n" and builds an empty statement from the comment block`);
     }
   });
 }
 if (commentSemicolons === 0) {
-  expect('no comment line ends with ";" (Capacitor statement split stays intact)', commentSemicolons, 0);
+  expect('no comment line ends with ";" (statement split stays intact)', commentSemicolons, 0);
 }
 
 // Every FK must resolve to a real table and column. SQLite resolves FKs

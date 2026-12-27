@@ -14,8 +14,7 @@ saves, edits conditions and effects, rolls actions and casts spells, and saves
 what changes. It has no Features, Overview or Inventory view, no rests, no coins,
 no Metamagic and no editing of the character.
 
-It installs as `com.embercodex.app.r0`, beside the Capacitor build, with its
-own database.
+It installs as `com.embercodex.app`.
 
 ## Build and run
 
@@ -67,8 +66,7 @@ Android 16, x86_64, 2 GB.
 Removing the bench pack took 9.8 s on the phone, with a worst read of 240 ms.
 
 The bench pack is 2000 invented spells. An export is 1,053,377 bytes without it
-and 2,885,443 with it. The Capacitor build takes about 9 minutes to export on
-the emulator and over 8 on a phone.
+and 2,885,443 with it.
 
 There is one writer, so a save made during a pack import or removal waits for
 it. Screens keep reading meanwhile and show what was there before. The one

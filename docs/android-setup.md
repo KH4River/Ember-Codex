@@ -1,6 +1,6 @@
 # Android setup
 
-Build the Ember Codex Android app and run it on a phone over WiFi.
+Build the Ember Codex phone app in `mobile/` and run it on a phone over WiFi.
 
 Everything here is copy-paste. Commands are PowerShell on Windows.
 
@@ -92,86 +92,36 @@ Your phone should be listed.
 From the repository root:
 
 ```powershell
-npm install; npm run cap:sync; .\android\gradlew.bat -p android assembleDebug
+npm install; npm --prefix mobile install
+cd mobile\android; .\gradlew.bat assembleRelease -PreactNativeArchitectures=x86_64,arm64-v8a
+adb install -r app\build\outputs\apk\release\app-release.apk
 ```
 
-`-p android` points Gradle at the Android project, so you can stay in the repository root.
+The APK is at `mobile\android\app\build\outputs\apk\release\app-release.apk`.
 
-Install it:
-
-```powershell
-adb install android\app\build\outputs\apk\debug\app-debug.apk
-```
-
-The APK is at `android\app\build\outputs\apk\debug\app-debug.apk`.
-
-The first build downloads Gradle and every dependency, and takes minutes. Later builds take seconds.
+The first build downloads Gradle and every dependency, and takes minutes. Later
+builds are much quicker. A clone in a deep folder can fail the native build,
+because Windows stops a path at 260 characters.
 
 ## 7. Check it works
 
 ```powershell
-adb logcat -c
 adb shell monkey -p com.embercodex.app -c android.intent.category.LAUNCHER 1
-adb logcat -d -s "Capacitor/Console"
 ```
 
-Look for this line:
-
-```
-SQLite 3.53.3
-```
-
-That is the pass signal. It means the database opened and every migration ran. The six abilities should be on screen.
-
-**Do not judge by whether the app opens.** It renders a screen even when the database fails, so a broken app can look fine. If you see `Database initialization failed` instead, the database is the problem and the reason is in the same log.
-
-## Everyday loop
-
-After every change:
-
-```powershell
-npm run cap:sync; .\android\gradlew.bat -p android assembleDebug
-adb install android\app\build\outputs\apk\debug\app-debug.apk
-```
-
-The first command rebuilds the web app and copies it into the Android project. The second rebuilds the APK. Skipping either installs the previous build, and you will spend the afternoon debugging code you already fixed.
+The first launch writes the bundled content and shows its progress. The hub
+appears when it is done. A failure is shown on screen with a retry.
 
 ## Release signing
 
-A debug APK is signed with the SDK's debug key. A release APK needs your own
-key, and the app reads it from `android/keystore.properties` when that file
-exists. Without the file, `assembleRelease` still builds and signs with the
-debug key, which is useful for testing and not for distribution.
+The release build is still signed with the debug key in
+`mobile/android/app/debug.keystore`, which is in the repository and so is not
+private. Change it to a key of your own before handing the app to anyone: an
+installed app only accepts updates signed with the same key, and changing the key
+later means uninstalling, which erases the characters on the phone.
 
-1. Create a keystore once and store it outside the repository:
-
-   ```powershell
-   New-Item -ItemType Directory -Force android\keystore
-   keytool -genkeypair -v -keystore android\keystore\ember-codex-release.jks `
-     -alias ember-codex -keyalg RSA -keysize 2048 -validity 10000
-   ```
-
-2. Copy the template and fill in the passwords:
-
-   ```powershell
-   Copy-Item android\keystore.properties.example android\keystore.properties
-   ```
-
-3. Build the signed release:
-
-   ```powershell
-   npm run cap:sync
-   .\android\gradlew.bat -p android assembleRelease
-   ```
-
-The APK is at `android\app\build\outputs\apk\release\app-release.apk`.
-
-`android/keystore.properties` and every `*.jks`/`*.keystore` file are ignored by
-git. Never commit the keystore or its passwords; back the keystore up separately,
-because a store key cannot be replaced for an installed app.
-
-`storeFile` is resolved from `android/app`, so the template's
-`../keystore/ember-codex-release.jks` points at `android/keystore/`.
+Keep the keystore and its passwords outside the repository and back them up.
+`*.jks` and `keystore.properties` files are ignored by git.
 
 ## Troubleshooting
 
@@ -185,8 +135,6 @@ because a store key cannot be replaced for an installed app.
 
 **The connection keeps dropping** — wireless debugging ends when the screen locks. Keep the screen on.
 
-**The app runs old code** — you skipped `cap:sync` or the Gradle step. Run all three commands in the everyday loop.
-
 **`JAVA_HOME is not set`** — set it and open a new terminal.
 
 **`SDK processing ... only understands SDK XML versions up to 3`** — harmless.
@@ -195,52 +143,6 @@ because a store key cannot be replaced for an installed app.
 
 **Something fails with a policy message instead of an error code** — managed Windows machines block unsigned tools without saying so. Ask your administrator whether `adb.exe` is blocked.
 
-## Notes
-
-`android/` is generated by `npx cap add android` and committed, apart from Gradle output and the copied web assets, which its `.gitignore` covers. `npm run cap:add:android` regenerates it.
-
-Two files were edited by hand and would be lost if the folder were regenerated:
-
-- `android/app/src/main/AndroidManifest.xml`
-- `android/app/src/main/res/xml/data_extraction_rules.xml`
-
-They keep the database out of cloud backup, so a restored backup cannot arrive holding characters whose content rows no longer exist.
-
-## Data layer
-
-The Android UI thread does not own the database. `shared/db` and `shared/packs`
-run in a Web Worker, and the worker sends `DatabasePort` calls to the main
-thread, which owns the `@capacitor-community/sqlite` connection. The worker
-bundle still carries the data layer, so this is a thread boundary, not a native
-one. Desktop does not do this: Electron main owns the database there. A typed
-native plugin would remove the data layer from the webview entirely.
-
-## First launch and the import notification
-
-The first launch writes the bundled content: 4,865 rows through the webview,
-which is the one wait long enough to lose the app. While it runs, the app
-raises a foreground service (`ImportNotificationService`) and shows its progress
-in the notification shade. The service owns no data; it exists so Android does
-not stop the webview when you leave the app, and so you can see that the
-minutes are progress and not a hang.
-
-What that buys and what it does not:
-
-- Home, the notification shade, or the screen locking: the import continues and
-  the notification keeps moving.
-- Swiping the app from recents: the webview goes with it, so the import stops.
-  Nothing is committed: the whole import is one transaction, and the next launch
-  starts it again.
-- Android 13 and later asks once for notification permission. A refusal does not
-  stop the import; it only hides the progress.
-- An import that fails leaves a notification saying so, and the boot screen
-  offers the retry; it never reports content the database does not have.
-- A battery optimiser that kills apps in the background can still end it, which
-  is also true of the screen staying on.
-
-The same notification covers a pack import from the Packs page, where the wait
-is seconds.
-
 ## iOS
 
-Not covered. Apple ships the iOS SDK only through Xcode, which needs macOS, so the iOS shell cannot be built or run from any other platform. Desktop packaging, release signing and the test suite are summarised in `docs/distribution.md`.
+Not covered. Apple ships the iOS SDK only through Xcode, which needs macOS, so an iOS build cannot be made or run from any other platform. Desktop packaging, release signing and the test suite are summarised in `docs/distribution.md`.

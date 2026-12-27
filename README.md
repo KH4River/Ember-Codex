@@ -14,8 +14,8 @@ Node 22 or later is required, because `node:sqlite` has no earlier implementatio
 |---|---|
 | Desktop shell | Electron |
 | UI | Angular, using standalone components and signals |
-| Mobile shell | Capacitor |
-| Database | SQLite, via `node:sqlite` on desktop and the Capacitor SQLite plugin on mobile |
+| Mobile shell | React Native (Android) |
+| Database | SQLite, via `node:sqlite` on desktop and op-sqlite on mobile |
 | Tests | Vitest |
 
 Exact versions are pinned in `package.json` and `package-lock.json`.
@@ -41,12 +41,9 @@ It is recommended to just run `npm run serve` or `ng serve` (in case the Angular
 | `npm run test:node` | Shared and Electron specs through TypeScript and Vitest |
 | `npm run watch` | Development build in watch mode |
 | `npm run ng` | Pass anything through to the Angular CLI |
-| `npm run cap:sync` | Rebuild the web app and copy it into the Android project |
-| `npm run cap:add:android` | Regenerate the `android/` folder |
-| `npm run cap:open:android` | Open `android/` in Android Studio |
-| `npm run cap:run:android` | Build and launch on a connected device |
+| `npm run mobile:check` | Type-check the phone app |
 
-The `cap:*` scripts only cover the web side. The APK itself is built with Gradle, and it needs a JDK and the Android SDK installed first — see [`docs/android-setup.md`](docs/android-setup.md), which covers the whole path from a fresh clone to an app on a phone.
+The phone app lives in `mobile/` and needs a JDK and the Android SDK. [`docs/android-setup.md`](docs/android-setup.md) covers the path from a fresh clone to an app on a phone.
 
 ## Verification
 
@@ -73,7 +70,7 @@ As of writing this, all Electron logic lives within the folder `electron/`.
 | `angular/` | The Angular application, its specs, and `angular.json`, which is the workspace root |
 | `shared/` | Platform-agnostic code imported by both shells: the schema, migrations, repositories, models, pack logic and their specs |
 | `electron/` | Main process only: window, paths, the typed database API and IPC, plus its specs |
-| `android/` | The generated Android shell |
+| `mobile/` | The React Native app for Android |
 | `docs/` | Android setup, the pack format and its sample, the interface-language guide, and the generated schema diagram |
 | `tools/` | Verification harnesses, which are not application code |
 
@@ -89,7 +86,7 @@ Migrations cannot be imported directly: Node cannot import a `.sql` file, and th
 
 **Run `npm run generate:migrations` after editing any `.sql` file.** The verification harness fails loudly if you forget, because otherwise the application runs stale SQL while the harness tests the fresh file.
 
-The application reaches SQLite through a single `DatabasePort` interface with two adapters, one talking to `node:sqlite` over Electron IPC on the desktop and one using the Capacitor SQLite plugin on mobile. Business SQL lives in `shared/db/repositories/` and never inside an adapter, which is what lets the same statements execute on every platform.
+The application reaches SQLite through a single `DatabasePort` interface with two adapters, one talking to `node:sqlite` over Electron IPC on the desktop and one using op-sqlite on mobile. Business SQL lives in `shared/db/repositories/` and never inside an adapter, which is what lets the same statements execute on every platform.
 
 ## Characters
 
@@ -139,4 +136,4 @@ The app ships black with an Ember accent. Settings separates the page **mode** (
 | Content packs | Importing additional character-creation content as JSON, each pack declaring its own licence and attribution. The SRD 5.2.1 core is already built in |
 | Characters | Creating, saving and reopening characters, and moving one between databases as a JSON file |
 | Distribution | Packaged desktop builds, which the development workflow does not produce yet |
-| Mobile | An iOS shell. The Android shell exists and builds; iOS needs macOS and Xcode to compile at all |
+| Mobile | The Android app is in progress. An iOS build needs macOS and Xcode to compile at all |

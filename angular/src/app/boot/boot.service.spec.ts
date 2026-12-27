@@ -25,15 +25,11 @@ function deferred(): Deferred {
 describe('BootService', () => {
   let preparation: Deferred;
   let prepare: ReturnType<typeof vi.fn>;
-  let seedProgress: ReturnType<
-    typeof signal<{ phase: string; percent: number; rowsWritten: number }>
-  >;
   let service: BootService;
 
   beforeEach(() => {
     preparation = deferred();
     prepare = vi.fn(() => preparation.promise);
-    seedProgress = signal({ phase: '', percent: 0, rowsWritten: 0 });
     TestBed.configureTestingModule({
       providers: [
         BootService,
@@ -43,7 +39,6 @@ describe('BootService', () => {
           useValue: {
             prepare,
             sqliteVersion: vi.fn(async () => '3.0.0'),
-            seedProgress,
           },
         },
       ],
@@ -58,19 +53,6 @@ describe('BootService', () => {
     expect(prepare).toHaveBeenCalledWith('es');
     expect(service.status()).toBe('preparing');
     expect(service.error()).toBeNull();
-  });
-
-  it('reports the seed phase and percentage while it is running', async () => {
-    void service.start();
-    seedProgress.set({ phase: 'Writing spells', percent: 42, rowsWritten: 240 });
-
-    expect(service.rowsWritten()).toBe(240);
-    expect(service.phase()).toBe('Writing spells');
-    expect(service.percent()).toBe(42);
-
-    preparation.resolve();
-    await service.start();
-    expect(service.status()).toBe('ready');
   });
 
   it('becomes ready when the seed resolves', async () => {

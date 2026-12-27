@@ -35,8 +35,8 @@ keep `electron/build/electron/app.js` and
 | icon | `build/icon.png` (512×512) |
 
 The icon has no 512 px original in the repository. `build/icon.png` was made by
-upscaling `android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png`
-(432×432) to 512×512 with high-quality bicubic interpolation. electron-builder
+upscaling a 432×432
+launcher icon to 512×512 with high-quality bicubic interpolation. electron-builder
 derives the Windows `.ico` from that PNG. Replace `build/icon.png` with real
 artwork at 512 px or larger when it exists.
 
@@ -97,21 +97,11 @@ and the per-pack export stay.
 
 ## Android
 
-A debug build needs no signing setup:
-
-```powershell
-npm run cap:sync
-.\android\gradlew.bat -p android assembleDebug
-```
-
-A release build signs with the key named in `android/keystore.properties` when
-that file exists, and falls back to the debug key when it does not. See
-`docs/android-setup.md` for the keystore steps. The properties file and every
-keystore are ignored by git; only
-`android/keystore.properties.example` is committed.
+The phone app is built with Gradle from `mobile/android`. See
+`docs/android-setup.md` for the build and for the signing key it still needs.
 
 ## iOS
 
 iOS is documented as macOS-only and is not attempted here. Apple ships the iOS
-SDK only with Xcode, which runs only on macOS. The Capacitor web build is shared,
-but the iOS shell, signing and Simulator/Xcode steps must run on a Mac.
+SDK only with Xcode, which runs only on macOS. The `shared/` code would carry
+over, but the iOS project, signing and Simulator/Xcode steps must run on a Mac.

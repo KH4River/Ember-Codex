@@ -120,9 +120,8 @@ function bool(value: boolean): number {
   return 0;
 }
 
-/** One bridge round trip carries at most this many statements. The Capacitor
- *  driver chunks at the same size, so the number is about payload, not
- *  correctness. */
+/** One round trip carries at most this many statements. The number is about
+ *  payload, not correctness. */
 const FLUSH_STATEMENTS = 400;
 
 function rowKey(sourceId: number | null, slug: string): string {

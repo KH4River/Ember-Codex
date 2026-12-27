@@ -47,3 +47,7 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 docs/schema/schema.dbml
+
+# Signing keys and their passwords never belong in the repository.
+*.jks
+keystore.properties

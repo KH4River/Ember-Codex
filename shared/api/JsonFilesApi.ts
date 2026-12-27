@@ -7,7 +7,7 @@ export interface OpenedJson {
 }
 
 /** The file seam. Desktop answers it from the main process, mobile from the
- *  Capacitor picker. Neither side names a path, and neither side knows which
+ *  system picker. Neither side names a path, and neither side knows which
  *  format the text holds: packs and characters share it. `locale` only picks
  *  the language of a refusal. */
 export interface JsonFilesApi {

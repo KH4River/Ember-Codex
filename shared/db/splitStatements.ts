@@ -1,8 +1,7 @@
 /**
  * One statement per element, for a driver that runs one at a time: op-sqlite in
- * the React Native shell, and @capacitor-community/sqlite on Android, whose
- * UtilsSQLite.getStatementsArray these four steps model. A migration that would
- * break either shell breaks `npm test` instead of the app on a device.
+ * the React Native shell. A migration that would break it breaks `npm test`
+ * instead of the app on a device.
  */
 export function splitStatements(sql: string): string[] {
   const chunks = sql.split(';\n').map((chunk) => chunk.trim());

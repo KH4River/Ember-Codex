@@ -1686,9 +1686,8 @@ export const ES = {
     'No se pudo cargar la aplicación. Revisa la terminal para ver los errores.',
   'splash.loading': 'Cargando',
   'error.databaseOpen': 'No se pudo abrir la base de datos: {detail}',
-  'error.filesUnavailable':
-    'abrir y guardar archivos JSON requiere la aplicación de escritorio o la móvil',
-  'error.fileUnreadable': 'no se puede leer el archivo elegido "{file}" en la vista web',
+  'error.databaseUnavailable': 'la base de datos necesita la aplicación de escritorio',
+  'error.filesUnavailable': 'abrir y guardar archivos JSON necesita la aplicación de escritorio',
   'file.filter.json': 'Archivos JSON',
   'translation.badJson': 'un archivo de traducción debe ser JSON válido: {detail}',
   'translation.notObject': 'un archivo de traducción debe ser un objeto JSON',

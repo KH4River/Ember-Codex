@@ -3,8 +3,8 @@ import type { SQLInputValue } from 'node:sqlite';
 import type { DatabasePort, DatabaseStatement } from '../shared/db/DatabasePort';
 import type { GameDatabase } from './database';
 
-/** node:sqlite is synchronous; the shared data layer is async because Capacitor
- *  is. This adapter is the only place main casts between the two. */
+/** node:sqlite is synchronous; the shared data layer is async because the phone's
+ *  driver is. This adapter is the only place main casts between the two. */
 export class ElectronDatabasePort implements DatabasePort {
   private reads = 0;
 
