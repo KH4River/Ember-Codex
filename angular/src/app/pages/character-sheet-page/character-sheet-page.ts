@@ -32,13 +32,12 @@ import {
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   signed,
   deriveSheet,
 } from '@/characters/derive';
-import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
-import { HomebrewService } from '@/homebrew/homebrew.service';
-import type { CreatedItem, ItemFormOptions } from '@/models/CustomItem';
+import { writeItem } from '@/components/entry-dialog/write-item';
 import type { MessageKey } from '@/i18n/en';
 import type { DisplayText, MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
@@ -95,6 +94,9 @@ import { movedIndex, viewForKey } from '@/characters/sheetKeys';
 import { ABILITY_CODES } from '@/models/Character';
 import {
   canLevelUp,
+  changeExperience,
+  experienceAmount,
+  experienceNotice,
   experienceText,
   identityRows,
   trainingRows,
@@ -116,6 +118,7 @@ import {
   setQuantity,
   toggleAttuned,
   toggleEquipped,
+  togglePact,
   type InventoryEntry,
 } from '@/characters/sheetItems';
 import {
@@ -134,6 +137,7 @@ import {
   rangeText,
   effectTiming,
   resourcePipLabel,
+  restsLeftLabel,
   slotPipLabel,
   damageLabel,
   join,
@@ -150,10 +154,23 @@ import {
   type Pip,
 } from '@/characters/sheetResources';
 import { activeEffectSummary } from '@/characters/sheetEffectText';
-import { concentrationTrack } from '@/characters/sheetStatus';
+import { concentrationTrack, offeredConditions } from '@/characters/sheetStatus';
+import {
+  hitDiceLeft,
+  hitDicePool,
+  type HitDicePoolRow,
+  type HitDiceSpend,
+} from '@/characters/sheetHitDice';
 import { adjustDeathSave, canAct, deathNote, deathSaves, setTempHp, withHealing } from '@/characters/sheetHp';
 import { vitals } from '@/characters/sheetVitals';
-import { endConcentration, resetTurns } from '@/characters/sheetCombat';
+import { restChangeMoments, type RestMoment } from '@/characters/choiceChange';
+import {
+  addCondition,
+  endEffect,
+  removeCondition,
+  endConcentration,
+  resetTurns,
+} from '@/characters/sheetCombat';
 import {
   proficiencyBonus,
   hitText,
@@ -227,7 +244,7 @@ const VIEW_TABS: ViewTab[] = [
 const DEFAULT_VIEW: SheetView = 'actions';
 
 /** The tumble a roll takes before it settles: 20 ticks of 50 ms, one second. */
-const DESKTOP_SUBTITLE: readonly SubtitlePart[] = ['source', 'activation', 'override', 'attacks'];
+const DESKTOP_SUBTITLE: readonly SubtitlePart[] = ['source', 'activation', 'override', 'attacks', 'moment'];
 
 const NO_CELLS: SpellCells = {
   source: '',
@@ -252,7 +269,10 @@ function viewOf(value: string | null): SheetView {
 
 @Component({
   selector: 'app-character-sheet-page',
-  host: { '(document:keydown)': 'onKey($event)' },
+  host: {
+    '(document:keydown)': 'onKey($event)',
+    '(window:beforeunload)': 'saveNow()',
+  },
   imports: [AppMenu, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
   templateUrl: './character-sheet-page.html',
   styleUrls: ['./character-sheet-page.scss', './sheet-header.scss', './sheet-inventory.scss'],
@@ -262,7 +282,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly portraits = inject(PortraitFilesService);
   protected readonly locale = inject(LocaleService);
   private readonly dialog = inject(MatDialog);
-  private readonly homebrew = inject(HomebrewService);
+  private readonly snackBar = inject(MatSnackBar);
   /** The catalogue bound to this component; the label helpers take a
    *  `Translate` so the same rule serves the view and the log builders. */
   private readonly t: Translate = (message) => this.locale.t(message);
@@ -314,7 +334,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   /** A rest is confirmed before it runs: a short rest asks for hit dice, a
    *  long rest states what it restores. */
   readonly restPrompt = signal<'short' | 'long' | null>(null);
-  readonly hitDice = signal(0);
+  readonly hitDice = signal<HitDiceSpend>({});
   /** A condition's, a spell's or a pool's name opens the text behind it. */
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly conditionInfo = signal<SheetInfo | null>(null);
@@ -349,6 +369,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly prompt = signal<Prompt | null>(null);
   readonly pendingReplace = computed(() => this.promptOf('replace'));
   readonly pendingTarget = computed(() => this.promptOf('onSelf'));
+  readonly pendingType = computed(() => this.promptOf('damageType'));
+  readonly pendingWorked = computed(() => this.promptOf('worked'));
   readonly pendingRoll = computed(() => this.promptOf('mode'));
   readonly pendingConcentrationSave = computed(() => this.promptOf('concentrationSave'));
 
@@ -376,6 +398,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     read: ElementRef<HTMLElement>,
   });
   private readonly targetConfirm = viewChild('targetConfirm', {
+    read: ElementRef<HTMLElement>,
+  });
+  private readonly typeOption = viewChild('typeOption', {
+    read: ElementRef<HTMLElement>,
+  });
+  private readonly workedConfirm = viewChild('workedConfirm', {
     read: ElementRef<HTMLElement>,
   });
   private readonly replaceConfirm = viewChild('replaceConfirm', {
@@ -418,7 +446,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return hpStatus(sheet);
   });
 
-  readonly maxHitDice = computed(() => this.totalLevel());
+  readonly hitDicePool = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return hitDicePool(sheet);
+  });
+
+  readonly hitDiceLeft = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return 0;
+    return hitDiceLeft(sheet);
+  });
 
   /** At 0 hit points the death saves live in the header, so they are visible
    *  from every tab rather than only the overview. */
@@ -501,6 +539,35 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return experienceText(sheet, this.t);
   });
 
+  readonly experienceNotice = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return null;
+    return experienceNotice(sheet, this.t);
+  });
+
+  /** Adds the typed amount to the total, or takes it away, and clears it. */
+  changeExperience(field: HTMLInputElement, sign: 1 | -1): void {
+    const amount = experienceAmount(field.value);
+    if (amount === null) return;
+    this.update((sheet) => changeExperience(sheet, sign * amount));
+    field.value = '';
+  }
+
+  /** The rests after which something can change. */
+  readonly restChangeMoments = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return restChangeMoments(sheet);
+  });
+
+  /** The rest just finished, while its changes are still offered. */
+  readonly finishedRest = signal<RestMoment | null>(null);
+
+  private offerRestChange(moment: RestMoment): void {
+    if (this.restChangeMoments().includes(moment)) this.finishedRest.set(moment);
+    else this.finishedRest.set(null);
+  }
+
   readonly canLevelUp = computed(() => {
     const sheet = this.sheet();
     if (sheet === null) return false;
@@ -566,7 +633,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return visibleActions(sheet, this.actionRows(), this.actionFilter());
   });
 
-  /** A pool row spends a tracker: it belongs with the other trackers. */
   private isTracker(action: ActionDetail): boolean {
     const sheet = this.sheet();
     if (sheet === null) return false;
@@ -882,7 +948,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   useBlocked(use: NonNullable<RowButtons['use']>, action: ActionDetail): boolean {
-    if (this.isDown()) return true;
     return use === 'reaction' && this.restActionUsed(action);
   }
 
@@ -911,6 +976,13 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return pips(this.resourceMax(resource) ?? 0, resource.spent);
   }
 
+  /** The long rests a spent pool still waits for, when it waits for any. */
+  actionRestsLeft(action: ActionDetail): string | null {
+    const restsLeft = this.resourceForAction(action)?.restsLeft ?? null;
+    if (restsLeft === null) return null;
+    return restsLeftLabel(restsLeft, this.t);
+  }
+
   actionUsePipLabel(action: ActionDetail, pip: Pip): string {
     const name = this.resourceForAction(action)?.name ?? '';
     return resourcePipLabel(name, pip, this.t);
@@ -934,8 +1006,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.flow().damageRoll(action, step);
   }
 
-  damageForStep(step: ActionStep): string {
-    return damageForStep(step);
+  damageForStep(sheet: SheetData, action: ActionDetail, step: ActionStep): string {
+    return damageForStep(sheet, action, step);
   }
 
   /** A reaction row is one button, not a step: the reduction or the reroll is
@@ -1179,11 +1251,15 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   toggleEquipped(row: InventoryRow): void {
-    this.update((sheet) => toggleEquipped(sheet, row.ref));
+    void this.store().updateGear((sheet) => toggleEquipped(sheet, row.ref));
   }
 
   toggleAttuned(row: InventoryRow): void {
     this.update((sheet) => toggleAttuned(sheet, row.ref));
+  }
+
+  togglePact(row: InventoryRow): void {
+    void this.store().updateGear((sheet) => togglePact(sheet, row.ref));
   }
 
   /** The box goes back to the count when what was typed changed nothing. */
@@ -1195,13 +1271,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** Writes an item the player typed and carries one of it. */
   protected async newItem(): Promise<void> {
-    const options = await this.homebrew.itemFormOptions();
-    const ref = this.dialog.open<HomebrewItemForm, ItemFormOptions, CreatedItem>(
-      HomebrewItemForm,
-      { data: options, width: '44rem', maxWidth: '95vw' },
-    );
-    const created = await firstValueFrom(ref.afterClosed());
-    if (created === undefined || created === null) return;
+    const created = await writeItem(this.dialog);
+    if (created === undefined) return;
     this.update((sheet) => addCreatedItem(sheet, created));
   }
 
@@ -1229,6 +1300,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     watch(() => this.rollConfirm()?.nativeElement.focus());
     watch(() => this.settingsClose()?.nativeElement.focus());
     watch(() => this.targetConfirm()?.nativeElement.focus());
+    watch(() => this.typeOption()?.nativeElement.focus());
+    watch(() => this.workedConfirm()?.nativeElement.focus());
     watch(() => this.replaceConfirm()?.nativeElement.focus());
     watch(() => this.saveConfirm()?.nativeElement.focus());
   }
@@ -1276,7 +1349,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   // ---- rests ----
 
   openShortRest(): void {
-    this.hitDice.set(0);
+    this.hitDice.set({});
     this.restPrompt.set('short');
   }
 
@@ -1288,26 +1361,33 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.restPrompt.set(null);
   }
 
-  setHitDice(value: string): void {
+  /** The count asked for one die size, kept within what that size has left. */
+  setHitDice(row: HitDicePoolRow, value: string): void {
     const amount = Number(value);
     if (!Number.isFinite(amount)) return;
-    this.hitDice.set(Math.max(0, Math.min(this.maxHitDice(), Math.floor(amount))));
+    const count = Math.max(0, Math.min(row.left, Math.floor(amount)));
+    this.hitDice.set({ ...this.hitDice(), [row.sides]: count });
   }
 
   /** The player named the dice before the rest; the rest still recovers every
    *  resource a short rest recovers, and the dice heal on top of that. */
   confirmShortRest(): void {
     this.restPrompt.set(null);
+    // A death save still tumbling is written before the rest, not over it.
+    this.stopRoll();
     const count = this.flow().shortRest(this.hitDice());
     this.notice.set(
       this.locale.t({ key: 'sheet.rest.shortDone', values: { count } }),
     );
+    this.offerRestChange('short_rest');
   }
 
   confirmLongRest(): void {
     this.restPrompt.set(null);
+    this.stopRoll();
     this.flow().longRest();
     this.notice.set(this.locale.t({ key: 'sheet.rest.longDone' }));
+    this.offerRestChange('long_rest');
   }
 
   /** The features a rest can run. */
@@ -1341,6 +1421,27 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   takeDamage(): void {
     this.flow().damage(this.damageAmount());
+  }
+
+  // ---- conditions and effects ----
+
+  readonly offeredConditions = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return offeredConditions(sheet);
+  });
+
+  addCondition(ref: string): void {
+    if (ref === '') return;
+    this.update((sheet) => addCondition(sheet, ref, this.t, Date.now));
+  }
+
+  removeCondition(ref: string): void {
+    this.update((sheet) => removeCondition(sheet, ref));
+  }
+
+  endEffect(id: number): void {
+    this.update((sheet) => endEffect(sheet, id, this.t, Date.now));
   }
 
   /** The player rolls the save; a failure drops the concentration and the
@@ -1454,6 +1555,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.cancelPrompt(this.pendingTarget());
   }
 
+  cancelType(): void {
+    this.cancelPrompt(this.pendingType());
+  }
+
   private promptOf<K extends Prompt['kind']>(kind: K): Extract<Prompt, { kind: K }> | null {
     const prompt = this.prompt();
     if (prompt?.kind !== kind) return null;
@@ -1533,10 +1638,23 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (settled !== null) settled();
   }
 
-  ngOnDestroy(): void {
+  /** Leaving the sheet or closing the window does not wait for the save timer. */
+  saveNow(): void {
     // Stopping the tumble may write a death save, so it goes before the flush.
     this.stopRoll();
-    void this.store().flush();
+    void this.store()
+      .close(this.t)
+      .then((lost) => this.reportLost(lost));
+  }
+
+  /** The snack bar outlives the page, which may be gone by now. */
+  private reportLost(lost: string | null): void {
+    if (lost === null) return;
+    this.snackBar.open(lost, this.locale.t({ key: 'sheet.close' }));
+  }
+
+  ngOnDestroy(): void {
+    this.saveNow();
     if (this.logClockTimer !== null) clearInterval(this.logClockTimer);
   }
 

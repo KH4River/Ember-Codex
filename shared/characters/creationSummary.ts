@@ -3,6 +3,7 @@ import type { Character, CharacterCreationRules, OriginChoices } from '../models
 import { missingRequirements, softFindings } from './creationRequirements';
 import { classChoiceFor, type CreationSources, type Translate } from './creationSources';
 import { derivedHpMaxForClasses } from './derive';
+import { creationHpBonus } from './hpBonus';
 
 export type CreationMode = 'step-by-step' | 'quick-build' | 'premade';
 
@@ -48,7 +49,9 @@ export function derivedHp(sheet: CreationSheet): number | null {
     if (choice === undefined) return null;
     levels.push({ hitDie: choice.hitDie, level: entry.level });
   }
-  return derivedHpMaxForClasses(sheet.character, levels);
+  const base = derivedHpMaxForClasses(sheet.character, levels);
+  if (base === null) return null;
+  return base + creationHpBonus(sheet, sheet.character);
 }
 
 /** The creation page cannot offer a choice until a pack supplies the rows. */

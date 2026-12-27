@@ -28,7 +28,8 @@ function askToNotify(): void {
   );
 }
 
-/** One job's notification, worded in its language. */
-export function importNotification(locale: Locale): ImportNotification {
-  return createImportNotification(shade, serverTranslator(locale));
+/** One job's notification, worded in its language. The language is read each
+ *  time a line is written, so a job can learn it after it has begun. */
+export function importNotification(locale: () => Locale): ImportNotification {
+  return createImportNotification(shade, (message) => serverTranslator(locale())(message));
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { Character, ClassChoice, ClassOptions } from '../models/Character';
+import { emptyContent } from './creationSources';
 import { emptyCharacter } from './emptyCharacter';
 import {
   levelUpSections,
@@ -22,6 +23,12 @@ const fighter = {
   ref: 'test/fighter',
   name: 'Fighter',
   hitDie: 10,
+  skills: [],
+  tools: [],
+  skillChoice: null,
+  toolChoice: null,
+  armourTypes: [],
+  weaponCategories: [],
   subclasses: [],
   grantSlots: [
     { level: 4, kind: 'asi_or_feat', opens: 1 },
@@ -31,7 +38,7 @@ const fighter = {
   preparedCounts: [],
   spellSlots: [],
   multiclassPrereqs: [],
-  features: [{ ref: 'test/surge', name: 'Surge', level: 4 }],
+  features: [{ ref: 'test/surge', name: 'Surge', level: 4, grantedSpells: [] }],
 } as unknown as ClassChoice;
 
 const options = {
@@ -55,7 +62,15 @@ function character(overrides: Partial<Character> = {}): Character {
 }
 
 function contextFor(target: Character, classChoice = fighter): LevelUpContext {
-  return { character: target, classes: [classChoice], options: { [fighter.ref]: options } };
+  return {
+    character: target,
+    sources: {
+      classes: [classChoice],
+      content: emptyContent(),
+      classOptions: { [fighter.ref]: options },
+      speciesDetail: null,
+    },
+  };
 }
 
 const fresh: LevelUpChoices = {
@@ -64,6 +79,7 @@ const fresh: LevelUpChoices = {
   hpRoll: null,
   grants: { grantPicks: [], asiBonuses: [] },
   spells: { spells: [], cantrips: [] },
+  featureChoices: [],
 };
 
 const slot = { class: fighter.ref, level: 4, pickNo: 1, feat: null, item: null };
@@ -127,6 +143,8 @@ describe('levelUpView', () => {
       ref: 'test/champion',
       name: 'Champion',
       unlockLevel: 3,
+      skills: [],
+      tools: [],
       grantedSpells: [],
       cantripCounts: [],
       preparedCounts: [],
@@ -168,12 +186,18 @@ describe('levelUpView', () => {
       asi: { kind: 'bonuses', bonuses: [{ ability: 'STR', bonus: 2 }] },
       grants: [{ kind: 'weapon_mastery', pickNo: 1, feat: null, item: 'test/longsword' }],
       preparedSpells: [],
+      replacedSpells: [],
       cantrips: [],
+      replacedCantrips: [],
+      changedGrants: [],
+      featureChoices: [],
     });
   });
 
   it('has no view when the class content is not installed', () => {
-    expect(levelUpView({ ...contextFor(character()), classes: [] }, fresh, t)).toBeNull();
+    const context = contextFor(character());
+    const sources = { ...context.sources, classes: [] };
+    expect(levelUpView({ ...context, sources }, fresh, t)).toBeNull();
   });
 });
 

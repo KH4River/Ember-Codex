@@ -3,8 +3,10 @@ import type {
   CharacterActionUse,
   RestTrigger,
   SheetData,
+  SheetResource,
   SheetSlotRestore,
 } from '../models/Sheet';
+import type { CharacterRollLogEntry } from '../models/Character';
 import type { Translate } from '../packs/diagnostics';
 import { resetDeathSaves, type RandomSource } from './combat';
 import { randomFace, type RollDie } from './sheetDice';
@@ -12,8 +14,13 @@ import { appendLogs, logMessage } from './sheetLog';
 import { endTurn, withoutConcentration } from './sheetCombat';
 import type { SheetStore } from './sheetStore';
 import { withDeathSaves } from './sheetHp';
+import { liveEffects } from './derive';
+import { hasTrait } from './sheetTraits';
+import { loweredExhaustion, EXHAUSTION } from './sheetExhaustion';
+import { HIT_DIE_SIDES, spendTotal, withSpent, type HitDiceSpend } from './sheetHitDice';
 import {
   adjustResource,
+  afterLongRest,
   recovered,
   resourceContext,
   slotBudget,
@@ -70,22 +77,50 @@ export function shortRest(sheet: SheetData): SheetData {
   };
 }
 
-/** A long rest restores hit points, every use and slot, and ends what lasts
+/** A long rest restores hit points and every spent hit point die, lowers
+ *  exhaustion by a level, restores every use and slot, and ends what lasts
  *  until a rest, concentration included. */
-export function longRest(sheet: SheetData, t: Translate, now: () => number): SheetData {
+export function longRest(
+  sheet: SheetData,
+  t: Translate,
+  now: () => number,
+  random: RandomSource,
+): SheetData {
   const context = resourceContext(sheet);
+  const waits: CharacterRollLogEntry[] = [];
+  const resources = sheet.resources.map((resource) => {
+    const restDice = longRestDice(resource);
+    if (restDice === null) {
+      return {
+        ...resource,
+        spent: recovered(resource, 'long_rest', context),
+        restsLeft: null,
+        longRestGeneration: resource.longRestGeneration + 1,
+      };
+    }
+    const result = afterLongRest(resource, restDice, random);
+    if (result.rolled !== null) {
+      const values = { name: resource.name, dice: restDice, roll: result.rolled };
+      waits.push(logMessage({ key: 'sheet.log.restWait', values }, 'other', t, now));
+    }
+    return {
+      ...resource,
+      spent: result.spent,
+      restsLeft: result.restsLeft,
+      longRestGeneration: resource.longRestGeneration + 1,
+    };
+  });
+  const inspired = hasTrait(liveEffects(sheet), 'long_rest_inspiration');
   return {
     ...sheet,
     character: {
       ...sheet.character,
+      inspiration: sheet.character.inspiration || inspired,
       rests: { ...sheet.character.rests, long: sheet.character.rests.long + 1 },
-      hp: { ...sheet.character.hp, current: sheet.character.hp.max, temp: 0 },
+      hp: { ...sheet.character.hp, current: sheet.character.hp.max, temp: 0, hitDiceSpent: {} },
     },
-    resources: sheet.resources.map((resource) => ({
-      ...resource,
-      spent: recovered(resource, 'long_rest', context),
-      longRestGeneration: resource.longRestGeneration + 1,
-    })),
+    conditions: lowerExhaustion(sheet),
+    resources,
     uses: sheet.uses.map((use) => ({
       ...use,
       usesSpent: 0,
@@ -104,12 +139,31 @@ export function longRest(sheet: SheetData, t: Translate, now: () => number): She
       ),
       sheet.concentration,
     ),
-    rollLog: appendLogs(sheet.rollLog, [logMessage({ key: 'sheet.log.longRest' }, 'other', t, now)], now),
+    rollLog: appendLogs(
+      sheet.rollLog,
+      [logMessage({ key: 'sheet.log.longRest' }, 'other', t, now), ...waits],
+      now,
+    ),
   };
 }
 
+/** The dice a pool's long-rest recovery waits on, when it has them and the
+ *  owner has reached the level that recovery starts at. */
+function longRestDice(resource: SheetResource): string | null {
+  const recovery = resource.recovery.find(
+    (entry) => entry.event === 'long_rest' && (entry.fromLevel ?? 1) <= resource.level,
+  );
+  return recovery?.restDice ?? null;
+}
+
+/** Finishing a long rest removes one level of exhaustion. */
+function lowerExhaustion(sheet: SheetData): SheetData['conditions'] {
+  if (!sheet.conditions.some((entry) => entry.condition === EXHAUSTION)) return sheet.conditions;
+  return loweredExhaustion(sheet.conditions);
+}
+
 /** The hit dice a short rest spends, each healing its roll plus the modifier
- *  and never below zero. */
+ *  with a minimum of 1 hit point. */
 export function rollHitDice(
   count: number,
   sides: number,
@@ -121,23 +175,48 @@ export function rollHitDice(
   for (let index = 0; index < count; index += 1) {
     const value = randomFace(sides, random);
     dice.push({ sides, value });
-    healed += Math.max(0, value + constitution);
+    healed += Math.max(1, value + constitution);
   }
   return { dice, healed };
 }
 
+/** Rolls the dice of every size asked for, in one set. */
+export function rollHitDicePool(
+  spend: HitDiceSpend,
+  constitution: number,
+  random: RandomSource,
+): { dice: RollDie[]; healed: number } {
+  const dice: RollDie[] = [];
+  let healed = 0;
+  for (const sides of HIT_DIE_SIDES) {
+    const rolled = rollHitDice(spend[sides] ?? 0, sides, constitution, random);
+    dice.push(...rolled.dice);
+    healed += rolled.healed;
+  }
+  return { dice, healed };
+}
+
+/** Heals what the dice rolled and marks them spent. */
 export function healFromHitDice(
   sheet: SheetData,
-  count: number,
+  spend: HitDiceSpend,
   healed: number,
   t: Translate,
   now: () => number,
 ): SheetData {
   const hp = sheet.character.hp;
+  const count = spendTotal(spend);
   const entry = logMessage({ key: 'sheet.log.hitDice', values: { count } }, 'other', t, now);
   return {
     ...sheet,
-    character: { ...sheet.character, hp: { ...hp, current: Math.min(hp.max, hp.current + healed) } },
+    character: {
+      ...sheet.character,
+      hp: {
+        ...hp,
+        current: Math.min(hp.max, hp.current + healed),
+        hitDiceSpent: withSpent(hp.hitDiceSpent, spend),
+      },
+    },
     rollLog: appendLogs(sheet.rollLog, [entry], now),
   };
 }

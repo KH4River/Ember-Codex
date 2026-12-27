@@ -22,8 +22,9 @@ import { Characters } from './src/screens/Characters';
 import { Creation } from './src/screens/Creation';
 import { Credits } from './src/screens/Credits';
 import { Hub } from './src/screens/Hub';
-import { Items } from './src/screens/Items';
+import { ContentList } from './src/screens/ContentList';
 import { LevelUp } from './src/screens/LevelUp';
+import { RestChange } from './src/screens/RestChange';
 import { Library } from './src/screens/Library';
 import { Settings, type SettingsChange } from './src/screens/Settings';
 import { Sheet } from './src/screens/Sheet';
@@ -240,6 +241,17 @@ function Screens({
       />
     );
   }
+  if (current.name === 'restChange') {
+    return (
+      <RestChange
+        key={current.uuid}
+        uuid={current.uuid}
+        rest={current.rest}
+        go={go}
+        leave={() => setVisited(back)}
+      />
+    );
+  }
   if (current.name === 'sheet') {
     return <Sheet key={current.uuid} uuid={current.uuid} go={go} />;
   }
@@ -276,7 +288,7 @@ function Content({
   closeBackup,
   adopt,
 }: {
-  screen: 'hub' | 'characters' | 'backup' | 'library' | 'items' | 'credits';
+  screen: 'hub' | 'characters' | 'backup' | 'library' | 'content' | 'credits';
   adopt: () => Promise<void>;
   go: (place: Place) => void;
   closeBackup: () => void;
@@ -296,8 +308,8 @@ function Content({
   if (screen === 'library') {
     return <Library />;
   }
-  if (screen === 'items') {
-    return <Items />;
+  if (screen === 'content') {
+    return <ContentList />;
   }
   if (screen === 'credits') {
     return <Credits />;

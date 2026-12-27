@@ -111,6 +111,7 @@ const reopened: EquipmentInputs = {
   startingOptions: ['pack/kit'],
   purchases: [],
   allowCustomEquipment: false,
+  attunementCap: 3,
   picks: {},
 };
 

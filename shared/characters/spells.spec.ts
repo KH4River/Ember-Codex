@@ -17,6 +17,7 @@ import {
   spellbookPicks,
   spellcastingAbilityFor,
   syncSpells,
+  withPreparedPool,
 } from './spells';
 import { expectedCount } from './featureChoices';
 
@@ -70,6 +71,8 @@ const options: ClassOptions = {
       duration: '1 round',
       components: 'V',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     },
     {
       ref: 'pack/guiding-bolt',
@@ -83,6 +86,8 @@ const options: ClassOptions = {
       duration: '1 round',
       components: 'V, S',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     },
     {
       ref: 'pack/fireball',
@@ -96,6 +101,8 @@ const options: ClassOptions = {
       duration: 'Instantaneous',
       components: 'V, S',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     },
   ],
 };
@@ -166,6 +173,8 @@ const spellblade: SubclassChoice = {
       duration: '1 round',
       components: 'V, S',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     },
   ],
   features: [],
@@ -535,3 +544,60 @@ describe('spellbook', () => {
   });
 });
 
+
+describe('prepared pool', () => {
+  const [wordOfLight, guidingBolt, fireball] = options.spells;
+  const cleric: ClassOptions = {
+    ...options,
+    spells: [
+      { ...wordOfLight, ref: 'pack/sacred-flame', name: 'Sacred Flame' },
+      guidingBolt,
+    ],
+  };
+  const bard: ClassOptions = {
+    ...options,
+    spells: [{ ...wordOfLight, ref: 'pack/mockery', name: 'Mockery' }, fireball],
+    preparedPool: [{ level: 10, classRef: 'pack/cleric' }],
+  };
+  const lists = (ref: string): ClassOptions | undefined =>
+    ref === 'pack/cleric' ? cleric : undefined;
+  const refsAt = (level: number): string[] =>
+    withPreparedPool(bard, level, lists).spells.map((spell) => spell.ref);
+
+  it('keeps the class list below the pool level', () => {
+    expect(refsAt(9)).toEqual(['pack/mockery', 'pack/fireball']);
+  });
+
+  it('adds the levelled spells of the pooled list from its level', () => {
+    expect(refsAt(10)).toContain('pack/guiding-bolt');
+  });
+
+  it('leaves the pooled cantrips out, since only prepared spells widen', () => {
+    expect(refsAt(10)).not.toContain('pack/sacred-flame');
+  });
+
+  it('offers a spell on both lists once, from the class list', () => {
+    const both: ClassOptions = { ...cleric, spells: [fireball, guidingBolt] };
+    const result = withPreparedPool(bard, 10, () => both).spells;
+    expect(result.filter((spell) => spell.ref === 'pack/fireball')).toHaveLength(1);
+  });
+
+  it('skips a pooled class whose list is not installed', () => {
+    expect(withPreparedPool(bard, 10, () => undefined)).toEqual(bard);
+  });
+
+  it('is the same options object when no pool applies', () => {
+    expect(withPreparedPool(options, 10, lists)).toBe(options);
+  });
+
+  it('lets syncSpells keep a pooled spell once the list is widened', () => {
+    const plan = buildSpellPlan(starPriest, 3);
+    const rows: CharacterSpell[] = [
+      { spell: 'pack/guiding-bolt', class: starPriest.ref, prepared: true, inSpellbook: false },
+    ];
+    const kept = syncSpells(plan, withPreparedPool(bard, 10, lists), rows, [], starPriest.ref);
+    expect(kept.spells.map((row) => row.spell)).toEqual(['pack/guiding-bolt']);
+    const dropped = syncSpells(plan, withPreparedPool(bard, 9, lists), rows, [], starPriest.ref);
+    expect(dropped.spells).toEqual([]);
+  });
+});

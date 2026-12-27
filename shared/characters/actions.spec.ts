@@ -14,6 +14,7 @@ import type {
 import { actionNeedsRow, actionProducesRoll, deriveActions, mitigationFlat, rerollBonus, spellCastAt } from './actions';
 import type { ActionInput } from './actions';
 import { emptyCharacter } from './emptyCharacter';
+import { sheetEffect } from '../testing/sheet-fixture';
 
 function render(value: DisplayText): string {
   return value
@@ -32,6 +33,7 @@ const ALL_CATEGORIES = {
     'martial_melee',
     'martial_ranged',
   ] as const,
+  weaponLimits: [],
   tools: [],
   languages: [],
 };
@@ -211,13 +213,56 @@ describe('derived actions', () => {
       input({
         character: owner,
         items: [item('pack/longsword', 'Longsword')],
-        training: { armourTypes: [], weaponCategories: [], tools: [], languages: [] },
+        training: { armourTypes: [], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
       }),
     );
 
     expect(actionFor(derived, 'weapon:pack/longsword').steps[0]).toMatchObject({
       proficiency: 'none',
       bonus: 0,
+    });
+  });
+
+  describe('a category the class trains only for weapons with a property', () => {
+    const limited = {
+      armourTypes: [],
+      weaponCategories: [],
+      weaponLimits: [{ category: 'martial_melee' as const, properties: ['light' as const] }],
+      tools: [],
+      languages: [],
+    };
+
+    function proficiencyOf(ref: string, overrides: Partial<SheetWeaponContent>): string {
+      const derived = deriveActions(
+        input({
+          character: carrying(character(), ref),
+          items: [item(ref, 'Weapon', { weapon: weapon(overrides) })],
+          training: limited,
+        }),
+      );
+      return (actionFor(derived, `weapon:${ref}`).steps[0] as { proficiency: string }).proficiency;
+    }
+
+    it('trains a weapon that has the property', () => {
+      expect(proficiencyOf('pack/shortsword', { properties: ['light'] })).toBe('weapon');
+    });
+
+    it('leaves a weapon without the property untrained', () => {
+      expect(proficiencyOf('pack/longsword', { properties: ['versatile'] })).toBe('none');
+    });
+
+    it('trains a weapon in a category the class has in full whatever its properties', () => {
+      const full = { ...limited, weaponCategories: ['martial_melee' as const] };
+      const derived = deriveActions(
+        input({
+          character: carrying(character(), 'pack/longsword'),
+          items: [item('pack/longsword', 'Longsword', { weapon: weapon({ properties: ['versatile'] }) })],
+          training: full,
+        }),
+      );
+      expect(actionFor(derived, 'weapon:pack/longsword').steps[0]).toMatchObject({
+        proficiency: 'weapon',
+      });
     });
   });
 
@@ -292,6 +337,31 @@ describe('derived actions', () => {
     expect(pickedNote === null ? '' : render(pickedNote)).toContain('Sap');
   });
 
+  it('gives the Topple save DC from the attack ability and proficiency', () => {
+    const weaponRow = weapon({ masteryProperty: 'topple' });
+    const items = [item('pack/maul', 'Maul', { weapon: weaponRow })];
+    const picked = carrying(
+      character({
+        grantPicks: [
+          {
+            class: 'test/fighter',
+            level: 1,
+            kind: 'weapon_mastery',
+            pickNo: 1,
+            feat: null,
+            item: 'pack/maul',
+          },
+        ],
+      }),
+      'pack/maul',
+    );
+    const derived = deriveActions(input({ character: picked, items }));
+    const note = actionFor(derived, 'weapon:pack/maul').note;
+
+    // STR 16 (+3) with proficiency +2: 8 + 3 + 2.
+    expect(note === null ? '' : render(note)).toContain('DC 13');
+  });
+
   it('notes a thrown range beside the melee reach', () => {
     const thrown = weapon({
       properties: ['thrown'],
@@ -338,6 +408,261 @@ describe('derived actions', () => {
     const offHand = actionFor(derived, 'offhand:pack/shortsword');
     expect(offHand.activation).toBe('bonus_action');
     expect(offHand.steps[0].damageBonus).toBe(0);
+  });
+
+  it('adds the ability modifier to the extra attack with Two-Weapon Fighting', () => {
+    const light = weapon({ properties: ['light', 'finesse'], damageDice: '1d4' });
+    const derived = deriveActions(
+      input({
+        character: carrying(character(), 'pack/dagger', 'pack/shortsword'),
+        items: [
+          item('pack/dagger', 'Dagger', { weapon: light }),
+          item('pack/shortsword', 'Shortsword', { weapon: light }),
+        ],
+        effects: [sheetEffect({ weaponStyle: { offHandModifier: true } })],
+      }),
+    );
+
+    expect(actionFor(derived, 'offhand:pack/shortsword').steps[0].damageBonus).toBe(4);
+  });
+
+  describe('which light weapon makes the extra attack', () => {
+    const light = weapon({ properties: ['light', 'finesse'], damageDice: '1d4' });
+    const items = [
+      item('pack/dagger', 'Dagger', { weapon: light }),
+      item('pack/shortsword', 'Shortsword', { weapon: light }),
+    ];
+
+    function offHands(owner: Character): string[] {
+      return deriveActions(input({ character: owner, items }))
+        .map((action) => action.ref)
+        .filter((ref) => ref.startsWith('offhand:'));
+    }
+
+    it('offers it with either of two', () => {
+      expect(offHands(carrying(character(), 'pack/dagger', 'pack/shortsword'))).toEqual([
+        'offhand:pack/dagger',
+        'offhand:pack/shortsword',
+      ]);
+    });
+
+    it('offers it with a pair of the same weapon', () => {
+      const owner = carrying(character(), 'pack/dagger');
+      const pair = { ...owner, items: owner.items.map((entry) => ({ ...entry, quantity: 2 })) };
+      expect(offHands(pair)).toEqual(['offhand:pack/dagger']);
+    });
+
+    it('does not offer it with one', () => {
+      expect(offHands(carrying(character(), 'pack/dagger'))).toEqual([]);
+    });
+  });
+
+  describe('the off-hand attack shows its weapon mastery', () => {
+    const lines: Record<string, string> = {
+      nick: 'Nick: The extra Light attack is part of the Attack action',
+      vex: 'Vex:',
+      slow: 'Slow:',
+      sap: 'Sap:',
+      topple: 'Topple: On a hit, the target makes a Constitution save against DC 14',
+      push: 'Push:',
+      cleave: 'Cleave:',
+      graze: 'Graze:',
+    };
+
+    function offHandFor(property: keyof typeof lines, pickMastery: boolean) {
+      const owner = carrying(
+        character({
+          grantPicks: pickMastery
+            ? [
+                {
+                  class: 'test/fighter',
+                  level: 1,
+                  kind: 'weapon_mastery',
+                  pickNo: 1,
+                  feat: null,
+                  item: 'pack/scimitar',
+                },
+              ]
+            : [],
+        }),
+        'pack/dagger',
+        'pack/scimitar',
+      );
+      const light = weapon({ properties: ['light', 'finesse'], damageDice: '1d4' });
+      const derived = deriveActions(
+        input({
+          character: owner,
+          items: [
+            item('pack/dagger', 'Dagger', { weapon: light }),
+            item('pack/scimitar', 'Scimitar', {
+              weapon: { ...light, masteryProperty: property as 'nick' },
+            }),
+          ],
+        }),
+      );
+      return actionFor(derived, 'offhand:pack/scimitar');
+    }
+
+    for (const property of Object.keys(lines)) {
+      it(`reads ${property} after the damage rule`, () => {
+        const note = render(offHandFor(property, true).note ?? []);
+        expect(note).toContain('The off-hand attack adds no ability modifier');
+        expect(note).toContain(lines[property]);
+      });
+    }
+
+    it('shows no mastery line when the weapon was not picked', () => {
+      const note = render(offHandFor('nick', false).note ?? []);
+      expect(note).not.toContain('Nick');
+    });
+  });
+
+  describe('Martial Arts', () => {
+    const monkClass = mage({ ref: 'test/monk', name: 'Monk', martialDie: 6 });
+    const dexterous = character({
+      abilities: [
+        { ability: 'STR', base: 10, proficient: false },
+        { ability: 'DEX', base: 18, proficient: false },
+        { ability: 'CON', base: 12, proficient: false },
+        { ability: 'INT', base: 10, proficient: false },
+        { ability: 'WIS', base: 10, proficient: false },
+        { ability: 'CHA', base: 8, proficient: false },
+      ],
+    });
+    const strong = character({
+      abilities: [
+        { ability: 'STR', base: 18, proficient: false },
+        { ability: 'DEX', base: 10, proficient: false },
+        { ability: 'CON', base: 12, proficient: false },
+        { ability: 'INT', base: 10, proficient: false },
+        { ability: 'WIS', base: 10, proficient: false },
+        { ability: 'CHA', base: 8, proficient: false },
+      ],
+    });
+    const quarterstaff = item('pack/staff', 'Quarterstaff', {
+      weapon: weapon({
+        category: 'simple_melee',
+        damageDice: '1d6',
+        versatileDice: '1d8',
+        damageType: 'bludgeoning',
+      }),
+    });
+
+    it('uses Dexterity for the Unarmed Strike and its save DC when it is higher', () => {
+      const unarmed = actionFor(
+        deriveActions(input({ character: dexterous, classes: [monkClass] })),
+        'core/unarmed-strike',
+      );
+      expect(unarmed.steps[0]).toMatchObject({ ability: 'DEX', damageBonus: 4 });
+      expect(render(unarmed.steps[1].label)).toContain('DC 14');
+    });
+
+    it('keeps Strength for the Unarmed Strike when it is higher', () => {
+      const unarmed = actionFor(
+        deriveActions(input({ character: strong, classes: [monkClass] })),
+        'core/unarmed-strike',
+      );
+      expect(unarmed.steps[0]).toMatchObject({ ability: 'STR', damageBonus: 4 });
+    });
+
+    it('uses Dexterity for a Monk weapon and the die when it is larger', () => {
+      const staff = actionFor(
+        deriveActions(
+          input({
+            character: carrying(dexterous, 'pack/staff'),
+            items: [quarterstaff],
+            classes: [monkClass],
+          }),
+        ),
+        'weapon:pack/staff',
+      );
+      expect(staff.steps[0]).toMatchObject({
+        ability: 'DEX',
+        damageBonus: 4,
+        damage: [{ dice: '1d6', type: 'bludgeoning' }],
+      });
+      expect(staff.steps[1].damage).toEqual([{ dice: '1d8', type: 'bludgeoning' }]);
+    });
+
+    it('rolls a larger Martial Arts die in place of the weapon die', () => {
+      const dagger = item('pack/club', 'Club', {
+        weapon: weapon({ category: 'simple_melee', damageDice: '1d4' }),
+      });
+      const club = actionFor(
+        deriveActions(
+          input({
+            character: carrying(dexterous, 'pack/club'),
+            items: [dagger],
+            classes: [mage({ ref: 'test/monk', martialDie: 8 })],
+          }),
+        ),
+        'weapon:pack/club',
+      );
+      expect(club.steps[0].damage?.[0].dice).toBe('1d8');
+    });
+
+    it('keeps Strength for a Monk weapon when it is higher', () => {
+      const staff = actionFor(
+        deriveActions(
+          input({
+            character: carrying(strong, 'pack/staff'),
+            items: [quarterstaff],
+            classes: [monkClass],
+          }),
+        ),
+        'weapon:pack/staff',
+      );
+      expect(staff.steps[0]).toMatchObject({ ability: 'STR', damageBonus: 4 });
+    });
+
+    it('leaves a non-Monk untouched', () => {
+      const derived = deriveActions(
+        input({ character: carrying(dexterous, 'pack/staff'), items: [quarterstaff] }),
+      );
+      expect(actionFor(derived, 'weapon:pack/staff').steps[0]).toMatchObject({
+        ability: 'STR',
+        damageBonus: 0,
+        damage: [{ dice: '1d6', type: 'bludgeoning' }],
+      });
+      expect(actionFor(derived, 'core/unarmed-strike').steps[0]).toMatchObject({
+        ability: 'STR',
+        damageBonus: 0,
+      });
+    });
+
+    it('does not apply while wielding a weapon that is not a Monk weapon', () => {
+      const longsword = item('pack/longsword', 'Longsword');
+      const derived = deriveActions(
+        input({
+          character: carrying(dexterous, 'pack/longsword'),
+          items: [longsword],
+          classes: [monkClass],
+        }),
+      );
+      expect(actionFor(derived, 'weapon:pack/longsword').steps[0]).toMatchObject({ ability: 'STR' });
+      expect(actionFor(derived, 'core/unarmed-strike').steps[0]).toMatchObject({
+        ability: 'STR',
+        damage: [{ dice: '1', type: 'bludgeoning' }],
+      });
+    });
+
+    it('does not apply while wearing armour', () => {
+      const mail = item('pack/mail', 'Chain Mail', {
+        weapon: null,
+        armour: { type: 'heavy', baseAc: 16, maxDexBonus: 0, stealthDisadvantage: true },
+      });
+      const unarmed = actionFor(
+        deriveActions(
+          input({
+            character: carrying(dexterous, 'pack/mail'),
+            items: [mail],
+            classes: [monkClass],
+          }),
+        ),
+        'core/unarmed-strike',
+      );
+      expect(unarmed.steps[0]).toMatchObject({ ability: 'STR' });
+    });
   });
 
   it('takes the highest single-class attack count', () => {
@@ -461,6 +786,7 @@ describe('derived actions', () => {
       saveProficiencies: [],
       actionOverrides: [],
       extraActions: 0,
+      hpMaxBonus: 0,
       recharge: null,
     };
     const derived = deriveActions(
@@ -500,6 +826,7 @@ describe('derived actions', () => {
       saveProficiencies: [],
       actionOverrides: [],
       extraActions: 0,
+      hpMaxBonus: 0,
       recharge: null,
     };
     const askedFor = (range: string) => {
@@ -737,7 +1064,7 @@ describe('derived actions', () => {
     expect(spellCastAt(cantrip, 2)).toBe(cantrip);
   });
 
-  it('spends a slot for a ritual spell cast normally, none for a cantrip or a grant', () => {
+  it('spends a slot for any leveled spell, always prepared or not, and none for a cantrip', () => {
     const derived = deriveActions(
       input({
         classes: [mage()],
@@ -751,7 +1078,40 @@ describe('derived actions', () => {
 
     expect(
       derived.filter((entry) => entry.group === 'magic').map((entry) => entry.costs.length),
-    ).toEqual([0, 1, 0]);
+    ).toEqual([0, 1, 1]);
+  });
+
+  it('casts a lineage spell with the ability the player chose for the lineage', () => {
+    const owner = character({
+      abilities: character().abilities.map((entry) => {
+        if (entry.ability === 'WIS') return { ...entry, base: 16 };
+        return entry;
+      }),
+      featureChoices: [
+        {
+          feature: 'test/elf-elven-lineage',
+          choiceKey: 'casting-ability',
+          pickNo: 1,
+          payload: { ability: 'WIS' },
+        },
+      ],
+    });
+    const derived = deriveActions(
+      input({
+        character: owner,
+        spells: [
+          spell({
+            ref: 'test/faerie-fire',
+            granted: true,
+            classRef: null,
+            save: { ability: 'DEX' },
+          }),
+        ],
+      }),
+    );
+
+    const cast = actionFor(derived, 'spell:test/faerie-fire:granted');
+    expect(render(cast.steps[0].label)).toContain('DC 13');
   });
 
   it('casts a spell the character picked for a free-cast feature without a slot', () => {
@@ -988,6 +1348,70 @@ describe('derived actions', () => {
     const cast = actionFor(derived, 'spell:test/spell:test/mage').steps[0];
     expect(cast.kind).toBe('note');
     expect(render(cast.label)).toBe('Cast Light.');
+  });
+
+  const pool = (name: string) => ({ ref: 'test/pool', name, featureRef: 'test/feature' }) as never;
+  const owner = (description: string) => ({
+    ref: 'test/feature',
+    name: 'Feature',
+    description,
+    ownerKind: 'class' as const,
+    owner: 'test/mage',
+    ownerName: 'Mage',
+    level: 1,
+  });
+  const spender = (ownedBy: string) =>
+    ({
+      ref: 'test/act',
+      ownerKind: 'feature',
+      owner: ownedBy,
+      costs: [{ kind: 'resource', resource: 'test/pool' }],
+    }) as never;
+
+  it('adds no row for a pool its own feature already has an action for', () => {
+    const derived = deriveActions(
+      input({ resources: [pool('Surge')], actions: [spender('test/feature')] }),
+    );
+
+    expect(derived.map((entry) => entry.ref)).not.toContain('resource:test/pool');
+  });
+
+  it('keeps the pool row when another feature spends the pool', () => {
+    const derived = deriveActions(
+      input({ resources: [pool('Points')], actions: [spender('test/wings')] }),
+    );
+
+    expect(derived.map((entry) => entry.ref)).toContain('resource:test/pool');
+  });
+
+  it.each([
+    ['As a Bonus Action, you flare.', 'bonus_action'],
+    ['Como acción adicional, brillas.', 'bonus_action'],
+    ['You can take a Reaction to flare.', 'reaction'],
+    ['Puedes usar una reacción para brillar.', 'reaction'],
+    ['As an action, you flare.', 'action'],
+    ['Como acción, brillas.', 'action'],
+    ['As a Magic action, pick a spell that needs no Reaction.', 'action'],
+    ['Como acción de magia, elige un conjuro que no requiera una reacción.', 'action'],
+    ['You flare.', 'manual'],
+  ])('reads what a pool costs from "%s"', (description, activation) => {
+    const derived = deriveActions(
+      input({ resources: [pool('Flare')], features: [owner(description)] }),
+    );
+
+    expect(actionFor(derived, 'resource:test/pool').activation).toBe(activation);
+  });
+
+  it.each([
+    ['Acción', 'action'],
+    ['Acción o ritual', 'action'],
+    ['Acción adicional', 'bonus_action'],
+    ['Reacción, que llevas a cabo al recibir daño', 'reaction'],
+    ['10 minutos', 'manual'],
+  ])('files a spell with the casting time "%s"', (castingTime, activation) => {
+    const derived = deriveActions(input({ classes: [mage()], spells: [spell({ castingTime })] }));
+
+    expect(actionFor(derived, 'spell:test/spell:test/mage').activation).toBe(activation);
   });
 
   it('notes loading and ammunition from the weapon fields', () => {

@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PackImportResult } from '../api/DatabaseApi';
 import type { OpenedJson } from '../api/JsonFilesApi';
 import { EN } from '../i18n/en';
+import { ES } from '../i18n/es';
 import { translate, type MessageRef } from '../i18n/messages';
+import type { SavePackResult } from '../models/Authoring';
 import type { PackFile } from '../models/ContentPack';
 import type { PackSummary } from '../models/PackSummary';
 import type { ImportProgressHandler } from './importPack';
@@ -13,8 +15,11 @@ import type { TranslationResult } from './translation';
 import {
   countLine,
   creditedPacks,
+  hasOwnDetails,
+  NEW_PACK,
   totalsText,
   createPacksStore,
+  packLabel,
   packsNoticeText,
   suggestedKey,
   type PacksStore,
@@ -29,6 +34,7 @@ const homebrew: PackSummary = {
   supersededBy: null,
   license: null,
   attribution: null,
+  isOwn: false,
 };
 
 const aPack: PackFile = {
@@ -86,6 +92,8 @@ function fakeApi() {
       })
     ),
     removePack: vi.fn(async (): Promise<PackRemoval> => ({ removed: true })),
+    createPack: vi.fn(async (): Promise<SavePackResult> => ({ ok: true, slug: 'mine' })),
+    editPack: vi.fn(async (): Promise<SavePackResult> => ({ ok: true, slug: 'mine' })),
   };
 }
 
@@ -117,6 +125,40 @@ describe('createPacksStore', () => {
     const { store } = await opened();
 
     expect(store.state().packs).toEqual([homebrew]);
+  });
+
+  it('makes a pack from its name', async () => {
+    const { store, api } = await opened();
+    store.newPack();
+    store.writeDetails({ name: 'Mine' });
+
+    await store.saveDetails();
+
+    expect(api.createPack).toHaveBeenCalledWith({ ...NEW_PACK, name: 'Mine' }, 'es');
+    expect(store.state().writing).toBeNull();
+    expect(store.state().notice).toEqual([{ key: 'packs.saved', values: { name: 'Mine' } }]);
+    expect(api.listPacks).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps refused details on screen, with why', async () => {
+    const { store, api } = await opened();
+    api.editPack.mockResolvedValueOnce({ ok: false, problems: ['no name'] });
+    store.editDetails({ ...homebrew, isOwn: true });
+    store.writeDetails({ name: '' });
+
+    await store.saveDetails();
+
+    expect(store.state().writing).toMatchObject({
+      slug: 'my-homebrew',
+      details: { name: '', version: '1.0.0' },
+      problems: ['no name'],
+    });
+  });
+
+  it('offers the details of the packs made here, but not of the custom items', () => {
+    expect(hasOwnDetails({ ...homebrew, isOwn: true })).toBe(true);
+    expect(hasOwnDetails(homebrew)).toBe(false);
+    expect(hasOwnDetails({ ...homebrew, slug: 'ember-custom', isOwn: true })).toBe(false);
   });
 
   it('says why the list could not be read', async () => {
@@ -161,6 +203,14 @@ describe('createPacksStore', () => {
 
     expect(api.importPack).not.toHaveBeenCalled();
     expect(store.state().lastImport).toBeNull();
+  });
+
+  it('imports a drafted pack without asking for a file', async () => {
+    const { store, api, files } = await opened();
+    await store.importDrafted('{"drafted":true}');
+
+    expect(files.openJson).not.toHaveBeenCalled();
+    expect(api.importPack).toHaveBeenCalledWith('{"drafted":true}', { locale: 'es' }, expect.any(Function));
   });
 
   it('keeps the progress the import reports, and tells its listeners', async () => {
@@ -443,6 +493,15 @@ describe('the credits and the import totals', () => {
     const credited = { ...homebrew, slug: 'srd', license: 'CC-BY-4.0', attribution: 'SRD' };
 
     expect(creditedPacks([homebrew, credited])).toEqual([credited]);
+  });
+
+  it("names the player's own pack in the app's language", () => {
+    const spanish = (message: MessageRef) => translate(ES, message);
+
+    expect(packLabel({ slug: 'ember-custom', name: 'Custom items' }, spanish)).toBe(
+      'Contenido personalizado'
+    );
+    expect(packLabel(homebrew, spanish)).toBe(homebrew.name);
   });
 
   it('counts what was skipped after the totals', () => {

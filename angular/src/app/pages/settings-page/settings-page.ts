@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -17,6 +17,8 @@ import {
 import type { Accent, Scheme } from '@/models/Theme';
 import { LanguageService } from '@/locale/language.service';
 import { LocaleService } from '@/locale/locale.service';
+import { PacksService } from '@/packs/packs.service';
+import { creditedPacks } from '@/packs/packsStore';
 import { ThemePreferenceService } from '@/theme/theme-preference.service';
 import { ThemeService } from '@/theme/theme.service';
 import { AppMenu } from '@/components/app-menu/app-menu';
@@ -42,6 +44,10 @@ export class SettingsPage {
   private readonly language = inject(LanguageService);
   private readonly themePreference = inject(ThemePreferenceService);
   protected readonly advantage = inject(AdvantageService);
+  private readonly packs = inject(PacksService).create();
+  private readonly packState = signal(this.packs.state());
+  /** The installed packs whose terms ask to be credited. */
+  protected readonly credited = computed(() => creditedPacks(this.packState().packs));
   protected readonly rollKinds = ROLL_KINDS;
   protected readonly preferences = ADVANTAGE_PREFERENCES;
   protected readonly categories = CATEGORIES;
@@ -55,6 +61,10 @@ export class SettingsPage {
 
   constructor() {
     void this.advantage.load();
+    inject(DestroyRef).onDestroy(
+      this.packs.subscribe(() => this.packState.set(this.packs.state())),
+    );
+    void this.packs.load();
   }
 
   protected defaultFor(kind: RollKind): AdvantagePreference {

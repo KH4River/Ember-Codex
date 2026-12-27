@@ -5,6 +5,8 @@ import { lineText } from '../../../shared/characters/characterList';
 import {
   countLine,
   createPacksStore,
+  hasOwnDetails,
+  packLabel,
   packsNoticeText,
   suggestedKey,
   totalsText,
@@ -13,6 +15,7 @@ import {
   type PacksStore,
 } from '../../../shared/packs/packsStore';
 import type { PackSummary } from '../../../shared/models/PackSummary';
+import { PackFields } from '../content/PackFields';
 import { database } from '../data/opSqlite';
 import { jsonFiles } from '../platform/jsonFiles';
 import { useAppearance } from '../ui/appearance';
@@ -48,6 +51,12 @@ export function Library() {
           disabled={busy}
           text={t('packs.importTranslation')}
           onPress={store.importTranslation}
+        />
+        <Button
+          tone="outlined"
+          disabled={busy}
+          text={t('authoring.createPack')}
+          onPress={store.newPack}
         />
       </View>
       <View accessibilityLiveRegion="polite">
@@ -87,6 +96,7 @@ export function Library() {
         </>
       )}
       <Questions store={store} state={state} />
+      <Details store={store} state={state} />
       <BottomSheet visible={confirmingRemoval !== null} onClose={store.cancelRemoval}>
         {confirmingRemoval !== null && (
           <>
@@ -110,10 +120,10 @@ export function Library() {
 }
 
 function Pack({ pack, store, busy }: { pack: PackSummary; store: PacksStore; busy: boolean }) {
-  const { palette, t } = useAppearance();
+  const { palette, t, translate } = useAppearance();
   return (
     <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.line }]}>
-      <Text style={[styles.name, { color: palette.text }]}>{pack.name}</Text>
+      <Text style={[styles.name, { color: palette.text }]}>{packLabel(pack, translate)}</Text>
       <Text style={{ color: palette.muted }}>
         {t('packs.meta', { slug: pack.slug, version: pack.version, date: pack.importedAt })}
       </Text>
@@ -123,6 +133,13 @@ function Pack({ pack, store, busy }: { pack: PackSummary; store: PacksStore; bus
         </Text>
       )}
       <View style={styles.row}>
+        {hasOwnDetails(pack) && (
+          <Button
+            disabled={busy}
+            text={t('authoring.editDetails')}
+            onPress={() => store.editDetails(pack)}
+          />
+        )}
         <Button
           disabled={busy}
           text={t('packs.export')}
@@ -171,6 +188,40 @@ function Report({ report }: { report: ImportReport }) {
         </Text>
       ))}
     </View>
+  );
+}
+
+/** The name and terms of a pack of the player's, new or already there. */
+function Details({ store, state }: { store: PacksStore; state: PacksState }) {
+  const { palette, t } = useAppearance();
+  const { writing, busy } = state;
+  let title = t('authoring.editDetails');
+  if (writing?.slug === null) title = t('authoring.createPack');
+  return (
+    <BottomSheet visible={writing !== null} onClose={store.cancelDetails}>
+      {writing !== null && (
+        <>
+          <Text accessibilityRole="header" style={[styles.name, { color: palette.text }]}>
+            {title}
+          </Text>
+          <PackFields details={writing.details} change={store.writeDetails} />
+          {writing.problems.map((problem) => (
+            <Text key={problem} accessibilityRole="alert" style={{ color: palette.error }}>
+              {problem}
+            </Text>
+          ))}
+          <View style={styles.answers}>
+            <Button text={t('authoring.cancel')} onPress={store.cancelDetails} />
+            <Button
+              tone="filled"
+              disabled={busy}
+              text={t('authoring.save')}
+              onPress={store.saveDetails}
+            />
+          </View>
+        </>
+      )}
+    </BottomSheet>
   );
 }
 

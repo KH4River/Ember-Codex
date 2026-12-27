@@ -14,3 +14,9 @@ export function knownWords(packJson: string): Set<string> {
   });
   return words;
 }
+
+/** The share of a text's words that no known content uses. */
+export function unknownShare(text: string, knownWords: Set<string>): number {
+  const words = wordsOf(text);
+  return words.filter((word) => !knownWords.has(word)).length / Math.max(1, words.length);
+}

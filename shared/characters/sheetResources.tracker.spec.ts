@@ -14,7 +14,6 @@ const resource = (change: Partial<SheetResource>): SheetResource =>
     maxByLevel: [],
     minimum: 0,
     recovery: [],
-    manual: false,
     level: 1,
     spent: 1,
     maxOverride: null,
@@ -26,12 +25,7 @@ const resource = (change: Partial<SheetResource>): SheetResource =>
 describe('trackerRows', () => {
   it('lists a pool with its pips and what is left', () => {
     const [row] = trackerRows({ ...sheetWith(), resources: [resource({ maxOverride: 3 })] });
-    expect(row).toMatchObject({ name: 'Rage', max: 3, typed: false, text: '2/3' });
+    expect(row).toMatchObject({ name: 'Rage', max: 3, text: '2/3' });
     expect(row.pips.map((pip) => pip.used)).toEqual([true, false, false]);
-  });
-
-  it('asks for a maximum the content cannot give', () => {
-    const [row] = trackerRows({ ...sheetWith(), resources: [resource({ manual: true })] });
-    expect(row.typed).toBe(true);
   });
 });

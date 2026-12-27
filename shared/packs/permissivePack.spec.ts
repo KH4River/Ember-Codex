@@ -54,7 +54,7 @@ const permissivePack: PackFile = {
                 { level: 1, max: 3 },
                 { level: 5, max: 4 },
               ],
-              recovery: [{ event: 'short_rest' }],
+              recovery: [{ event: 'short_rest' }, { event: 'long_rest', fromLevel: 5, restDice: '1d4' }],
             },
           ],
         },
@@ -157,7 +157,10 @@ describe('a pack the app has no code for', () => {
       { level: 5, max: 4 },
     ]);
     expect(cards.level).toBe(1);
-    expect(cards.recovery).toEqual([{ event: 'short_rest' }]);
+    expect(cards.recovery).toEqual([
+      { event: 'long_rest', fromLevel: 5, restDice: '1d4' },
+      { event: 'short_rest' },
+    ]);
 
     const exported = JSON.parse(await exportPack(port, 'oracle'));
     const exportedClass = exported.classes.find(
@@ -169,6 +172,10 @@ describe('a pack the app has no code for', () => {
     expect(exportedCards.maxByLevel).toEqual([
       { level: 1, max: 3 },
       { level: 5, max: 4 },
+    ]);
+    expect(exportedCards.recovery).toEqual([
+      { event: 'long_rest', fromLevel: 5, restDice: '1d4' },
+      { event: 'short_rest' },
     ]);
 
     const bolt = sheet.actions.find((entry) => entry.ref === 'oracle/fate-bolt');

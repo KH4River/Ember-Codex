@@ -201,20 +201,7 @@
                     @if (classChoices(entry); as pick) {
                       <app-character-creator-feature-choices
                         [describe]="false"
-                        [features]="pick.features"
-                        [level]="pick.level"
-                        [proficiencyBonus]="pick.proficiencyBonus"
-                        [choices]="pick.choices"
-                        [proficientSkills]="pick.proficientSkills"
-                        [spells]="pick.spells"
-                        [bookSpells]="pick.bookSpells"
-                        [allSpells]="pick.allSpells"
-                        [maxSpellLevel]="pick.maxSpellLevel"
-                        [skills]="pick.skills"
-                        [tools]="pick.tools"
-                        [languages]="pick.languages"
-                        [originFeats]="pick.originFeats"
-                        [invocations]="pick.invocations"
+                        [inputs]="pick"
                         (choicesChanged)="updateFeatureChoices($event)"
                       />
                     }
@@ -226,7 +213,7 @@
                         [options]="spellOptionsFor(entry)"
                         [spells]="character().spells"
                         [cantrips]="character().cantrips"
-                        [subclass]="subclassChoiceFor(entry)"
+                        [subclass]="spellSubclassFor(entry)"
                         [bookSpells]="bookSpellsFor(entry)"
                         (spellsChanged)="updateSpells($event)"
                       />
@@ -280,17 +267,7 @@
               @if (featChoices().features.length > 0) {
                 @if (featChoices(); as pick) {
                   <app-character-creator-feature-choices
-                    [features]="pick.features"
-                    [level]="pick.level"
-                    [proficiencyBonus]="pick.proficiencyBonus"
-                    [choices]="pick.choices"
-                    [proficientSkills]="pick.proficientSkills"
-                    [spells]="pick.spells"
-                    [allSpells]="pick.allSpells"
-                    [skills]="pick.skills"
-                    [tools]="pick.tools"
-                    [languages]="pick.languages"
-                    [originFeats]="pick.originFeats"
+                    [inputs]="pick"
                     (choicesChanged)="updateFeatureChoices($event)"
                   />
                 }
@@ -319,16 +296,7 @@
 
               @if (backgroundChoices(); as pick) {
                 <app-character-creator-feature-choices
-                  [features]="pick.features"
-                  [level]="pick.level"
-                  [proficiencyBonus]="pick.proficiencyBonus"
-                  [choices]="pick.choices"
-                  [proficientSkills]="pick.proficientSkills"
-                  [skills]="pick.skills"
-                  [tools]="pick.tools"
-                  [languages]="pick.languages"
-                  [originFeats]="pick.originFeats"
-                  [excludedFeats]="pick.excludedFeats"
+                  [inputs]="pick"
                   (choicesChanged)="updateFeatureChoices($event)"
                 />
               }
@@ -347,16 +315,7 @@
 
               @if (speciesChoices(); as pick) {
                 <app-character-creator-feature-choices
-                  [features]="pick.features"
-                  [level]="pick.level"
-                  [proficiencyBonus]="pick.proficiencyBonus"
-                  [choices]="pick.choices"
-                  [proficientSkills]="pick.proficientSkills"
-                  [skills]="pick.skills"
-                  [tools]="pick.tools"
-                  [languages]="pick.languages"
-                  [originFeats]="pick.originFeats"
-                  [excludedFeats]="pick.excludedFeats"
+                  [inputs]="pick"
                   (choicesChanged)="updateFeatureChoices($event)"
                 />
               }
@@ -403,6 +362,7 @@
                 [startingOptions]="character().startingOptions"
                 [purchases]="character().purchases"
                 [allowCustomEquipment]="creationRules().allowCustomEquipment"
+                [attunementCap]="attunementCap()"
                 (equipmentChanged)="updateEquipment($event)"
                 (allowCustomEquipmentChanged)="updateCustomEquipment($event)"
                 (itemCreated)="addCreatedItem($event)"

@@ -1391,6 +1391,7 @@ describe('importing a pack', () => {
                   description: 'A warding rune.',
                   level: null,
                   grantedSpells: [{ spell: 'shield', grantLevel: 3, replaceable: false }],
+                  effects: [{ key: 'ward-sight', name: 'Ward', baseValue: 0, senses: [{ kind: 'darkvision', rangeFeet: 60 }] }],
                 },
               ],
             },
@@ -1405,6 +1406,7 @@ describe('importing a pack', () => {
     expect(exported.classes[0].features[0].options[0].grantedSpells).toEqual([
       { spell: 'shield', grantLevel: 3, replaceable: false },
     ]);
+    expect(exported.classes[0].features[0].options[0].effects).toMatchObject([{ key: 'ward-sight' }]);
   });
 
   it('keeps the highest prepared total when an older file repeats a level', async () => {

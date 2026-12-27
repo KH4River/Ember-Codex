@@ -1,4 +1,5 @@
 import type { SpellSchool } from '../models/ContentPack';
+import { letterDistance } from './prose';
 import type { DraftNote, Line, OutlineEntry } from './types';
 
 export interface SpellHeader {
@@ -31,6 +32,8 @@ const SMALL_WORDS = new Set([
   'a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'with', 'without',
 ]);
 
+const WRAPPED_HEADER_LINES = 4;
+
 /** Line indexes of where the name, the header and the body each start. */
 interface FoundSpell { nameStart: number; headerStart: number; bodyStart: number; header: SpellHeader }
 
@@ -57,11 +60,12 @@ function findHeaders(lines: Line[], outline: OutlineEntry[]): FoundSpell[] {
   return found;
 }
 
-/** A class list may wrap: take lines until the bracket closes. */
+/** A class list may wrap: take lines until the bracket closes. Few do, and a
+ *  scan's lost bracket must not take the rest of the book. */
 function joinBrackets(lines: Line[], index: number): { text: string; next: number } {
   let text = lines[index]?.text ?? '';
   let next = index + 1;
-  while (isOpen(text) && next < lines.length) {
+  while (isOpen(text) && next < lines.length && next - index < WRAPPED_HEADER_LINES) {
     text += ` ${lines[next]?.text}`;
     next++;
   }
@@ -158,20 +162,6 @@ function outlineName(entry: OutlineEntry): string {
 
 function letters(name: string): string {
   return name.toLowerCase().replace(/\P{L}/gu, '');
-}
-
-/** Letters to add, remove or change to turn one name into the other. */
-function letterDistance(from: string, to: string): number {
-  let previous = Array.from({ length: to.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= from.length; i++) {
-    const current = [i];
-    for (let j = 1; j <= to.length; j++) {
-      const change = Number(from[i - 1] !== to[j - 1]);
-      current[j] = Math.min(previous[j]! + 1, current[j - 1]! + 1, previous[j - 1]! + change);
-    }
-    previous = current;
-  }
-  return previous[to.length]!;
 }
 
 function titleCase(name: string): string {

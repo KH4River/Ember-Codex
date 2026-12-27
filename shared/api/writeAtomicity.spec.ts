@@ -44,6 +44,7 @@ const translation = JSON.stringify({
 
 const combatSave = {
   hp: { max: 10, current: 4, temp: 0 },
+  experiencePoints: 0,
   inspiration: true,
   rests: { short: 1, long: 0 },
   items: [],
@@ -64,20 +65,23 @@ const combatSave = {
 
 const uuid = characterFixture.uuid;
 
+const packDetails = { name: 'Mine', version: '1', license: null, attribution: null };
+
 const WRITES: [string, (api: DatabaseApi) => Promise<unknown>][] = [
   ['saveCharacter', (api) => api.saveCharacter({ ...characterFixture, name: 'Again' })],
   ['saveCombatState', (api) => api.saveCombatState(uuid, combatSave)],
+  ['createPack', (api) => api.createPack(packDetails)],
+  ['editPack', (api) => api.editPack('ember-custom', packDetails)],
   [
-    'createCustomItem',
+    'savePackEntry',
     (api) =>
-      api.createCustomItem({
-        name: 'Key',
-        description: '',
-        weight: 0,
-        costCp: 0,
-        requiresAttunement: false,
+      api.savePackEntry({
+        target: { newPack: packDetails },
+        kind: 'item',
+        entry: { key: 'key', name: 'Key', weight: 0, costCp: 0, requiresAttunement: false },
       }),
   ],
+  ['deletePackEntry', (api) => api.deletePackEntry('item', 'ember-custom/none')],
   [
     'importCharacter',
     async (api) => api.importCharacter(await api.exportCharacter(uuid), { mode: 'replace' }),

@@ -1,0 +1,195 @@
+@if (entry(); as one) {
+  <header class="entry-head">
+    <h2>{{ one.entry.name }}</h2>
+    <p class="muted">
+      <span class="material-symbols-outlined" aria-hidden="true">{{ icons[one.status] }}</span>
+      {{ review.statusLabel(one.status) }} ·
+      {{ review.kindLabel(one.kind) }} ·
+      <button type="button" class="link" (click)="showPage.emit(one.page)">
+        {{ locale.t({ key: 'review.pageNumber', values: { page: one.page } }) }}
+      </button>
+    </p>
+  </header>
+
+  <div class="fields">
+    @for (item of loose(); track item.index) {
+      <p class="note">
+        <span class="material-symbols-outlined" aria-hidden="true">flag</span>
+        <span>{{ sentence(item) }}</span>
+        <button mat-button type="button" (click)="review.store.clearNote(item.index)">
+          {{ locale.t({ key: 'review.looksRight' }) }}
+        </button>
+      </p>
+    }
+
+    @if (one.status === 'missing') {
+      <p>{{ locale.t({ key: 'review.drawMissing' }) }}</p>
+    }
+
+    @for (field of fields(); track trackOf(field)) {
+      <div class="field" [class.doubted]="notesFor(field).length > 0">
+        @switch (field.control) {
+          @case ('text') {
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>{{ review.label(field.path) }}</mat-label>
+              <input matInput [value]="value(field.path) ?? ''" (focus)="aim(field.path, 'text')"
+                (change)="writeText(field.path, $any($event.target).value)" />
+              @if (notesFor(field).length > 0) {
+                <span matSuffix class="material-symbols-outlined doubt" aria-hidden="true">flag</span>
+              }
+            </mat-form-field>
+          }
+          @case ('long') {
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>{{ review.label(field.path) }}</mat-label>
+              <textarea matInput rows="10" [value]="value(field.path) ?? ''" (focus)="aim(field.path, 'long')"
+                (change)="writeText(field.path, $any($event.target).value)"></textarea>
+              @if (notesFor(field).length > 0) {
+                <span matSuffix class="material-symbols-outlined doubt" aria-hidden="true">flag</span>
+              }
+            </mat-form-field>
+          }
+          @case ('number') {
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>{{ review.label(field.path) }}</mat-label>
+              <input matInput type="number" [value]="value(field.path) ?? ''" (focus)="aim(field.path, 'number')"
+                (change)="writeNumber(field.path, $any($event.target).value)" />
+              @if (notesFor(field).length > 0) {
+                <span matSuffix class="material-symbols-outlined doubt" aria-hidden="true">flag</span>
+              }
+            </mat-form-field>
+          }
+          @case ('yesno') {
+            <mat-checkbox [checked]="value(field.path) === true" (change)="write(field.path, $event.checked)">
+              {{ review.label(field.path) }}
+            </mat-checkbox>
+          }
+          @case ('choice') {
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>{{ review.label(field.path) }}</mat-label>
+              <mat-select [value]="value(field.path) ?? null" (focus)="review.target.set(null)"
+                (selectionChange)="write(field.path, $event.value ?? undefined)">
+                <mat-option [value]="null">—</mat-option>
+                @for (option_ of field.options; track option_) {
+                  <mat-option [value]="option_">{{ option(field.path, option_) }}</mat-option>
+                }
+              </mat-select>
+              @if (notesFor(field).length > 0) {
+                <span matSuffix class="material-symbols-outlined doubt" aria-hidden="true">flag</span>
+              }
+            </mat-form-field>
+          }
+          @case ('choices') {
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>{{ review.label(field.path) }}</mat-label>
+              <mat-select multiple [value]="list(field.path)" (focus)="review.target.set(null)"
+                (selectionChange)="write(field.path, $event.value)">
+                @for (option_ of field.options; track option_) {
+                  <mat-option [value]="option_">{{ option(field.path, option_) }}</mat-option>
+                }
+              </mat-select>
+              @if (notesFor(field).length > 0) {
+                <span matSuffix class="material-symbols-outlined doubt" aria-hidden="true">flag</span>
+              }
+            </mat-form-field>
+          }
+          @case ('json') {
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>{{ review.label(field.path) }}</mat-label>
+              <textarea matInput rows="3" class="code" [value]="json(field.path)"
+                (change)="writeJson(field.path, $any($event.target).value)"></textarea>
+              @if (notesFor(field).length > 0) {
+                <span matSuffix class="material-symbols-outlined doubt" aria-hidden="true">flag</span>
+              }
+            </mat-form-field>
+            @if (badJson() === field.path) {
+              <p class="note" role="alert">{{ locale.t({ key: 'review.badJson' }) }}</p>
+            }
+          }
+          @case ('features') {
+            <h3>{{ review.label(field.path) }}</h3>
+            <ng-container
+              *ngTemplateOutlet="features; context: { $implicit: list(field.path), owner: one.entry.name, change: writer(field.path) }" />
+          }
+          @case ('subclasses') {
+            <h3>{{ review.label(field.path) }}</h3>
+            @for (subclass of subclasses(); track subclass.key; let i = $index) {
+              <section class="nested">
+                <mat-form-field subscriptSizing="dynamic">
+                  <mat-label>{{ review.label('name') }}</mat-label>
+                  <input matInput [value]="subclass.name" (change)="renameSubclass(i, $any($event.target).value)" />
+                </mat-form-field>
+                <ng-container *ngTemplateOutlet="
+                  features; context: { $implicit: subclass.features ?? [], owner: subclass.name, change: subclassWriter(i) }" />
+                <button mat-button type="button" (click)="write(field.path, removed(subclasses(), i))">
+                  {{ locale.t({ key: 'review.remove' }) }}
+                </button>
+              </section>
+            }
+          }
+        }
+
+        @for (item of notesFor(field); track item.index) {
+          <p class="note">
+            <span class="material-symbols-outlined" aria-hidden="true">flag</span>
+            <span>{{ sentence(item) }}</span>
+            @if (item.note.kind === 'readers-differ') {
+              <button mat-button type="button" (click)="review.store.useOther(item.index)">
+                {{ locale.t({ key: 'review.useOther', values: { value: other(item.note) } }) }}
+              </button>
+              <button mat-button type="button" (click)="review.store.clearNote(item.index)">
+                {{ locale.t({ key: 'review.keepThis' }) }}
+              </button>
+            } @else if (item.note.kind === 'not-found') {
+              <button mat-button type="button" (click)="boxIt(field)">
+                {{ locale.t({ key: 'review.boxIt' }) }}
+              </button>
+            } @else {
+              <button mat-button type="button" (click)="review.store.clearNote(item.index)">
+                {{ locale.t({ key: 'review.looksRight' }) }}
+              </button>
+            }
+          </p>
+        }
+      </div>
+    }
+  </div>
+
+  <footer class="entry-actions">
+    <button matButton="filled" type="button" (click)="review.store.markGood()" [disabled]="one.status === 'missing'">
+      {{ locale.t({ key: 'review.markGood' }) }}
+    </button>
+    <button matButton="outlined" type="button" (click)="review.store.toggleLeftOut()">
+      {{ locale.t({ key: one.leftOut ? 'review.putBack' : 'review.leaveOut' }) }}
+    </button>
+  </footer>
+}
+
+<ng-template #features let-list let-owner="owner" let-change="change">
+  @for (feature of asFeatures(list); track feature.key; let i = $index) {
+    <section class="nested">
+      <div class="feature-head">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{ review.label('name') }}</mat-label>
+          <input matInput [value]="feature.name" (change)="change(changed(list, i, { name: $any($event.target).value }))" />
+        </mat-form-field>
+        <mat-form-field class="level" subscriptSizing="dynamic">
+          <mat-label>{{ locale.t({ key: 'review.level' }) }}</mat-label>
+          <input matInput type="number" [value]="feature.level ?? ''"
+            (change)="change(changed(list, i, { level: level($any($event.target).value) }))" />
+        </mat-form-field>
+      </div>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ review.label('description') }}</mat-label>
+        <textarea matInput rows="4" [value]="feature.description" (focus)="aimFeature(list, i, change)"
+          (change)="change(changed(list, i, { description: $any($event.target).value }))"></textarea>
+      </mat-form-field>
+      <button mat-button type="button" (click)="change(removed(list, i))">
+        {{ locale.t({ key: 'review.remove' }) }}
+      </button>
+    </section>
+  }
+  <button mat-button type="button" (click)="change(added(list, owner))">
+    {{ locale.t({ key: 'review.add' }) }}
+  </button>
+</ng-template>

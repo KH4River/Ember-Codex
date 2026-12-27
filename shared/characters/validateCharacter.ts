@@ -1,4 +1,4 @@
-import type { CoinKind, Coins } from '../models/Character';
+import type { CoinKind, Coins, HitDiceSpent } from '../models/Character';
 import { COIN_KINDS } from './coins';
 import { isAdvantagePreference, isRollKind, type RollPreferences } from '../models/Advantage';
 import type {
@@ -486,11 +486,29 @@ function readCoins(reader: CharacterReader, raw: Record<string, unknown>): { coi
 }
 
 function readHp(reader: CharacterReader, raw: Record<string, unknown>): Character['hp'] {
-  return {
+  const hp = {
     max: reader.integer(raw, 'max', '"hp.max"', 1),
     current: reader.integer(raw, 'current', '"hp.current"', 0),
     temp: reader.integer(raw, 'temp', '"hp.temp"', 0),
   };
+  // Files written before a field existed carry none.
+  let read: Character['hp'] = hp;
+  if (raw['maxBonus'] !== undefined) {
+    read = { ...read, maxBonus: reader.integer(raw, 'maxBonus', '"hp.maxBonus"', 0) };
+  }
+  if (isObject(raw['hitDiceSpent'])) {
+    read = { ...read, hitDiceSpent: readHitDiceSpent(reader, raw['hitDiceSpent']) };
+  }
+  return read;
+}
+
+function readHitDiceSpent(reader: CharacterReader, raw: Record<string, unknown>): HitDiceSpent {
+  const spent: HitDiceSpent = {};
+  for (const sides of [6, 8, 10, 12] as const) {
+    if (raw[String(sides)] === undefined) continue;
+    spent[sides] = reader.integer(raw, String(sides), `"hp.hitDiceSpent.${sides}"`, 0);
+  }
+  return spent;
 }
 
 function readExperiencePoints(
@@ -802,6 +820,7 @@ function readItem(reader: CharacterReader, raw: Record<string, unknown>): Charac
     quantity: reader.integer(raw, 'quantity', '"items.quantity"', 1),
     equipped: reader.boolean(raw, 'equipped', '"items.equipped"'),
     attuned: reader.boolean(raw, 'attuned', '"items.attuned"'),
+    ...(raw['pact'] === true ? { pact: true } : {}),
   };
 }
 

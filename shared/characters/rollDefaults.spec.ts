@@ -53,4 +53,17 @@ describe('the app roll defaults', () => {
 
     expect(defaults.state()).toEqual({ save: 'ask' });
   });
+
+  it('keeps a later choice when an earlier write fails', async () => {
+    const api = fakeApi({ save: 'ask' });
+    api.setRollPreference.mockRejectedValueOnce(new Error('disk full'));
+    const defaults = createRollDefaults(api);
+    await defaults.load();
+
+    const first = defaults.choose('save', 'always');
+    const second = defaults.choose('save', 'never');
+    await Promise.all([first, second]);
+
+    expect(defaults.state()).toEqual({ save: 'never' });
+  });
 });

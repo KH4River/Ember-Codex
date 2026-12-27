@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  Alert,
   AppState,
   Pressable,
   ScrollView,
@@ -10,6 +11,7 @@ import {
 } from 'react-native';
 
 import { deriveSheet } from '../../../shared/characters/derive';
+import { restChangeMoments, type RestMoment } from '../../../shared/characters/choiceChange';
 import { canAct } from '../../../shared/characters/sheetHp';
 import { spellStep } from '../../../shared/characters/sheetPlay';
 import { canLevelUp } from '../../../shared/characters/sheetProfile';
@@ -45,8 +47,10 @@ import { AbilitiesView } from '../sheet/AbilitiesView';
 import { CharacterView } from '../sheet/CharacterView';
 import { RestSheet } from '../sheet/RestSheet';
 import { CoinSheet } from '../sheet/CoinSheet';
+import { ExperienceSheet } from '../sheet/ExperienceSheet';
 import type { RollPreferences } from '../../../shared/models/Advantage';
 import { BottomStrip, type Tile } from '../ui/BottomStrip';
+import { Button } from '../ui/Button';
 import { LoadingBar } from '../ui/LoadingBar';
 import { BottomSheet } from '../ui/Sheet';
 import { useReducedMotion } from '../ui/useReducedMotion';
@@ -89,6 +93,11 @@ function useSheet(uuid: string) {
     rollFlow(store, { t: translate, render, now: Date.now, random: Math.random }, held.hold)
   );
 
+  const [leave] = useState(() => async () => {
+    const lost = await store.close(translate);
+    if (lost !== null) Alert.alert(lost);
+  });
+
   useEffect(() => {
     store.load();
     const listener = AppState.addEventListener('change', (next) => {
@@ -100,9 +109,9 @@ function useSheet(uuid: string) {
     return () => {
       listener.remove();
       held.release();
-      store.flush();
+      leave();
     };
-  }, [store, held]);
+  }, [store, held, leave]);
 
   return { store, flow, release: held.release, ...state };
 }
@@ -126,6 +135,7 @@ type Prompt =
   | 'hp'
   | 'status'
   | 'coins'
+  | 'experience'
   | { rest: 'short' | 'long' }
   | SheetInfo
   | { cast: SpellCast; level: number }
@@ -157,7 +167,7 @@ function Loaded({
   const reduced = useReducedMotion();
   const [prompt, setPrompt] = useState<Prompt>(null);
   const close = () => setPrompt(null);
-  const [rested, setRested] = useState<MessageKey | null>(null);
+  const [rested, setRested] = useState<RestMoment | null>(null);
   const rolling = useSyncExternalStore(flow.subscribe, flow.pending);
   let dismiss = close;
   if (rolling !== null) {
@@ -176,6 +186,14 @@ function Loaded({
       { label: t('sheet.shortRest'), icon: 'bedtime', run: () => setPrompt({ rest: 'short' }) },
       { label: t('sheet.longRest'), icon: 'hotel', run: () => setPrompt({ rest: 'long' }) }
     );
+  }
+  const changes = restChangeMoments(sheet);
+  if (changes.length > 0) {
+    tiles.push({
+      label: t('restChange.title'),
+      icon: 'auto_stories',
+      run: () => go({ name: 'restChange', uuid }),
+    });
   }
   tiles.push({ label: t('sheet.edit'), icon: 'edit', run: () => go({ name: 'edit', uuid }) });
   if (canLevelUp(sheet)) {
@@ -223,7 +241,14 @@ function Loaded({
         <PinnedBlock sheet={sheet} store={store} flow={flow} openHp={() => setPrompt('hp')} />
         <StatusRow sheet={sheet} open={() => setPrompt('status')} />
         {failure !== null && <Notice failure={failure} uuid={uuid} retry={store.flush} />}
-        {rested !== null && <Rested message={rested} dismiss={() => setRested(null)} />}
+        {rested !== null && (
+          <Rested
+            rest={rested}
+            changes={changes.includes(rested)}
+            open={() => go({ name: 'restChange', uuid, rest: rested })}
+            dismiss={() => setRested(null)}
+          />
+        )}
         <ScrollView
           ref={pager}
           horizontal
@@ -268,7 +293,12 @@ function Loaded({
                 />
               )}
               {view === 'character' && (
-                <CharacterView sheet={sheet} store={store} defaults={defaults} />
+                <CharacterView
+                  sheet={sheet}
+                  store={store}
+                  defaults={defaults}
+                  openExperience={() => setPrompt('experience')}
+                />
               )}
             </ScrollView>
           ))}
@@ -285,6 +315,9 @@ function Loaded({
         {rolling === null && prompt === 'status' && <StatusSheet sheet={sheet} store={store} />}
         {rolling === null && prompt === 'coins' && (
           <CoinSheet sheet={sheet} store={store} close={close} />
+        )}
+        {rolling === null && prompt === 'experience' && (
+          <ExperienceSheet store={store} close={close} />
         )}
         {rolling === null && typeof prompt === 'object' && prompt !== null && 'rest' in prompt && (
           <RestSheet
@@ -312,25 +345,49 @@ function Loaded({
           typeof prompt === 'object' &&
           prompt !== null &&
           'damage' in prompt && (
-            <DamageSheet action={prompt.damage} steps={prompt.steps} flow={flow} close={close} />
+            <DamageSheet
+              sheet={sheet}
+              action={prompt.damage}
+              steps={prompt.steps}
+              flow={flow}
+              close={close}
+            />
           )}
       </BottomSheet>
     </>
   );
 }
 
-/** Says a rest was taken, until tapped. */
-function Rested({ message, dismiss }: { message: MessageKey; dismiss: () => void }) {
+const RESTED: Record<RestMoment, MessageKey> = {
+  short_rest: 'sheet.rest.shortDone',
+  long_rest: 'sheet.rest.longDone',
+};
+
+/** Says a rest was taken, until tapped, and opens what it lets change. */
+function Rested({
+  rest,
+  changes,
+  open,
+  dismiss,
+}: {
+  rest: RestMoment;
+  changes: boolean;
+  open: () => void;
+  dismiss: () => void;
+}) {
   const { palette, t } = useAppearance();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLiveRegion="polite"
-      style={[styles.rested, { backgroundColor: palette.selected }]}
-      onPress={dismiss}
-    >
-      <Text style={{ color: palette.onSelected }}>{t(message)}</Text>
-    </Pressable>
+    <View style={[styles.rested, { backgroundColor: palette.selected }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLiveRegion="polite"
+        style={styles.restedWords}
+        onPress={dismiss}
+      >
+        <Text style={{ color: palette.onSelected }}>{t(RESTED[rest])}</Text>
+      </Pressable>
+      {changes && <Button tone="outlined" text={t('restChange.title')} onPress={open} />}
+    </View>
   );
 }
 
@@ -375,9 +432,13 @@ const styles = StyleSheet.create({
   failure: { flex: 1 },
   retry: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
   again: { fontWeight: '500' },
+  restedWords: { flexGrow: 1, minHeight: 48, justifyContent: 'center' },
   rested: {
-    minHeight: 48,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+    paddingVertical: 8,
     marginHorizontal: 16,
     marginVertical: 8,
     paddingHorizontal: 16,

@@ -1,4 +1,5 @@
 import type { PackSpell } from '../models/ContentPack';
+import { joinLines, toParagraphs } from './prose';
 import type { DraftNote, Line, NoteKind } from './types';
 
 export interface SpellFields {
@@ -204,15 +205,7 @@ function materialCost(material: string): number {
 }
 
 function readDescription(lines: Line[], result: SpellFields): void {
-  const paragraphs: Line[][] = [];
-  for (const line of lines) {
-    if (paragraphs.length === 0 || line.indent || NEW_PARAGRAPH.test(line.text)) {
-      paragraphs.push([line]);
-    } else {
-      paragraphs.at(-1)?.push(line);
-    }
-  }
-  const text = paragraphs.map(joinLines).join('\n\n');
+  const text = toParagraphs(lines, NEW_PARAGRAPH);
   if (!text) {
     addNote(result.notes, 'not-found', 'description');
     return;
@@ -227,21 +220,6 @@ function readDescription(lines: Line[], result: SpellFields): void {
 function holdsAnotherEntry(description: string): boolean {
   return new RegExp(`${CASTING_TIME}\\s*:`, 'i').test(description)
     || (/\bAC \d/.test(description) && /\bHP \d/.test(description));
-}
-
-/** Rejoins a word split by a hyphen at the end of a line. */
-function joinLines(lines: Line[]): string {
-  let text = '';
-  for (const line of lines) {
-    if (/\p{L}-$/u.test(text)) {
-      text = text.slice(0, -1) + line.text;
-    } else if (text) {
-      text += ` ${line.text}`;
-    } else {
-      text = line.text;
-    }
-  }
-  return text;
 }
 
 /** A scan reads `1d6` as `ld6`, which is safe to put right. A bullet inside a

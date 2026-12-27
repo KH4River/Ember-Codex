@@ -34,6 +34,12 @@ describe('effectSummary', () => {
     );
   });
 
+  it('names the hit points an effect adds to the maximum', () => {
+    const toughness = sheetEffect({ name: 'Toughness', hpMaxBonus: 5 });
+
+    expect(effectSummary(sheetWith(), toughness, english)).toBe('+5 hit point maximum');
+  });
+
   it('names a walking speed, another speed and a roll', () => {
     const effect = sheetEffect({
       speeds: [

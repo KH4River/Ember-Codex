@@ -1,3 +1,4 @@
+import { actionReady } from './sheetHp';
 import { damageForStep } from './sheetOutcomes';
 import { primaryStep, spellStep, type PlayStep } from './sheetPlay';
 import { hitBonus, saveDc, type SaveDc } from './sheetRolls';
@@ -7,6 +8,7 @@ import {
   actionOverrideFor,
   actionSections,
   activationOf,
+  slotRows,
   type ActionSection,
 } from './sheetViews';
 import type { MessageKey } from '../i18n/en';
@@ -35,18 +37,48 @@ export interface RowButtons {
   use: 'reaction' | 'override' | 'cast' | 'primary' | null;
   /** The spell that has to be asked about before it is rolled. */
   cast: SpellCast | null;
+  /** A slot it costs is not there, so it cannot be used. */
+  noSlot: boolean;
+  /** Its moment has come: nothing works at 0 hit points but what is for it. */
+  ready: boolean;
 }
 
 export function rowButtons(sheet: SheetData, action: ActionDetail): RowButtons {
   const hit = hitBonus(sheet, action);
   const dc = saveDc(action);
-  const damage = action.steps.filter((step) => step.damage.length > 0);
   // Damage beside a saving throw or a check does not use the row: the DC still
   // has to be spent for, and the check is the character's own roll.
   const owed = action.steps.some((step) => step.kind === 'save' || step.kind === 'check');
+  // Damage that costs something is the row's one use, so it has no free button.
+  const paid = action.source === 'content' && action.costs.length > 0 && hit === null && !owed;
+  const damage = action.steps.filter((step) => step.damage.length > 0 && !paid);
   const rolls = hit !== null || (damage.length > 0 && !owed);
   const cast = askingCast(sheet, action);
-  return { hit, dc, damage, use: buttonUse(sheet, action, rolls, cast), cast };
+  const use = buttonUse(sheet, action, rolls, cast);
+  return {
+    hit,
+    dc,
+    damage,
+    use,
+    cast,
+    noSlot: !hasSlotFor(sheet, action),
+    ready: actionReady(sheet, action),
+  };
+}
+
+/** False when a feature costs a slot the character has none left of. A spell is
+ *  not judged here: the cast question offers the levels that still have one. */
+export function hasSlotFor(sheet: SheetData, action: ActionDetail): boolean {
+  if (spellCastFor(sheet, action) !== null) return true;
+  return action.costs.every((cost) => {
+    if (cost.kind !== 'spell_slot') return true;
+    return slotRows(sheet).some(
+      (slot) =>
+        slot.pool === (cost.pool ?? 'spellcasting') &&
+        slot.level === (cost.level ?? 1) &&
+        slot.spent + cost.amount <= slot.max
+    );
+  });
 }
 
 function askingCast(
@@ -88,7 +120,14 @@ export function actionPlay(
   return spellStep(action, cast.spell.level, level, damageType);
 }
 
-export type SubtitlePart = 'range' | 'source' | 'activation' | 'override' | 'attacks' | 'level';
+export type SubtitlePart =
+  | 'range'
+  | 'source'
+  | 'activation'
+  | 'override'
+  | 'attacks'
+  | 'level'
+  | 'moment';
 
 type PartText = (sheet: SheetData, action: ActionDetail, t: Translate) => string | null | undefined;
 
@@ -106,6 +145,12 @@ const SUBTITLE_PARTS: Record<SubtitlePart, PartText> = {
     const level = action.slotLevel ?? 0;
     if (action.source !== 'spell' || level <= 0) return null;
     return t({ key: 'sheet.level', values: { level } });
+  },
+  moment: (sheet, action, t) => {
+    if (action.whenDown) return t({ key: 'sheet.moment.down' });
+    const window = sheet.effects.find((effect) => effect.ref === action.whileActive);
+    if (window === undefined) return null;
+    return t({ key: 'sheet.moment.while', values: { effect: window.name } });
   },
 };
 
@@ -126,9 +171,16 @@ export function reactionLabel(action: ActionDetail): MessageKey {
 }
 
 /** A damage roll carried by the attack itself has only "Attack" for a name. */
-export function damageChoiceLabel(step: ActionStep, index: number, render: RenderText): string {
-  if (index === 0 && step.kind === 'attack') return damageForStep(step);
-  return join(render(step.label), damageForStep(step));
+export function damageChoiceLabel(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  index: number,
+  render: RenderText
+): string {
+  const damage = damageForStep(sheet, action, step);
+  if (index === 0 && step.kind === 'attack') return damage;
+  return join(render(step.label), damage);
 }
 
 export type RowPress = { ask: CastChoice } | { play: PlayStep };

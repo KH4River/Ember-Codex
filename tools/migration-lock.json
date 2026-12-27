@@ -70,5 +70,18 @@
   "069_multiclass_proficiencies.sql": "a8633d91b718d56a8953279ba55a344927f1d3dc78d57eec8a2c9a9c6c7cdb7e",
   "070_feature_replacement.sql": "a824c617bf276fb5d9097f290062a10b8018b4670d4b1bd8858ab105c8768437",
   "071_feature_expansion.sql": "e7467290f2f189fdc85fe94586a13764053204a87c2f23fbde199feab90717d8",
-  "072_choice_spell_class.sql": "a00d614d2f4c49854700fa52cb7729672d787d5b31c5ee249721d07664452a66"
+  "072_choice_spell_class.sql": "a00d614d2f4c49854700fa52cb7729672d787d5b31c5ee249721d07664452a66",
+  "073_recovery_from_level.sql": "cc1aaa5aeefe4efa9cf4fe3a0424d8eac1a38959aaba4db71c769b936d98fa46",
+  "074_feat_uses.sql": "bc9ce42379720bfd7aded1c55ab26fff8fa80abc8f14af8372f37e9233b9a84e",
+  "075_rest_dice.sql": "aa5fb5bbe5a250e3d6f0975d2e0e2fd8e07e52139170b8560dd8c5bed6600820",
+  "076_feat_granted_spell.sql": "1b6d7a92e21d0e77e34c4b4787248674551f74cf754504b26d8ae935e16b47b6",
+  "077_hit_point_maximum_bonus.sql": "24b50cbeb077aa37938aa5d3d853a01ebfb16ec02518184582bc65c8e6cb6760",
+  "078_hit_dice_spent.sql": "5f2f85f86ea0ddce5b671eb249c1b7a441c1fe3d7bc363315ea4250334c6ff3f",
+  "079_class_prepared_change.sql": "aa83caa2fb5b296f13eaf3bee5351b8247b6b0f32435a4d71dd7c910e531a29c",
+  "080_rule_conditions.sql": "03c08ed99514d131e529c5cc452090e2c116543a66dd6ba8a1e27f308f3fc492",
+  "081_changeable_choices.sql": "9426142d75670bf8c2b4b5b15f4f20d2e9f1a00e0da4a71637cdb15bdb04e3bb",
+  "082_invocation_choices.sql": "57483f5f703e20cdb15bc0a12dbb163d709363dc5968e859a5dc4f15cac1cf5d",
+  "083_sheet_rules.sql": "c60e43db3caf19d91d15cca277d878c515cbdeac6e30768d5be979b91fd473f3",
+  "084_own_packs.sql": "88e8936f240b5635a1aead6135b1ec3b2c597cacfea2900ed1e9f4ed0f777bfd",
+  "085_condition_text_complete.sql": "65497f71b0a4b39d6d4d724e5b1fef18baa08b18e1a1e24651384f67d44f4b89"
 }

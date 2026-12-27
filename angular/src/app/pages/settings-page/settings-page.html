@@ -87,5 +87,14 @@
     <h2>{{ locale.t({ key: 'settings.credits' }) }}</h2>
     <p class="muted">{{ locale.t({ key: 'settings.creditsSrd' }) }}</p>
     <p class="muted">{{ locale.t({ key: 'settings.creditsTranslation' }) }}</p>
+    @for (pack of credited(); track pack.slug) {
+      <section class="pack-credit">
+        <h3>{{ pack.name }}</h3>
+        @if (pack.license !== null) {
+          <p class="muted">{{ pack.license }}</p>
+        }
+        <p>{{ pack.attribution }}</p>
+      </section>
+    }
   </footer>
 </div>

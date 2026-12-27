@@ -133,7 +133,7 @@ describe('inventory', () => {
     const sheet = sheetWith({
       character: { ...base.character, items: [carried('test/plate', 1, true)] },
       items: [plate],
-      training: { armourTypes: ['light'], weaponCategories: [], tools: [], languages: [] },
+      training: { armourTypes: ['light'], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
     });
     expect(untrainedArmour(sheet, inventoryRows(sheet)).map((row) => row.name)).toEqual(['Plate']);
     const trained = { ...sheet, training: { ...sheet.training, armourTypes: ['heavy' as const] } };
@@ -155,6 +155,14 @@ describe('features', () => {
     const groups = featureGroups(sheet, t);
     expect(groups.map((group) => group.label)).toEqual(['Fighter', 'Sage']);
     expect(groups[0].rows.map((row) => row.name)).toEqual(['First', 'Later']);
+  });
+
+  it('titles the feats with their kind, since no owner gave them', () => {
+    const alert = feature({ ref: 'test/alert', ownerKind: 'feat', owner: 'feat', ownerName: '' });
+    const [group] = featureGroups(sheetWith({ features: [alert] }), t);
+
+    expect(group.label).toBe('Feats');
+    expect(group.kindLabel).toBeUndefined();
   });
 
   it('nests a chosen option under the feature that offered it', () => {
@@ -223,6 +231,30 @@ describe('actions', () => {
     const sections = actionSections(sheet, actionGroups(sheet, t), 'all');
     expect(sections.map((section) => section.label)).toEqual(['sheet.bonusActionsSection']);
     expect(sections[0].rows).toEqual([dash]);
+  });
+
+  it('files a row that spends a pool under its activation, and a manual one under Other', () => {
+    const spending = (ref: string, activation: 'bonus_action' | 'manual') =>
+      action({
+        ref,
+        key: ref,
+        group: 'feature',
+        activation,
+        costs: [{ kind: 'resource', resource: 'test/pool', amount: 1 } as never],
+      });
+    const bonus = spending('test/surge', 'bonus_action');
+    const manual = spending('test/points', 'manual');
+    const sheet = sheetWith({
+      actions: [bonus, manual],
+      resources: [{ ref: 'test/pool' } as never],
+    });
+
+    const sections = actionSections(sheet, actionGroups(sheet, t), 'all');
+
+    expect(sections.map((section) => [section.label, section.rows])).toEqual([
+      ['sheet.bonusActionsSection', [bonus]],
+      ['sheet.otherActionsSection', [manual]],
+    ]);
   });
 
   it('narrows the sections with the chip', () => {

@@ -79,6 +79,35 @@ describe('exporting a pack', () => {
     expect(exported.feats[0].choices).toEqual(pack.feats[0].choices);
   });
 
+  it('round-trips the hit point bonus an effect gives for each level', async () => {
+    const pack = {
+      format: 'ember-codex.pack',
+      formatVersion: 1,
+      source: {
+        key: 'hp-pack',
+        name: 'HP Pack',
+        version: '1',
+        locale: 'en',
+        license: null,
+        attribution: null,
+      },
+      feats: [
+        {
+          key: 'hardy',
+          name: 'Hardy',
+          description: 'More hit points.',
+          category: 'general',
+          effects: [{ key: 'hardy-hp', name: 'Hardy', baseValue: 0, hpMaxPerLevel: 2 }],
+        },
+      ],
+    };
+
+    await importPack(port, pack);
+    const exported = JSON.parse(await exportPack(port, 'hp-pack'));
+
+    expect(exported.feats[0].effects[0].hpMaxPerLevel).toBe(2);
+  });
+
   it('keeps a subclass attached to a class another pack declares', async () => {    await port.exec(`
       INSERT INTO source (slug, name, version) VALUES ('other', 'Other', '1');
       INSERT INTO class (source_id, slug, name, hit_die, casting_progression)

@@ -1,14 +1,19 @@
 import type {
   Character,
   CharacterClass,
+  CharacterOriginFeat,
   ClassChoice,
   ContentChoice,
   FeatureDetail,
+  SpeciesDetail,
   SpellChoice,
 } from '../models/Character';
+import type { Ref } from '../models/ContentPack';
+import { ATTUNEMENT_CAP } from './creationEquipment';
 import {
   backgroundDetail,
   classChoiceFor,
+  classTextFor,
   featFeatures,
   featureScopes,
   featuresForClass,
@@ -24,6 +29,7 @@ import { proficiencyBonusFor } from './derive';
 import { featureChoiceProjections } from './featureChoices';
 import { classPrereqText } from './multiclass';
 import { originFeatPool } from './originFeats';
+import { ownedFeatRefs, repeatableFeatRefs } from './ownedFeats';
 import { buildSpellPlan, spellbookPicks, type SpellPlan } from './spells';
 
 export function canAddClass(sources: CreationSources, character: Character): boolean {
@@ -112,9 +118,15 @@ export function bookSpellsFor(
 
 /** Species traits plus the chosen variant's traits. */
 export function speciesFeatures(sources: CreationSources, character: Character): FeatureDetail[] {
-  const species = sources.speciesDetail;
-  if (species === null) return [];
-  const variant = species.variants.find((entry) => entry.ref === character.variant);
+  return speciesTraits(sources.speciesDetail, character.variant);
+}
+
+export function speciesTraits(
+  species: SpeciesDetail | null | undefined,
+  variantRef: Ref | null | undefined
+): FeatureDetail[] {
+  if (species === null || species === undefined) return [];
+  const variant = species.variants.find((entry) => entry.ref === variantRef);
   return [...species.features, ...(variant?.features ?? [])];
 }
 
@@ -127,25 +139,50 @@ export function offeredOriginFeats(
   const background = sources.content.backgrounds.find(
     (entry) => entry.ref === character.background
   );
-  const taken = new Set(
-    character.originFeats.filter((entry) => entry.origin === 'species').map((entry) => entry.feat)
-  );
+  const taken = new Set(takenOnce(sources, character, 'species'));
   const current = character.originFeats.find((entry) => entry.origin === 'background')?.feat;
   return originFeatPool(background, sources.content.originFeats).filter(
     (feat) => !taken.has(feat.ref) || feat.ref === current
   );
 }
 
+/** The feats of one origin that cannot be taken a second time. */
+function takenOnce(
+  sources: CreationSources,
+  character: Character,
+  origin: CharacterOriginFeat['origin']
+): string[] {
+  const repeatable = repeatableFeatRefs(sources.content.feats ?? []);
+  return originFeatRefs(character, origin).filter((ref) => !repeatable.has(ref));
+}
+
 /** Skills and tools a feature choice owns, so the details step does not call
- *  them unoffered. */
+ *  them unoffered. Expertise raises a skill the character already has, so it
+ *  owns nothing and must not free a place in the class's own choice. */
+/** The most magic items any feature of the character allows. */
+export function attunementCap(sources: CreationSources, character: Character): number {
+  const allowed = featureScopes(sources, character).map(
+    (scope) => scope.feature.attunementMax ?? ATTUNEMENT_CAP
+  );
+  return Math.max(ATTUNEMENT_CAP, ...allowed);
+}
+
 export function ownedProficiencies(
   sources: CreationSources,
   character: Character
 ): { skills: string[]; tools: string[] } {
-  return featureChoiceProjections(
+  const projected = featureChoiceProjections(
     character.featureChoices,
     featureScopes(sources, character).map((scope) => scope.feature)
   );
+  // Each Expertise pick also lists its skill once among the skills. Take that
+  // one off, so a skill another feature chose too stays owned.
+  const owned = [...projected.skills];
+  for (const skill of projected.expertise) {
+    const at = owned.indexOf(skill);
+    if (at >= 0) owned.splice(at, 1);
+  }
+  return { skills: owned, tools: projected.tools };
 }
 
 /** What one class's feature choices are picked from. */
@@ -154,16 +191,60 @@ export function classFeatureChoices(
   character: Character,
   entry: CharacterClass
 ): ChoiceInputs {
+  const features = featuresForClass(sources, character, entry);
+  const allSpells = allClassSpells(sources);
+  const known = character.cantrips.filter((row) => row.class === entry.class);
   return {
     ...openChoices(sources, character),
-    features: featuresForClass(sources, character, entry),
+    features,
     level: entry.level,
     spells: featureSpellOptions(sources, character, entry),
     bookSpells: bookSpellsFor(sources, character, entry),
-    allSpells: allClassSpells(sources),
+    allSpells,
     maxSpellLevel: maxSpellLevelFor(sources, entry),
+    excludedFeats: featsHeldOutside(sources, character, features),
     invocations: sources.classOptions[entry.class]?.invocations ?? [],
+    invocationChoices: classTextFor(sources, entry)
+      .flatMap((feature) => feature.choices ?? [])
+      .filter((choice) => choice.invocation !== undefined),
+    knownCantrips: allSpells.filter((spell) => known.some((row) => row.spell === spell.ref)),
+    preparedSpells: preparedSpellRefs(sources, character),
   };
+}
+
+/** The feats that cannot be taken a second time and that something other than
+ *  these features gave. */
+function featsHeldOutside(
+  sources: CreationSources,
+  character: Character,
+  features: readonly FeatureDetail[]
+): string[] {
+  const own = new Set(features.map((feature) => feature.ref));
+  const picks = character.featureChoices.filter((pick) => own.has(pick.feature));
+  const given = new Set(picks.flatMap((pick) => ('feat' in pick.payload ? [pick.payload.feat] : [])));
+  const repeatable = repeatableFeatRefs(sources.content.feats ?? []);
+  return [...ownedFeatRefs(character)].filter((ref) => !given.has(ref) && !repeatable.has(ref));
+}
+
+/** Every spell the character has prepared, wherever it comes from. */
+function preparedSpellRefs(sources: CreationSources, character: Character): string[] {
+  const granted = featureScopes(sources, character).flatMap(({ feature, level }) =>
+    feature.grantedSpells
+      .filter((grant) => grant.grantLevel === null || grant.grantLevel <= level)
+      .map((grant) => grant.spell)
+  );
+  const feats = new Set(featFeatures(sources, character).map((feat) => feat.ref));
+  const fromFeats = character.featureChoices.flatMap((pick) => {
+    if (!feats.has(pick.feature) || !('spell' in pick.payload)) return [];
+    return [pick.payload.spell];
+  });
+  return [
+    ...character.cantrips.map((row) => row.spell),
+    ...character.spells.filter((row) => row.prepared).map((row) => row.spell),
+    ...character.grantedSpells.map((row) => row.spell),
+    ...granted,
+    ...fromFeats,
+  ];
 }
 
 export function featFeatureChoices(sources: CreationSources, character: Character): ChoiceInputs {
@@ -183,7 +264,7 @@ export function speciesFeatureChoices(
   return {
     ...openChoices(sources, character),
     features: speciesFeatures(sources, character),
-    excludedFeats: originFeatRefs(character, 'background'),
+    excludedFeats: takenOnce(sources, character, 'background'),
   };
 }
 
@@ -194,7 +275,7 @@ export function backgroundFeatureChoices(
   return {
     ...openChoices(sources, character),
     features: backgroundDetail(sources, character)?.features ?? [],
-    excludedFeats: originFeatRefs(character, 'species'),
+    excludedFeats: takenOnce(sources, character, 'species'),
   };
 }
 
@@ -207,6 +288,8 @@ function openChoices(sources: CreationSources, character: Character): ChoiceInpu
     proficiencyBonus: proficiencyBonusFor(level),
     choices: character.featureChoices,
     proficientSkills: character.skills,
+    heldTools: character.tools,
+    heldLanguages: character.languages,
     spells: [],
     bookSpells: [],
     allSpells: [],
@@ -216,7 +299,11 @@ function openChoices(sources: CreationSources, character: Character): ChoiceInpu
     languages: sources.content.languages,
     originFeats: sources.content.originFeats,
     excludedFeats: [],
+    heldFeats: [...ownedFeatRefs(character)],
     invocations: [],
+    invocationChoices: [],
+    knownCantrips: [],
+    preparedSpells: [],
   };
 }
 

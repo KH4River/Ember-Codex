@@ -1,11 +1,16 @@
-import type { PackEffect } from '../models/ContentPack';
-import { assembleLines } from './lines';
+import type { PackEffect, PackSpell } from '../models/ContentPack';
+import { bookLines, mend } from './bookLines';
+import { grade } from './grade';
+import { inPageOrder } from './modelTables';
+import { nameNotes, nameWords } from './names';
+import { letterDistance, slugLetters } from './prose';
 import { findSpells, type SpellBlock, type SpellHeader } from './spellEntries';
 import { readSpellFields } from './spellFields';
 import type { SpellChange } from './spellEffects';
 import { readSpellMechanics } from './spellMechanics';
-import type { DraftNote, DraftSpell, EntryStatus, PdfBook, SpellDraft } from './types';
-import { wordsOf } from './vocabulary';
+import { teamEntries } from './teamEntries';
+import type { DraftEntry, DraftNote, DraftSpell, Line, OutlineEntry, PdfBook, SpellDraft } from './types';
+import { unknownShare } from './vocabulary';
 
 const CLASSES = new Set([
   'barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk',
@@ -15,12 +20,49 @@ const CLASSES = new Set([
 /** A description with more than this share of unknown words is doubted. */
 const UNKNOWN_SHARE = 0.05;
 
-export function draftSpells(book: PdfBook, knownWords: Set<string>): SpellDraft {
-  const { blocks, missed } = findSpells(book.pages.flatMap(assembleLines), book.outline);
+export function draftSpells(
+  book: PdfBook, knownWords: Set<string>, seen: Map<number, Line[]> = new Map(),
+): SpellDraft {
+  const lines = bookLines(book.pages);
+  const script = readSpells(lines, book, knownWords);
+  const words = nameWords(book, lines, knownWords);
+  script.spells.forEach((draft) => {
+    draft.notes.push(...nameNotes({ name: draft.spell.name, field: 'name', page: draft.page }, { words, settled: [] }));
+    draft.status = grade(draft.notes);
+  });
+  const model = readSpells(mend(inPageOrder(seen)), book, knownWords);
+  const teamed = teamEntries(script.spells.map(asEntry), model.spells.map(asEntry),
+    { knownWords, scanned: book.scanned === true });
+  return {
+    spells: teamed.map(({ entry, ...rest }) => ({ spell: withOwnEffects(entry), ...rest })),
+    missed: script.missed.filter((entry) => !teamed.some((read) => isMarkedBy(read, entry))),
+  };
+}
+
+/** An effect is named for its spell, whichever reading each came from. */
+function withOwnEffects(spell: DraftSpell['spell']): DraftSpell['spell'] {
+  if (!spell.effects) {
+    return spell;
+  }
+  return { ...spell, effects: spell.effects.map((effect) => ({ ...effect, key: `${spell.key}-effect`, name: spell.name })) };
+}
+
+/** A bookmark may add "(R)" for a ritual, or misspell the name. */
+function isMarkedBy(read: DraftEntry<PackSpell>, { title, page }: OutlineEntry): boolean {
+  const marked = slugLetters(title.replace(/\s*\(R\)$/, ''));
+  return Math.abs(read.page - page) <= 1 && letterDistance(slugLetters(read.entry.name), marked) <= 1;
+}
+
+function asEntry({ spell, ...rest }: DraftSpell): DraftEntry<PackSpell> {
+  return { entry: spell, ...rest };
+}
+
+function readSpells(lines: Line[], book: PdfBook, knownWords: Set<string>): SpellDraft {
+  const { blocks, missed } = findSpells(lines, book.outline);
   const spells = blocks.map((block) => draftSpell(block, knownWords));
   numberRepeatedKeys(spells);
   spells.forEach((draft) => {
-    draft.status = gradeNotes(draft.notes);
+    draft.status = grade(draft.notes);
   });
   return { spells, missed };
 }
@@ -59,8 +101,7 @@ function ownEffects(key: string, name: string, change: SpellChange | null): { ef
 }
 
 function unknownWords(description: string, knownWords: Set<string>): DraftNote[] {
-  const words = wordsOf(description);
-  const share = words.filter((word) => !knownWords.has(word)).length / Math.max(1, words.length);
+  const share = unknownShare(description, knownWords);
   if (share <= UNKNOWN_SHARE) {
     return [];
   }
@@ -109,15 +150,4 @@ function numberRepeatedKeys(spells: DraftSpell[]): void {
       notes.push({ kind: 'duplicate-key', field: 'key' });
     }
   }
-}
-
-/** A repair lands on an accepted form, so it is recorded but leaves no doubt. */
-function gradeNotes(notes: DraftNote[]): EntryStatus {
-  if (notes.some((note) => note.kind === 'not-found')) {
-    return 'missing';
-  }
-  if (notes.some((note) => note.kind !== 'ocr-corrected')) {
-    return 'check';
-  }
-  return 'good';
 }

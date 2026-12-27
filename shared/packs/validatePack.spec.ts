@@ -164,6 +164,17 @@ describe('pack validation', () => {
       );
     });
 
+    it('warns about a hit point bonus that is not a positive whole number', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        effects: [{ key: 'toughness', name: 'Toughness', baseValue: 0, hpMaxPerLevel: 0 }],
+      };
+
+      expect(packWarnings(file)).toContainEqual(
+        expect.stringContaining('effects[0].hpMaxPerLevel must be a whole number of at least 1'),
+      );
+    });
+
     it('names a malformed conditional roll modifier before the check fires', () => {
       const file: PackFile = {
         ...aPackFile(),
@@ -248,6 +259,73 @@ describe('pack validation', () => {
       );
       expect(warnings).toContainEqual(
         expect.stringContaining('.minimum cannot be negative'),
+      );
+    });
+
+    it('keeps a recovery level inside the twenty levels', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            features: [
+              {
+                key: 'focus',
+                name: 'Focus',
+                description: '',
+                level: 1,
+                resources: [
+                  {
+                    key: 'focus-points',
+                    name: 'Focus Points',
+                    max: [{ kind: 'constant', amount: 2 }],
+                    recovery: [{ event: 'short_rest', fromLevel: 21 }],
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      };
+
+      expect(packWarnings(file)).toContainEqual(
+        expect.stringContaining('recovery[0].fromLevel must be between 1 and 20'),
+      );
+    });
+
+    it('names rest dice that are not dice', () => {
+      const file: PackFile = {
+        ...aPackFile(),
+        classes: [
+          aClass({
+            features: [
+              {
+                key: 'focus',
+                name: 'Focus',
+                description: '',
+                level: 1,
+                resources: [
+                  {
+                    key: 'focus-points',
+                    name: 'Focus Points',
+                    max: [{ kind: 'constant', amount: 1 }],
+                    recovery: [
+                      { event: 'long_rest', restDice: 'many' },
+                      { event: 'short_rest', restDice: '1d4' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      };
+
+      const warnings = packWarnings(file);
+      expect(warnings).toContainEqual(
+        expect.stringContaining('recovery[0].restDice must be dice such as 1d4'),
+      );
+      expect(warnings).toContainEqual(
+        expect.stringContaining('recovery[1].restDice only belongs to a long rest'),
       );
     });
 
@@ -406,6 +484,29 @@ describe('pack validation', () => {
       expect(await problemsFoundIn(file)).toEqual([
         'classes[0].masteryRequirements[0].category "martial_ranged" is not in classes[0].weaponCategories',
       ]);
+    });
+
+    it('refuses limited uses with no maximum', async () => {
+      const uses = (resource: object) => ({
+        ...aPackFile(),
+        classes: [
+          aClass({
+            resources: [
+              { key: 'embers', name: 'Embers', recovery: [{ event: 'long_rest' }], ...resource },
+            ] as PackClass['resources'],
+          }),
+        ],
+      });
+      const refused = 'classes[0].resources[0] needs a maximum number of uses';
+
+      await expect(validatePack(port, uses({ max: [] }))).rejects.toThrow(refused);
+      await expect(validatePack(port, uses({ max: [{ kind: 'manual' }] }))).rejects.toThrow(refused);
+      await expect(
+        validatePack(port, uses({ max: [], maxByLevel: [{ level: 1, max: 2 }] })),
+      ).resolves.toBeDefined();
+      await expect(
+        validatePack(port, uses({ max: [{ kind: 'proficiency_bonus' }] })),
+      ).resolves.toBeDefined();
     });
 
     it('accepts a premade that references local origin and class content', async () => {

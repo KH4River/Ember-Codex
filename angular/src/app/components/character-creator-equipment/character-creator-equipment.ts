@@ -1,7 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { firstValueFrom } from 'rxjs';
 
 import type {
   CharacterItem,
@@ -10,7 +9,7 @@ import type {
   StartingEquipmentDetail,
 } from '@/models/Character';
 import type { Ref } from '@/models/ContentPack';
-import type { ItemType } from '@/characters/homebrewList';
+import type { ItemType } from '@/models/Authoring';
 import type { EquipmentState } from '@/characters/creationChanges';
 import {
   applyEquipment,
@@ -25,11 +24,8 @@ import {
   type EquipmentMemory,
   type EquipmentResult,
 } from '@/characters/creationEquipment';
-import type { ItemFormOptions } from '@/models/CustomItem';
 import type { MessageRef } from '@/i18n/messages';
-import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
-import type { CreatedItem } from '@/models/CustomItem';
-import { HomebrewService } from '@/homebrew/homebrew.service';
+import { writeItem } from '@/components/entry-dialog/write-item';
 import { LocaleService } from '@/locale/locale.service';
 
 /** Starting equipment: one class package and one background package. A pack
@@ -50,6 +46,7 @@ export class CharacterCreatorEquipment {
   startingOptions = input.required<Ref[]>();
   purchases = input.required<CharacterPurchase[]>();
   allowCustomEquipment = input.required<boolean>();
+  attunementCap = input(ATTUNEMENT_CAP);
 
   equipmentChanged = output<EquipmentState>();
   allowCustomEquipmentChanged = output<boolean>();
@@ -59,10 +56,8 @@ export class CharacterCreatorEquipment {
 
   readonly itemFilter = signal('');
   private readonly openGroups = signal<ReadonlySet<ItemType>>(new Set(['weapon']));
-  readonly attunementCap = ATTUNEMENT_CAP;
   protected readonly locale = inject(LocaleService);
   private readonly dialog = inject(MatDialog);
-  private readonly homebrew = inject(HomebrewService);
   private readonly translate = (message: MessageRef): string =>
     this.locale.t(message);
   private readonly memory = signal<EquipmentMemory>({ picks: {}, warning: null });
@@ -77,6 +72,7 @@ export class CharacterCreatorEquipment {
     startingOptions: this.startingOptions(),
     purchases: this.purchases(),
     allowCustomEquipment: this.allowCustomEquipment(),
+    attunementCap: this.attunementCap(),
     picks: this.memory().picks,
   }));
 
@@ -113,13 +109,8 @@ export class CharacterCreatorEquipment {
   /** The item form, over this step. The view owns the dialog; the form only
    *  writes the row. */
   async newItem(): Promise<void> {
-    const options = await this.homebrew.itemFormOptions();
-    const ref = this.dialog.open<HomebrewItemForm, ItemFormOptions, CreatedItem>(
-      HomebrewItemForm,
-      { data: options, width: '44rem', maxWidth: '95vw' },
-    );
-    const created = await firstValueFrom(ref.afterClosed());
-    if (created === undefined || created === null) return;
+    const created = await writeItem(this.dialog);
+    if (created === undefined) return;
     this.itemCreated.emit(created.ref);
   }
 

@@ -7,6 +7,7 @@ import {
   translate,
   type Locale,
   type MessageRef,
+  type MessageValues,
 } from '@/i18n/messages';
 import { preferredLocale } from '@/i18n/preferredLocale';
 
@@ -56,7 +57,7 @@ export class LocaleService {
 
   /** A stored key may name a message this build no longer has. Null tells the
    *  caller to keep the row's own fallback text, where the row carries one. */
-  tStored(key: string, values: Record<string, string | number> | null): string | null {
+  tStored(key: string, values: MessageValues | null): string | null {
     return storedMessage(this.catalog(), key, values);
   }
 

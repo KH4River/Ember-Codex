@@ -570,6 +570,10 @@
   white-space: nowrap;
 }
 
+.action-table.spell-table .notes-cell {
+  white-space: normal;
+}
+
 .action-table th,
 .action-table td {
   padding: 0.45rem 0.5rem;
@@ -874,6 +878,58 @@ button.roll-box:focus-visible {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface-raised);
+}
+
+.notice.offers {
+  align-items: center;
+}
+
+.offer {
+  color: inherit;
+  font-weight: 500;
+}
+
+.rest-change-link {
+  margin-inline-start: auto;
+}
+
+.xp-change {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.xp-change input {
+  flex: 0 1 7rem;
+  min-width: 3.5rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: inherit;
+  font: inherit;
+}
+
+.xp-change button {
+  flex: none;
+}
+
+.condition-add {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.condition-remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
 }
 
 .tag-name {

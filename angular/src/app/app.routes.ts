@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 
 import { Homepage } from './pages/homepage/homepage';
 import { CharacterListPage } from './pages/character-list-page/character-list-page';
-import { CharacterCreationPage } from './pages/character-creation-page/character-creation-page';
+import type { CreationPage } from './pages/creation-page/creation-page';
 import { CharacterSheetPage } from './pages/character-sheet-page/character-sheet-page';
 
 // The screens opened now and then load when asked for.
@@ -20,8 +20,13 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/packs-page/packs-page').then((page) => page.PacksPage),
   },
   {
+    path: 'packs/review',
+    loadComponent: () => import('./pages/review-page/review-page').then((page) => page.ReviewPage),
+  },
+  {
     path: 'creation',
     loadComponent: () => import('./pages/creation-page/creation-page').then((page) => page.CreationPage),
+    canDeactivate: [(page: CreationPage) => page.mayLeave()],
   },
   {
     path: 'settings',
@@ -29,15 +34,19 @@ export const routes: Routes = [
   },
   {
     path: 'character/new',
-    component: CharacterCreationPage,
+    loadComponent: () => import('./pages/character-creation-page/character-creation-page').then((page) => page.CharacterCreationPage),
   },
   {
     path: 'character/:uuid',
-    component: CharacterCreationPage,
+    loadComponent: () => import('./pages/character-creation-page/character-creation-page').then((page) => page.CharacterCreationPage),
   },
   {
     path: 'characters/:uuid/sheet',
     component: CharacterSheetPage,
+  },
+  {
+    path: 'characters/:uuid/rest-change',
+    loadComponent: () => import('./pages/character-rest-change-page/character-rest-change-page').then((page) => page.CharacterRestChangePage),
   },
   {
     path: 'characters/:uuid/level-up',

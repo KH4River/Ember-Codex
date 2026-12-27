@@ -3,6 +3,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 import type { ElectronApi } from '../shared/api/ElectronApi';
+import type { ReadingState } from '../shared/api/RulebookApi';
 import type { ImportProgress } from '../shared/packs/importPack';
 
 let nextImportId = 1;
@@ -50,9 +51,17 @@ const api: ElectronApi = {
       ipcRenderer.invoke('database:save-combat-state', uuid, state),
     saveCharacter: (character, locale) =>
       ipcRenderer.invoke('database:save-character', character, locale),
-    createCustomItem: (input, locale) =>
-      ipcRenderer.invoke('database:create-custom-item', input, locale),
-    listItemFormOptions: () => ipcRenderer.invoke('database:list-weapon-options'),
+    listPackEntries: () => ipcRenderer.invoke('database:list-pack-entries'),
+    loadPackEntry: (kind, ref, copy) =>
+      ipcRenderer.invoke('database:load-pack-entry', kind, ref, copy),
+    listAuthoringOptions: () => ipcRenderer.invoke('database:list-authoring-options'),
+    createPack: (details, locale) => ipcRenderer.invoke('database:create-pack', details, locale),
+    editPack: (slug, details, locale) =>
+      ipcRenderer.invoke('database:edit-pack', slug, details, locale),
+    savePackEntry: (request, locale) =>
+      ipcRenderer.invoke('database:save-pack-entry', request, locale),
+    deletePackEntry: (kind, ref, locale) =>
+      ipcRenderer.invoke('database:delete-pack-entry', kind, ref, locale),
     deleteCharacter: (uuid) => ipcRenderer.invoke('database:delete-character', uuid),
     exportCharacter: (uuid, locale) =>
       ipcRenderer.invoke('database:export-character', uuid, locale),
@@ -78,6 +87,25 @@ const api: ElectronApi = {
   },
   portraitFiles: {
     pickPortrait: (locale) => ipcRenderer.invoke('portrait:pick', locale),
+  },
+  rulebook: {
+    choose: (locale) => ipcRenderer.invoke('rulebook:choose', locale),
+    clear: () => ipcRenderer.invoke('rulebook:clear'),
+    state: () => ipcRenderer.invoke('rulebook:state'),
+    draft: () => ipcRenderer.invoke('rulebook:draft'),
+    saveDraft: (draft) => ipcRenderer.invoke('rulebook:save-draft', draft),
+    page: (page) => ipcRenderer.invoke('rulebook:page', page),
+    findPdf: (locale) => ipcRenderer.invoke('rulebook:find-pdf', locale),
+    readBox: (page, box) => ipcRenderer.invoke('rulebook:read-box', page, box),
+    readEntry: (kind, page, lines) => ipcRenderer.invoke('rulebook:read-entry', kind, page, lines),
+    closePages: () => ipcRenderer.invoke('rulebook:close-pages'),
+    onChange: (listener) => {
+      const hear = (_event: unknown, state: ReadingState): void => listener(state);
+      ipcRenderer.on('rulebook:state', hear);
+      return () => {
+        ipcRenderer.removeListener('rulebook:state', hear);
+      };
+    },
   },
 };
 

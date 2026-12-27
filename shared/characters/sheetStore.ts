@@ -50,6 +50,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
   let unsaved: SheetData | null = null;
   let newest: SheetData | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let writing: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
 
   function set(change: Partial<SheetState>): void {
@@ -76,7 +77,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     unsaved = sheet;
     newest = sheet;
     clearTimeout(timer);
-    timer = setTimeout(() => void write(), SAVE_DELAY_MS);
+    timer = setTimeout(() => void flush(), SAVE_DELAY_MS);
   }
 
   function update(change: (sheet: SheetData) => SheetData): void {
@@ -112,18 +113,48 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     await load();
   }
 
+  /** A change to what is worn or wielded, which the rows of attacks are read
+   *  from: it is saved and the sheet read again. */
+  async function updateGear(change: (sheet: SheetData) => SheetData): Promise<void> {
+    update(change);
+    await flush();
+    if (unsaved !== null) return;
+    try {
+      const sheet = await api.loadSheet(uuid);
+      if (sheet !== null && unsaved === null) set({ sheet });
+    } catch (error) {
+      set({ failure: failureOf(error) });
+    }
+  }
+
   function flush(): Promise<void> {
     clearTimeout(timer);
-    return write();
+    const written = write();
+    writing = Promise.all([writing, written]);
+    return written;
+  }
+
+  /** The last write on the way out: what to tell the player when the changes
+   *  are still unsaved, since no view of the sheet is left to say it. */
+  async function close(t: Translate): Promise<string | null> {
+    flush();
+    // Also the one the timer started, which may still be under way.
+    await writing;
+    const { failure, sheet } = state;
+    if (unsaved === null || failure === null) return null;
+    const values = { name: sheet?.character.name ?? '', reason: failureText(failure, uuid, t) };
+    return t({ key: 'sheet.saveLost', values });
   }
 
   return {
     load,
     update,
+    updateGear,
     setPortrait,
     state: () => state,
     spend: (spent: Spent) => set({ spent }),
     flush,
+    close,
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {
@@ -133,7 +164,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
   };
 }
 
-function failureOf(error: unknown): SheetFailure {
+export function failureOf(error: unknown): SheetFailure {
   if (error instanceof Error) return { kind: 'error', message: error.message };
   return { kind: 'error', message: null };
 }

@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
+import { emptyContent } from '@/characters/creationSources';
 import { emptyCharacter } from '@/characters/emptyCharacter';
 import { CharactersService } from '@/characters/characters.service';
 import type { Character, ClassChoice, ClassOptions } from '@/models/Character';
@@ -62,6 +63,8 @@ describe('CharacterLevelUpPage', () => {
     load: vi.fn(async () => loaded),
     listClasses: vi.fn(async () => [installed]),
     listClassOptions: vi.fn(async () => pool),
+    getSpeciesDetail: vi.fn(async () => null),
+    listCreationContent: vi.fn(async () => emptyContent()),
     save: vi.fn(async (character: Character) => character.uuid),
   };
 
@@ -258,6 +261,9 @@ describe('CharacterLevelUpPage', () => {
       ref: 'test/champion',
       name: 'Champion',
       unlockLevel: 2,
+      skills: [],
+      tools: [],
+      grantedSpells: [],
       features: [],
     } as unknown as ClassChoice['subclasses'][number];
     await open(
@@ -282,10 +288,29 @@ describe('CharacterLevelUpPage', () => {
     expect(saved.classes[0].subclass).toBe('test/champion');
   });
 
-  it('locks a spell the character already has', async () => {
+  it('lets one stored spell be replaced and saves the replacement', async () => {
     await open(seer, prayers, praying());
 
-    expect(box('Aid').disabled).toBe(true);
-    expect(box('Bane').disabled).toBe(false);
+    expect(box('Aid').disabled).toBe(false);
+    await tick('Aid');
+    await tick('Bane');
+    const saved = await confirmed();
+
+    expect(saved.spells.map((row) => row.spell)).toEqual(['test/Bane']);
+  });
+
+  it('locks a stored spell again once another has been given up', async () => {
+    const two = baseCharacter({
+      spells: [
+        { spell: 'test/Aid', class: fighter.ref, prepared: true, inSpellbook: false },
+        { spell: 'test/Bane', class: fighter.ref, prepared: true, inSpellbook: false },
+      ],
+    });
+    await open(seer, prayers, two);
+
+    await tick('Aid');
+
+    expect(box('Bane').disabled).toBe(true);
+    expect(box('Aid').disabled).toBe(false);
   });
 });

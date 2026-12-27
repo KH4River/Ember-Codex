@@ -280,9 +280,10 @@ describe('casting', () => {
 
   it('prints a step’s damage with its flat bonus', () => {
     const rows = step({ damage: [fire, { dice: '1d4', type: 'srd-5.2.1/cold' }], damageBonus: 3 });
-    expect(damageForStep(rows)).toBe('1d6+3 + 1d4+3');
-    expect(damageForStep(step({ damage: [fire], damageBonus: -1 }))).toBe('1d6-1');
-    expect(damageForStep(step({ damage: [fire] }))).toBe('1d6');
+    const row = action();
+    expect(damageForStep(sheet(), row, rows)).toBe('1d6+3 + 1d4+3');
+    expect(damageForStep(sheet(), row, step({ damage: [fire], damageBonus: -1 }))).toBe('1d6-1');
+    expect(damageForStep(sheet(), row, step({ damage: [fire] }))).toBe('1d6');
   });
 
   it('asks to replace only a different concentration', () => {
@@ -484,5 +485,16 @@ describe('the bonus a check row rolls', () => {
     expect(total({ character: trainedIn(false) }, 'test/athletics')).toBe(14);
     expect(total({ character: trainedIn(true) }, 'test/athletics')).toBe(17);
     expect(total({ character: trainedIn(false) }, null)).toBe(11);
+  });
+});
+
+describe('exhaustion on a death save', () => {
+  it('takes 2 off the roll for each level', () => {
+    const base = sheet();
+    const tired = sheet({
+      character: { ...base.character, hp: { max: 10, current: 0, temp: 0 } },
+      conditions: [{ condition: 'exhaustion', remainingRounds: null, severity: 2 }],
+    });
+    expect(deathSaveRoll(tired, 'normal', none, envWith()).card.total).toBe(7);
   });
 });

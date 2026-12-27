@@ -1,23 +1,38 @@
-import type { Character, ClassChoice, ClassOptions } from '../models/Character';
+import type {
+  Character,
+  CharacterFeatureChoice,
+  ClassChoice,
+  ClassOptions,
+  CreationContent,
+  SpeciesDetail,
+} from '../models/Character';
 import type { Ref } from '../models/ContentPack';
-import type { Translate } from './creationSources';
-import type { GrantSelection } from './grants';
-import { applyLevelUp } from './levelUp';
 import {
-  levelUpSelection,
+  featureScopes,
+  spellListClasses,
+  type CreationSources,
+  type Translate,
+} from './creationSources';
+import type { GrantSelection } from './grants';
+import {
+  levelUpDraft,
+  leveledCharacter,
   levelUpView,
   type LevelUpChoices,
   type LevelUpContext,
   type LevelUpStepId,
   type LevelUpView,
 } from './levelUpView';
-import type { SheetFailure } from './sheetStore';
+import { failureOf, type SheetFailure } from './sheetStore';
 import type { SpellSelection } from './spells';
 
 export interface LevelUpApi {
   load(uuid: string): Promise<Character | null>;
   listClasses(): Promise<ClassChoice[]>;
   listClassOptions(classRef: Ref): Promise<ClassOptions>;
+  getSpeciesDetail(speciesRef: Ref): Promise<SpeciesDetail | null>;
+  /** The installed feats and items, for the hit points they add. */
+  listCreationContent(): Promise<CreationContent>;
   /** Returns the uuid that was written. */
   save(character: Character): Promise<string>;
 }
@@ -57,11 +72,30 @@ export function createLevelUpStore(api: LevelUpApi, uuid: string, t: Translate) 
     set({ choices: { ...state.choices, ...change } });
   }
 
+  /** The lists the choices open now pick their spells from. */
+  async function readNamedLists(): Promise<void> {
+    if (state.context === null) return;
+    const draft = levelUpDraft(state.context, state.choices);
+    if (missingLists(state.context.sources, draft).length === 0) return;
+    set({ busy: true });
+    try {
+      set({ context: await withLists(api, state.context, draft) });
+    } finally {
+      set({ busy: false });
+    }
+  }
+
+  function answer(change: Partial<LevelUpChoices>): void {
+    choose(change);
+    void readNamedLists().catch((error) => set({ failure: failureOf(error) }));
+  }
+
   /** The stored picks and spells again, for a class or subclass just chosen. */
   function restart(classRef: Ref, subclassRef: Ref | null): void {
     if (state.context === null) return;
     const choices = freshChoices(state.context.character, classRef, subclassRef);
-    set({ choices: { ...choices, hpRoll: state.choices.hpRoll }, reviewing: false });
+    set({ reviewing: false });
+    answer({ ...choices, hpRoll: state.choices.hpRoll });
   }
 
   function view(): LevelUpView | null {
@@ -80,7 +114,11 @@ export function createLevelUpStore(api: LevelUpApi, uuid: string, t: Translate) 
       const { classes } = context.character;
       const entry = classes.find((row) => row.class === state.choices.classRef) ?? classes[0];
       const choices = freshChoices(context.character, entry?.class ?? '', entry?.subclass ?? null);
-      set({ context, choices, reviewing: false });
+      set({
+        context: await withLists(api, context, levelUpDraft(context, choices)),
+        choices,
+        reviewing: false,
+      });
     } catch (error) {
       set({ failure: failureOf(error) });
     } finally {
@@ -96,8 +134,7 @@ export function createLevelUpStore(api: LevelUpApi, uuid: string, t: Translate) 
     if (busy || saved) return null;
     set({ busy: true, failure: null });
     try {
-      const selection = levelUpSelection(context, shown.plan, choices);
-      const written = await api.save(applyLevelUp(context.character, shown.plan, selection, t));
+      const written = await api.save(leveledCharacter(context, shown.plan, choices, t));
       saved = true;
       return written;
     } catch (error) {
@@ -129,7 +166,8 @@ export function createLevelUpStore(api: LevelUpApi, uuid: string, t: Translate) 
       }
       choose({ hpRoll: Number(value) });
     },
-    setGrants: (grants: GrantSelection) => choose({ grants }),
+    setGrants: (grants: GrantSelection) => answer({ grants }),
+    setFeatureChoices: (featureChoices: CharacterFeatureChoice[]) => answer({ featureChoices }),
     setSpells: (spells: SpellSelection) => choose({ spells }),
     review(): void {
       if (view()?.ready === true) set({ reviewing: true });
@@ -157,17 +195,85 @@ export function levelUpProblems(
   return [failure.message ?? t({ key: 'error.characterOperation' })];
 }
 
-async function readContext(api: LevelUpApi, uuid: string): Promise<LevelUpContext | null> {
+export async function readContext(
+  api: LevelUpApi,
+  uuid: string
+): Promise<LevelUpContext | null> {
   const character = await api.load(uuid);
   if (character === null) return null;
   const classes = await api.listClasses();
-  const options: Record<string, ClassOptions> = {};
+  const options = await readClassOptions(api, character);
+  const species = await api.getSpeciesDetail(character.species);
+  const content = await api.listCreationContent();
+  return {
+    character,
+    sources: { classes, content, classOptions: options, speciesDetail: species },
+  };
+}
+
+/** The classes a choice names (Magic Initiate) whose list is not read yet. */
+function missingLists(
+  sources: CreationSources,
+  draft: Character,
+  others: readonly Ref[] = []
+): Ref[] {
+  const scopes = featureScopes(sources, draft);
+  const open = scopes.flatMap((scope) => scope.feature.choices ?? []);
+  return [...spellListClasses(open, sources.classes), ...others].filter(
+    (ref) => sources.classOptions[ref] === undefined
+  );
+}
+
+/** The context with every list the draft's choices, or `others`, name. */
+export async function withLists(
+  api: LevelUpApi,
+  context: LevelUpContext,
+  draft: Character,
+  others: readonly Ref[] = []
+): Promise<LevelUpContext> {
+  const { sources } = context;
+  const missing = missingLists(sources, draft, others);
+  if (missing.length === 0) return context;
+  const classOptions = { ...sources.classOptions };
+  await Promise.all(
+    missing.map(async (ref) => {
+      classOptions[ref] = await api.listClassOptions(ref);
+    })
+  );
+  return { ...context, sources: { ...sources, classOptions } };
+}
+
+/** The options of the character's classes, with the lists they prepare from. */
+export async function readClassOptions(
+  api: Pick<LevelUpApi, 'listClassOptions'>,
+  character: Character
+): Promise<Record<Ref, ClassOptions>> {
+  const options: Record<Ref, ClassOptions> = {};
   await Promise.all(
     character.classes.map(async (entry) => {
       options[entry.class] = await api.listClassOptions(entry.class);
     })
   );
-  return { character, classes, options };
+  await readPooledLists(api, options);
+  return options;
+}
+
+/** The lists a class prepares from (Magical Secrets) sit beside its own. */
+async function readPooledLists(
+  api: Pick<LevelUpApi, 'listClassOptions'>,
+  options: Record<string, ClassOptions>
+): Promise<void> {
+  const pooled = new Set<string>();
+  for (const own of Object.values(options)) {
+    for (const pool of own.preparedPool ?? []) {
+      if (options[pool.classRef] === undefined) pooled.add(pool.classRef);
+    }
+  }
+  await Promise.all(
+    [...pooled].map(async (ref) => {
+      options[ref] = await api.listClassOptions(ref);
+    })
+  );
 }
 
 function freshChoices(
@@ -181,6 +287,7 @@ function freshChoices(
     hpRoll: null,
     grants: { grantPicks: character.grantPicks, asiBonuses: character.asiBonuses },
     spells: { spells: character.spells, cantrips: character.cantrips },
+    featureChoices: character.featureChoices,
   };
 }
 
@@ -191,10 +298,6 @@ function emptyChoices(): LevelUpChoices {
     hpRoll: null,
     grants: { grantPicks: [], asiBonuses: [] },
     spells: { spells: [], cantrips: [] },
+    featureChoices: [],
   };
-}
-
-function failureOf(error: unknown): SheetFailure {
-  if (error instanceof Error) return { kind: 'error', message: error.message };
-  return { kind: 'error', message: null };
 }

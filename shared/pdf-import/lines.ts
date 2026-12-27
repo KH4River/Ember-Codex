@@ -28,7 +28,12 @@ function splitColumns(runs: TextRun[], middle: number): TextRun[][] {
 function columnLines(runs: TextRun[], page: number): Line[] {
   const rows = groupRows(runs);
   const margin = mostCommonStart(rows);
-  return rows.map((row) => ({ text: rowText(row), page, indent: rowStart(row) - margin >= INDENT }));
+  return rows.map((row) => ({
+    text: rowText(row),
+    page,
+    indent: rowStart(row) - margin >= INDENT,
+    size: Math.max(...row.map((run) => run.height)),
+  }));
 }
 
 /** Top to bottom, each row left to right. */

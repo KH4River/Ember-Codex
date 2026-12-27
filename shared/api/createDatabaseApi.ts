@@ -15,8 +15,7 @@ import {
   listPremades,
 } from '../db/repositories/creation-choices';
 import { exportCharacter } from '../characters/exportCharacter';
-import { createCustomItem } from '../characters/customItems';
-import { readItemFormOptions } from '../db/repositories/items';
+import { listPackEntries, readAuthoringOptions } from '../db/repositories/authoring';
 import { importCharacterResult } from '../characters/importCharacterResult';
 import { listPacks } from '../db/repositories/sources';
 import {
@@ -34,6 +33,13 @@ import { isAccent, isScheme } from '../models/Theme';
 import { serverTranslator } from '../i18n/server';
 import { exportPack } from '../packs/exportPack';
 import { importPackResult } from '../packs/importPackResult';
+import {
+  createPack,
+  deletePackEntry,
+  editPack,
+  loadPackEntry,
+  savePackEntry,
+} from '../packs/ownPacks';
 import { removePack } from '../packs/removePack';
 import { importTranslation } from '../packs/translation';
 import { applyContentLanguage } from '../srd/contentLanguage';
@@ -139,12 +145,32 @@ export function createDatabaseApi(
       return saveCharacter(await writer(), character, {}, serverTranslator(locale));
     },
 
-    async createCustomItem(input, locale) {
-      return createCustomItem(await writer(), input, serverTranslator(locale));
+    async listPackEntries() {
+      return listPackEntries(await reader());
     },
 
-    async listItemFormOptions() {
-      return readItemFormOptions(await reader());
+    async loadPackEntry(kind, ref, copy) {
+      return loadPackEntry(await reader(), kind, ref, copy);
+    },
+
+    async listAuthoringOptions() {
+      return readAuthoringOptions(await reader());
+    },
+
+    async createPack(details, locale = 'en') {
+      return createPack(await writer(), details, locale, serverTranslator(locale));
+    },
+
+    async editPack(slug, details, locale) {
+      return editPack(await writer(), slug, details, serverTranslator(locale));
+    },
+
+    async savePackEntry(request, locale = 'en') {
+      return savePackEntry(await writer(), request, locale, serverTranslator(locale));
+    },
+
+    async deletePackEntry(kind, ref, locale) {
+      return deletePackEntry(await writer(), kind, ref, serverTranslator(locale));
     },
 
     async deleteCharacter(uuid) {

@@ -24,6 +24,13 @@ export type KnownGrantKind =
 
 export type CastingProgression = 'none' | 'full' | 'half' | 'third' | 'pact';
 
+/** When a class may change its prepared spells, and how many. */
+export type PreparedChange = 'level_up' | 'long_rest_one' | 'long_rest_any';
+
+/** When a pick already made may change, and how many of its feature's picks.
+ *  `short_rest_one` is a short or a long rest. */
+export type ChoiceChange = PreparedChange | 'short_rest_one';
+
 /** A subclass that casts on its own. The schema has no pact subclass, so the
  *  union stops at `third` — Eldritch Knight and Arcane Trickster. */
 export type SubclassCasting = 'none' | 'full' | 'half' | 'third';
@@ -40,6 +47,9 @@ export const FEATURE_CHOICE_KINDS = [
   'feature_option',
   'invocation',
   'metamagic',
+  'fighting_style',
+  'skill_or_tool',
+  'known_cantrip',
 ] as const;
 
 export type FeatureChoiceKind = (typeof FEATURE_CHOICE_KINDS)[number];
@@ -198,6 +208,9 @@ export interface PackGrantedSpell {
   /** NULL means the spell is granted at every level. */
   grantLevel: number | null;
   replaceable: boolean;
+  /** Replaceable only: after a long rest a spell of the same level from this
+   *  class's list may take its place. */
+  swapClass?: Ref;
 }
 
 export interface PackBackground {
@@ -245,6 +258,13 @@ export interface PackClass {
   preparedPool?: { level: number; classes: Ref[] }[];
   spellSlots?: PackSpellSlot[];
   slotRecovery: RestInterval | null;
+  /** Omitted means one on gaining a level. */
+  preparedChange?: PreparedChange;
+  /** When one cantrip may be replaced. Omitted means never. */
+  cantripChange?: 'level_up' | 'long_rest_one';
+  /** When the picks of a grant slot may be replaced: weapon masteries, a
+   *  Fighting Style feat. */
+  grantChanges?: { kind: KnownGrantKind; change: PreparedChange }[];
   savingThrows?: AbilityCode[];
   /** Fixed grants. A choice is `skillChoice`, not a pool hidden in `skills`. */
   skills?: PackSkillRef[];
@@ -440,12 +460,17 @@ export interface PackFeature {
   freeCast?: 'at_will' | 'short_rest' | 'long_rest';
   freeCastResource?: Ref;
   /** Fixed spells this feature casts without a slot at a rest boundary. */
-  freeSpells?: {
-    spell: Ref;
-    interval: 'short_rest' | 'long_rest';
-    /** The one-use pool; omitted for an at-will free cast. */
-    resource?: Ref;
-  }[];
+  freeSpells?: PackFreeSpell[];
+  /** One prepared spell may be replaced after a short rest (Memorize Spell). */
+  preparedChange?: 'short_rest_one';
+}
+
+/** A fixed spell cast without a slot at a rest boundary. */
+export interface PackFreeSpell {
+  spell: Ref;
+  interval: 'short_rest' | 'long_rest';
+  /** The one-use pool; omitted for an at-will free cast. */
+  resource?: Ref;
 }
 
 export interface PackFeatureChoice {
@@ -463,6 +488,10 @@ export interface PackFeatureChoice {
    *  pack puts on it. Mind Sliver is offered once a pack lists it for the
    *  Warlock. */
   spellClass?: Ref;
+  /** Several class lists to draw from at once. */
+  spellClasses?: Ref[];
+  /** Only spells of this school. */
+  spellSchool?: SpellSchool;
   /** The inclusive level band the choice offers; 0 is a cantrip. */
   minSpellLevel?: number;
   maxSpellLevel?: number;
@@ -474,6 +503,24 @@ export interface PackFeatureChoice {
   countBasis?: 'level' | 'proficiency';
   /** A `spell` choice that offers ritual spells only. */
   ritualOnly?: boolean;
+  /** When a pick may be replaced. Omitted means never. */
+  change?: ChoiceChange;
+  /** The invocation that opens the choice. Omitted means the feature does. */
+  invocation?: PackInvocationChoice;
+}
+
+/** What a `known_cantrip` pick must do; `ranged_damage` is a range of 10 feet
+ *  or more. */
+export type CantripNeed = 'damage' | 'ranged_damage' | 'attack_damage';
+
+/** A choice opened by an invocation, once for each time it is taken. */
+export interface PackInvocationChoice {
+  ref: Ref;
+  cantripNeeds?: CantripNeed;
+  /** Only spells the character does not have prepared already. */
+  unpreparedOnly?: boolean;
+  /** Every pick may be made again after a short or a long rest. */
+  everyRest?: boolean;
 }
 
 export type PackFeatureChoiceOption =
@@ -496,6 +543,8 @@ export interface PackFeat {
   description: string;
   category: FeatCategory;
   abilityPrereqs?: PackAbilityPrereq[];
+  /** `any` reads the ability rows as alternatives. Omitted means all. */
+  abilityPrereqMode?: 'all' | 'any';
   minLevel?: number;
   repeatable?: boolean;
   featurePrereqs?: PackFeaturePrereqGroup[];
@@ -503,6 +552,16 @@ export interface PackFeat {
   effects?: PackEffect[];
   /** The picks the feat opens: an ability increase, a ritual list, a skill. */
   choices?: PackFeatureChoice[];
+  /** Pools of limited uses the feat grants. */
+  resources?: PackResource[];
+  /** The spells the feat's own `spell` picks name cost no slot at this
+   *  interval, counted in `freeCastResource`. */
+  freeCast?: 'at_will' | 'short_rest' | 'long_rest';
+  freeCastResource?: Ref;
+  /** Fixed spells the feat casts without a slot at a rest boundary. */
+  freeSpells?: PackFreeSpell[];
+  /** Spells the character always has prepared while the feat is held. */
+  grantedSpells?: Ref[];
 }
 
 /** One group is one prerequisite: `choose` of `from` must be present. */
@@ -528,6 +587,19 @@ export interface PackInvocation {
   invocationPrereqs?: Ref[];
   subclassPrereqs?: Ref[];
   effects?: PackEffect[];
+  /** Pools of limited uses the invocation grants. */
+  resources?: PackResource[];
+  /** Spells cast without a slot, as spells of the Warlock. */
+  freeSpells?: PackInvocationSpell[];
+}
+
+export interface PackInvocationSpell {
+  spell: Ref;
+  interval: 'at_will' | 'long_rest';
+  /** The one-use pool of a `long_rest` cast. */
+  resource?: Ref;
+  /** The dice are not rolled: each counts as its highest number. */
+  maximumDice?: boolean;
 }
 
 /** A Sorcerer Metamagic option: a point cost and the pool it spends. A pack
@@ -586,9 +658,68 @@ export interface PackEffect {
   actionOverrides?: PackActionOverride[];
   /** Extra actions the window grants (Action Surge). */
   extraActions?: number;
+  /** Hit point maximum added for each level the owner has: 1 for Dwarven
+   *  Toughness (character level) and Draconic Resilience (Sorcerer level). */
+  hpMaxPerLevel?: number;
+  weaponStyle?: PackWeaponStyle;
+  /** The magic items the owner can attune to, when more than three. */
+  attunementMax?: number;
+  cantripRange?: PackCantripRange;
   rollModifiers?: PackRollModifier[];
   recharge?: PackRecharge;
   modifiers?: PackAbilityModifier[];
+  /** Rules that change a roll in a way no modifier states. */
+  traits?: PackEffectTrait[];
+  /** The effect applies only while this other one is open. */
+  whileActive?: Ref;
+}
+
+export type EffectTraitKind =
+  /** A 1 on the d20 of a check, attack or save is rolled again. */
+  | 'reroll_ones'
+  /** A d20 lower than `amount` counts as it, with a proficient skill or tool. */
+  | 'proficient_check_minimum'
+  /** A check or save of `ability` is never lower than its score. */
+  | 'score_floor'
+  /** Advantage on the save that keeps Concentration. */
+  | 'concentration_advantage'
+  /** A death save of `amount` or higher counts as a 20. */
+  | 'death_save_twenty'
+  /** Healing cast with a slot restores `amount` plus the slot level more. */
+  | 'heal_slot_bonus'
+  /** Healing dice of a spell, or of an action that spends `resource`, are not
+   *  rolled: each counts as its highest number. */
+  | 'heal_maximum'
+  /** Healing someone else with a slot gives the caster `amount` plus its level. */
+  | 'heal_caster_bonus'
+  | 'long_rest_inspiration'
+  /** A slot of level 1 to 4 is kept when a d4 rolls its level. */
+  | 'spell_recall'
+  /** `spell` rolls dice of `amount` sides. */
+  | 'spell_die'
+  | 'pact_weapon'
+  /** The Attack action makes `amount` attacks with the pact weapon. */
+  | 'pact_weapon_attacks';
+
+export interface PackEffectTrait {
+  kind: EffectTraitKind;
+  amount?: number;
+  ability?: AbilityCode;
+  spell?: Ref;
+  resource?: Ref;
+}
+
+/** From `ownerLevel`, a cantrip of the class with at least `minRange` feet of
+ *  range reaches `bonusRange` feet further. */
+export interface PackCantripRange {
+  class: Ref;
+  ownerLevel?: number;
+  minRange: number;
+  bonusRange: number;
+  /** `bonusRange` is multiplied by the level in the class. */
+  perLevel?: boolean;
+  /** Only the cantrips picked for the invocation that carries the effect. */
+  picked?: boolean;
 }
 
 /** A standard action whose activation the effect changes. */
@@ -614,7 +745,13 @@ export interface PackEffectSpeed {
 export type SpeedKind = 'walk' | 'fly' | 'climb' | 'swim' | 'hover';
 
 /** A sense and its range in feet. */
-export type SenseKind = 'darkvision' | 'blindsight' | 'tremorsense' | 'truesight';
+export type SenseKind =
+  | 'darkvision'
+  | 'blindsight'
+  | 'tremorsense'
+  | 'truesight'
+  /** Sight in Darkness, magical Darkness included. */
+  | 'magical_darkness';
 
 export interface PackSense {
   kind: SenseKind;
@@ -634,6 +771,16 @@ export interface PackEffectArmourClass {
   requiresNoShield?: boolean;
   /** Skips medium and heavy armour but allows light armour (Bladesong). */
   requiresNoHeavyArmour?: boolean;
+  /** Applies only while Light, Medium or Heavy armour is worn (Defense). */
+  requiresArmour?: boolean;
+}
+
+/** What a fighting style changes about a damage roll. */
+export interface PackWeaponStyle {
+  /** The extra attack of the Light property adds the ability modifier. */
+  offHandModifier?: boolean;
+  /** The least a damage die counts as with a melee weapon in two hands. */
+  twoHandedMinimum?: number;
 }
 
 export interface PackEffectDarkvision {
@@ -672,6 +819,26 @@ export interface PackRollModifier {
   byLevel?: { level: number; amount?: number; dice?: string }[];
   /** `turn` fires once per turn; `rest` once per rest. Omitted means always. */
   limit?: 'turn' | 'rest';
+  /** Only attacks with weapons of this range. Omitted means any weapon. */
+  weaponRange?: 'melee' | 'ranged';
+  /** `spell_damage` only: the spells the bonus applies to. Omitted means any. */
+  spell?: PackSpellFilter;
+  /** Only checks with this skill. Omitted means any check. */
+  skill?: Ref;
+  /** The bonus is never lower than this. */
+  minAmount?: number;
+}
+
+/** Every named part has to match. */
+export interface PackSpellFilter {
+  cantrip?: boolean;
+  /** A spell cast as one of this class's. */
+  class?: Ref;
+  school?: SpellSchool;
+  /** A spell that deals this damage. */
+  damageType?: Ref;
+  /** A cantrip picked for the invocation that carries the effect. */
+  picked?: boolean;
 }
 
 export interface PackRecharge {
@@ -789,6 +956,8 @@ export interface PackArmour {
   /** Omitted means no Dexterity cap. */
   maxDexBonus?: number;
   stealthDisadvantage: boolean;
+  /** Below this Strength score the wearer loses 10 feet of Speed. */
+  strength?: number;
 }
 
 export interface PackWeapon {

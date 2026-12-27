@@ -89,6 +89,8 @@ const spells = [
   castingTime: '1 action',
   range: '60 feet',
   duration: 'Instantaneous',
+  dealsDamage: false,
+  attackRoll: false,
 }));
 
 const options: ClassOptions = { feats: [], spells, weapons: [] };

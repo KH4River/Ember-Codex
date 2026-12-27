@@ -3,8 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { PortraitFilesService } from './portrait-files.service';
 
 describe('PortraitFilesService', () => {
+  beforeEach(() => {
+    localStorage.setItem('ember-codex.ui-locale', 'en');
+  });
+
   afterEach(() => {
     delete window.electronAPI;
+    localStorage.clear();
   });
 
   it('asks the desktop picker in the interface language', async () => {
@@ -13,6 +18,7 @@ describe('PortraitFilesService', () => {
       rendererReady: () => undefined,
       database: {} as never,
       jsonFiles: { openJson: async () => null, saveJson: async () => false },
+      rulebook: {} as never,
       portraitFiles: { pickPortrait },
     };
 

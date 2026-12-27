@@ -3,6 +3,8 @@ import type { JsonFilesApi } from '../api/JsonFilesApi';
 import type { Line } from '../characters/characterList';
 import { EN } from '../i18n/en';
 import { hasMessage, type Locale, type MessageRef } from '../i18n/messages';
+import type { PackDetails, SavePackResult } from '../models/Authoring';
+import { CUSTOM_SOURCE_SLUG } from '../models/CustomItem';
 import type { PackSummary } from '../models/PackSummary';
 import type { Translate } from './diagnostics';
 import type { ImportCount, ImportProgress, ImportResult } from './importPack';
@@ -11,7 +13,13 @@ import type { TranslationReport } from './translation';
 
 export type PacksApi = Pick<
   DatabaseApi,
-  'listPacks' | 'importPack' | 'exportPack' | 'importTranslation' | 'removePack'
+  | 'listPacks'
+  | 'importPack'
+  | 'exportPack'
+  | 'importTranslation'
+  | 'removePack'
+  | 'createPack'
+  | 'editPack'
 >;
 
 export interface PendingPackImport {
@@ -33,6 +41,22 @@ export interface ImportReport {
   reasons: string[];
 }
 
+/** The name and terms of a pack being written. */
+export interface PackDetailsDraft {
+  /** The pack they belong to, or null for a new one. */
+  slug: string | null;
+  details: PackDetails;
+  problems: string[];
+}
+
+/** What a new pack starts from. */
+export const NEW_PACK: PackDetails = {
+  name: '',
+  version: '1.0.0',
+  license: null,
+  attribution: null,
+};
+
 export interface PacksState {
   packs: PackSummary[];
   problems: Line[];
@@ -46,6 +70,7 @@ export interface PacksState {
   /** The key typed for a second copy. */
   newKey: string;
   confirmingRemoval: PackSummary | null;
+  writing: PackDetailsDraft | null;
 }
 
 export type PacksStore = ReturnType<typeof createPacksStore>;
@@ -62,6 +87,7 @@ export function createPacksStore(api: PacksApi, files: JsonFilesApi, locale: () 
     pendingImport: null,
     newKey: '',
     confirmingRemoval: null,
+    writing: null,
   };
   const listeners = new Set<() => void>();
 
@@ -156,6 +182,18 @@ export function createPacksStore(api: PacksApi, files: JsonFilesApi, locale: () 
     await reload();
   }
 
+  async function writeDetails({ slug, details }: PackDetailsDraft): Promise<void> {
+    let result: SavePackResult;
+    if (slug === null) result = await api.createPack(details, locale());
+    else result = await api.editPack(slug, details, locale());
+    if (!result.ok) {
+      set({ writing: { slug, details, problems: result.problems } });
+      return;
+    }
+    set({ writing: null, notice: [{ key: 'packs.saved', values: { name: details.name } }] });
+    await reload();
+  }
+
   return {
     state: () => state,
     subscribe(listener: () => void): () => void {
@@ -175,6 +213,13 @@ export function createPacksStore(api: PacksApi, files: JsonFilesApi, locale: () 
         if (opened === null) return;
         set({ pendingImport: null, newKey: '' });
         await importContents(opened.contents, {});
+      });
+    },
+    /** A pack drafted here rather than picked from a file. */
+    importDrafted(contents: string): Promise<void> {
+      return busyDuring(async () => {
+        set({ lastImport: null, pendingImport: null, newKey: '' });
+        await importContents(contents, {});
       });
     },
     importTranslation(): Promise<void> {
@@ -215,6 +260,25 @@ export function createPacksStore(api: PacksApi, files: JsonFilesApi, locale: () 
         }
       });
     },
+    newPack(): void {
+      set({ writing: { slug: null, details: NEW_PACK, problems: [] }, notice: null });
+    },
+    editDetails({ slug, name, version, license, attribution }: PackSummary): void {
+      const details = { name, version, license, attribution };
+      set({ writing: { slug, details, problems: [] }, notice: null });
+    },
+    writeDetails(change: Partial<PackDetails>): void {
+      if (state.writing === null) return;
+      const { writing } = state;
+      set({ writing: { ...writing, details: { ...writing.details, ...change } } });
+    },
+    cancelDetails(): void {
+      set({ writing: null });
+    },
+    async saveDetails(): Promise<void> {
+      const { writing } = state;
+      if (writing !== null) await busyDuring(() => writeDetails(writing));
+    },
     askToRemove(pack: PackSummary): void {
       if (state.busy) return;
       set({ confirmingRemoval: pack });
@@ -232,6 +296,11 @@ export function createPacksStore(api: PacksApi, files: JsonFilesApi, locale: () 
 /** The key offered for a second copy. */
 export function suggestedKey(installed: PackSummary): string {
   return `${installed.slug}-v2`;
+}
+
+/** The pack of the player's own items keeps the name the app gives it. */
+export function hasOwnDetails({ slug, isOwn }: PackSummary): boolean {
+  return isOwn && slug !== CUSTOM_SOURCE_SLUG;
 }
 
 /** The packs whose terms ask to be credited. */
@@ -285,6 +354,13 @@ function translationNotice({ translated, source, missing }: TranslationReport): 
   };
   if (missing.length === 0) return [done];
   return [done, { key: 'packs.translationMissing', values: { count: missing.length } }];
+}
+
+/** The pack of the player's own items is the app's, so its name follows the
+ *  language; any other pack keeps the name it was written with. */
+export function packLabel(pack: Pick<PackSummary, 'slug' | 'name'>, t: Translate): string {
+  if (pack.slug === CUSTOM_SOURCE_SLUG) return t({ key: 'packs.customItems' });
+  return pack.name;
 }
 
 function report(name: string, result: ImportResult): ImportReport {

@@ -1,6 +1,6 @@
 <section class="step">
   <h3>{{ locale.t({ key: 'creation.featureChoices.title' }) }}</h3>
-  @if (features().length === 0) {
+  @if (inputs().features.length === 0) {
     <p class="empty">{{ locale.t({ key: 'creation.featureChoices.none' }) }}</p>
   } @else {
     @for (entry of groups(); track entry.feature.ref) {
@@ -46,7 +46,7 @@
                       [attr.aria-label]="row.name"
                       [disabled]="row.disabled"
                       (change)="
-                        toggle(entry.feature, group.key, row.kind, row.ref, $any($event.target).checked)
+                        toggle(entry.feature, group.key, row, $any($event.target).checked)
                       "
                     />
                   }

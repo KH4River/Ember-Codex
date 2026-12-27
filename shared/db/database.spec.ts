@@ -143,7 +143,7 @@ describe('milestone levelling encoding', () => {
   });
 });
 
-class CapacitorSplitPort implements DatabasePort {
+class SplitStatementsPort implements DatabasePort {
   private readonly db = new DatabaseSync(':memory:');
 
   async open(): Promise<void> {
@@ -175,8 +175,8 @@ class CapacitorSplitPort implements DatabasePort {
   }
 }
 
-describe('Capacitor statement split', () => {
-  it('never yields an empty statement, which the plugin cannot execute', () => {
+describe('statement split', () => {
+  it('never yields an empty statement, which the driver cannot execute', () => {
     // A comment line ending in ";" splits the file inside a comment block; the
     // comment-only chunk strips down to nothing, and execSQL(";") prepares no
     // statement at all -- SQLITE_MISUSE, "not an error (code 0)".
@@ -188,7 +188,7 @@ describe('Capacitor statement split', () => {
   });
 
   it('applies the schema through the split and seeds the abilities', async () => {
-    const port = new CapacitorSplitPort();
+    const port = new SplitStatementsPort();
     await port.open();
     await runMigrations(port, MIGRATIONS);
 

@@ -132,8 +132,10 @@
         <strong>{{ feat.name }}</strong>
         <p>
           {{
-            feat.description ??
-              locale.t({ key: 'creation.grants.noDescription' })
+            plainProse(
+              feat.description ??
+                locale.t({ key: 'creation.grants.noDescription' })
+            )
           }}
         </p>
       </div>

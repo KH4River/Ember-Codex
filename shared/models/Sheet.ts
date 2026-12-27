@@ -1,4 +1,5 @@
 import type { RollPreferences } from './Advantage';
+import type { MessageKey } from '../i18n/en';
 import type { DisplayText } from '../i18n/messages';
 
 import type {
@@ -6,12 +7,18 @@ import type {
   ArmourType,
   AttackProficiency,
   CastingProgression,
+  ChoiceChange,
+  PreparedChange,
   DamageRelation,
   MasteryProperty,
   PackAbilityDamage,
+  PackCantripRange,
   PackDuration,
+  PackEffectTrait,
   PackMetamagicEffect,
   PackRollCondition,
+  PackSpellFilter,
+  PackWeaponStyle,
   Ref,
   SenseKind,
   SpeedKind,
@@ -27,6 +34,7 @@ import type {
   CharacterRollLogEntry,
   CharacterSpellSlotSpend,
   ContentChoice,
+  PickChange,
 } from './Character';
 
 export type ResourceTermKind =
@@ -35,8 +43,7 @@ export type ResourceTermKind =
   | 'character_level'
   | 'ability_modifier'
   | 'proficiency_bonus'
-  | 'half_level'
-  | 'manual';
+  | 'half_level';
 
 export interface PackResourceTerm {
   kind: ResourceTermKind;
@@ -56,10 +63,17 @@ export type ResourceRecoveryEvent =
 
 export interface PackResourceRecovery {
   event: ResourceRecoveryEvent;
+  /** The owner level this recovery applies from. Omitted means every level. */
+  fromLevel?: number;
   /** Omitted means all. Ignored when `terms` is present. */
   amount?: number;
+  /** Uses come back until this many are left, not beyond it. */
+  upTo?: number;
   /** A term sum: Sorcerous Restoration is half the Sorcerer level. */
   terms?: PackResourceTerm[];
+  /** Dice for the number of long rests the use waits for after it is spent:
+   *  `1d4`, or `2d4`. Only a `long_rest` recovery carries it. */
+  restDice?: string;
 }
 
 export type RestTrigger = 'short_rest' | 'long_rest' | 'initiative';
@@ -80,6 +94,16 @@ export interface PackStepBonus {
   amount?: number;
   ability?: AbilityCode;
   class?: Ref;
+  /** Omitted means 1. */
+  multiplier?: number;
+  /** An ability modifier added on top. */
+  plusAbility?: AbilityCode;
+}
+
+/** The dice a step rolls from an owner level on. */
+export interface PackStepDice {
+  level: number;
+  dice: string;
 }
 
 export interface PackResource {
@@ -95,13 +119,18 @@ export interface PackResource {
   /** A floor after the table or the term sum: Bardic Inspiration is the
    *  Charisma modifier "minimum of once". */
   minimum?: number;
+  /** The dice a use rolls, when the use is a roll. */
+  useDice?: string;
   recovery: PackResourceRecovery[];
 }
 
 export type PackAbilityCost =
   | { kind: 'resource'; resource: Ref; amount: number }
-  | { kind: 'spell_slot'; level: number; amount?: number }
+  /** A pact slot is spent at the level the Warlock has reached. */
+  | { kind: 'spell_slot'; level: number; amount?: number; pool?: 'pact' }
   | { kind: 'use'; amount?: number };
+
+export type PackHealTarget = 'self' | 'other';
 
 export type PackAbilityStep =
   | {
@@ -124,7 +153,8 @@ export type PackAbilityStep =
     }
   | {
       kind: 'apply_effect';
-      name: string;
+      /** Omitted, the effect goes by its action's name. */
+      name?: string;
       /** The content effect whose modifiers apply while this window is open. */
       effect?: Ref;
       duration?: PackDuration;
@@ -135,11 +165,28 @@ export type PackAbilityStep =
   | {
       kind: 'damage';
       dice: string;
-      type: Ref;
+      /** Omitted means the type of the weapon that hit. */
+      type?: Ref;
+      /** In place of `type`: the player picks one of these on each roll. */
+      types?: Ref[];
       label?: string;
       bonus?: PackStepBonus;
+      byLevel?: PackStepDice[];
+      /** The dice are rolled once per point of this modifier, at least once. */
+      diceAbility?: AbilityCode;
     }
-  | { kind: 'heal'; dice: string; label?: string; bonus?: PackStepBonus }
+  | {
+      kind: 'heal';
+      /** `HIT_DIE` spends one of the character's Hit Point Dice. */
+      dice: string;
+      label?: string;
+      bonus?: PackStepBonus;
+      byLevel?: PackStepDice[];
+      /** The step grants temporary hit points. */
+      temporary?: boolean;
+      /** Who the hit points always go to. Omitted, the player is asked. */
+      target?: PackHealTarget;
+    }
   | { kind: 'spend'; resource: Ref; amount: number }
   | {
       kind: 'regain';
@@ -150,7 +197,16 @@ export type PackAbilityStep =
       amountAbility?: AbilityCode;
       amountClass?: Ref;
     }
-  | { kind: 'note'; text: string };
+  /** With dice, the number the player adds or subtracts at the table. */
+  | { kind: 'note'; text: string; dice?: string; byLevel?: PackStepDice[] };
+
+/** A save the character makes; a success gives what the first step says. */
+export interface PackOwnSave {
+  ability: AbilityCode;
+  dc: number;
+  /** Added for each use already spent from the pool the action costs. */
+  dcPerUse?: number;
+}
 
 export interface PackAbilityAction {
   key: string;
@@ -160,6 +216,19 @@ export interface PackAbilityAction {
   trigger?: RestTrigger;
   /** Its own uses, tracked with the same counters a resource uses. */
   oncePer?: RestUse;
+  /** The owner's level that opens the action, when later than the owner's. */
+  minLevel?: number;
+  /** The last owner level the action is offered at. */
+  maxLevel?: number;
+  /** Only a character with this invocation has the action. */
+  invocation?: Ref;
+  /** Usable only while this effect is open. */
+  whileActive?: Ref;
+  /** Usable only at 0 hit points. */
+  whenDown?: boolean;
+  /** The costs are paid only when the roll it helped succeeds. */
+  spendOnSuccess?: boolean;
+  ownSave?: PackOwnSave;
   /** A rest action that gives spell slots back instead of rolling. */
   slotRestore?: PackActionSlotRestore;
   /** A reaction that halves or reduces incoming damage. */
@@ -230,6 +299,7 @@ export interface CharacterResource {
   maxOverride: number | null;
   shortRestGeneration: number;
   longRestGeneration: number;
+  restsLeft?: number | null;
 }
 
 /** A feature action's own uses, on the same generation counters as a resource. */
@@ -280,13 +350,18 @@ export interface CombatState {
 export interface ResourceDetail extends ContentChoice {
   classRef: Ref | null;
   featureRef: Ref | null;
+  /** The feat that grants the pool, when no class or feature does. */
+  featRef?: Ref;
+  /** The invocation that grants the pool. */
+  invocationRef?: Ref;
+  /** The dice a use rolls. */
+  useDice?: string;
   terms: PackResourceTerm[];
   /** The content's uses table, empty when the max comes from the terms. */
   maxByLevel: { level: number; max: number }[];
   /** The floor after the table or the term sum. */
   minimum: number;
   recovery: PackResourceRecovery[];
-  manual: boolean;
 }
 
 export interface SheetResource extends ResourceDetail {
@@ -297,6 +372,8 @@ export interface SheetResource extends ResourceDetail {
   maxOverride: number | null;
   shortRestGeneration: number;
   longRestGeneration: number;
+  /** The long rests a spent use still waits for; null until the roll is made. */
+  restsLeft?: number | null;
 }
 
 export interface ActionCost {
@@ -325,12 +402,18 @@ export interface ActionStep {
   /** What adds the proficiency bonus: weapon training, the spellcasting class
    *  or nothing. A weapon the character is untrained with reads 'none'. */
   proficiency: AttackProficiency;
+  /** A weapon attack's kind of weapon, for the bonuses only one kind gets. */
+  weaponRange?: 'melee' | 'ranged';
+  /** The weapon is held in two hands for this attack. */
+  twoHanded?: boolean;
   bonus: number;
   /** A flat added to each damage roll: the ability modifier and the weapon's
    *  own bonus. Content steps carry 0 and roll their dice as written. */
   damageBonus: number;
   dc: number | null;
   damage: PackAbilityDamage[];
+  /** The types the player picks from before the damage is rolled. */
+  damageTypes?: string[];
   dice: string | null;
   note: string | null;
   duration: PackDuration | null;
@@ -350,6 +433,10 @@ export interface ActionStep {
   amountClass?: Ref | null;
   /** A heal or damage step's added value, beside its dice. */
   valueBonus?: PackStepBonus | null;
+  /** The dice are not rolled: each counts as its highest number. */
+  maximumDice?: boolean;
+  /** A heal the caster gives to someone else. */
+  healsOther?: boolean;
 }
 
 /** An action that gives spell slots back at a rest. */
@@ -403,6 +490,10 @@ export interface ActionDetail {
   oncePer?: RestUse | null;
   /** An action that restores slots instead of rolling. */
   slotRestore?: SheetSlotRestore | null;
+  whileActive?: Ref;
+  whenDown?: boolean;
+  spendOnSuccess?: boolean;
+  ownSave?: PackOwnSave;
   /** An action that halves or reduces incoming damage. */
   mitigation?: SheetActionMitigation | null;
   /** The Metamagic options a spell action may use, when the character knows
@@ -421,8 +512,10 @@ export interface ActionDetail {
   attacks?: number;
   /** Spells only: the slot level the cast uses, 0 for a cantrip. */
   slotLevel?: number;
-  /** Spells only: the slot pool the cast spends from. Null when nothing is
-   *  spent (a cantrip, a ritual or a granted spell). */
+  /** Spells only: the slot the cast costs once its free uses are spent. */
+  slotCost?: ActionCost;
+  /** Spells only: the slot pool the cast spends from. Null when no slot is
+   *  spent (a cantrip or a free cast). */
   slotPool?: 'spellcasting' | 'pact' | null;
   /** Spells only: the rows a higher slot level selects. A cantrip's rows are
    *  keyed by character level and are already applied to its base damage. */
@@ -455,6 +548,7 @@ export type EffectRollKind =
   | 'dice'
   | 'reroll_higher'
   | 'reroll_lower'
+  | 'auto_fail'
   | 'proficiency'
   | 'ability'
   | 'level';
@@ -478,6 +572,8 @@ export interface SheetEffectArmourClass {
   requiresNoShield: boolean;
   /** Skips medium and heavy armour but allows light armour (Bladesong). */
   requiresNoHeavyArmour: boolean;
+  /** Applies only while Light, Medium or Heavy armour is worn. */
+  requiresArmour?: boolean;
 }
 
 export interface SheetEffectRollModifier {
@@ -498,6 +594,14 @@ export interface SheetEffectRollModifier {
   when: PackRollCondition | null;
   /** A rider that fires once per turn or once per rest. */
   limit: 'none' | 'turn' | 'rest';
+  /** Only attacks with weapons of this range; absent means any. */
+  weaponRange?: 'melee' | 'ranged';
+  /** Only the damage of these spells; absent means any. */
+  spell?: PackSpellFilter;
+  /** Only checks with this skill, by slug; absent means any roll. */
+  skill?: string;
+  /** The least an `ability`, `level` or `proficiency` row adds. */
+  minAmount?: number;
 }
 
 export type EffectConditionRelation = 'resistant' | 'immune' | 'vulnerable';
@@ -546,6 +650,8 @@ export interface SheetEffect {
   /** The content row that carries the effect. */
   source: Ref;
   name: string;
+  /** The catalogue's name, for an effect the app itself states. */
+  nameKey?: MessageKey;
   speeds: SheetEffectSpeed[];
   senses: SheetSense[];
   abilityModifiers: SheetEffectAbilityModifier[];
@@ -563,6 +669,16 @@ export interface SheetEffect {
   actionOverrides: SheetActionOverride[];
   /** Actions the window adds on top of the turn's own. */
   extraActions: number;
+  /** What this effect adds to the hit point maximum at the owner's level now. */
+  hpMaxBonus: number;
+  weaponStyle?: PackWeaponStyle;
+  /** Present once the owner's level opens it, with the feet it adds there. */
+  cantripRange?: Pick<PackCantripRange, 'class' | 'minRange' | 'bonusRange' | 'picked'>;
+  /** The spells picked for the invocation that carries the effect. */
+  pickedSpells?: Ref[];
+  traits?: PackEffectTrait[];
+  /** The effect applies only while this other one is open. */
+  whileActive?: Ref;
   recharge: SheetEffectRecharge | null;
 }
 
@@ -598,6 +714,7 @@ export interface SheetData {
   spells: SheetSpellContent[];
   features: SheetFeatureContent[];
   metamagics?: SheetMetamagicContent[];
+  invocations?: SheetInvocationContent[];
   spellFreeCasts?: SheetSpellFreeCast[];
   effects: SheetEffect[];
   training: SheetTraining;
@@ -699,6 +816,8 @@ export interface SheetSpellContent {
   prepared: boolean;
   inSpellbook: boolean;
   granted: boolean;
+  /** The feat whose pick gave the spell, whose casting ability it uses. */
+  grantedBy?: Ref;
   attack: { ability: AbilityCode | null; bonus: number } | null;
   save: { ability: AbilityCode } | null;
   damage: SheetSpellDamage[];
@@ -714,7 +833,8 @@ export type FeatureOwnerKind =
   | 'subclass'
   | 'species'
   | 'variant'
-  | 'background';
+  | 'background'
+  | 'feat';
 
 export interface SheetFeatureContent {
   ref: Ref;
@@ -733,6 +853,16 @@ export interface SheetFeatureContent {
   metamagic?: boolean;
   /** The class feature this subclass feature adds to; both stay on the sheet. */
   expands?: { ref: Ref; name: string };
+  /** When something the feature gave may be replaced. Absent means never. */
+  changes?: ChoiceChange[];
+}
+
+/** An invocation the character has, and the picks one copy of it opens. */
+export interface SheetInvocationContent {
+  ref: Ref;
+  name: string;
+  description: string;
+  opens: { key: string; choose: number; change: PickChange | null }[];
 }
 
 /** A Metamagic option the character can apply to a spell. `resource` is the
@@ -748,16 +878,30 @@ export interface SheetMetamagicContent {
 
 /** A fixed spell a feature casts without a slot at a rest boundary. */
 export interface SheetSpellFreeCast {
+  /** What grants the cast: a feature, or the feat or invocation `held` says. */
   feature: Ref;
+  /** The cast belongs to a feat or invocation the character already holds. */
+  held?: true;
   spell: Ref;
-  interval: 'short_rest' | 'long_rest';
+  interval: 'at_will' | 'short_rest' | 'long_rest';
+  /** The dice are not rolled: each counts as its highest number. */
+  maximumDice?: boolean;
   /** The one-use pool; null for an at-will free cast. */
   resource?: Ref | null;
 }
 
+/** A category the character is trained in only for weapons that have at least
+ *  one of `properties`: the Monk's Light, the Rogue's Finesse or Light. */
+export interface SheetWeaponLimit {
+  category: WeaponCategory;
+  properties: WeaponProperty[];
+}
+
 export interface SheetTraining {
   armourTypes: ArmourType[];
+  /** Categories the character is trained in whatever the weapon's properties. */
   weaponCategories: WeaponCategory[];
+  weaponLimits: SheetWeaponLimit[];
   /** The tools and languages the character is trained in. They travel as refs
    *  as well as names so the view can name the standard ones in its own
    *  language and keep a pack's own wording otherwise. */
@@ -781,6 +925,10 @@ export interface SheetClassContent {
   martialDie?: number | null;
   spellcastingAbility: AbilityCode | null;
   castingProgression: CastingProgression;
+  preparedChange?: PreparedChange | null;
+  cantripChange?: 'level_up' | 'long_rest_one' | null;
+  /** When the picks of the class's grant slots may be replaced. */
+  grantChanges?: PreparedChange[];
 }
 
 /** What the sheet computes from the character and the content. */
@@ -842,6 +990,8 @@ export interface SpellcastingSummary {
 
 export interface SheetCombatSave {
   hp: Character['hp'];
+  /** Null for milestone levelling. */
+  experiencePoints: Character['experiencePoints'];
   inspiration: boolean;
   rests: Character['rests'];
   /** The carried rows, replaced as a set: the sheet's AC reads them. */

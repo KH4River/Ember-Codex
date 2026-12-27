@@ -133,6 +133,8 @@ describe('the camelCase mapping', () => {
         'hitDie',
         'spellcastingAbility',
         'castingProgression',
+        'preparedChange',
+        'cantripChange',
       ]);
     });
   });

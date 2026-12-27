@@ -127,7 +127,7 @@
         {{
           locale.t({
             key: 'creation.equipment.attunedCount',
-            values: { attuned: view().attunedCount, cap: attunementCap },
+            values: { attuned: view().attunedCount, cap: attunementCap() },
           })
         }}
       </span>
@@ -139,7 +139,7 @@
       {{
         locale.t({
           key: 'creation.equipment.carriedHint',
-          values: { cap: attunementCap },
+          values: { cap: attunementCap() },
         })
       }}
     </p>

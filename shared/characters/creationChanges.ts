@@ -7,7 +7,8 @@ import type {
   CharacterOriginFeat,
 } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
-import { recordedPicks } from './creationEquipment';
+import { xpAfterLevelChange } from './experience';
+import { ATTUNEMENT_CAP, recordedPicks } from './creationEquipment';
 import { classChoiceFor, totalLevel, type CreationContext } from './creationSources';
 import { projectChoices, recalculateHp, syncAll } from './creationSync';
 import { backgroundPackages, classPackages, packageSelection } from './equipment';
@@ -107,7 +108,8 @@ export function removeClass(index: number): CreationEdit {
     if (current === undefined) return character;
     const classes = character.classes.filter((_, at) => at !== index);
     const next = withoutClassRows({ ...character, classes }, current.class);
-    return recalculateHp(syncAll(withStartingKit(next, character, context), context), context);
+    const synced = syncAll(withStartingKit(next, character, context), context);
+    return withFollowingXp(character, recalculateHp(synced, context));
   };
 }
 
@@ -123,8 +125,9 @@ export function setSubclass(index: number, ref: string | null): CreationEdit {
       if (at !== index) return entry;
       return { ...entry, subclass: ref };
     });
-    // A subclass can bring proficiencies and its own spell progression.
-    return syncAll({ ...character, classes }, context);
+    // A subclass can bring proficiencies, its own spell progression and hit
+    // points for each level.
+    return recalculateHp(syncAll({ ...character, classes }, context), context);
   };
 }
 
@@ -144,8 +147,21 @@ export function setClassLevel(index: number, level: number): CreationEdit {
       if (at !== index) return entry;
       return { ...entry, level, subclass };
     });
-    return recalculateHp(syncAll({ ...character, classes }, context), context);
+    const next = recalculateHp(syncAll({ ...character, classes }, context), context);
+    return withFollowingXp(character, next);
   };
+}
+
+/** Under XP levelling the total follows the level the player picks; the
+ *  player can still type any total afterwards. Milestone has none. */
+function withFollowingXp(before: Character, after: Character): Character {
+  if (after.experiencePoints === null) return after;
+  const experiencePoints = xpAfterLevelChange(
+    after.experiencePoints,
+    totalLevel(before),
+    totalLevel(after),
+  );
+  return { ...after, experiencePoints };
 }
 
 export function setGrants(selection: GrantSelection): CreationEdit {
@@ -209,7 +225,8 @@ export function setDetails(
 
 function appendClass(character: Character, ref: string, context: CreationContext): Character {
   const classes = [...character.classes, { class: ref, level: 1, subclass: null }];
-  return recalculateHp(syncAll({ ...character, classes }, context), context);
+  const next = recalculateHp(syncAll({ ...character, classes }, context), context);
+  return withFollowingXp(character, next);
 }
 
 /** Only the first class brings a starting package, so what it gave leaves with
@@ -229,6 +246,7 @@ function withStartingKit(
     classPackages: owned,
     backgroundPackages: backgroundPackages(context.content, previous),
     allowCustomEquipment: previous.rules.allowCustomEquipment,
+    attunementCap: ATTUNEMENT_CAP,
     picks: {},
   });
   const gave = packageSelection(chosen, context.content, picks);

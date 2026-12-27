@@ -1,3 +1,4 @@
+import type { PackEffectTrait } from '../models/ContentPack';
 import type {
   ActiveEffect,
   SheetData,
@@ -14,6 +15,7 @@ import {
   SCOPE_LABELS,
   SENSE_LABELS,
   SPEED_LABELS,
+  TRAIT_LABELS,
   conditionName,
   damageLabel,
   weaponPropertyLabel,
@@ -114,6 +116,10 @@ export function effectSummary(sheet: SheetData, effect: SheetEffect, t: Translat
       })
     );
   }
+  if (effect.hpMaxBonus > 0) {
+    parts.push(t({ key: 'sheet.effect.hpMax', values: { amount: effect.hpMaxBonus } }));
+  }
+  for (const trait of effect.traits ?? []) parts.push(traitText(trait, t));
   if (effect.recharge !== null) {
     parts.push(
       t({
@@ -127,6 +133,12 @@ export function effectSummary(sheet: SheetData, effect: SheetEffect, t: Translat
   }
   if (parts.length === 0) return t({ key: 'sheet.noNumericEffect' });
   return parts.join(' · ');
+}
+
+function traitText(trait: PackEffectTrait, t: Translate): string {
+  let ability = '';
+  if (trait.ability !== undefined) ability = t({ key: ABILITY_NAMES[trait.ability] });
+  return t({ key: TRAIT_LABELS[trait.kind], values: { amount: trait.amount ?? 0, ability } });
 }
 
 /** A set speed reads as the mode it names: a delta for walk, and "equal to

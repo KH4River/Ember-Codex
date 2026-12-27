@@ -3,16 +3,26 @@ import { app, dialog, ipcMain } from 'electron';
 import { basename, join } from 'node:path';
 
 import type { DatabaseApi } from '../shared/api/DatabaseApi';
+import type { PageBox } from '../shared/api/RulebookApi';
+import { REVIEW_KINDS, type ReviewDraft, type ReviewKind } from '../shared/packs/review';
 import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
 import { isLocale, type Locale } from '../shared/i18n/messages';
 import { isAccent, isScheme, type Accent, type Scheme } from '../shared/models/Theme';
 import type { Character } from '../shared/models/Character';
-import type { CustomItemInput } from '../shared/models/CustomItem';
+import {
+  CONTENT_KINDS,
+  type ContentKind,
+  type PackDetails,
+  type SaveEntryRequest,
+} from '../shared/models/Authoring';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 
 import { readJsonFile, writeJsonFile } from './files';
 import { mainTranslate } from './messages';
 import { portraitDataUrl } from './portrait';
+import type { DraftFile } from './draft-file';
+import type { ReadingJob } from './reading-job';
+import type { ReviewPages } from './review-pages';
 
 function assertJsonText(contents: unknown): asserts contents is string {
   if (typeof contents !== 'string') {
@@ -71,14 +81,41 @@ function assertCharacter(character: unknown): asserts character is Character {
   assertUuid((character as { uuid?: unknown }).uuid);
 }
 
-/** The item writer validates every code and number itself; this only keeps a
- *  non-object off the IPC surface before it reaches a port. */
-function assertCustomItem(input: unknown): asserts input is CustomItemInput {
-  if (typeof input !== 'object' || input === null) {
-    throw new TypeError('database: a custom item must be an object');
+/** The kind names a table, so nothing else may reach the SQL. */
+function assertContentKind(kind: unknown): asserts kind is ContentKind {
+  if (!(CONTENT_KINDS as readonly unknown[]).includes(kind)) {
+    throw new TypeError('database: unknown kind of content');
   }
-  if (typeof (input as { name?: unknown }).name !== 'string') {
-    throw new TypeError('database: a custom item needs a name');
+}
+
+function assertPackDetails(details: unknown): asserts details is PackDetails {
+  if (typeof details !== 'object' || details === null) {
+    throw new TypeError('database: the pack details must be an object');
+  }
+  if (typeof (details as { name?: unknown }).name !== 'string') {
+    throw new TypeError('database: a pack needs a name');
+  }
+}
+
+/** The importer checks every value of the entry; this only keeps another shape
+ *  off the IPC surface before it reaches a port. */
+function assertSaveEntryRequest(request: unknown): asserts request is SaveEntryRequest {
+  if (typeof request !== 'object' || request === null) {
+    throw new TypeError('database: a save must be an object');
+  }
+  const { target, kind, entry } = request as Record<string, unknown>;
+  assertContentKind(kind);
+  if (typeof target !== 'object' || target === null) {
+    throw new TypeError('database: a save names its pack');
+  }
+  if ('newPack' in target) assertPackDetails(target.newPack);
+  else assertSlug((target as { pack?: unknown }).pack);
+  if (typeof entry !== 'object' || entry === null) {
+    throw new TypeError('database: an entry must be an object');
+  }
+  assertReference((entry as { key?: unknown }).key);
+  if (typeof (entry as { name?: unknown }).name !== 'string') {
+    throw new TypeError('database: an entry needs a name');
   }
 }
 
@@ -206,12 +243,44 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
     assertLocale(locale);
     return api.saveCharacter(character, locale);
   });
-  ipcMain.handle('database:create-custom-item', (_event, input: unknown, locale: unknown) => {
-    assertCustomItem(input);
+  ipcMain.handle('database:list-pack-entries', () => api.listPackEntries());
+  ipcMain.handle(
+    'database:load-pack-entry',
+    (_event, kind: unknown, ref: unknown, copy: unknown) => {
+      assertContentKind(kind);
+      assertReference(ref);
+      return api.loadPackEntry(kind, ref, copy === true);
+    },
+  );
+  ipcMain.handle('database:list-authoring-options', () => api.listAuthoringOptions());
+  ipcMain.handle('database:create-pack', (_event, details: unknown, locale: unknown) => {
+    assertPackDetails(details);
     assertLocale(locale);
-    return api.createCustomItem(input, locale);
+    return api.createPack(details, locale);
   });
-  ipcMain.handle('database:list-weapon-options', () => api.listItemFormOptions());
+  ipcMain.handle(
+    'database:edit-pack',
+    (_event, slug: unknown, details: unknown, locale: unknown) => {
+      assertSlug(slug);
+      assertPackDetails(details);
+      assertLocale(locale);
+      return api.editPack(slug, details, locale);
+    },
+  );
+  ipcMain.handle('database:save-pack-entry', (_event, request: unknown, locale: unknown) => {
+    assertSaveEntryRequest(request);
+    assertLocale(locale);
+    return api.savePackEntry(request, locale);
+  });
+  ipcMain.handle(
+    'database:delete-pack-entry',
+    (_event, kind: unknown, ref: unknown, locale: unknown) => {
+      assertContentKind(kind);
+      assertReference(ref);
+      assertLocale(locale);
+      return api.deletePackEntry(kind, ref, locale);
+    },
+  );
   ipcMain.handle('database:delete-character', (_event, uuid: unknown) => {
     assertUuid(uuid);
     return api.deleteCharacter(uuid);
@@ -291,4 +360,88 @@ export function registerFileIpc(): void {
       return true;
     },
   );
+}
+
+function assertPage(page: unknown): asserts page is number {
+  if (!Number.isInteger(page) || (page as number) < 1) {
+    throw new TypeError('rulebook: a page must be a positive integer');
+  }
+}
+
+function assertBox(box: unknown): asserts box is PageBox {
+  const sides = ['x', 'y', 'width', 'height'] as const;
+  if (typeof box !== 'object' || box === null || !sides.every((side) => Number.isFinite((box as PageBox)[side]))) {
+    throw new TypeError('rulebook: a box needs its four sides');
+  }
+}
+
+function assertDraft(draft: unknown): asserts draft is ReviewDraft {
+  if (typeof draft !== 'object' || draft === null || !Array.isArray((draft as ReviewDraft).entries)) {
+    throw new TypeError('rulebook: a draft needs its entries');
+  }
+}
+
+async function pickPdf(): Promise<string | null> {
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile'],
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  const [path] = result.filePaths;
+  if (result.canceled || !path) {
+    return null;
+  }
+  return path;
+}
+
+/** The renderer asks for a reading; which file is read is chosen here. */
+export function registerRulebookIpc(reading: ReadingJob, drafts: DraftFile, pages: ReviewPages): void {
+  ipcMain.handle('rulebook:choose', async (_event, locale: unknown) => {
+    assertLocale(locale);
+    const path = await pickPdf();
+    if (path) {
+      // The reading runs on; the window hears of it as it goes.
+      void reading.start(path);
+    }
+  });
+  ipcMain.handle('rulebook:clear', () => {
+    pages.close();
+    reading.clear();
+  });
+  ipcMain.handle('rulebook:state', () => reading.state());
+  ipcMain.handle('rulebook:draft', () => drafts.read()?.draft ?? null);
+  ipcMain.handle('rulebook:save-draft', (_event, draft: unknown) => {
+    assertDraft(draft);
+    const saved = drafts.read();
+    if (saved) {
+      reading.changed({ ...saved, draft });
+    }
+  });
+  ipcMain.handle('rulebook:page', (_event, page: unknown) => {
+    assertPage(page);
+    return pages.image(page);
+  });
+  ipcMain.handle('rulebook:find-pdf', async (_event, locale: unknown) => {
+    assertLocale(locale);
+    const path = await pickPdf();
+    if (!path) {
+      return 'cancelled';
+    }
+    if (await pages.moveTo(path)) {
+      return 'found';
+    }
+    return 'other';
+  });
+  ipcMain.handle('rulebook:read-box', (_event, page: unknown, box: unknown) => {
+    assertPage(page);
+    assertBox(box);
+    return pages.box(page, box);
+  });
+  ipcMain.handle('rulebook:read-entry', (_event, kind: unknown, page: unknown, lines: unknown) => {
+    assertPage(page);
+    if (!REVIEW_KINDS.includes(kind as ReviewKind) || typeof lines !== 'string') {
+      throw new TypeError('rulebook: an entry needs its kind and its text');
+    }
+    return pages.entry(kind as ReviewKind, page, lines);
+  });
+  ipcMain.handle('rulebook:close-pages', () => pages.close());
 }

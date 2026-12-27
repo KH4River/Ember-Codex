@@ -1,6 +1,6 @@
 import type { MessageKey } from '../i18n/en';
 import type { CharacterRollLogEntry } from '../models/Character';
-import type { CombatState, SheetData } from '../models/Sheet';
+import type { ActionDetail, CombatState, SheetData } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
 import {
   deathSaveState,
@@ -14,6 +14,7 @@ import {
 import { endConcentration } from './sheetConcentration';
 import { d20Formula } from './sheetDice';
 import { appendLogs, logMessage } from './sheetLog';
+import { resourceMax } from './sheetResources';
 import { DEATH_SAVE_KEYS } from './sheetText';
 
 export function withDeathSaves(combat: CombatState, counts: DeathSaveCounts): CombatState {
@@ -24,39 +25,65 @@ export function withDeathSaves(combat: CombatState, counts: DeathSaveCounts): Co
   };
 }
 
-/** At 0 hit points a character is Unconscious: nothing to do but death saves. */
+/** At 0 hit points a character is Unconscious: nothing to do but death saves.
+ *  Three failed saves mean death, even when an effect such as sixth-level
+ *  exhaustion left hit points behind. */
 export function canAct(sheet: SheetData): boolean {
-  return sheet.character.hp.current > 0;
+  return sheet.character.hp.current > 0 && sheet.combat.deathSaveFailures < 3;
+}
+
+/** Whether an action can be used now: some need another effect open, and some
+ *  are only for the moment the character drops to 0 hit points. */
+export function actionReady(sheet: SheetData, action: ActionDetail): boolean {
+  const window = action.whileActive;
+  if (window !== undefined && !sheet.activeEffects.some((entry) => entry.effect === window)) {
+    return false;
+  }
+  if (!action.whenDown) return canAct(sheet);
+  if (!hasUses(sheet, action)) return false;
+  return sheet.character.hp.current === 0 && sheet.combat.deathSaveFailures < 3;
+}
+
+function hasUses(sheet: SheetData, action: ActionDetail): boolean {
+  return action.costs.every((cost) => {
+    const pool = sheet.resources.find((entry) => entry.ref === cost.resource);
+    if (pool === undefined) return true;
+    return pool.spent + cost.amount <= resourceMax(sheet, pool);
+  });
 }
 
 /** Temporary hit points go first. Damage that lands on a character already at
- *  0 is a failed death save; damage that takes the last hit point away starts
- *  the counts again, and ends concentration. */
+ *  0 is a failed death save, two when it is a critical hit, and death when it
+ *  equals or exceeds the hit point maximum. Damage that takes the last hit
+ *  point away starts the counts again and ends concentration, and kills when
+ *  what remains equals or exceeds the maximum. */
 export function applyDamage(
   sheet: SheetData,
   amount: number,
   t: Translate,
   now: () => number,
+  critical = false,
 ): SheetData {
   const hp = sheet.character.hp;
   const wasDown = hp.current === 0;
   const temp = Math.max(0, hp.temp - amount);
   const overflow = Math.max(0, amount - hp.temp);
   const current = Math.max(0, hp.current - overflow);
+  const remainder = overflow - hp.current;
   let combat = sheet.combat;
   const logs: CharacterRollLogEntry[] = [
     logMessage({ key: 'sheet.log.damage', values: { amount } }, 'other', t, now),
   ];
 
   if (wasDown && overflow > 0) {
-    const counts = recordDeathSave(
-      { successes: combat.deathSaveSuccesses, failures: combat.deathSaveFailures },
-      'failure',
-    );
-    combat = withDeathSaves(combat, counts);
+    combat = withDeathSaves(combat, failedAtZero(combat, critical, overflow >= hp.max));
     logs.push(logMessage({ key: 'sheet.log.deathSaveFailure' }, 'other', t, now));
-  } else if (current === 0) {
+  } else if (!wasDown && current === 0) {
     combat = withDeathSaves(combat, resetDeathSaves());
+    if (remainder >= hp.max) {
+      combat = withDeathSaves(combat, { successes: 0, failures: 3 });
+      logs.push(logMessage({ key: 'sheet.log.massiveDamage' }, 'other', t, now));
+    }
   }
 
   const damaged: SheetData = {
@@ -67,6 +94,15 @@ export function applyDamage(
   };
   if (current > 0) return damaged;
   return endConcentration(damaged, t, now);
+}
+
+/** The counts after damage at 0 hit points. */
+function failedAtZero(combat: CombatState, critical: boolean, kills: boolean): DeathSaveCounts {
+  if (kills) return { successes: 0, failures: 3 };
+  let counts = { successes: combat.deathSaveSuccesses, failures: combat.deathSaveFailures };
+  counts = recordDeathSave(counts, 'failure');
+  if (critical) counts = recordDeathSave(counts, 'failure');
+  return counts;
 }
 
 /** Healing a character from 0 starts the death-save counts again. */

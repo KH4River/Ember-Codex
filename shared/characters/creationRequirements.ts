@@ -5,7 +5,9 @@ import {
   type CharacterBackgroundAsi,
   type CharacterClass,
 } from '../models/Character';
+import { repeatableFeatRefs } from './ownedFeats';
 import { abilityScoreProblems } from './abilityScores';
+import { ownedProficiencies } from './creationPools';
 import { featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import {
   classChoiceFor,
@@ -19,7 +21,7 @@ import {
 import type { CreationSheet } from './creationSummary';
 import { effectiveAbilityScore } from './derive';
 import { equipmentProblems } from './equipment';
-import { featureChoiceProblems, featureChoiceProjections } from './featureChoices';
+import { featureChoiceProblems } from './featureChoices';
 import { buildGrantPlan, grantPlanProblems } from './grants';
 import { multiclassRequirementProblems } from './multiclass';
 import { proficiencyProblems } from './proficiencies';
@@ -50,12 +52,24 @@ export function missingRequirements(sheet: CreationSheet, t: Translate): string[
   return problems;
 }
 
+/** What the class features still ask the player to choose. Saving does not
+ *  wait for these (they are soft findings), but the Class step is not
+ *  finished while one is open: every 2024 class feature that says "choose"
+ *  (Fighting Style, Expertise, Weapon Mastery, Metamagic) is part of the
+ *  class. Species and background choices belong to the Origin step. */
+export function classChoiceFindings(sheet: CreationSheet, t: Translate): string[] {
+  const scopes = featureScopes(sheet, sheet.character).filter((scope) => scope.classRef != null);
+  const owned = new Set(scopes.map((scope) => scope.feature.ref));
+  const picks = sheet.character.featureChoices.filter((pick) => owned.has(pick.feature));
+  return featureChoiceProblems({ ...sheet.character, featureChoices: picks }, scopes, t).warnings;
+}
+
 export function proficiencyFindings(sheet: CreationSheet, t: Translate): string[] {
   const { character } = sheet;
   return proficiencyProblems(
     proficiencyPlanFor(sheet, character),
     character,
-    featureChoiceProjections(character.featureChoices),
+    ownedProficiencies(sheet, character),
     t
   );
 }
@@ -68,7 +82,8 @@ export function grantProblems(sheet: CreationSheet, t: Translate): string[] {
       character.grantPicks,
       character.asiBonuses,
       true,
-      t
+      t,
+      repeatableFeatRefs(sheet.content.feats ?? [])
     ),
     ...featNeedProblems(sheet, t),
   ];

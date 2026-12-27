@@ -10,11 +10,19 @@ import {
   tickConditions,
   tickEffects,
 } from './combat';
+import { liveEffects } from './derive';
 import { appendLogs, logMessage } from './sheetLog';
 import { endConcentration, withoutConcentration } from './sheetConcentration';
 import { adjustResource, spendAmmunition, spendSlot } from './sheetResources';
-import { withRegained } from './sheetHp';
-import { conditionName, type RenderText } from './sheetText';
+import { withDeathSaves, withRegained } from './sheetHp';
+import {
+  EXHAUSTION,
+  FATAL_EXHAUSTION,
+  exhaustionLevel,
+  loweredExhaustion,
+  raisedExhaustion,
+} from './sheetExhaustion';
+import { codeOf, conditionName, type RenderText } from './sheetText';
 
 export { endConcentration, withoutConcentration };
 
@@ -87,12 +95,43 @@ function endsConcentration(
   );
 }
 
-/** A condition the player sets has no countdown; it lasts until removed. */
-export function addCondition(sheet: SheetData, ref: Ref): SheetData {
-  return { ...sheet, conditions: withAppliedCondition(sheet.conditions, ref, null) };
+/** The conditions that include Incapacitated, which breaks Concentration. */
+const INCAPACITATING = new Set(['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious']);
+
+/** What a condition does to the sheet beyond being listed: Incapacitated and
+ *  every condition that includes it ends Concentration, and the sixth level of
+ *  exhaustion kills. */
+function afterCondition(
+  sheet: SheetData,
+  ref: Ref | null,
+  t: Translate,
+  now: () => number,
+): SheetData {
+  if (ref === null) return sheet;
+  let next = sheet;
+  if (INCAPACITATING.has(codeOf(ref))) next = endConcentration(next, t, now);
+  if (exhaustionLevel(next.conditions) >= FATAL_EXHAUSTION) {
+    next = { ...next, combat: withDeathSaves(next.combat, { successes: 0, failures: 3 }) };
+  }
+  return next;
 }
 
+/** A condition the player sets has no countdown; it lasts until removed. */
+export function addCondition(
+  sheet: SheetData,
+  ref: Ref,
+  t: Translate,
+  now: () => number,
+): SheetData {
+  const conditions = withAppliedCondition(sheet.conditions, ref, null);
+  return afterCondition({ ...sheet, conditions }, ref, t, now);
+}
+
+/** Removing exhaustion takes off one level; any other condition ends. */
 export function removeCondition(sheet: SheetData, ref: Ref): SheetData {
+  if (ref === EXHAUSTION) {
+    return { ...sheet, conditions: loweredExhaustion(sheet.conditions) };
+  }
   return { ...sheet, conditions: sheet.conditions.filter((entry) => entry.condition !== ref) };
 }
 
@@ -172,7 +211,8 @@ function effectOwner(action: ActionDetail): {
 }
 
 /** An effect step that names a condition adds it to the tracked list with the
- *  step's countdown; an existing row is extended, not duplicated. */
+ *  step's countdown; an existing row is extended, not duplicated. Exhaustion
+ *  is the one condition that stacks: it gains a level. */
 export function withAppliedCondition(
   conditions: readonly CharacterCondition[],
   condition: Ref | null,
@@ -183,6 +223,7 @@ export function withAppliedCondition(
   if (found === undefined) {
     return [...conditions, { condition, remainingRounds: remaining, severity: 1 }];
   }
+  if (condition === EXHAUSTION) return raisedExhaustion(conditions);
   return conditions.map((entry) =>
     entry.condition === condition
       ? { ...entry, remainingRounds: longerRemaining(entry.remainingRounds, remaining) }
@@ -236,7 +277,7 @@ export function applyEffect(
       note: step.note,
     };
   }
-  return {
+  const applied: SheetData = {
     ...sheet,
     activeEffects: [...activeEffects, effect],
     conditions: withAppliedCondition(sheet.conditions, step.condition, remaining),
@@ -247,6 +288,18 @@ export function applyEffect(
       now,
     ),
   };
+  return withoutImmune(afterCondition(applied, step.condition, t, now));
+}
+
+/** A condition the character has become immune to ends (Mindless Rage). */
+function withoutImmune(sheet: SheetData): SheetData {
+  const immune = new Set<Ref>();
+  for (const effect of liveEffects(sheet)) {
+    for (const modifier of effect.conditionModifiers) {
+      if (modifier.relation === 'immune') immune.add(modifier.condition);
+    }
+  }
+  return { ...sheet, conditions: sheet.conditions.filter((entry) => !immune.has(entry.condition)) };
 }
 
 export function applyCost(sheet: SheetData, cost: ActionCost): SheetData {

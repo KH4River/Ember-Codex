@@ -1,69 +1,200 @@
 <div class="page creation-page">
   <header class="page-header">
     <div>
-      <h1 class="page-title">{{ locale.t({ key: 'homebrew.title' }) }}</h1>
-      <p class="page-subtitle">{{ locale.t({ key: 'homebrew.subtitle' }) }}</p>
+      <h1 class="page-title">{{ locale.t({ key: 'authoring.title' }) }}</h1>
+      <p class="page-subtitle">{{ locale.t({ key: 'authoring.subtitle' }) }}</p>
     </div>
     <app-menu />
   </header>
 
+  @if (notice(); as words) {
+    <p class="notice" role="status">{{ words }}</p>
+  }
+
   <div class="builder">
-    <app-side-panel side="start" class="made" [heading]="locale.t({ key: 'homebrew.items' })">
-      <div full>
+    <app-side-panel side="start" class="made" [heading]="locale.t({ key: 'authoring.title' })">
+      <div full class="library">
+        <button matButton="filled" type="button" [matMenuTriggerFor]="kindMenu">
+          <span matButtonIcon class="material-symbols-outlined" aria-hidden="true">add</span>
+          {{ locale.t({ key: 'authoring.new' }) }}
+        </button>
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{ locale.t({ key: 'authoring.show' }) }}</mat-label>
+          <mat-select [value]="state().shown" (selectionChange)="show($event.value)">
+            @for (pack of packs(); track pack.value) {
+              <mat-option [value]="pack.value">{{ pack.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
         <input
           type="search"
-          class="made-search"
-          [attr.aria-label]="locale.t({ key: 'creation.equipment.searchLabel' })"
-          [attr.placeholder]="locale.t({ key: 'creation.equipment.search' })"
-          [value]="query()"
-          (input)="query.set($any($event.target).value)"
+          class="search"
+          [attr.aria-label]="locale.t({ key: 'authoring.search' })"
+          [placeholder]="locale.t({ key: 'authoring.search' })"
+          [value]="state().query"
+          (input)="search($event)"
         />
-        @for (group of groups(); track group.type) {
-          <h3 class="type-heading">{{ locale.t({ key: group.label }) }} ({{ group.items.length }})</h3>
-          <ul class="made-list">
-            @for (item of group.items; track item.key) {
-              <li>
-                <button type="button" [class.current]="picked()?.key === item.key" (click)="picked.set(item)">
-                  {{ item.name }}
-                </button>
-              </li>
+
+        @for (group of groups(); track group.kind) {
+          <div>
+            <button
+              type="button"
+              class="group-head"
+              [attr.aria-expanded]="group.open"
+              (click)="toggle(group.kind)"
+            >
+              <span>{{ group.title }}</span>
+              <span class="material-symbols-outlined" aria-hidden="true">{{
+                arrow(group.open)
+              }}</span>
+            </button>
+            @if (group.open) {
+              @for (section of group.sections; track section.title) {
+                @if (section.title) {
+                  <h3 class="section-heading">{{ section.title }}</h3>
+                }
+                <ul class="rows">
+                  @for (row of section.rows; track row.ref) {
+                    <li>
+                      <button
+                        type="button"
+                        [class.current]="row.selected"
+                        [attr.aria-pressed]="row.selected"
+                        (click)="choose(row)"
+                      >
+                        <span>{{ row.name }}</span>
+                        @if (row.detail) {
+                          <span class="detail">{{ row.detail }}</span>
+                        }
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
             }
-          </ul>
+          </div>
         }
-      </div>
-      <div mini>
-        @for (item of items(); track item.key) {
-          <span class="initial" [attr.title]="item.name">{{ item.name.charAt(0) }}</span>
+        @if (empty(); as words) {
+          <p class="muted">{{ words }}</p>
+          @if (state().query) {
+            <button matButton type="button" (click)="clearSearch()">
+              {{ locale.t({ key: 'authoring.clear' }) }}
+            </button>
+          }
         }
       </div>
     </app-side-panel>
 
-    <section class="card authoring-card">
-      <h2 class="card-title">{{ locale.t({ key: 'homebrew.items' }) }}</h2>
-      @if (saved()) {
-        <p class="saved" role="status">{{ locale.t({ key: 'homebrew.saved' }) }}</p>
+    @for (form of [writing()]; track form) {
+      @if (form) {
+        <section class="card middle">
+          <app-entry-form
+            [kind]="form.kind"
+            [start]="form.start"
+            (saved)="saved($event)"
+            (touched)="touched()"
+            (closed)="writing.set(null)"
+          />
+        </section>
+      } @else {
+        <div class="empty-state middle">
+          <p>{{ locale.t({ key: 'authoring.chooseEntry' }) }}</p>
+          <button matButton="outlined" type="button" [matMenuTriggerFor]="kindMenu">
+            <span matButtonIcon class="material-symbols-outlined" aria-hidden="true">add</span>
+            {{ locale.t({ key: 'authoring.new' }) }}
+          </button>
+        </div>
       }
-      @if (options(); as options) {
-        <app-homebrew-item-form [options]="options" (saved)="onSaved()" />
-      }
-    </section>
+    }
 
-    <app-side-panel side="end" class="preview" [heading]="locale.t({ key: 'homebrew.preview' })">
+    <app-side-panel
+      side="end"
+      class="preview"
+      [heading]="locale.t({ key: 'authoring.preview' })"
+      [(open)]="panelOpen"
+    >
       <div full>
-        @if (preview(); as item) {
-          <h3 class="preview-name">{{ item.name }}</h3>
-          @if (item.kind !== null) {
-            <p class="muted">{{ item.kind }}</p>
+        @if (preview(); as entry) {
+          <h3 class="preview-name">{{ entry.name }}</h3>
+        }
+        @if (chosen(); as entry) {
+          <div class="actions">
+            @if (editable()) {
+              <button matButton="filled" type="button" (click)="writeChosen('edit', entry)">
+                {{ locale.t({ key: 'authoring.edit' }) }}
+              </button>
+              <button matButton="outlined" type="button" (click)="writeChosen('copy', entry)">
+                {{ locale.t({ key: 'authoring.copy' }) }}
+              </button>
+              <button matButton class="danger" type="button" (click)="askDelete()">
+                {{ locale.t({ key: 'authoring.delete' }) }}
+              </button>
+            } @else {
+              <button matButton="filled" type="button" (click)="writeChosen('copy', entry)">
+                {{ locale.t({ key: 'authoring.copy' }) }}
+              </button>
+              <p class="hint">{{ locale.t({ key: 'authoring.readOnly' }) }}</p>
+            }
+          </div>
+          @if (state().confirming) {
+            <div class="ask" role="alert">
+              <p>
+                {{
+                  locale.t({ key: 'authoring.deleteAsk', values: { name: entry.summary.name } })
+                }}
+              </p>
+              <div class="actions">
+                <button matButton type="button" (click)="keep()">
+                  {{ locale.t({ key: 'authoring.cancel' }) }}
+                </button>
+                <button matButton class="danger" type="button" (click)="remove(entry)">
+                  {{ locale.t({ key: 'authoring.delete' }) }}
+                </button>
+              </div>
+            </div>
+          }
+          @if (state().refused.length > 0) {
+            <div class="ask" role="alert">
+              <p>
+                {{
+                  locale.t({
+                    key: 'authoring.deleteRefused',
+                    values: { name: entry.summary.name },
+                  })
+                }}
+              </p>
+              <ul>
+                @for (reason of state().refused; track reason) {
+                  <li>{{ reason }}</li>
+                }
+              </ul>
+              <button matButton type="button" (click)="keep()">
+                {{ locale.t({ key: 'authoring.close' }) }}
+              </button>
+            </div>
+          }
+        }
+        @if (preview(); as entry) {
+          @if (entry.tags) {
+            <p class="muted">{{ entry.tags }}</p>
           }
           <dl class="preview-rows">
-            @for (row of item.rows; track row.label) {
+            @for (row of entry.rows; track row.label) {
               <div>
                 <dt>{{ row.label }}</dt>
                 <dd>{{ row.value }}</dd>
               </div>
             }
           </dl>
-          <p class="preview-text">{{ item.text }}</p>
+          <p class="preview-text">{{ entry.text }}</p>
+          @for (part of entry.parts; track part.title) {
+            <h4 class="preview-part">{{ part.title }}</h4>
+            <ul class="preview-lines">
+              @for (line of part.lines; track $index) {
+                <li>{{ line }}</li>
+              }
+            </ul>
+          }
         }
       </div>
       <div mini>
@@ -71,4 +202,12 @@
       </div>
     </app-side-panel>
   </div>
+
+  <mat-menu #kindMenu="matMenu">
+    @for (option of kinds(); track option.kind) {
+      <button mat-menu-item type="button" (click)="writeNew(option.kind)">
+        {{ option.label }}
+      </button>
+    }
+  </mat-menu>
 </div>

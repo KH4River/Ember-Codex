@@ -19,6 +19,7 @@ import {
   type CreationSources,
 } from './creationSources';
 import { applyClassSavingThrows, derivedHpMaxForClasses } from './derive';
+import { creationHpBonus, hpWithBonus } from './hpBonus';
 import {
   featureChoiceProjections,
   syncFeatureChoices,
@@ -26,10 +27,12 @@ import {
   type FeatureSpellPick,
 } from './featureChoices';
 import { buildGrantPlan, syncGrants } from './grants';
+import { repeatableFeatRefs } from './ownedFeats';
 import { syncProficiencies } from './proficiencies';
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
+  withPreparedPool,
   projectSpellPicks,
   spellbookPicks,
   syncSpells,
@@ -71,11 +74,12 @@ export function projectChoices(
 
   const feats = gone(before.originFeats, after.originFeats);
   const held = featsHeldElsewhere(character);
-  const orphaned = character.featureChoices.filter(
-    (pick) => !feats.has(pick.feature) || held.has(pick.feature)
+  const kept = character.featureChoices.filter(
+    (pick) =>
+      (!feats.has(pick.feature) || held.has(pick.feature)) && !isPastItsFeat(pick, scopes, sources)
   );
-  if (orphaned.length < character.featureChoices.length) {
-    return projectChoices({ ...character, featureChoices: orphaned }, previous, sources);
+  if (kept.length < character.featureChoices.length) {
+    return projectChoices({ ...character, featureChoices: kept }, previous, sources);
   }
 
   const plan = proficiencyPlanFor(sources, character);
@@ -103,7 +107,11 @@ export function projectChoices(
       after.languages
     ),
     originFeats: mergeOriginFeats(
-      character.originFeats.filter((entry) => entry.origin !== 'species' || !feats.has(entry.feat)),
+      character.originFeats.filter(
+        (entry) =>
+          entry.origin !== 'species' ||
+          (!feats.has(entry.feat) && !after.originFeats.includes(entry.feat))
+      ),
       after.originFeats
     ),
     invocations: mergeInvocations(
@@ -125,9 +133,10 @@ export function recalculateHp(character: Character, context: CreationContext): C
     if (choice === undefined) return character;
     levels.push({ hitDie: choice.hitDie, level: entry.level });
   }
-  const max = derivedHpMaxForClasses(character, levels);
-  if (max === null) return character;
-  return { ...character, hp: { max, current: max, temp: character.hp.temp } };
+  const base = derivedHpMaxForClasses(character, levels);
+  if (base === null) return character;
+  const bonus = creationHpBonus(context, character);
+  return { ...character, hp: hpWithBonus(base, bonus, character.hp.temp) };
 }
 
 function projectionsOf(character: Character, sources: CreationSources) {
@@ -148,6 +157,16 @@ function withoutExpertise(picks: { skills: string[]; expertise: string[] }): str
   const given = [...picks.skills];
   for (const skill of picks.expertise) given.splice(given.indexOf(skill), 1);
   return given;
+}
+
+/** A feat taken twice and then once no longer opens its second set of picks. */
+function isPastItsFeat(
+  pick: CharacterFeatureChoice,
+  scopes: readonly FeatureScope[],
+  sources: CreationSources
+): boolean {
+  if (!repeatableFeatRefs(sources.content.feats ?? []).has(pick.feature)) return false;
+  return syncFeatureChoices([pick], scopes).removed.length > 0;
 }
 
 /** The feats the character holds by a route other than a feature pick. */
@@ -239,7 +258,11 @@ function withSyncedSpells(character: Character, sources: CreationSources): Chara
     const options = sources.classOptions[entry.class];
     if (choice === undefined || options === undefined) continue;
     const subclass = subclassChoiceFor(sources, entry);
-    const spellOptions = optionsWithSubclassSpells(options, subclass);
+    const spellOptions = withPreparedPool(
+      optionsWithSubclassSpells(options, subclass),
+      entry.level,
+      (ref) => sources.classOptions[ref],
+    );
     if (spellOptions.spells.length === 0) continue;
     const plan = buildSpellPlan(choice, entry.level, subclass);
     const book = spellbookPicks(next.featureChoices, featuresForClass(sources, next, entry));

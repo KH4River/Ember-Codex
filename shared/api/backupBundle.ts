@@ -8,7 +8,7 @@ import type { PackFile } from '../models/ContentPack';
 import type { CharacterFile } from '../characters/exportCharacter';
 import type { DatabasePort } from '../db/DatabasePort';
 import { listCharacters, loadCharacter } from '../db/repositories/characters';
-import { listPacks } from '../db/repositories/sources';
+import { listPacks, markOwn } from '../db/repositories/sources';
 import {
   readSettings,
   writeRollPreference,
@@ -46,6 +46,8 @@ export interface BackupBundle {
   settings?: BackupSettings;
   characters: CharacterFile[];
   packs: PackFile[];
+  /** The slugs of the packs the player writes, so they stay editable. */
+  ownPacks?: string[];
 }
 
 export interface BundleRefusal {
@@ -70,7 +72,8 @@ export type BundleRestoreResult =
 
 export async function exportBundle(port: DatabasePort): Promise<string> {
   const packs: PackFile[] = [];
-  for (const summary of await listPacks(port)) {
+  const installed = await listPacks(port);
+  for (const summary of installed) {
     packs.push(JSON.parse(await exportPack(port, summary.slug)) as PackFile);
   }
 
@@ -99,6 +102,7 @@ export async function exportBundle(port: DatabasePort): Promise<string> {
     },
     characters,
     packs,
+    ownPacks: installed.filter((pack) => pack.isOwn).map((pack) => pack.slug),
   };
   return JSON.stringify(bundle, null, 2);
 }
@@ -127,6 +131,7 @@ export async function restoreBundle(
     };
   };
   const packs = await restorePacks(port, parsed.bundle.packs, resolved, entryProgress);
+  for (const slug of parsed.bundle.ownPacks ?? []) await markOwn(port, slug);
   // A cosmetic setting is written only after the pack phase, and only when the
   // bundle carried one this build understands.
   const settings = parsed.bundle.settings;
@@ -286,6 +291,7 @@ function parseBundle(
     return { problems: [t({ key: 'bundle.noPacks' })] };
   }
   const bundle = record as unknown as BackupBundle;
+  if (!Array.isArray(record['ownPacks'])) delete bundle.ownPacks;
   const settings = bundleSettings(record['settings']);
   if (settings !== undefined) {
     bundle.settings = settings;

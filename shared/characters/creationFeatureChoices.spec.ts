@@ -24,6 +24,8 @@ function inputsFor(detail: FeatureChoiceDetail, patch: Partial<ChoiceInputs> = {
     proficiencyBonus: 2,
     choices: [],
     proficientSkills: [],
+    heldTools: [],
+    heldLanguages: [],
     spells: [],
     bookSpells: [],
     allSpells: [],
@@ -33,7 +35,11 @@ function inputsFor(detail: FeatureChoiceDetail, patch: Partial<ChoiceInputs> = {
     languages: [],
     originFeats: [],
     excludedFeats: [],
+    heldFeats: [],
     invocations: [],
+    invocationChoices: [],
+    knownCantrips: [],
+    preparedSpells: [],
     ...patch,
   };
 }
@@ -41,6 +47,43 @@ function inputsFor(detail: FeatureChoiceDetail, patch: Partial<ChoiceInputs> = {
 const groupOf = (inputs: ChoiceInputs) => featureChoiceGroups(inputs, t)[0].groups[0];
 
 describe('creationFeatureChoices', () => {
+  it('shows what the character already holds as taken, so a pick cannot drop it', () => {
+    const options = [
+      { kind: 'language', ref: 'pack/elvish', name: 'Elvish', text: null, description: null },
+      { kind: 'language', ref: 'pack/dwarvish', name: 'Dwarvish', text: null, description: null },
+    ];
+    const inputs = inputsFor(choice({ kind: 'language', options }), {
+      heldLanguages: [{ language: 'pack/elvish' }],
+    });
+
+    expect(groupOf(inputs).rows.map((row) => [row.checked, row.disabled])).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    expect(toggleFeatureChoice(inputs, 'pack/f', 'k', 'language', 'pack/elvish', true)).toBeNull();
+  });
+
+  it('does not offer Expertise in a skill that already has it', () => {
+    const inputs = inputsFor(choice({ kind: 'skill_expertise', options: [] }), {
+      skills: [
+        { ref: 'pack/stealth', name: 'Stealth' },
+        { ref: 'pack/arcana', name: 'Arcana' },
+      ],
+      proficientSkills: [
+        { skill: 'pack/stealth', proficient: true, expertise: true },
+        { skill: 'pack/arcana', proficient: true, expertise: false },
+      ],
+    });
+
+    expect(groupOf(inputs).rows.map((row) => [row.ref, row.checked, row.disabled])).toEqual([
+      ['pack/stealth', true, true],
+      ['pack/arcana', false, false],
+    ]);
+    expect(
+      toggleFeatureChoice(inputs, 'pack/f', 'k', 'skill', 'pack/stealth', true),
+    ).toBeNull();
+  });
+
   it('names the listed skills by the catalogue of the language in use', () => {
     const listed = inputsFor(
       choice({
@@ -112,7 +155,7 @@ describe('creationFeatureChoices', () => {
     ).toBeNull();
   });
 
-  it('counts by level and numbers the next pick', () => {
+  it('counts by level and gives the next pick the lowest free number', () => {
     const inputs = inputsFor(
       choice({ kind: 'ability', counts: [{ level: 4, count: 2 }], abilityBonus: 2 }),
       {
@@ -125,7 +168,7 @@ describe('creationFeatureChoices', () => {
     expect(toggleFeatureChoice(inputs, 'pack/f', 'k', 'ability', 'DEX', true)?.[1]).toEqual({
       feature: 'pack/f',
       choiceKey: 'k',
-      pickNo: 4,
+      pickNo: 1,
       payload: { ability: 'DEX' },
       bonus: 2,
     });
@@ -173,5 +216,21 @@ describe('creationFeatureChoices', () => {
 
     expect(openPickCount(inputs, t)).toBe(2);
     expect(openPickCount(picked, t)).toBe(1);
+  });
+
+  it('names a picked Metamagic instead of printing its ref', () => {
+    const detail = choice({
+      kind: 'metamagic',
+      options: [
+        { kind: 'metamagic', ref: 'pack/quickened', name: 'Quickened', description: null, text: null },
+      ],
+    });
+    const picked = inputsFor(detail, {
+      choices: [
+        { feature: 'pack/f', choiceKey: 'k', pickNo: 1, payload: { valueText: 'pack/quickened' } },
+      ],
+    });
+
+    expect(groupOf(picked).picked).toEqual([{ pickNo: 1, name: 'Quickened' }]);
   });
 });

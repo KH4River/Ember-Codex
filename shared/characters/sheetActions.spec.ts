@@ -86,6 +86,8 @@ describe('rowButtons', () => {
       damage: [hit],
       use: null,
       cast: null,
+      noSlot: false,
+      ready: true,
     });
   });
 
@@ -307,8 +309,8 @@ describe('row texts', () => {
       damage: [{ dice: '1d10', type: 'slashing' }],
     });
 
-    expect(damageChoiceLabel(hit, 0, () => 'Attack')).toBe('1d8');
-    expect(damageChoiceLabel(two, 1, () => 'Two hands')).toBe('Two hands · 1d10');
+    expect(damageChoiceLabel(sheetWith(), swing('axe'), hit, 0, () => 'Attack')).toBe('1d8');
+    expect(damageChoiceLabel(sheetWith(), swing('axe'), two, 1, () => 'Two hands')).toBe('Two hands · 1d10');
   });
 });
 

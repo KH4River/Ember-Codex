@@ -25,6 +25,11 @@ describe('assembleLines', () => {
       .toBe('start end');
   });
 
+  it('gives a line the size of its tallest run', () => {
+    const lines = assembleLines(page([run('Big', 55, 700, 30, 18), run('small', 90, 700, 30, 9)]));
+    expect(lines.map((line) => line.size)).toEqual([18]);
+  });
+
   it('drops page furniture and marks an indented line', () => {
     const lines = assembleLines(page([
       run('273', 300, 8), run('one', 55, 700), run('two', 55, 686), run('three', 64, 672),

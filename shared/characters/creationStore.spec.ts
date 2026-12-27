@@ -10,7 +10,7 @@ import type {
   SpeciesDetail,
   CreationContent,
 } from '../models/Character';
-import { setBaseData, setSpecies } from './creationChanges';
+import { setBaseData, setClassLevel, setSpecies } from './creationChanges';
 import { parseDraft, type DraftStorage } from './creationDraft';
 import { initialRules } from './creationRules';
 import { emptyClassOptions, emptyContent } from './creationSources';
@@ -207,6 +207,18 @@ describe('the draft', () => {
     expect(store.state().notice).toBe(t({ key: 'creation.notice.resumed' }));
   });
 
+  it('also loads the lists a class prepares from', async () => {
+    const listClassOptions = vi.fn(async (ref: string): Promise<ClassOptions> => ({
+      ...emptyClassOptions(),
+      preparedPool: ref === 'test/fighter' ? [{ level: 10, classRef: 'test/cleric' }] : [],
+    }));
+    const { store, api } = await opened({ draft: oldDraft, api: { listClassOptions } });
+    store.resumeDraft();
+    await settle();
+    expect(api.listClassOptions).toHaveBeenCalledWith('test/cleric');
+    expect(store.state().classOptions['test/cleric']).toBeDefined();
+  });
+
   it('keeps no draft for a stored character', async () => {
     const { store, drafts } = await opened({ uuid: 'u', draft: oldDraft });
     store.edit(setBaseData({ name: 'Edited', imgSrc: '', imgAltText: '' }));
@@ -267,6 +279,61 @@ describe('species and rules', () => {
     const { store } = await opened();
     store.setRules({ ...store.state().rules, allowCustomEquipment: true });
     expect(store.state().character.rules.allowCustomEquipment).toBe(true);
+  });
+});
+
+describe('the experience total', () => {
+  it('shows and saves the total that followed the level of a stored character', async () => {
+    const { store, api } = await opened({ uuid: 'u' });
+
+    store.edit(setClassLevel(0, 3));
+
+    expect(store.state().rules.experiencePoints).toBe(900);
+    await store.save();
+    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ experiencePoints: 900 }));
+  });
+
+  it('keeps a typed total above the minimum when the level changes', async () => {
+    const { store } = await opened({ uuid: 'u' });
+
+    store.patchRules({ experiencePoints: 1000 });
+    store.edit(setClassLevel(0, 2));
+
+    expect(store.state().rules.experiencePoints).toBe(1000);
+  });
+
+  it('starts again at the level minimum after milestone levelling', async () => {
+    const { store } = await opened({ uuid: 'u' });
+
+    store.patchRules({ levelingType: 'milestone' });
+    store.edit(setClassLevel(0, 3));
+    store.patchRules({ levelingType: 'xp' });
+
+    expect(store.state().rules.experiencePoints).toBe(900);
+  });
+});
+
+describe('opening a stored character', () => {
+  it('reads the spell list a feat names', async () => {
+    const cleric = { ...fighter, ref: 'test/cleric', name: 'Cleric' };
+    const initiate = {
+      ref: 'test/initiate',
+      name: 'Initiate',
+      choices: [{ key: 'spell', kind: 'spell', choose: 1, spellClass: 'test/cleric' }],
+    };
+    const { api } = await opened({
+      uuid: 'stored',
+      api: {
+        load: async () => ({
+          ...complete,
+          originFeats: [{ feat: 'test/initiate', origin: 'background' }],
+        }),
+        listClasses: async () => [fighter, cleric],
+        listCreationContent: async () => ({ ...content, feats: [initiate] }) as never,
+      },
+    });
+
+    expect(api.listClassOptions).toHaveBeenCalledWith('test/cleric');
   });
 });
 
@@ -348,7 +415,11 @@ describe('what a press does', () => {
 
     store.patchRules({ hpType: 'rolled' });
 
-    expect(store.state().rules).toEqual({ ...initialRules(), hpType: 'rolled' });
+    expect(store.state().rules).toEqual({
+      ...initialRules(),
+      hpType: 'rolled',
+      experiencePoints: 0,
+    });
     expect(store.state().character.rules.allowCustomEquipment).toBe(false);
   });
 

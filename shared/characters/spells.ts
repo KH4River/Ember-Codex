@@ -1,6 +1,7 @@
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import type {
+  Character,
   CharacterCantrip,
   CharacterFeatureChoice,
   CharacterSpell,
@@ -63,7 +64,12 @@ export function projectSpellPicks(
   const nextCantrips = cantrips.filter((row) => row.granted !== true);
   for (const pick of picks) {
     const level = levelOf(pick.spell);
-    if (level === undefined) continue;
+    if (level === undefined) {
+      // The list that knows the spell has not arrived, so its row stays.
+      nextSpells.push(...spells.filter((row) => row.granted === true && isRowOf(row, pick)));
+      nextCantrips.push(...cantrips.filter((row) => row.granted === true && isRowOf(row, pick)));
+      continue;
+    }
     if (level === 0) {
       addCantripPick(nextCantrips, pick);
       continue;
@@ -71,6 +77,10 @@ export function projectSpellPicks(
     addSpellPick(nextSpells, pick);
   }
   return { spells: nextSpells, cantrips: nextCantrips };
+}
+
+function isRowOf(row: { spell: Ref; class: Ref }, pick: SpellPickGrant): boolean {
+  return row.spell === pick.spell && row.class === pick.class;
 }
 
 function addCantripPick(
@@ -178,6 +188,41 @@ export function spellbookPicks(
   return refs;
 }
 
+/** How many stored cantrips and prepared spells may be replaced now. */
+export interface SpellChanges {
+  cantrips: 'none' | 'one' | 'any';
+  prepared: 'none' | 'one' | 'any';
+}
+
+/** What a spell change may not take away: what a feature granted and, once the
+ *  class has made the changes it is allowed, its other stored spells. A spell
+ *  already given up stays free, so the player can take it back. */
+export function lockedSpells(
+  character: Character,
+  classRef: Ref,
+  allowed: SpellChanges,
+  replaced: { cantrips: readonly Ref[]; prepared: readonly Ref[] },
+): Ref[] {
+  const cantrips = character.cantrips.filter((row) => row.class === classRef);
+  const prepared = character.spells.filter((row) => row.class === classRef && row.prepared);
+  return [
+    ...lockedRows(cantrips, allowed.cantrips, replaced.cantrips),
+    ...lockedRows(prepared, allowed.prepared, replaced.prepared),
+  ];
+}
+
+function lockedRows(
+  rows: readonly { spell: Ref; granted?: boolean }[],
+  allowed: SpellChanges['prepared'],
+  replaced: readonly Ref[],
+): Ref[] {
+  const locks = (ref: Ref): boolean => {
+    if (allowed === 'none') return true;
+    return allowed === 'one' && replaced.length > 0 && !replaced.includes(ref);
+  };
+  return rows.filter((row) => row.granted === true || locks(row.spell)).map((row) => row.spell);
+}
+
 /** The class's casting ability, or the subclass's when the class has none.
  *  Eldritch Knight and Arcane Trickster are the latter case. */
 export function spellcastingAbilityFor(
@@ -185,6 +230,24 @@ export function spellcastingAbilityFor(
   subclass: SubclassChoice | undefined,
 ): AbilityCode | null {
   return choice.spellcastingAbility ?? subclass?.spellcastingAbility ?? null;
+}
+
+/** The subclass without the spells of the options the player did not pick:
+ *  a Circle of the Land Druid has the spells of one land. */
+export function withPickedGrants(
+  subclass: SubclassChoice,
+  picks: readonly CharacterFeatureChoice[],
+): SubclassChoice {
+  const picked = new Set<Ref>();
+  for (const pick of picks) {
+    if ('feature' in pick.payload) picked.add(pick.payload.feature);
+  }
+  return {
+    ...subclass,
+    grantedSpells: subclass.grantedSpells.filter(
+      ({ option }) => option === undefined || picked.has(option),
+    ),
+  };
 }
 
 /** The class list plus the subclass's own list, with duplicate refs folded so
@@ -199,6 +262,29 @@ export function optionsWithSubclassSpells(
     options.spells.map((spell) => [spell.ref, spell]),
   );
   for (const spell of extra) spells.set(spell.ref, spell);
+  return { ...options, spells: [...spells.values()] };
+}
+
+/** Magical Secrets: from each pool's class level, the levelled spells of the
+ *  pooled class lists join the class's own. Cantrips are not prepared spells,
+ *  so they stay on the class's own list. A spell on both lists is offered once,
+ *  from the class's own. A pooled class whose list is not installed adds
+ *  nothing. */
+export function withPreparedPool(
+  options: ClassOptions,
+  classLevel: number,
+  listFor: (classRef: Ref) => ClassOptions | undefined,
+): ClassOptions {
+  const pools = (options.preparedPool ?? []).filter((pool) => pool.level <= classLevel);
+  if (pools.length === 0) return options;
+  const spells = new Map<Ref, SpellChoice>(
+    options.spells.map((spell) => [spell.ref, spell]),
+  );
+  for (const pool of pools) {
+    for (const spell of listFor(pool.classRef)?.spells ?? []) {
+      if (spell.level > 0 && !spells.has(spell.ref)) spells.set(spell.ref, spell);
+    }
+  }
   return { ...options, spells: [...spells.values()] };
 }
 

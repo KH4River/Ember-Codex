@@ -3,28 +3,55 @@ import { abilityShortLabel } from '../i18n/vocabulary';
 import {
   type Character,
   type ClassChoice,
+  type CharacterFeatureChoice,
+  type CharacterGrantPick,
   type ClassOptions,
+  type FeatureChoiceDetail,
+  type FeatureDetail,
   type SubclassChoice,
 } from '../models/Character';
 import type { Ref } from '../models/ContentPack';
-import { emptyClassOptions, type Translate } from './creationSources';
-import { grantKindLabel, type ExpectedGrantSlot, type GrantSelection } from './grants';
+import { changeableChoices, newPicks } from './changeableChoices';
 import {
+  groupTitle,
+  featureChoiceGroups,
+  pickNames,
+  type ChoiceInputs,
+} from './creationFeatureChoices';
+import {
+  backgroundFeatureChoices,
+  bookSpellsFor,
+  classFeatureChoices,
+  featFeatureChoices,
+  speciesFeatureChoices,
+  speciesTraits,
+} from './creationPools';
+import {
+  emptyClassOptions,
+  featureScopes,
+  type CreationSources,
+  type Translate,
+} from './creationSources';
+import { projectChoices } from './creationSync';
+import { expectedCount, syncFeatureChoices } from './featureChoices';
+import { grantKindLabel, slotKey, type ExpectedGrantSlot, type GrantSelection } from './grants';
+import {
+  applyLevelUp,
   levelUpGrants,
+  levelUpHpBonusGain,
   levelUpSpells,
   planLevelUp,
   type AsiOrFeatChoice,
   type LevelUpPlan,
   type LevelUpSelection,
 } from './levelUp';
-import type { SpellSelection } from './spells';
+import { lockedSpells, withPickedGrants, type SpellSelection } from './spells';
 
-/** What a level-up reads once: the stored character, every installed class and
- *  the pools for the classes the character already has. */
+/** What a level-up reads: the stored character and the installed content, with
+ *  the spell lists of the classes its choices name. */
 export interface LevelUpContext {
   character: Character;
-  classes: ClassChoice[];
-  options: Record<string, ClassOptions>;
+  sources: CreationSources;
 }
 
 export interface LevelUpChoices {
@@ -35,9 +62,18 @@ export interface LevelUpChoices {
   grants: GrantSelection;
   /** Every spell and cantrip of the character, the new ones included. */
   spells: SpellSelection;
+  /** Every feature pick of the character, the new ones included. */
+  featureChoices: CharacterFeatureChoice[];
 }
 
-export type LevelUpStepId = 'class' | 'hp' | 'subclass' | 'features' | 'grants' | 'spells';
+export type LevelUpStepId =
+  | 'class'
+  | 'hp'
+  | 'subclass'
+  | 'features'
+  | 'grants'
+  | 'choices'
+  | 'spells';
 
 export interface LevelUpStep {
   id: LevelUpStepId;
@@ -64,7 +100,15 @@ export interface LevelUpView {
   grantClass: ClassChoice | null;
   grantOptions: ClassOptions;
   openSlotsText: string | null;
+  /** The feature picks this level opens or lets the player replace. */
+  choiceSections: ChoiceInputs[];
+  /** The picks among them the level needs before it can be written. */
+  openPicks: number;
+  openPicksText: string | null;
   showSpells: boolean;
+  /** The character's spells, with those the feature picks give. */
+  spells: SpellSelection;
+  bookSpells: Ref[];
   /** Stored cantrips and prepared spells, which a level cannot take away. */
   keptSpells: Ref[];
   spellsHint: string | null;
@@ -83,14 +127,22 @@ export function levelUpView(
 ): LevelUpView | null {
   const plan = levelUpPlan(context, choices, t);
   if (plan === null) return null;
+  const draft = levelUpDraft(context, choices);
   const selection = levelUpSelection(context, plan, choices);
-  const hpGain = hitPointGain(context.character, plan, choices.hpRoll);
-  const chosen = chosenSubclass(plan, choices.subclassRef);
+  const hpBonus = levelUpHpBonusGain(context.character, plan, selection);
+  const hpGain = hitPointsShown(context.character, plan, choices.hpRoll, hpBonus);
+  const chosen = chosenSubclass(plan, choices.subclassRef, context.character);
   const subclassMissing = plan.subclass?.required === true && choices.subclassRef === null;
-  const openSlots = openSlotCount(plan, choices.grants);
+  const openSlots = openSlotCount(context.character, plan, choices.grants);
+  const choiceSections = levelUpChoiceSections(context, choices.classRef, draft);
+  const openPicks = openPickTotal(context, choiceSections, t);
   const spellExtra =
-    (selection.cantrips?.length ?? 0) > plan.cantrips.gained ||
-    (selection.preparedSpells?.length ?? 0) > plan.prepared.gained;
+    (selection.cantrips?.length ?? 0) >
+      plan.cantrips.gained + (selection.replacedCantrips?.length ?? 0) ||
+    (selection.replacedCantrips?.length ?? 0) > (plan.cantripReplaceable ? 1 : 0) ||
+    (selection.preparedSpells?.length ?? 0) >
+      plan.prepared.gained + (selection.replacedSpells?.length ?? 0) ||
+    (selection.replacedSpells?.length ?? 0) > (plan.replaceable ? 1 : 0);
   const openChoices = openSlots + openIncreaseCount(plan, selection.asi ?? null);
   return {
     plan,
@@ -98,25 +150,34 @@ export function levelUpView(
     classes: classLabels(context),
     classLine: `${plan.className} ${plan.fromLevel} → ${plan.toLevel}`,
     hpGain,
-    hpHint: hitPointHint(context.character, plan, hpGain, t),
+    hpHint: hitPointHint(context.character, plan, hpGain, hpBonus, t),
     chosenSubclass: chosen,
     subclassMissing,
     featureNames: plan.newFeatures.map((feature) => feature.name),
     grantClass: grantClass(plan),
-    grantOptions: { ...plan.options, feats: Object.values(plan.featPools).flat() },
+    grantOptions: { ...plan.options, feats: offeredFeats(context.character, plan) },
     openSlotsText: openSlotsText(openSlots, t),
+    choiceSections,
+    openPicks,
+    openPicksText: openPicksText(openPicks, t),
     showSpells: showsSpells(plan),
-    keptSpells: keptSpells(context.character, plan.classRef),
+    spells: { spells: draft.spells, cantrips: draft.cantrips },
+    bookSpells: levelBook(context, choices.classRef, draft),
+    keptSpells: keptSpells(context.character, plan, selection),
     spellsHint: spellsHint(plan, t),
     spellExtra,
-    reviewRows: reviewRows(plan, choices, selection.asi ?? null, hpGain, chosen, t),
+    reviewRows: [
+      ...reviewRows(plan, choices, selection.asi ?? null, hpGain, chosen, t),
+      ...choiceRows(context.character, choiceSections, t),
+    ],
     ready:
       plan.problems.length === 0 &&
       !subclassMissing &&
       hasHitPoints(context.character, plan, choices.hpRoll) &&
       (!plan.asi.required || selection.asi !== null) &&
       !spellExtra &&
-      openSlots === 0,
+      openSlots === 0 &&
+      openPicks === 0,
   };
 }
 
@@ -128,6 +189,11 @@ export function levelUpSteps(view: LevelUpView): LevelUpStep[] {
     { id: 'subclass', label: 'levelUp.subclass', shown: !!view.plan.subclass },
     { id: 'features', label: 'levelUp.newFeatures', shown: view.featureNames.length > 0 },
     { id: 'grants', label: 'creation.grants.title', shown: !!view.grantClass },
+    {
+      id: 'choices',
+      label: 'creation.featureChoices.title',
+      shown: view.choiceSections.length > 0,
+    },
     { id: 'spells', label: 'sheet.spells', shown: view.showSpells },
   ];
   return all.filter((step) => step.shown).map(({ id, label }) => ({ id, label }));
@@ -180,12 +246,164 @@ export function levelUpSelection(
   plan: LevelUpPlan,
   choices: LevelUpChoices
 ): LevelUpSelection {
+  const draft = levelUpDraft(context, choices);
   return {
     hpRoll: choices.hpRoll,
     subclass: choices.subclassRef,
     ...levelUpGrants(plan, choices.grants),
-    ...levelUpSpells(context.character, plan.classRef, choices.spells),
+    changedGrants: changedGrants(context.character, plan, choices.grants),
+    ...levelUpSpells(context.character, plan.classRef, draft),
+    featureChoices: draft.featureChoices,
   };
+}
+
+/** The character with the level's answers so far, and what the picks give. */
+export function levelUpDraft(context: LevelUpContext, choices: LevelUpChoices): Character {
+  const { character, sources } = context;
+  const next: Character = {
+    ...character,
+    ...choices.grants,
+    ...choices.spells,
+    classes: character.classes.map((entry) => {
+      if (entry.class !== choices.classRef) return entry;
+      const subclass = choices.subclassRef ?? entry.subclass;
+      return { ...entry, level: entry.level + 1, subclass };
+    }),
+  };
+  // A pick made here goes with the feat or option that opened it.
+  const kept = choices.featureChoices.filter((pick) => character.featureChoices.includes(pick));
+  const made = choices.featureChoices.filter((pick) => !character.featureChoices.includes(pick));
+  const withPicks = { ...next, featureChoices: choices.featureChoices };
+  const open = syncFeatureChoices(made, featureScopes(sources, withPicks)).choices;
+  const draft = projectChoices(
+    { ...next, featureChoices: [...kept, ...open] },
+    character.featureChoices,
+    sources
+  );
+  return withoutLostBookSpells(context, choices.classRef, draft);
+}
+
+/** A spell prepared from a new book pick goes when that pick does. */
+function withoutLostBookSpells(context: LevelUpContext, classRef: Ref, draft: Character): Character {
+  const book = levelBook(context, classRef, draft);
+  const stored = context.character.spells;
+  const isLost = (row: Character['spells'][number]): boolean =>
+    row.class === classRef &&
+    row.inSpellbook &&
+    !book.includes(row.spell) &&
+    !stored.some((entry) => entry.class === row.class && entry.spell === row.spell);
+  return { ...draft, spells: draft.spells.filter((row) => !isLost(row)) };
+}
+
+function levelBook(context: LevelUpContext, classRef: Ref, draft: Character): Ref[] {
+  const entry = draft.classes.find((row) => row.class === classRef);
+  if (entry === undefined) return [];
+  return bookSpellsFor(context.sources, draft, entry);
+}
+
+/** The character the level leaves, with everything its new picks give. */
+export function leveledCharacter(
+  context: LevelUpContext,
+  plan: LevelUpPlan,
+  choices: LevelUpChoices,
+  t: Translate
+): Character {
+  const selection = levelUpSelection(context, plan, choices);
+  const next = applyLevelUp(context.character, plan, selection, t);
+  return projectChoices(next, context.character.featureChoices, context.sources);
+}
+
+/** The class's own choices, then those of the feats, species and background. */
+function levelUpChoiceSections(
+  context: LevelUpContext,
+  classRef: Ref,
+  draft: Character
+): ChoiceInputs[] {
+  const { character, sources } = context;
+  const sections = draft.classes
+    .filter((entry) => entry.class === classRef)
+    .map((entry) => classFeatureChoices(sources, draft, entry));
+  const feats = featFeatureChoices(sources, draft);
+  sections.push(
+    { ...feats, features: feats.features.filter((feat) => !isStyleOfOther(draft, classRef, feat)) },
+    speciesFeatureChoices(sources, draft),
+    backgroundFeatureChoices(sources, draft)
+  );
+  return sections
+    .map((inputs) => changeableChoices(inputs, character, 'level_up'))
+    .filter((inputs) => inputs.features.length > 0);
+}
+
+/** A Fighting Style changes with the levels of the class that gave it. */
+function isStyleOfOther(draft: Character, classRef: Ref, feat: FeatureDetail): boolean {
+  return draft.grantPicks.some(
+    (pick) => pick.kind === 'fighting_style' && pick.feat === feat.ref && pick.class !== classRef
+  );
+}
+
+/** The picks this level opened and the content can answer. One the character
+ *  already owed before the level is offered but does not hold it back. */
+function openPickTotal(
+  context: LevelUpContext,
+  sections: readonly ChoiceInputs[],
+  t: Translate
+): number {
+  let total = 0;
+  for (const inputs of sections) {
+    for (const { feature, groups } of featureChoiceGroups(inputs, t)) {
+      for (const group of groups) {
+        const missing = group.expected - group.picked.length;
+        const offered = group.rows.filter((row) => row.ref !== '' && !row.disabled && !row.checked);
+        const owed = missing - owedBefore(context, feature.ref, group.key);
+        total += Math.max(0, Math.min(owed, offered.length));
+      }
+    }
+  }
+  return total;
+}
+
+function owedBefore(context: LevelUpContext, feature: Ref, key: string): number {
+  const { character, sources } = context;
+  const scope = featureScopes(sources, character).find((entry) => entry.feature.ref === feature);
+  const choice = scope?.feature.choices?.find((entry) => entry.key === key);
+  if (scope === undefined || choice === undefined) return 0;
+  const made = character.featureChoices.filter(
+    (pick) => pick.feature === feature && pick.choiceKey === key
+  );
+  return Math.max(
+    0,
+    expectedCount(choice, scope.level, scope.proficiencyBonus) - made.length
+  );
+}
+
+function openPicksText(count: number, t: Translate): string | null {
+  if (count === 0) return null;
+  return t({ key: 'levelUp.openPicks', values: { count } });
+}
+
+function choiceRows(
+  character: Character,
+  sections: readonly ChoiceInputs[],
+  t: Translate
+): LevelUpRow[] {
+  return sections.flatMap((inputs) => {
+    const made = newPicks(character, inputs.choices);
+    return inputs.features.flatMap((feature) =>
+      (feature.choices ?? []).flatMap((choice) => choiceRow(inputs, feature.ref, choice, made, t))
+    );
+  });
+}
+
+function choiceRow(
+  inputs: ChoiceInputs,
+  feature: Ref,
+  choice: FeatureChoiceDetail,
+  made: readonly CharacterFeatureChoice[],
+  t: Translate
+): LevelUpRow[] {
+  const names = pickNames(inputs, feature, choice, made, t);
+  if (names.length === 0) return [];
+  return [{ label: groupTitle(inputs, choice, t), value: names.join(', '), step: 'choices' }];
 }
 
 function levelUpPlan(
@@ -193,7 +411,8 @@ function levelUpPlan(
   choices: LevelUpChoices,
   t: Translate
 ): LevelUpPlan | null {
-  const classChoice = context.classes.find((entry) => entry.ref === choices.classRef);
+  const { classes, classOptions, content, speciesDetail } = context.sources;
+  const classChoice = classes.find((entry) => entry.ref === choices.classRef);
   if (classChoice === undefined) return null;
   const entry = context.character.classes.find((row) => row.class === choices.classRef);
   const ref = choices.subclassRef ?? entry?.subclass ?? null;
@@ -201,15 +420,21 @@ function levelUpPlan(
     context.character,
     classChoice,
     classChoice.subclasses.find((subclass) => subclass.ref === ref) ?? null,
-    context.options[choices.classRef] ?? emptyClassOptions(),
-    context.classes,
-    t
+    classOptions[choices.classRef] ?? emptyClassOptions(),
+    classes,
+    t,
+    classOptions,
+    {
+      speciesFeatures: speciesTraits(speciesDetail, context.character.variant),
+      feats: content.feats ?? [],
+      items: content.items,
+    }
   );
 }
 
 function classLabels(context: LevelUpContext): { ref: Ref; label: string }[] {
   return context.character.classes.map((entry) => {
-    const name = context.classes.find((choice) => choice.ref === entry.class)?.name ?? entry.class;
+    const name = context.sources.classes.find((choice) => choice.ref === entry.class)?.name ?? entry.class;
     return { ref: entry.class, label: `${name} ${entry.level}` };
   });
 }
@@ -223,46 +448,103 @@ function hasHitPoints(character: Character, plan: LevelUpPlan, roll: number | nu
   return legalRoll(plan, roll);
 }
 
+/** The level's hit points and what its features add, or 0 until a rolled die is
+ *  legal. */
+function hitPointsShown(
+  character: Character,
+  plan: LevelUpPlan,
+  roll: number | null,
+  bonus: number,
+): number {
+  const gain = hitPointGain(character, plan, roll);
+  if (gain === 0) return 0;
+  return gain + bonus;
+}
+
 function hitPointGain(character: Character, plan: LevelUpPlan, roll: number | null): number {
   if (character.rules.hpType !== 'rolled') return plan.hitPoints.fixed;
   if (!legalRoll(plan, roll)) return 0;
   return plan.hitPoints.rolled(roll);
 }
 
-function hitPointHint(character: Character, plan: LevelUpPlan, gain: number, t: Translate): string {
+function hitPointHint(
+  character: Character,
+  plan: LevelUpPlan,
+  gain: number,
+  bonus: number,
+  t: Translate,
+): string {
+  if (character.rules.hpType === 'rolled' && bonus > 0) {
+    return t({ key: 'levelUp.hpRolledBonusHint', values: { gain, bonus } });
+  }
   if (character.rules.hpType === 'rolled') {
     return t({ key: 'levelUp.hpRolledHint', values: { gain } });
+  }
+  if (bonus > 0) {
+    return t({
+      key: 'levelUp.hpFixedBonusHint',
+      values: { hitDie: plan.hitDie, gain, bonus },
+    });
   }
   return t({ key: 'levelUp.hpFixedHint', values: { hitDie: plan.hitDie, gain } });
 }
 
-function chosenSubclass(plan: LevelUpPlan, picked: Ref | null): SubclassChoice | null {
+function chosenSubclass(
+  plan: LevelUpPlan,
+  picked: Ref | null,
+  character: Character
+): SubclassChoice | null {
   const ref = picked ?? plan.chosenSubclass?.ref ?? null;
-  return plan.classChoice.subclasses.find((entry) => entry.ref === ref) ?? null;
+  const subclass = plan.classChoice.subclasses.find((entry) => entry.ref === ref);
+  if (subclass === undefined) return null;
+  return withPickedGrants(subclass, character.featureChoices);
 }
 
 function grantClass(plan: LevelUpPlan): ClassChoice | null {
-  if (plan.grantSlots.length === 0) return null;
+  const slots = [...plan.grantSlots, ...plan.changeableSlots];
+  if (slots.length === 0) return null;
   return {
     ...plan.classChoice,
-    grantSlots: plan.classChoice.grantSlots.filter((slot) => slot.level === plan.toLevel),
+    grantSlots: plan.classChoice.grantSlots.filter((slot) =>
+      slots.some((entry) => entry.level === slot.level && entry.kind === slot.kind)
+    ),
   };
 }
 
 function pickFor(grants: GrantSelection, slot: ExpectedGrantSlot) {
-  return grants.grantPicks.find(
-    (pick) =>
-      pick.class === slot.class &&
-      pick.level === slot.level &&
-      pick.kind === slot.kind &&
-      pick.pickNo === slot.pickNo
-  );
+  return grants.grantPicks.find((pick) => slotKey(pick) === slotKey(slot));
+}
+
+/** The picks of earlier levels that name something else now. */
+function changedGrants(
+  character: Character,
+  plan: LevelUpPlan,
+  grants: GrantSelection
+): CharacterGrantPick[] {
+  return plan.changeableSlots.flatMap((slot) => {
+    const pick = pickFor(grants, slot);
+    const stored = pickFor(character, slot);
+    if (pick === undefined || pick.feat === null || pick.feat === stored?.feat) return [];
+    return [pick];
+  });
+}
+
+/** The feats the slots offer, and the ones the changeable slots hold now. */
+function offeredFeats(character: Character, plan: LevelUpPlan): ClassOptions['feats'] {
+  const held = plan.changeableSlots.map((slot) => pickFor(character, slot)?.feat);
+  return [
+    ...Object.values(plan.featPools).flat(),
+    ...plan.options.feats.filter((feat) => held.includes(feat.ref)),
+  ];
 }
 
 /** Picks still open that the content could fill. The increase is asked for on
  *  its own, because it needs no content. */
-function openSlotCount(plan: LevelUpPlan, grants: GrantSelection): number {
-  return plan.grantSlots.filter((slot) => {
+function openSlotCount(character: Character, plan: LevelUpPlan, grants: GrantSelection): number {
+  const emptied = plan.changeableSlots.filter(
+    (slot) => pickFor(character, slot) !== undefined && pickFor(grants, slot) === undefined
+  );
+  return emptied.length + plan.grantSlots.filter((slot) => {
     if (slot.kind === 'asi_or_feat') return false;
     const pick = pickFor(grants, slot);
     if (pick !== undefined && (pick.feat !== null || pick.item !== null)) return false;
@@ -285,18 +567,39 @@ function showsSpells(plan: LevelUpPlan): boolean {
   return plan.cantrips.to > 0 || plan.maxSpellLevel > 0 || plan.options.spells.length > 0;
 }
 
-function keptSpells(character: Character, classRef: Ref): Ref[] {
-  const cantrips = character.cantrips.filter((row) => row.class === classRef);
-  const prepared = character.spells.filter((row) => row.class === classRef && row.prepared);
-  return [...cantrips, ...prepared].map((row) => row.spell);
+/** Stored spells stay, except that a class which may replace one is free to
+ *  give one up until it has. */
+function keptSpells(character: Character, plan: LevelUpPlan, selection: LevelUpSelection): Ref[] {
+  return lockedSpells(
+    character,
+    plan.classRef,
+    { cantrips: oneIf(plan.cantripReplaceable), prepared: oneIf(plan.replaceable) },
+    {
+      cantrips: selection.replacedCantrips ?? [],
+      prepared: selection.replacedSpells ?? [],
+    }
+  );
+}
+
+function oneIf(allowed: boolean): 'one' | 'none' {
+  if (allowed) return 'one';
+  return 'none';
 }
 
 function spellsHint(plan: LevelUpPlan, t: Translate): string | null {
-  if (plan.cantrips.gained === 0 && plan.prepared.gained === 0) return null;
-  return t({
-    key: 'levelUp.spellsNew',
-    values: { cantrips: plan.cantrips.gained, spells: plan.prepared.gained },
-  });
+  const parts: string[] = [];
+  if (plan.cantrips.gained > 0 || plan.prepared.gained > 0) {
+    parts.push(
+      t({
+        key: 'levelUp.spellsNew',
+        values: { cantrips: plan.cantrips.gained, spells: plan.prepared.gained },
+      }),
+    );
+  }
+  if (plan.replaceable) parts.push(t({ key: 'levelUp.spellsReplace' }));
+  if (plan.cantripReplaceable) parts.push(t({ key: 'levelUp.cantripReplace' }));
+  if (parts.length === 0) return null;
+  return parts.join(' ');
 }
 
 function reviewRows(
@@ -322,7 +625,7 @@ function reviewRows(
       step: 'subclass',
     });
   }
-  for (const slot of plan.grantSlots) {
+  for (const slot of [...plan.grantSlots, ...plan.changeableSlots]) {
     rows.push({
       label: grantKindLabel(slot.kind, t),
       value: pickText(plan, choices.grants, slot, asi, t) ?? t({ key: 'levelUp.slotOpen' }),

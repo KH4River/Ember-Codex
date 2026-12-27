@@ -19,6 +19,7 @@ import {
   type LevelUpStepId,
 } from '@/characters/levelUpView';
 import { ListSearch } from '@/components/list-search/list-search';
+import { CharacterCreatorFeatureChoices } from '@/components/character-creator-feature-choices/character-creator-feature-choices';
 import { CharacterCreatorGrants } from '@/components/character-creator-grants/character-creator-grants';
 import { CharacterCreatorSpells } from '@/components/character-creator-spells/character-creator-spells';
 import type { MessageRef } from '@/i18n/messages';
@@ -37,6 +38,7 @@ import { SidePanel } from '@/components/side-panel/side-panel';
     MatFormFieldModule,
     MatSelectModule,
     RouterLink,
+    CharacterCreatorFeatureChoices,
     CharacterCreatorGrants,
     CharacterCreatorSpells,
     ListSearch,

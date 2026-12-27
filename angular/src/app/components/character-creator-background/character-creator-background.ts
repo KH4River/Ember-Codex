@@ -16,6 +16,7 @@ import {
   type BonusState,
   type Distribution,
 } from '@/characters/creationBackground';
+import { plainProse } from '@/characters/prose';
 import type { MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
 import {
@@ -63,6 +64,7 @@ export class CharacterCreatorBackground {
 
   private readonly memory = signal<BonusMemory>({ chosen: null, warning: null });
   protected readonly locale = inject(LocaleService);
+  protected readonly plainProse = plainProse;
   private readonly t: Translate = (message) => this.locale.t(message);
   /** The three grants name rules vocabulary, so the catalogue speaks for the
    *  standard ones and a pack's own tool or language keeps its name. */

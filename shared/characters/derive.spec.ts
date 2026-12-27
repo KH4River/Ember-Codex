@@ -33,6 +33,7 @@ function effect(overrides: Partial<SheetEffect> = {}): SheetEffect {
     saveProficiencies: [],
     actionOverrides: [],
     extraActions: 0,
+    hpMaxBonus: 0,
     recharge: null,
     ...overrides,
   };
@@ -64,7 +65,7 @@ function basicSheet(overrides: Partial<SheetData> = {}): SheetData {
     spells: [],
     features: [],
     effects: [],
-    training: { armourTypes: [], weaponCategories: [], tools: [], languages: [] },
+    training: { armourTypes: ['light', 'medium', 'heavy', 'shield'], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
     speed: 30,
     useDetails: [],
     spellSlotMax: [],
@@ -222,7 +223,7 @@ describe('derived character values', () => {
       spells: [],
       features: [],
       effects: [],
-      training: { armourTypes: [], weaponCategories: [], tools: [], languages: [] },
+      training: { armourTypes: ['medium', 'shield'], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
       speed: 30,
       useDetails: [],
       spellSlotMax: [],
@@ -559,6 +560,7 @@ describe('derived character values', () => {
       notes: [],
       usedTurn: [],
       usedRest: [],
+      rollTwice: false,
     });
   });
 
@@ -812,5 +814,17 @@ describe('spell speeds and armour class', () => {
 
     expect(deriveSheet({ ...sheet, effects: [bark(plain + 5)] }).armourClassBase).toBe(plain + 5);
     expect(deriveSheet({ ...sheet, effects: [bark(1)] }).armourClassBase).toBe(plain);
+  });
+});
+
+describe('exhaustion', () => {
+  it('takes 5 feet of speed for each level, never below 0', () => {
+    const tired = (severity: number) =>
+      basicSheet({
+        speed: 30,
+        conditions: [{ condition: 'exhaustion', remainingRounds: null, severity }],
+      });
+    expect(deriveSheet(tired(2)).speed).toBe(20);
+    expect(deriveSheet(tired(6)).speed).toBe(0);
   });
 });

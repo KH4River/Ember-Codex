@@ -14,6 +14,18 @@
         {{ locale.t({ key: 'creation.rules.milestone' }) }}
       </mat-button-toggle>
     </mat-button-toggle-group>
+    @if (rules().levelingType === 'xp') {
+      <label class="override">
+        <span>{{ locale.t({ key: 'creation.rules.xpAmount' }) }}</span>
+        <input
+          type="number"
+          min="0"
+          [value]="rules().experiencePoints ?? 0"
+          (change)="updateExperience($any($event.target).value)"
+        />
+      </label>
+      <p class="hint xp-implied">{{ experienceText() }}</p>
+    }
   </section>
 
   <section class="field">

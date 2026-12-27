@@ -7,6 +7,7 @@ import type {
   CharacterGrantPick,
   ClassChoice,
   ClassOptions,
+  FeatChoice,
   GrantKind,
 } from '../models/Character';
 
@@ -65,7 +66,7 @@ export function featCategoriesFor(kind: string): readonly FeatCategory[] {
   return [];
 }
 
-/** A feat whose name is also a feature the class gains at this level is that
+/** A feat whose name is also a feature the class has by this level is that
  *  feature's own feat, not an alternative to it. The 2024 Ability Score
  *  Improvement is both a class feature and a general feat; the pickers route
  *  the feat to the ability-bonus branch instead of storing it as a plain feat.
@@ -77,7 +78,7 @@ export function featureFeatRefs(
 ): ReadonlySet<Ref> {
   const names = new Set(
     features
-      .filter((feature) => feature.level === level)
+      .filter((feature) => feature.level !== null && feature.level <= level)
       .map((feature) => feature.name.toLowerCase()),
   );
   return new Set(
@@ -112,7 +113,7 @@ export function buildGrantPlan(
   return plan;
 }
 
-function slotKey(slot: {
+export function slotKey(slot: {
   class: Ref;
   level: number;
   kind: string;
@@ -153,6 +154,7 @@ export function grantPlanProblems(
   asiBonuses: readonly CharacterAsiBonus[],
   requireComplete = true,
   t: Translate = defaultTranslate,
+  repeatable: ReadonlySet<Ref> = new Set(),
 ): string[] {
   const problems: string[] = [];
   const expected = new Map(plan.map((slot) => [slotKey(slot), slot]));
@@ -174,7 +176,8 @@ export function grantPlanProblems(
   }
 
   if (requireComplete) problems.push(...missingSlots(plan, matched, t));
-  problems.push(...duplicateFeats(picks, expected, t));
+  const once = picks.filter((pick) => pick.feat === null || !repeatable.has(pick.feat));
+  problems.push(...duplicateFeats(once, expected, t));
   return problems;
 }
 
@@ -372,6 +375,7 @@ function featProblems(
     return problems;
   }
 
+  if (scoresMeetFeat(feat, scores)) return problems;
   for (const prereq of feat.prerequisites) {
     const score = scores[prereq.ability] ?? 10;
     if (score < prereq.minScore) {
@@ -389,4 +393,18 @@ function featProblems(
     }
   }
   return problems;
+}
+
+/** Whether the scores meet the feat's ability prerequisites: each of them, or
+ *  one of them where the feat reads "Strength or Dexterity 13+". */
+export function scoresMeetFeat(
+  feat: FeatChoice,
+  scores: Readonly<Partial<Record<AbilityCode, number>>>,
+): boolean {
+  if (feat.prerequisites.length === 0) return true;
+  const met = feat.prerequisites.map(
+    (prereq) => (scores[prereq.ability] ?? 10) >= prereq.minScore,
+  );
+  if (feat.prerequisiteMode === 'any') return met.includes(true);
+  return !met.includes(false);
 }

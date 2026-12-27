@@ -10,6 +10,7 @@ import type {
   CharacterFeatureChoice,
   CharacterGrantPick,
   CharacterItem,
+  CharacterLanguage,
   CharacterOriginFeat,
   CharacterSkill,
   CharacterSpell,
@@ -35,6 +36,23 @@ import {
   derivedHpMaxForClasses,
   effectiveAbilityScoreFor,
 } from './derive';
+import {
+  featureChoiceGroups,
+  toggleFeatureChoice,
+  type ChoiceGroup,
+  type ChoiceInputs,
+  type ChoiceRow,
+} from './creationFeatureChoices';
+import {
+  backgroundFeatureChoices,
+  classFeatureChoices,
+  featFeatureChoices,
+  speciesFeatureChoices,
+  speciesTraits,
+} from './creationPools';
+import type { CreationSources } from './creationSources';
+import { characterHpBonus, equippedRefs, hpWithBonus, ownedHpPerLevel } from './hpBonus';
+import { ownedFeatRefs } from './ownedFeats';
 import { featNeedsMet, featureRefsReached, visibleClassFeatures } from './creationReplacement';
 import { emptyCharacter } from './emptyCharacter';
 
@@ -45,12 +63,13 @@ import {
   packageSelection,
   packagesForOwner,
 } from './equipment';
-import { expectedCount, featureChoiceProjections } from './featureChoices';
+import { featureChoiceProjections } from './featureChoices';
 import {
   buildGrantPlan,
   featCategoriesFor,
   featureFeatRefs,
   grantKindLabel,
+  scoresMeetFeat,
   type ExpectedGrantSlot,
 } from './grants';
 import { originFeatPool } from './originFeats';
@@ -101,6 +120,8 @@ export interface QuickBuildSources {
   options: ClassOptions;
   /** The chosen species and its variant, so trait choices are not left open. */
   species?: SpeciesDetail | null;
+  /** Other classes' spell lists, for a feat that picks from them. */
+  spellLists?: Readonly<Record<Ref, ClassOptions>>;
 }
 
 export interface QuickBuildResult {
@@ -117,6 +138,12 @@ export function quickBuildCharacter(
   if (classChoice === undefined) return null;
 
   const random = request.random;
+  const creationSources: CreationSources = {
+    classes: sources.classes,
+    content: sources.content,
+    classOptions: { ...sources.spellLists, [classChoice.ref]: sources.options },
+    speciesDetail: sources.species ?? null,
+  };
   const notes: string[] = [];
   const background = chooseBackground(
     request,
@@ -128,12 +155,22 @@ export function quickBuildCharacter(
 
   const priority = classScorePriority(classChoice);
   const subclass = classChoice.subclasses.find((entry) => entry.unlockLevel <= 1);
-  const base = emptyCharacter(request.uuid, request.name);
-  const abilities = assignStandardArrayByPriority(base.abilities, priority);
+  const abilities = assignStandardArrayByPriority(
+    emptyCharacter(request.uuid, request.name).abilities,
+    priority,
+  );
   notes.push(t({ key: 'quick.standardArray' }));
 
   const backgroundAsi = chooseBackgroundAsi(background, priority, random);
   const scoresBeforeGrants = scoresFor(abilities, backgroundAsi, []);
+  const equipment = chooseEquipment(
+    classChoice,
+    background,
+    sources.options,
+    sources.content,
+    random,
+    t,
+  );
   const grantPlan = buildGrantPlan(
     [{ class: classChoice.ref, level: 1 }],
     sources.classes,
@@ -144,6 +181,7 @@ export function quickBuildCharacter(
     scoresBeforeGrants,
     priority,
     visibleClassFeatures(classChoice, subclass ?? null, 1),
+    equipment.items.map((entry) => entry.item),
     random,
     t,
   );
@@ -155,55 +193,11 @@ export function quickBuildCharacter(
     subclass,
     random,
   );
-  const equipment = chooseEquipment(
-    classChoice,
-    background,
-    sources.options,
-    sources.content,
-    random,
-    t,
-  );
-  const originFeats = chooseOriginFeat(background, sources.content, random);
-  // The character is level 1, so a later level's features ask nothing yet.
-  const choiceFeatures = [
-    ...visibleClassFeatures(classChoice, subclass ?? null, 1),
-    ...(background?.features ?? []),
-    ...featuresForSpecies(sources.species, request.variantRef),
-  ].filter((feature) => feature.level === null || feature.level <= 1);
-  const classFeatureRefs = new Set(
-    visibleClassFeatures(classChoice, subclass ?? null, 1).map((feature) => feature.ref),
-  );
-  const spellPlan = buildSpellPlan(classChoice, 1, subclass);
-  const bookPool = sources.options.spells.filter(
-    (spell) => spell.level > 0 && spell.level <= spellPlan.maxSpellLevel,
-  );
-  const choices = chooseFeatureChoices(
-    choiceFeatures,
-    sources,
-    proficiencies.skills,
-    priority,
-    spellPoolForOwner(classFeatureRefs, bookPool),
-    random,
-    notes,
-    originFeats.map((entry) => entry.feat),
-    t,
-  );
-  const book = spellbookPicks(choices, choiceFeatures);
-  const spells = chooseSpells(
-    classChoice,
-    subclass,
-    sources.options,
-    book,
-    random,
-    t,
-  );
-
-  const character: Character = {
-    ...base,
+  const base: Character = {
+    ...emptyCharacter(request.uuid, request.name),
     species: request.speciesRef,
     variant: request.variantRef ?? null,
     background: background?.ref ?? '',
-    rules: { ...base.rules, abilityMethod: 'standard' },
     abilities: applyClassSavingThrows(abilities, classChoice.savingThrows),
     backgroundAsi,
     skills: proficiencies.skills,
@@ -211,21 +205,45 @@ export function quickBuildCharacter(
     classes: [{ class: classChoice.ref, level: 1, subclass: subclass?.ref ?? null }],
     grantPicks: grants.picks,
     asiBonuses: grants.bonuses,
-    originFeats,
-    spells: spells.spells,
-    cantrips: spells.cantrips,
+    originFeats: chooseOriginFeat(background, sources.content, random),
     items: equipment.items,
     goldCp: equipment.goldCp,
     startingOptions: equipment.startingOptions,
-    featureChoices: choices,
+  };
+  const answered = answerChoices(
+    { ...base, rules: { ...base.rules, abilityMethod: 'standard' } },
+    creationSources,
+    priority,
+    random,
+    t,
+  );
+  const spells = chooseSpells(
+    classChoice,
+    subclass,
+    sources.options,
+    answered.character.featureChoices,
+    spellbookPicks(
+      answered.character.featureChoices,
+      visibleClassFeatures(classChoice, subclass ?? null, 1),
+    ),
+    random,
+    t,
+  );
+  const character = {
+    ...answered.character,
+    spells: spells.spells,
+    cantrips: spells.cantrips,
+    languages: withStandardLanguages(answered.character, sources.content, random),
   };
 
-  notes.push(...grants.notes, ...spells.notes, ...equipment.notes);
+  notes.push(...answered.notes, ...grants.notes, ...spells.notes, ...equipment.notes);
   return {
     character: withDerivedHp(
-    applyChoiceProjections(character, choiceFeatures),
-    classChoice,
-  ),
+      character,
+      classChoice,
+      speciesTraits(sources.species, request.variantRef),
+      sources.content,
+    ),
     notes,
   };
 }
@@ -355,6 +373,7 @@ function chooseGrants(
   scores: Readonly<Record<AbilityCode, number>>,
   priority: readonly AbilityCode[],
   features: readonly FeatureDetail[],
+  carried: readonly Ref[],
   random?: RandomSource,
   t: Translate = defaultTranslate,
 ): GrantChoices {
@@ -367,10 +386,10 @@ function chooseGrants(
   for (const slot of plan) {
     const held = featureRefsReached(features, slot.level);
     if (slot.kind === 'weapon_mastery') {
-      const weapon = pick(
-        options.weapons.filter((entry) => !usedWeapons.has(entry.ref)),
-        random,
-      );
+      const free = options.weapons.filter((entry) => !usedWeapons.has(entry.ref));
+      const owned = free.filter((entry) => carried.includes(entry.ref));
+      // Mastery helps only with a weapon the character has.
+      const weapon = pick(owned, random) ?? pick(free, random);
       if (weapon === undefined) {
         notes.push(
           t({ key: 'quick.mastery.missing', values: { class: slot.className } }),
@@ -448,9 +467,7 @@ function legalFeats(
       categories.includes(feat.category) &&
       !usedFeats.has(feat.ref) &&
       featNeedsMet(feat, held) &&
-      feat.prerequisites.every(
-        (prereq) => (scores[prereq.ability] ?? 10) >= prereq.minScore,
-      ),
+      scoresMeetFeat(feat, scores),
   );
 }
 
@@ -489,14 +506,20 @@ function chooseSpells(
   classChoice: ClassChoice,
   subclass: SubclassChoice | undefined,
   options: ClassOptions,
+  choices: readonly CharacterFeatureChoice[],
   book: readonly Ref[],
   random?: RandomSource,
   t: Translate = defaultTranslate,
 ): SpellChoices {
   const plan = buildSpellPlan(classChoice, 1, subclass);
-  const choices = optionsWithSubclassSpells(options, subclass);
-  const cantripOptions = choices.spells.filter((spell) => spell.level === 0);
-  const spellOptions = choices.spells.filter(
+  const pool = optionsWithSubclassSpells(options, subclass).spells;
+  // A spell a feature or feat already gave would be wasted.
+  const given = new Set<Ref>();
+  for (const entry of choices) {
+    if ('spell' in entry.payload) given.add(entry.payload.spell);
+  }
+  const cantripOptions = pool.filter((spell) => spell.level === 0 && !given.has(spell.ref));
+  const spellOptions = pool.filter(
     (spell) => spell.level > 0 && spell.level <= plan.maxSpellLevel,
   );
   const cantrips = pickMany(cantripOptions, plan.cantripCap, random);
@@ -504,7 +527,7 @@ function chooseSpells(
   // cannot drift apart.
   const preparedOptions = plan.spellbook
     ? bookOptions(spellOptions, book)
-    : spellOptions;
+    : spellOptions.filter((spell) => !given.has(spell.ref));
   const spells = pickMany(preparedOptions, plan.preparedCap, random);
 
   const notes: string[] = [];
@@ -719,162 +742,164 @@ function chooseOriginFeat(
   return [{ feat: feat.ref, origin: 'background' }];
 }
 
-function withDerivedHp(character: Character, classChoice: ClassChoice): Character {
-  const max =
+function withDerivedHp(
+  character: Character,
+  classChoice: ClassChoice,
+  speciesFeatures: readonly FeatureDetail[],
+  content: CreationContent,
+): Character {
+  const perLevel = ownedHpPerLevel(
+    content.feats ?? [],
+    ownedFeatRefs(character),
+    content.items,
+    equippedRefs(character),
+  );
+  const base =
     derivedHpMaxForClasses(character, [
       { hitDie: classChoice.hitDie, level: 1 },
     ]) ?? 1;
-  return { ...character, hp: { max, current: max, temp: character.hp.temp } };
+  const bonus = characterHpBonus(character, speciesFeatures, [classChoice], perLevel);
+  return { ...character, hp: hpWithBonus(base, bonus, character.hp.temp) };
 }
 
-/** Species and lineage traits carry choices too (Human Skillful, Elf Keen
- *  Senses, the lineage ability). They use the character's total level. */
-function featuresForSpecies(
-  species: SpeciesDetail | null | undefined,
-  variantRef: Ref | null | undefined,
-): FeatureDetail[] {
-  if (species === null || species === undefined) return [];
-  const variant = species.variants.find((entry) => entry.ref === variantRef);
-  return [...species.features, ...(variant?.features ?? [])];
+interface AnsweredChoices {
+  character: Character;
+  notes: string[];
 }
 
-/** A spell choice belongs to the feature that declares it. A species or
- *  background feature must not borrow the class list it never belonged to, so
- *  its pool stays empty and the choice is left open. */
-function spellPoolForOwner(
-  classFeatureRefs: ReadonlySet<string>,
-  pool: readonly SpellChoice[],
-): (feature: FeatureDetail) => readonly SpellChoice[] {
-  return (feature) => (classFeatureRefs.has(feature.ref) ? pool : []);
-}
-
-function chooseFeatureChoices(
-  features: readonly FeatureDetail[],
-  sources: QuickBuildSources,
-  proficientSkills: readonly CharacterSkill[],
+/** Answers every choice the character's features open. A pick can open another
+ *  choice (an Origin feat, a Divine Order), so the open ones are read again
+ *  after each. */
+function answerChoices(
+  character: Character,
+  sources: CreationSources,
   priority: readonly AbilityCode[],
-  spellPool: (feature: FeatureDetail) => readonly SpellChoice[],
   random: RandomSource | undefined,
-  notes: string[],
-  unavailableOriginFeats: readonly Ref[] = [],
-  t: Translate = defaultTranslate,
-): CharacterFeatureChoice[] {
-  const choices: CharacterFeatureChoice[] = [];
-  for (const feature of features) {
-    for (const choice of feature.choices ?? []) {
-      const count = expectedCount(choice, 1);
-      const payloads = choicePayloads(
-        choice.kind,
-        choice,
-        sources,
-        proficientSkills,
-        priority,
-        spellPool(feature),
-        random,
-        unavailableOriginFeats,
+  t: Translate,
+): AnsweredChoices {
+  let next = character;
+  const notes: string[] = [];
+  const asked = new Set<string>();
+  for (;;) {
+    const open = openChoices(next, sources, t).find((entry) => !asked.has(entry.key));
+    if (open === undefined) return { character: next, notes };
+    asked.add(open.key);
+    const answered = answerChoice(next, open, priority, random);
+    next = applyChoiceProjections(answered.character, features(open.inputs));
+    if (answered.picked < open.group.expected) {
+      notes.push(
+        t({
+          key: 'quick.choice.short',
+          values: {
+            feature: open.feature.name,
+            actual: answered.picked,
+            expected: open.group.expected,
+            choice: open.group.key,
+          },
+        }),
       );
-      let pickNo = 0;
-      for (const payload of payloads.slice(0, count)) {
-        pickNo += 1;
-        choices.push({
-          feature: feature.ref,
-          choiceKey: choice.key,
-          pickNo,
-          payload,
-        });
-      }
-      if (payloads.length < count) {
-        notes.push(
-          t({
-            key: 'quick.choice.short',
-            values: {
-              feature: feature.name,
-              actual: payloads.length,
-              expected: count,
-              choice: choice.key,
-            },
-          }),
-        );
-      }
     }
   }
-  return choices;
 }
 
-function choicePayloads(
-  kind: string,
-  choice: NonNullable<FeatureDetail['choices']>[number],
-  sources: QuickBuildSources,
-  proficientSkills: readonly CharacterSkill[],
-  priority: readonly AbilityCode[],
-  spellPool: readonly SpellChoice[],
-  random: RandomSource | undefined,
-  unavailableOriginFeats: readonly Ref[],
-): CharacterFeatureChoice['payload'][] {
-  const payloads: CharacterFeatureChoice['payload'][] = [];
-  for (const option of choice.options) {
-    if (option.ref === null) continue;
-    if (kind === 'origin_feat' && unavailableOriginFeats.includes(option.ref)) continue;
-    payloads.push(payloadForOption(kind, option.ref));
-  }
-  if (payloads.length > 0) return payloads;
+interface OpenChoice {
+  key: string;
+  inputs: ChoiceInputs;
+  feature: FeatureDetail;
+  group: ChoiceGroup;
+}
 
-  const openPool = openPoolFor(
-    kind,
-    sources,
-    proficientSkills,
-    priority,
-    spellPool,
-    unavailableOriginFeats,
+function openChoices(
+  character: Character,
+  sources: CreationSources,
+  t: Translate,
+): OpenChoice[] {
+  const pools = [
+    ...character.classes.map((entry) => classFeatureChoices(sources, character, entry)),
+    backgroundFeatureChoices(sources, character),
+    speciesFeatureChoices(sources, character),
+    featFeatureChoices(sources, character),
+  ];
+  return pools.flatMap((inputs) =>
+    featureChoiceGroups({ ...inputs, features: features(inputs) }, t).flatMap((entry) =>
+      entry.groups.map((group) => ({
+        key: `${entry.feature.ref}:${group.key}`,
+        inputs,
+        feature: entry.feature,
+        group,
+      })),
+    ),
   );
-  const picked = pickMany(openPool, expectedCount(choice, 1), random);
-  return picked.map((ref) => payloadForOption(kind, ref));
 }
 
-/** The open pool a kind falls back to when the pack declares no options. */
-function openPoolFor(
-  kind: string,
-  sources: QuickBuildSources,
-  proficientSkills: readonly CharacterSkill[],
+/** The character is level 1, so a later level's features ask nothing yet. */
+function features(inputs: ChoiceInputs): FeatureDetail[] {
+  return inputs.features.filter((feature) => feature.level === null || feature.level <= 1);
+}
+
+function answerChoice(
+  character: Character,
+  { inputs, feature, group }: OpenChoice,
   priority: readonly AbilityCode[],
-  spellPool: readonly SpellChoice[],
-  unavailableOriginFeats: readonly Ref[],
-): string[] {
-  if (kind === 'ability') return [...priority, ...ABILITY_CODES].filter(uniqueRef);
-  if (kind === 'skill') return sources.content.skills.map((entry) => entry.ref);
-  if (kind === 'skill_expertise') {
-    return proficientSkills.map((entry) => entry.skill);
+  random: RandomSource | undefined,
+): { character: Character; picked: number } {
+  const free = group.rows.filter((row) => !row.checked && !row.disabled);
+  let rows = pickMany(free, group.expected, random);
+  if (free.every((row) => row.kind === 'ability')) {
+    rows = strongestAbilities(free, priority).slice(0, group.expected);
   }
-  if (kind === 'tool') return sources.content.tools.map((entry) => entry.ref);
-  if (kind === 'language') return sources.content.languages.map((entry) => entry.ref);
-  if (kind === 'origin_feat') {
-    return sources.content.originFeats
-      .map((entry) => entry.ref)
-      .filter((ref) => !unavailableOriginFeats.includes(ref));
+  let choices: readonly CharacterFeatureChoice[] = character.featureChoices;
+  for (const row of rows) {
+    const next = toggleFeatureChoice(
+      { ...inputs, choices },
+      feature.ref,
+      group.key,
+      row.kind,
+      row.ref,
+      true,
+    );
+    choices = next ?? choices;
   }
-  if (kind === 'invocation') {
-    return (sources.options.invocations ?? []).map((entry) => entry.ref);
-  }
-  if (kind === 'spell' || kind === 'spellbook') {
-    return spellPool.map((entry) => entry.ref);
-  }
-  return [];
+  return { character: { ...character, featureChoices: [...choices] }, picked: rows.length };
 }
 
-function uniqueRef(value: string, index: number, values: readonly string[]): boolean {
-  return values.indexOf(value) === index;
+/** An ability pick (a casting ability, a score increase) follows the class. */
+function strongestAbilities(
+  rows: readonly ChoiceRow[],
+  priority: readonly AbilityCode[],
+): ChoiceRow[] {
+  const order: readonly string[] = [...priority, ...ABILITY_CODES];
+  return [...rows].sort((left, right) => order.indexOf(left.ref) - order.indexOf(right.ref));
 }
 
-function payloadForOption(kind: string, ref: string): CharacterFeatureChoice['payload'] {
-  if (kind === 'ability') return { ability: ref as AbilityCode };
-  if (kind === 'skill' || kind === 'skill_expertise') return { skill: ref };
-  if (kind === 'tool') return { tool: ref };
-  if (kind === 'language') return { language: ref };
-  if (kind === 'origin_feat') return { feat: ref };
-  if (kind === 'spell' || kind === 'spellbook') return { spell: ref };
-  if (kind === 'feature_option') return { feature: ref };
-  if (kind === 'invocation') return { invocation: ref };
-  return { valueText: ref };
+const STANDARD_LANGUAGES = [
+  'common-sign-language',
+  'draconic',
+  'dwarvish',
+  'elvish',
+  'giant',
+  'gnomish',
+  'goblin',
+  'halfling',
+  'orc',
+];
+
+/** "Common plus two languages you roll or choose from the Standard Languages
+ *  table." */
+function withStandardLanguages(
+  character: Character,
+  content: CreationContent,
+  random?: RandomSource,
+): CharacterLanguage[] {
+  const held = new Set(character.languages.map((entry) => entry.language));
+  const installed = (slug: string) =>
+    content.languages.find(
+      (entry) => entry.ref.split('/').pop() === slug && !held.has(entry.ref),
+    );
+  const common = [installed('common')].filter((entry) => entry !== undefined);
+  const standard = STANDARD_LANGUAGES.map(installed).filter((entry) => entry !== undefined);
+  const added = [...common, ...pickMany(standard, 2, random)];
+  return [...character.languages, ...added.map((entry) => ({ language: entry.ref }))];
 }
 
 function applyChoiceProjections(

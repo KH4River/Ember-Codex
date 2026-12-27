@@ -7,7 +7,7 @@ import {
   setRollPreference,
   type PreferenceChoice,
 } from '../../../shared/characters/sheetPreferences';
-import { experienceText, identityRows } from '../../../shared/characters/sheetProfile';
+import { experienceNotice, experienceText, identityRows } from '../../../shared/characters/sheetProfile';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import { join } from '../../../shared/characters/sheetText';
 import type { RollPreferences } from '../../../shared/models/Advantage';
@@ -23,11 +23,15 @@ interface Props {
   sheet: SheetData;
   store: SheetStore;
   defaults: RollPreferences;
+  openExperience: () => void;
 }
 
 /** Who the character is, the rolls so far and its advantage habits. */
-export function CharacterView({ sheet, store, defaults }: Props) {
+export function CharacterView({ sheet, store, defaults, openExperience }: Props) {
   const { t, translate } = useAppearance();
+  let press: (() => void) | undefined = openExperience;
+  // Milestone levelling has no total to change.
+  if (sheet.character.experiencePoints === null) press = undefined;
   const group = useOneOpen('identity');
   const identity = identityRows(sheet, translate);
   return (
@@ -51,7 +55,12 @@ export function CharacterView({ sheet, store, defaults }: Props) {
       <Dropdown title={t('mobile.advantage')} count={0} {...group('advantage')}>
         <Habits sheet={sheet} store={store} defaults={defaults} />
       </Dropdown>
-      <Line name={t('sheet.experience')} value={experienceText(sheet, translate)} />
+      <Line
+        name={t('sheet.experience')}
+        value={experienceText(sheet, translate)}
+        detail={experienceNotice(sheet, translate) ?? undefined}
+        press={press}
+      />
     </View>
   );
 }

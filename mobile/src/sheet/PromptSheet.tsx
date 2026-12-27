@@ -27,6 +27,10 @@ export function PromptSheet({
       return <Replace prompt={prompt} cancel={cancel} />;
     case 'onSelf':
       return <OnSelf prompt={prompt} cancel={cancel} />;
+    case 'damageType':
+      return <DamageType prompt={prompt} cancel={cancel} />;
+    case 'worked':
+      return <Worked prompt={prompt} />;
     case 'mode':
       return <Mode key={prompt.label} prompt={prompt} cancel={cancel} />;
     case 'concentrationSave':
@@ -68,6 +72,39 @@ function OnSelf({ prompt, cancel }: { prompt: Of<'onSelf'>; cancel: () => void }
           onPress={() => prompt.choose(true)}
         />
       </Actions>
+    </>
+  );
+}
+
+function DamageType({ prompt, cancel }: { prompt: Of<'damageType'>; cancel: () => void }) {
+  const { t } = useAppearance();
+  return (
+    <>
+      <Title>{t('sheet.metamagic.damageType')}</Title>
+      <Line>{prompt.name}</Line>
+      {prompt.types.map(({ type, label }) => (
+        <Button key={type} tone="outlined" text={label} onPress={() => prompt.choose(type)} />
+      ))}
+      <Button text={t('sheet.cancel')} onPress={cancel} />
+    </>
+  );
+}
+
+/** Asked until it is answered: the dice are rolled and only the cost is open. */
+function Worked({ prompt }: { prompt: Of<'worked'> }) {
+  const { t } = useAppearance();
+  return (
+    <>
+      <Title>{t('sheet.worked.title')}</Title>
+      <Line>{`${prompt.name}. ${t('sheet.worked.body', { cost: prompt.cost })}`}</Line>
+      <View style={styles.actions}>
+        <Button
+          tone="outlined"
+          text={t('sheet.worked.no')}
+          onPress={() => prompt.choose(false)}
+        />
+        <Button tone="filled" text={t('sheet.worked.yes')} onPress={() => prompt.choose(true)} />
+      </View>
     </>
   );
 }

@@ -67,7 +67,7 @@ describe('carried items', () => {
 describe('addCreatedItem', () => {
   const created: CreatedItem = {
     ref: 'homebrew/lamp',
-    input: { name: 'Lamp', weight: 1, costCp: 50 } as CreatedItem['input'],
+    entry: { name: 'Lamp', weight: 1, costCp: 50 } as CreatedItem['entry'],
   };
 
   it('adds the item and carries one of it, once', () => {

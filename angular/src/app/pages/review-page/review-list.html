@@ -1,0 +1,83 @@
+<app-side-panel side="start" [heading]="locale.t({ key: 'review.entries' })" [(open)]="open">
+  <div full class="list">
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ locale.t({ key: 'review.kindLabel' }) }}</mat-label>
+      <mat-select [value]="state().kind" (selectionChange)="setKind($event.value)">
+        @for (one of kinds(); track one.kind) {
+          <mat-option [value]="one.kind">
+            {{ review.kindLabel(one.kind) }} ({{ one.count }})
+          </mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <div class="filters" role="group" [attr.aria-label]="locale.t({ key: 'review.filterLabel' })">
+      @for (filter of filters; track filter) {
+        <button type="button" [attr.aria-pressed]="state().filter === filter" (click)="review.store.setFilter(filter)">
+          {{ review.statusLabel(filter) }} <span>{{ count(filter) }}</span>
+        </button>
+      }
+    </div>
+
+    <input
+      #search
+      type="search"
+      class="search"
+      [value]="state().search"
+      [placeholder]="locale.t({ key: 'review.search' })"
+      [attr.aria-label]="locale.t({ key: 'review.search' })"
+      (input)="review.store.setSearch($any($event.target).value)"
+    />
+
+    <ul class="rows" (keydown)="onKey($event)">
+      @for (row of review.rows(); track row.id) {
+        <li>
+          <button
+            type="button"
+            class="review-row"
+            [class.current]="row.id === state().selected"
+            [class.left-out]="row.leftOut"
+            [attr.aria-current]="row.id === state().selected"
+            (click)="select(row)"
+          >
+            <span class="material-symbols-outlined status" role="img" [attr.aria-label]="review.statusLabel(row.status)">
+              {{ icons[row.status] }}
+            </span>
+            <span class="name">{{ row.entry.name }}</span>
+            @if (row.edited) {
+              <span class="material-symbols-outlined status" role="img" [attr.aria-label]="locale.t({ key: 'review.edited' })">edit</span>
+            }
+            @if (row.status === 'check') {
+              <span class="notes">{{ row.notes.length }}</span>
+            }
+            <span class="page-number">{{ row.page }}</span>
+          </button>
+        </li>
+      } @empty {
+        <li class="none">
+          <p class="muted">{{ emptyText() }}</p>
+          @if (state().filter !== 'all') {
+            <button mat-button type="button" (click)="review.store.setFilter('all')">
+              {{ locale.t({ key: 'review.showAll' }) }}
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  </div>
+  <div mini class="strip">
+    @if (review.selected(); as one) {
+      <span class="material-symbols-outlined current-status" role="img" [attr.aria-label]="review.statusLabel(one.status)">
+        {{ icons[one.status] }}
+      </span>
+    }
+    @for (status of statuses; track status) {
+      <span class="tally" [title]="review.statusLabel(status)">
+        <span class="material-symbols-outlined status" role="img" [attr.aria-label]="review.statusLabel(status)">
+          {{ icons[status] }}
+        </span>
+        {{ count(status) }}
+      </span>
+    }
+  </div>
+</app-side-panel>

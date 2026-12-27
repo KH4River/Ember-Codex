@@ -44,6 +44,7 @@ describe('the backup bundle', () => {
   });
 
   it('round-trips every character and installed pack into an empty database', async () => {
+    await api.createPack({ name: 'Mine', version: '1', license: null, attribution: null });
     const text = await api.exportBundle();
     const bundle = JSON.parse(text) as {
       format: string;
@@ -70,6 +71,8 @@ describe('the backup bundle', () => {
         expect.arrayContaining(['my-homebrew', 'srd-lite']),
       );
       expect(restored.report.packs.refused).toEqual([]);
+      const own = (await target.api.listPacks()).filter((pack) => pack.isOwn);
+      expect(own.map((pack) => pack.slug)).toEqual(['ember-custom', 'mine']);
       expect(restored.report.characters.added).toEqual(['Thia']);
       expect(restored.report.characters.refused).toEqual([]);
       expect(await target.api.loadCharacter(characterFixture.uuid)).toEqual(characterFixture);

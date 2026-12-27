@@ -70,6 +70,7 @@ function Subtitle({ sheet, action }: { sheet: SheetData; action: ActionDetail })
     'override',
     'attacks',
     'level',
+    'moment',
   ]);
   return <Text style={[styles.sub, { color: palette.muted }]}>{line}</Text>;
 }
@@ -104,7 +105,7 @@ function rollPrimary({ sheet, flow, action, openCast }: Props): void {
 
 function ToHit(props: Props) {
   const { palette, t, render } = useAppearance();
-  const { hit, dc } = rowButtons(props.sheet, props.action);
+  const { hit, dc, noSlot, ready } = rowButtons(props.sheet, props.action);
   const name = render(props.action.name);
   return (
     <>
@@ -113,7 +114,7 @@ function ToHit(props: Props) {
           tone="tonal"
           text={signed(hit)}
           label={`${t('sheet.column.attack')}: ${name} ${signed(hit)}`}
-          disabled={!canAct(props.sheet)}
+          disabled={!ready || noSlot}
           onPress={() => rollPrimary(props)}
         />
       )}
@@ -130,9 +131,9 @@ function ToHit(props: Props) {
  *  them all and asks which. */
 function Damage({ sheet, flow, action, openDamage }: Props) {
   const { t, render } = useAppearance();
-  const { damage } = rowButtons(sheet, action);
+  const { damage, ready } = rowButtons(sheet, action);
   if (damage.length === 0) return null;
-  const dice = damage.map(damageForStep);
+  const dice = damage.map((step) => damageForStep(sheet, action, step));
 
   function press() {
     if (damage.length > 1) {
@@ -147,7 +148,7 @@ function Damage({ sheet, flow, action, openDamage }: Props) {
       tone="outlined"
       text={dice.join('\n')}
       label={`${t('sheet.column.damage')}: ${render(action.name)} ${dice.join(', ')}`}
-      disabled={!canAct(sheet)}
+      disabled={!ready}
       onPress={press}
     />
   );
@@ -156,8 +157,8 @@ function Damage({ sheet, flow, action, openDamage }: Props) {
 function Use(props: Props) {
   const { sheet, flow, action } = props;
   const { t, render } = useAppearance();
-  const { use } = rowButtons(sheet, action);
-  const down = !canAct(sheet);
+  const { use, noSlot, ready } = rowButtons(sheet, action);
+  const down = !ready || noSlot;
   const name = render(action.name);
   const roll = () => rollPrimary(props);
   return (
@@ -220,7 +221,7 @@ function Pips({ sheet, store, action }: Props) {
   const { palette, translate } = useAppearance();
   const resource = resourceForAction(sheet, action);
   if (resource === null) return null;
-  const max = resourceMax(sheet, resource) ?? 0;
+  const max = resourceMax(sheet, resource);
   return (
     <View style={styles.pips}>
       {pips(max, resource.spent).map((pip, index) => {

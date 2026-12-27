@@ -18,10 +18,12 @@ import {
 } from './creationChanges';
 import { parseDraft, type CharacterDraft, type DraftStorage } from './creationDraft';
 import { missingRequirements } from './creationRequirements';
-import { initialRules, rulesOf, withRules } from './creationRules';
+import { experienceUnder, initialRules, rulesOf, withRules } from './creationRules';
 import {
   emptyClassOptions,
   emptyContent,
+  featureScopes,
+  spellListClasses,
   type CreationContext,
   type Translate,
 } from './creationSources';
@@ -142,8 +144,10 @@ export function createCreationStore(
     undrafted = false;
   }
 
+  /** The character owns the XP total; the rules screen shows it. */
   function change(character: Character): void {
-    set({ character });
+    const experiencePoints = character.experiencePoints ?? undefined;
+    set({ character, rules: { ...state.rules, experiencePoints } });
     draftSoon();
   }
 
@@ -156,7 +160,10 @@ export function createCreationStore(
   async function loadClassOptions(ref: string): Promise<void> {
     classesAsked.add(ref);
     try {
-      await readClassOptions(ref);
+      const options = await readClassOptions(ref);
+      for (const pool of options.preparedPool ?? []) {
+        if (!classesAsked.has(pool.classRef)) void loadClassOptions(pool.classRef);
+      }
     } catch (error) {
       classesAsked.delete(ref);
       set({ classOptions: { ...state.classOptions, [ref]: emptyClassOptions() } });
@@ -189,9 +196,12 @@ export function createCreationStore(
 
   /** What the character needs read before its steps can be drawn. */
   function readNeeded(): void {
-    for (const entry of state.character.classes) {
-      if (classesAsked.has(entry.class)) continue;
-      void loadClassOptions(entry.class);
+    const features = featureScopes(state, state.character).map((scope) => scope.feature);
+    const choices = features.flatMap((feature) => feature.choices ?? []);
+    const lists = spellListClasses(choices, state.classes);
+    for (const ref of [...state.character.classes.map((entry) => entry.class), ...lists]) {
+      if (classesAsked.has(ref)) continue;
+      void loadClassOptions(ref);
     }
     if (state.character.species !== speciesAsked) void loadSpecies(state.character.species);
   }
@@ -202,6 +212,7 @@ export function createCreationStore(
     if (state.character.species !== ref) return;
     if (ref !== '' && detail === null) return;
     change(syncAll(state.character, context()));
+    readNeeded();
   }
 
   function edit(apply: CreationEdit): void {
@@ -221,8 +232,9 @@ export function createCreationStore(
   }
 
   function setRules(rules: CharacterCreationRules): void {
+    const experiencePoints = experienceUnder(rules, state.character);
     set({ rules });
-    change(withEquipmentRule(state.character, rules));
+    change({ ...withEquipmentRule(state.character, rules), experiencePoints });
   }
 
   function patchRules(patch: Partial<CharacterCreationRules>): void {
@@ -276,6 +288,8 @@ export function createCreationStore(
     if (uuid === null || uuid === '') opening = offerDraft();
     else opening = loadCharacter(uuid);
     await Promise.all([loadContent(), opening]);
+    // A stored character's feats may name spell lists that only the content shows.
+    readNeeded();
   }
 
   function resumeDraft(): void {
@@ -298,14 +312,24 @@ export function createCreationStore(
     void drafts.remove();
   }
 
+  /** The lists a feat's spells are picked from, whichever feat is built. */
+  async function readFeatLists(): Promise<Record<string, ClassOptions>> {
+    const feats = (state.content.feats ?? []).map((feat) => feat.choices ?? []);
+    for (const ref of spellListClasses(feats.flat(), state.classes)) {
+      if (state.classOptions[ref] === undefined) await readClassOptions(ref);
+    }
+    return state.classOptions;
+  }
+
   async function build(choice: QuickBuildChoice, random: RandomSource | undefined): Promise<void> {
     const name = state.character.name.trim();
     const options =
       state.classOptions[choice.classRef] ?? (await readClassOptions(choice.classRef));
     const species = await loadSpecies(choice.speciesRef);
+    const spellLists = await readFeatLists();
     const result = quickBuildCharacter(
       { ...choice, uuid: state.character.uuid, name, random },
-      { classes: state.classes, content: state.content, options, species },
+      { classes: state.classes, content: state.content, options, species, spellLists },
       t
     );
     if (result === null) {

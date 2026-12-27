@@ -1,3 +1,4 @@
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
@@ -773,7 +774,6 @@ describe('CharacterSheetPage', () => {
             maxByLevel: [],
             minimum: 0,
             recovery: [],
-            manual: false,
             level: 5,
             spent: 4,
             maxOverride: 5,
@@ -1044,6 +1044,37 @@ describe('CharacterSheetPage', () => {
     );
   });
 
+  it('keeps the owed concentration save when the backdrop is clicked', async () => {
+    open();
+    await seed(
+      sheetWith({
+        character: { ...emptyCharacter('test-uuid', 'Seer'), hp: { max: 40, current: 40, temp: 0 } },
+        concentration: concentrating('Ember Veil'),
+      }),
+    );
+    component.damageAmount.set(30);
+    component.takeDamage();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const prompt = host.querySelector('.prompt') as HTMLElement;
+    (prompt.parentElement as HTMLElement).click();
+
+    expect(component.pendingConcentrationSave()?.dc).toBe(15);
+  });
+
+  it('writes the unsaved change when the window closes', async () => {
+    open();
+    await seed(sheetWith({}));
+    component.damageAmount.set(1);
+    component.takeDamage();
+
+    window.dispatchEvent(new Event('beforeunload'));
+    await Promise.resolve();
+
+    expect(characters.saveCombatState).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for no concentration save when the damage drops to 0 hit points', async () => {
     open();
     await seed(sheetWith({ concentration: concentrating('Ember Veil') }));
@@ -1294,7 +1325,6 @@ describe('CharacterSheetPage', () => {
             maxByLevel: [],
             minimum: 0,
             recovery: [],
-            manual: false,
             level: 5,
             spent: 0,
             maxOverride: 4,
@@ -1420,7 +1450,6 @@ describe('CharacterSheetPage', () => {
             maxByLevel: [],
             minimum: 0,
             recovery: [],
-            manual: false,
             level: 20,
             spent: 0,
             maxOverride: 1,
@@ -1740,6 +1769,7 @@ describe('CharacterSheetPage', () => {
         training: {
           armourTypes: ['light'],
           weaponCategories: [],
+          weaponLimits: [],
           tools: [],
           languages: [],
         },
@@ -1890,7 +1920,8 @@ describe('CharacterSheetPage', () => {
         { level: 2, damage: [{ dice: '2d6', type: 'fire' }], heal: null, note: null },
       ],
     });
-    await seed(sheetWith({ actions: [fireball] }));
+    const slots = [{ pool: 'spellcasting' as const, level: 2, max: 1 }];
+    await seed(sheetWith({ actions: [fireball], spellSlotMax: slots }));
 
     component.rollStep(fireball, fireball.steps[0], 2);
 
@@ -2587,7 +2618,6 @@ describe('CharacterSheetPage', () => {
             maxByLevel: [],
             minimum: 0,
             recovery: [],
-            manual: false,
             level: 1,
             spent: 1,
             maxOverride: 3,
@@ -2599,6 +2629,49 @@ describe('CharacterSheetPage', () => {
     );
 
     expect(component.actionUses(rage)).toBe('2/3');
+  });
+
+  it('says how many long rests a spent use still waits for', async () => {
+    open();
+    const wish = action({
+      name: text('Greater Divine Intervention'),
+      costs: [
+        {
+          kind: 'resource',
+          label: text('Greater Divine Intervention'),
+          resource: 'test/wish',
+          level: null,
+          amount: 1,
+          pool: null,
+        },
+      ],
+      steps: [step()],
+    });
+    await seed(
+      sheetWith({
+        actions: [wish],
+        resources: [
+          {
+            ref: 'test/wish',
+            name: 'Greater Divine Intervention',
+            classRef: 'test/cleric',
+            featureRef: null,
+            terms: [],
+            maxByLevel: [],
+            minimum: 0,
+            recovery: [{ event: 'long_rest', restDice: '2d4' }],
+            level: 20,
+            spent: 1,
+            maxOverride: 1,
+            shortRestGeneration: 0,
+            longRestGeneration: 0,
+            restsLeft: 5,
+          },
+        ],
+      }),
+    );
+
+    expect(component.actionRestsLeft(wish)).toBe('5 long rests left');
   });
 
   it('prints a weapon row with its range and damage, and filters by kind', async () => {
@@ -2974,6 +3047,7 @@ describe('CharacterSheetPage', () => {
         training: {
           armourTypes: [],
           weaponCategories: [],
+          weaponLimits: [],
           tools: [{ ref: 'srd-5.2.1/thieves-tools', name: "Thieves' Tools" }],
           languages: [{ ref: 'srd-5.2.1/elvish', name: 'Elvish' }],
         },
@@ -3030,6 +3104,20 @@ describe('CharacterSheetPage', () => {
     expect(lastSave()?.combat.deathSaveFailures).toBe(2);
   });
 
+  it('writes a tumbling death save before a rest, which a natural 20 lets start', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    open();
+    await seed(downed());
+    component.rollDeathSave();
+
+    component.confirmLongRest();
+    vi.advanceTimersByTime(1000);
+
+    const keys = component.sheet()!.rollLog.map((entry) => entry.messageKey);
+    expect(keys.at(0)).toBe('sheet.log.deathSave');
+    expect(keys.length).toBeGreaterThan(1);
+  });
+
   it('sends a failed save again on leaving', async () => {
     characters.saveCombatState.mockRejectedValueOnce(new Error('disk full'));
     open();
@@ -3042,6 +3130,21 @@ describe('CharacterSheetPage', () => {
     fixture.destroy();
 
     expect(characters.saveCombatState).toHaveBeenCalledTimes(2);
+  });
+
+  it('says so when the changes are lost on leaving', async () => {
+    const snackBar = TestBed.inject(MatSnackBar);
+    const opened = vi.spyOn(snackBar, 'open');
+    characters.saveCombatState.mockRejectedValueOnce(new Error('disk full'));
+    open();
+    await seed(sheetWith());
+    component.damageAmount.set(3);
+    component.takeDamage();
+
+    fixture.destroy();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(opened.mock.lastCall?.[0]).toContain('disk full');
   });
 
   it('clears the save message once a later save succeeds', async () => {

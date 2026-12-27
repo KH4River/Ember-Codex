@@ -4,6 +4,7 @@ import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { Character, ClassChoice, ClassOptions } from '../models/Character';
 import { grantSlotsFor, pickAsiChoice, pickAsiMode } from './creationGrants';
+import { emptyContent } from './creationSources';
 import { emptyCharacter } from './emptyCharacter';
 import { createLevelUpStore, levelUpProblems, type LevelUpApi } from './levelUpStore';
 
@@ -14,6 +15,12 @@ const classOf = (ref: string, name: string) =>
     ref,
     name,
     hitDie: 10,
+    skills: [],
+    tools: [],
+    skillChoice: null,
+    toolChoice: null,
+    armourTypes: [],
+    weaponCategories: [],
     subclasses: [],
     grantSlots: [],
     cantripCounts: [],
@@ -40,8 +47,10 @@ function fakeApi() {
     load: vi.fn<LevelUpApi['load']>(async () => stored),
     listClasses: vi.fn(async () => [fighter, rogue]),
     listClassOptions: vi.fn(
-      async () => ({ feats: [], spells: [], weapons: [], invocations: [] } as ClassOptions)
+      async (_ref: string) => ({ feats: [], spells: [], weapons: [], invocations: [] } as ClassOptions)
     ),
+    getSpeciesDetail: vi.fn(async () => null),
+    listCreationContent: vi.fn(async () => emptyContent()),
     save: vi.fn(async (character: Character) => character.uuid),
   };
 }
@@ -209,6 +218,26 @@ describe('replacing the feat chosen at level up', () => {
 
     expect(next.grantPicks.map((pick) => pick.feat)).toEqual([null]);
     expect(next.asiBonuses.map((entry) => entry.bonus)).toEqual([2]);
+  });
+});
+
+describe('levelUpStore prepared pool', () => {
+  it('reads the lists a class prepares from, once each', async () => {
+    const api = fakeApi();
+    api.listClassOptions.mockImplementation(
+      async (ref: string) =>
+        ({
+          feats: [],
+          spells: [],
+          weapons: [],
+          invocations: [],
+          preparedPool: ref === fighter.ref ? [{ level: 10, classRef: 'test/cleric' }] : [],
+        }) as ClassOptions,
+    );
+    await opened(api);
+
+    const asked = api.listClassOptions.mock.calls.map((call) => call[0]);
+    expect(asked.filter((ref) => ref === 'test/cleric')).toHaveLength(1);
   });
 });
 

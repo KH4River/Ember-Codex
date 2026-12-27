@@ -12,6 +12,7 @@ import { emptyCharacter } from './emptyCharacter';
 import { featureChoiceProblems } from './featureChoices';
 import { classTextFor, emptyContent, featureScopes, type CreationContext } from './creationSources';
 import {
+  addClass,
   removeClass,
   setBackground,
   setClass,
@@ -20,6 +21,7 @@ import {
   setGrants,
   setPortrait,
   setOriginFeats,
+  setSubclass,
   type CreationEdit,
 } from './creationChanges';
 
@@ -123,6 +125,8 @@ function spellChoice(ref: string, level: number): SpellChoice {
     duration: 'Instantaneous',
     components: 'V, S',
     description: null,
+    dealsDamage: false,
+    attackRoll: false,
   };
 }
 
@@ -428,6 +432,27 @@ describe('removing a class', () => {
   });
 });
 
+describe('experience follows the level picked while building', () => {
+  it('moves the total to the minimum of the new level under XP levelling', () => {
+    const start = { ...of(fighter), experiencePoints: 0 };
+    const next = run(start, context([fighter]), setClassLevel(0, 3));
+    expect(next.experiencePoints).toBe(900);
+  });
+
+  it('leaves milestone levelling without a total', () => {
+    const start = { ...of(fighter), experiencePoints: null };
+    const next = run(start, context([fighter]), setClassLevel(0, 3));
+    expect(next.experiencePoints).toBeNull();
+  });
+
+  it('follows a class that is added and removed', () => {
+    const sources = context([fighter, wizard]);
+    const added = run({ ...of(fighter), experiencePoints: 0 }, sources, addClass());
+    expect(added.experiencePoints).toBe(300);
+    expect(run(added, sources, removeClass(1)).experiencePoints).toBe(0);
+  });
+});
+
 describe('background', () => {
   const content = {
     ...emptyContent(),
@@ -491,6 +516,27 @@ describe('hit points', () => {
   it('follow a new character’s class level', () => {
     const next = run(of(fighter), context([fighter]), setClassLevel(0, 5));
     expect(next.hp.max).toBeGreaterThan(10);
+  });
+
+  it('take in what a subclass gives for each level when it is chosen', () => {
+    const resilience = { ...feature('test/resilience', [], 3), hpPerLevel: 1 };
+    const sorcerer: ClassChoice = {
+      ...fighter,
+      subclasses: [
+        {
+          ref: 'test/draconic',
+          name: 'Draconic',
+          unlockLevel: 3,
+          features: [resilience],
+          skills: [],
+          tools: [],
+        },
+      ] as unknown as ClassChoice['subclasses'],
+    };
+    const start = run(of(sorcerer), context([sorcerer]), setClassLevel(0, 3));
+    const next = run(start, context([sorcerer]), setSubclass(0, 'test/draconic'));
+    expect(next.hp.max).toBe(start.hp.max + 3);
+    expect(next.hp.current).toBe(next.hp.max);
   });
 
   it('are left alone on a stored character', () => {

@@ -8,22 +8,33 @@
         aria-modal="true"
         (click)="$event.stopPropagation()"
       >
+        @if (isDown()) {
+          <p class="hint">{{ locale.t({ key: 'sheet.rest.needHitPoint' }) }}</p>
+        }
         @if (prompt === 'short') {
           <h2 class="card-title">{{ locale.t({ key: 'sheet.shortRest' }) }}</h2>
           <p class="hint">{{ locale.t({ key: 'sheet.rest.shortHint' }) }}</p>
-          <label class="field">
-            <span>{{ locale.t({ key: 'sheet.rest.hitDice' }) }}</span>
-            <input
-              type="number"
-              min="0"
-              [attr.max]="maxHitDice()"
-              [value]="hitDice()"
-              (input)="setHitDice($any($event.target).value)"
-            />
-          </label>
+          @for (row of hitDicePool(); track row.sides) {
+            <label class="field">
+              <span>
+                {{ locale.t({ key: 'sheet.rest.hitDice' }) }} d{{ row.sides }}
+                ({{ usesText(row.total, row.spent) }})
+              </span>
+              <input
+                type="number"
+                min="0"
+                [attr.max]="row.left"
+                [value]="hitDice()[row.sides] ?? 0"
+                (input)="setHitDice(row, $any($event.target).value)"
+              />
+            </label>
+          }
           <p class="hint">
-            {{ locale.t({ key: 'sheet.rest.poolHint', values: { max: maxHitDice() } }) }}
+            {{ locale.t({ key: 'sheet.rest.poolHint', values: { max: hitDiceLeft() } }) }}
           </p>
+          @if (restChangeMoments().includes('short_rest')) {
+            <p class="hint">{{ locale.t({ key: 'restChange.afterRest' }) }}</p>
+          }
           @if (restActions('short_rest').length > 0) {
             <p class="hint">{{ locale.t({ key: 'sheet.rest.features' }) }}</p>
             <div class="actions">
@@ -40,7 +51,7 @@
             </div>
           }
           <div class="actions">
-            <button matButton="filled" type="button" (click)="confirmShortRest()">
+            <button matButton="filled" type="button" [disabled]="isDown()" (click)="confirmShortRest()">
               {{ locale.t({ key: 'sheet.rest.confirmShort' }) }}
             </button>
             <button mat-button type="button" (click)="cancelRest()">
@@ -50,6 +61,9 @@
         } @else {
           <h2 class="card-title">{{ locale.t({ key: 'sheet.longRest' }) }}</h2>
           <p class="hint">{{ locale.t({ key: 'sheet.rest.longHint' }) }}</p>
+          @if (restChangeMoments().includes('long_rest')) {
+            <p class="hint">{{ locale.t({ key: 'restChange.afterRest' }) }}</p>
+          }
           @if (restActions('long_rest').length > 0) {
             <p class="hint">{{ locale.t({ key: 'sheet.rest.features' }) }}</p>
             <div class="actions">
@@ -66,7 +80,7 @@
             </div>
           }
           <div class="actions">
-            <button matButton="filled" type="button" (click)="confirmLongRest()">
+            <button matButton="filled" type="button" [disabled]="isDown()" (click)="confirmLongRest()">
               {{ locale.t({ key: 'sheet.rest.confirmLong' }) }}
             </button>
             <button mat-button type="button" (click)="cancelRest()">
@@ -422,10 +436,40 @@
                       {{ conditionName(condition.condition) }}
                     </button>
                     <span class="tag-note">{{ conditionTiming(condition) }}</span>
+                    <button
+                      type="button"
+                      class="condition-remove"
+                      [attr.aria-label]="
+                        locale.t({
+                          key: 'sheet.removeItem',
+                          values: { name: conditionName(condition.condition) },
+                        })
+                      "
+                      (click)="removeCondition(condition.condition)"
+                    >
+                      ×
+                    </button>
                   </li>
                 }
               </ul>
             }
+            <div class="condition-add">
+              <select
+                #pick
+                [attr.aria-label]="locale.t({ key: 'mobile.addCondition' })"
+              >
+                @for (ref of offeredConditions(); track ref) {
+                  <option [value]="ref">{{ conditionName(ref) }}</option>
+                }
+              </select>
+              <button
+                matButton="outlined"
+                type="button"
+                (click)="addCondition(pick.value)"
+              >
+                {{ locale.t({ key: 'mobile.addCondition' }) }}
+              </button>
+            </div>
           </section>
 
           <section class="card">
@@ -454,6 +498,16 @@
                     @if (effect.note !== null) {
                       <p class="hint">{{ effect.note }}</p>
                     }
+                    <button
+                      matButton="outlined"
+                      type="button"
+                      [attr.aria-label]="
+                        locale.t({ key: 'mobile.endNamed', values: { name: effect.name } })
+                      "
+                      (click)="endEffect(effect.id)"
+                    >
+                      {{ locale.t({ key: 'mobile.end' }) }}
+                    </button>
                   </li>
                 }
               </ul>
@@ -560,6 +614,11 @@
         <h2 class="card-title">{{ locale.t({ key: 'sheet.spells' }) }}</h2>
         @if ((sheet()?.spells?.length ?? 0) > 0) {
           <span class="badge">{{ sheet()?.spells?.length }}</span>
+        }
+        @if (restChangeMoments().length > 0) {
+          <a matButton="outlined" class="rest-change-link" [routerLink]="['/characters', uuid(), 'rest-change']">
+            {{ locale.t({ key: 'restChange.title' }) }}
+          </a>
         }
       </div>
       @if (castingLines().length > 0) {
@@ -864,6 +923,56 @@
     </div>
   }
 
+  @if (pendingType(); as pending) {
+    <div class="info-layer" (click)="cancelType()" (keydown.escape)="cancelType()">
+      <div
+        class="card info-card prompt"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="locale.t({ key: 'sheet.metamagic.damageType' })"
+        (click)="$event.stopPropagation()"
+      >
+        <h2 class="card-title">{{ locale.t({ key: 'sheet.metamagic.damageType' }) }}</h2>
+        <p class="hint">{{ pending.name }}</p>
+        <div class="actions">
+          @for (option of pending.types; track option.type) {
+            <button #typeOption matButton="outlined" type="button" (click)="pending.choose(option.type)">
+              {{ option.label }}
+            </button>
+          }
+          <button mat-button type="button" (click)="cancelType()">
+            {{ locale.t({ key: 'sheet.cancel' }) }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (pendingWorked(); as pending) {
+    <div class="info-layer">
+      <div
+        class="card info-card prompt"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="locale.t({ key: 'sheet.worked.title' })"
+      >
+        <h2 class="card-title">{{ locale.t({ key: 'sheet.worked.title' }) }}</h2>
+        <p class="hint">
+          {{ pending.name }}.
+          {{ locale.t({ key: 'sheet.worked.body', values: { cost: pending.cost } }) }}
+        </p>
+        <div class="actions">
+          <button #workedConfirm matButton="filled" type="button" (click)="pending.choose(true)">
+            {{ locale.t({ key: 'sheet.worked.yes' }) }}
+          </button>
+          <button matButton="outlined" type="button" (click)="pending.choose(false)">
+            {{ locale.t({ key: 'sheet.worked.no' }) }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
   @if (pendingRoll(); as pending) {
     <div class="info-layer" (click)="cancelRoll()" (keydown.escape)="cancelRoll()">
       <div
@@ -911,13 +1020,12 @@
   }
 
   @if (pendingConcentrationSave(); as save) {
-    <div class="info-layer" (click)="dismissConcentrationSave()" (keydown.escape)="dismissConcentrationSave()">
+    <div class="info-layer" (keydown.escape)="dismissConcentrationSave()">
       <div
         class="card info-card prompt"
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="locale.t({ key: 'sheet.rollConcentrationSave' })"
-        (click)="$event.stopPropagation()"
       >
         <p class="hint">
           {{ locale.t({ key: 'sheet.concentrationSavePrompt', values: { dc: save.dc } }) }}
@@ -969,7 +1077,14 @@
     </ul>
   }
   @if (notice(); as message) {
-    <p class="notice" role="status">{{ message }}</p>
+    <p class="notice" [class.offers]="finishedRest() !== null" role="status">
+      {{ message }}
+      @if (finishedRest(); as rest) {
+        <a class="offer" [routerLink]="['/characters', uuid(), 'rest-change']" [queryParams]="{ rest }">
+          {{ locale.t({ key: 'restChange.title' }) }}
+        </a>
+      }
+    </p>
   }
 
   @if (sheet(); as data) {
@@ -1050,9 +1165,20 @@
                                 ></button>
                               }
                             </span>
+                            @if (actionRestsLeft(action); as restsLeft) {
+                              <span class="badge">{{ restsLeft }}</span>
+                            }
                           } @else if (actionUses(action); as uses) {
                             <span class="badge">{{ uses }}</span>
                           }
+                        } @else if (action.note !== null) {
+                          <button
+                            type="button"
+                            class="condition-name"
+                            (click)="showActionInfo(action)"
+                          >
+                            <strong>{{ display(action.name) }}</strong>
+                          </button>
                         } @else {
                           <strong>{{ display(action.name) }}</strong>
                         }
@@ -1068,7 +1194,7 @@
                           <button
                             type="button"
                             class="roll-box"
-                            [disabled]="isDown()"
+                            [disabled]="!row.ready || row.noSlot"
                             (click)="rollPrimary(action)"
                           >
                             {{ hit }}
@@ -1085,10 +1211,10 @@
                         <button
                           type="button"
                           class="roll-box"
-                          [disabled]="isDown()"
+                          [disabled]="!row.ready"
                           (click)="rollDamage(action, step)"
                         >
-                          {{ damageForStep(step) }}
+                          {{ damageForStep(data, action, step) }}
                         </button>
                       }
                     </td>
@@ -1097,7 +1223,7 @@
                         <button
                           type="button"
                           class="roll-box"
-                          [disabled]="useBlocked(use, action)"
+                          [disabled]="!row.ready || row.noSlot || useBlocked(use, action)"
                           (click)="useRow(use, action)"
                         >
                           {{ useText(use, action) }}
@@ -1279,7 +1405,7 @@
                             </button>
                           }
                         </td>
-                        <td class="range-cell" [attr.data-label]="locale.t({ key: 'sheet.column.notes' })">
+                        <td class="range-cell notes-cell" [attr.data-label]="locale.t({ key: 'sheet.column.notes' })">
                           {{ spellNotes(row.spell) }}
                         </td>
                       </tr>
@@ -1378,6 +1504,11 @@
                       {{ row.attuneLabel }}
                     </button>
                   }
+                  @if (row.pactLabel !== null) {
+                    <button mat-button type="button" class="attune" (click)="togglePact(row)">
+                      {{ row.pactLabel }}
+                    </button>
+                  }
                   <button
                     type="button"
                     class="inventory-remove"
@@ -1411,6 +1542,11 @@
             @if (featureCount() > 0) {
               <span class="badge">{{ featureCount() }}</span>
             }
+            @if (restChangeMoments().length > 0 && !canCast()) {
+              <a matButton="outlined" class="rest-change-link" [routerLink]="['/characters', uuid(), 'rest-change']">
+                {{ locale.t({ key: 'restChange.title' }) }}
+              </a>
+            }
           </div>
           @if (featureCount() === 0) {
             <p class="empty">{{ locale.t({ key: 'sheet.noFeature' }) }}</p>
@@ -1419,7 +1555,9 @@
               <section class="feature-group" [attr.data-kind]="group.kind">
                 <header class="group-head">
                   <h3 class="group-title">
-                    <span class="group-kind">{{ group.kindLabel }}</span>
+                    @if (group.kindLabel !== undefined) {
+                      <span class="group-kind">{{ group.kindLabel }}</span>
+                    }
                     {{ group.label }}
                   </h3>
                   <span class="badge">{{ group.rows.length }}</span>
@@ -1492,6 +1630,26 @@
                 <span class="pill">{{ entry.name }} {{ entry.level }}</span>
               }
             </div>
+            @if (experienceNotice(); as notice) {
+              <p class="hint xp-notice">{{ notice }}</p>
+            }
+            @if (data.character.experiencePoints !== null) {
+              <div class="xp-change">
+                <input
+                  #xp
+                  type="number"
+                  min="1"
+                  [attr.aria-label]="locale.t({ key: 'sheet.xpAmount' })"
+                  (keydown.enter)="changeExperience(xp, 1)"
+                />
+                <button matButton="outlined" type="button" (click)="changeExperience(xp, 1)">
+                  {{ locale.t({ key: 'sheet.xpAdd' }) }}
+                </button>
+                <button matButton type="button" (click)="changeExperience(xp, -1)">
+                  {{ locale.t({ key: 'sheet.xpRemove' }) }}
+                </button>
+              </div>
+            }
           </section>
         </div>
       }

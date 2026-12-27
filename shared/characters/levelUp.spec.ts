@@ -1,12 +1,24 @@
 import { runMigrations } from '../db/migrate';
 import { MIGRATIONS } from '../db/migrations.generated';
-import type { Character, ClassChoice, ClassOptions, FeatChoice } from '../models/Character';
+import type {
+  Character,
+  ClassChoice,
+  ClassOptions,
+  FeatChoice,
+  FeatureDetail,
+} from '../models/Character';
 import { characterFixture } from '../testing/character-fixture';
 import { FIXTURE_SQL } from '../testing/pack-fixture';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
 
 import { emptyCharacter } from './emptyCharacter';
-import { applyLevelUp, levelUpGrants, levelUpSpells, planLevelUp } from './levelUp';
+import {
+  applyLevelUp,
+  levelUpGrants,
+  levelUpHpBonusGain,
+  levelUpSpells,
+  planLevelUp,
+} from './levelUp';
 import { saveCharacter } from './saveCharacter';
 
 const tough: FeatChoice = {
@@ -79,6 +91,17 @@ const champion = {
   features: [],
 };
 
+function featureWithHp(hpPerLevel: number, level: number | null = null): FeatureDetail {
+  return {
+    ref: 'test/toughness',
+    name: 'Toughness',
+    description: '',
+    level,
+    grantedSpells: [],
+    hpPerLevel,
+  };
+}
+
 function character(overrides: Partial<Character> = {}): Character {
   return {
     ...emptyCharacter('test-uuid', 'Tester'),
@@ -108,6 +131,36 @@ describe('level-up hit points', () => {
 
     expect(plan.hitPoints.fixed).toBe(8);
     expect(applyLevelUp(target, plan).hp.max).toBe(target.hp.max + 8);
+  });
+
+  it('a species feature that adds hit points each level adds one more at the new level', () => {
+    const plain = classChoice();
+    const toughness = featureWithHp(1);
+    const target = withAbility(
+      character({ classes: [{ class: plain.ref, level: 1, subclass: null }] }),
+      'CON',
+      14,
+    );
+    const stored = { ...target, hp: { max: 13, current: 13, temp: 0, maxBonus: 1 } };
+    const plan = planLevelUp(target, plain, null, options, [plain], undefined, {}, {
+      speciesFeatures: [toughness],
+      feats: [],
+      items: [],
+    });
+    const next = applyLevelUp(stored, plan);
+
+    expect(plan.hpBonusGain).toBe(1);
+    expect(next.hp).toEqual({ max: 22, current: 22, temp: 0, maxBonus: 2 });
+  });
+
+  it('a subclass feature counts from the level it is reached', () => {
+    const plain = classChoice({
+      subclasses: [{ ...champion, features: [featureWithHp(1, 3)] }],
+    });
+    const target = character({ classes: [{ class: plain.ref, level: 2, subclass: champion.ref }] });
+    const plan = planLevelUp(target, plain, plain.subclasses[0] ?? null, options);
+
+    expect(plan.hpBonusGain).toBe(3);
   });
 
   it('a rolled gain is the roll plus CON, never below 1', () => {
@@ -253,6 +306,22 @@ describe('level-up ability score improvement', () => {
     ).toThrow(/increase one ability by 2 or two abilities by 1/);
   });
 
+  it('gives 2 for every character level when the feat taken is Tough', () => {
+    const target = character({ classes: [{ class: fighter.ref, level: 3, subclass: null }] });
+    const toughWithHp = { ...tough, hpPerLevel: 2 };
+    const plan = planLevelUp(target, fighter, null, options, [fighter], undefined, {}, {
+      speciesFeatures: [],
+      feats: [toughWithHp],
+      items: [],
+    });
+    const next = applyLevelUp(target, plan, { asi: { kind: 'feat', feat: 'test/tough' } });
+
+    expect(plan.hpBonusGain).toBe(0);
+    expect(levelUpHpBonusGain(target, plan, { asi: { kind: 'feat', feat: 'test/tough' } })).toBe(8);
+    expect(next.hp.maxBonus).toBe(8);
+    expect(next.hp.max).toBe(target.hp.max + plan.hitPoints.fixed + 8);
+  });
+
   it('records a feat pick in grantPicks', () => {
     const target = character({ classes: [{ class: fighter.ref, level: 3, subclass: null }] });
     const plan = planLevelUp(target, fighter, null, options);
@@ -382,6 +451,8 @@ describe('what a level adds', () => {
     expect(added).toEqual({
       preparedSpells: ['test/booked', 'test/new'],
       cantrips: ['test/spark'],
+      replacedCantrips: [],
+      replacedSpells: [],
     });
   });
 
@@ -525,5 +596,128 @@ describe('level-up undo snapshot write path', () => {
       [first.uuid],
     );
     expect(stored?.level).toBe(1);
+  });
+});
+
+describe('level-up prepared pool', () => {
+  const spell = (ref: string, level: number) => ({
+    ref,
+    name: ref,
+    level,
+    school: 'evocation' as const,
+    ritual: false,
+    concentration: false,
+    castingTime: '1 action',
+    range: '30 feet',
+    duration: 'Instantaneous',
+    components: 'V',
+    description: null,
+    dealsDamage: false,
+    attackRoll: false,
+  });
+  const bard = classChoice({
+    ref: 'test/bard',
+    name: 'Bard',
+    spellcastingAbility: 'CHA',
+    castingProgression: 'full',
+    preparedCounts: [
+      { level: 1, maxPrepared: 4 },
+      { level: 10, maxPrepared: 15 },
+    ],
+    spellSlots: [{ level: 1, slotLevel: 5, count: 2 }],
+  });
+  const bardList: ClassOptions = {
+    ...options,
+    spells: [spell('test/vicious-mockery', 0), spell('test/healing-word', 1)],
+    preparedPool: [{ level: 10, classRef: 'test/cleric' }],
+  };
+  const clericList: ClassOptions = {
+    ...options,
+    spells: [spell('test/sacred-flame', 0), spell('test/spirit-guardians', 3)],
+  };
+  const lists = { 'test/cleric': clericList };
+  const bardAt = (level: number) =>
+    character({ classes: [{ class: bard.ref, level, subclass: null }] });
+  const offered = (level: number) =>
+    planLevelUp(bardAt(level), bard, null, bardList, [bard], undefined, lists).options.spells.map(
+      (entry) => entry.ref,
+    );
+
+  it('offers the pooled levelled spells when the level reaches the pool', () => {
+    expect(offered(9)).toContain('test/spirit-guardians');
+  });
+
+  it('keeps the Bard list alone below the pool level', () => {
+    expect(offered(8)).not.toContain('test/spirit-guardians');
+  });
+
+  it('never offers a pooled cantrip', () => {
+    expect(offered(9)).not.toContain('test/sacred-flame');
+  });
+
+  const knowing = (level: number) => ({
+    ...bardAt(level),
+    spells: [
+      { spell: 'test/healing-word', class: bard.ref, prepared: true, inSpellbook: false },
+    ],
+  });
+  const levelUpFrom = (level: number) =>
+    planLevelUp(knowing(level), bard, null, bardList, [bard], undefined, lists);
+
+  it('replaces one prepared Bard spell with a pooled one on reaching level 10', () => {
+    const plan = levelUpFrom(9);
+    const next = applyLevelUp(knowing(9), plan, {
+      replacedSpells: ['test/healing-word'],
+      preparedSpells: ['test/spirit-guardians'],
+    });
+
+    expect(next.spells.map((row) => [row.spell, row.class])).toEqual([
+      ['test/spirit-guardians', bard.ref],
+    ]);
+  });
+
+  it('refuses a pooled spell as the replacement below level 10', () => {
+    expect(() =>
+      applyLevelUp(knowing(8), levelUpFrom(8), {
+        replacedSpells: ['test/healing-word'],
+        preparedSpells: ['test/spirit-guardians'],
+      }),
+    ).toThrow();
+  });
+
+  it('refuses a replacement to a class that changes its spells after a Long Rest', () => {
+    const cleric = { ...bard, preparedChange: 'long_rest_any' as const };
+    const plan = planLevelUp(knowing(9), cleric, null, bardList, [cleric], undefined, lists);
+
+    expect(plan.replaceable).toBe(false);
+    expect(() =>
+      applyLevelUp(knowing(9), plan, { replacedSpells: ['test/healing-word'] }),
+    ).toThrow();
+  });
+
+  it('allows only one replacement, and only of the class\'s own prepared spells', () => {
+    const plan = levelUpFrom(9);
+
+    expect(() =>
+      applyLevelUp(knowing(9), plan, { replacedSpells: ['test/healing-word', 'test/other'] }),
+    ).toThrow();
+    expect(() => applyLevelUp(knowing(9), plan, { replacedSpells: ['test/other'] })).toThrow();
+  });
+
+  it('reads the replacement from what the player deselected and chose', () => {
+    const target = knowing(9);
+    const picked = {
+      cantrips: [],
+      spells: [
+        { spell: 'test/spirit-guardians', class: bard.ref, prepared: true, inSpellbook: false },
+      ],
+    };
+
+    expect(levelUpSpells(target, bard.ref, picked)).toEqual({
+      cantrips: [],
+      preparedSpells: ['test/spirit-guardians'],
+      replacedCantrips: [],
+      replacedSpells: ['test/healing-word'],
+    });
   });
 });

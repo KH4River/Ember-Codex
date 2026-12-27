@@ -1,5 +1,6 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 
+import type { ChoiceInputs } from '@/characters/creationFeatureChoices';
 import type {
   CharacterFeatureChoice,
   CharacterSkill,
@@ -7,6 +8,7 @@ import type {
   FeatureChoiceDetail,
   FeatureChoiceOption,
   FeatureDetail,
+  InvocationChoice,
   SpellChoice,
 } from '@/models/Character';
 
@@ -37,6 +39,25 @@ function feature(overrides: Partial<FeatureDetail> = {}): FeatureDetail {
     ],
     ...overrides,
   };
+}
+
+function invocation(ref: string, name: string): InvocationChoice {
+  return {
+    ref,
+    name,
+    description: '',
+    minLevel: 1,
+    repeatable: false,
+    featurePrereqs: [],
+    invocationPrereqs: [],
+    subclassPrereqs: [],
+    effects: [],
+  };
+}
+
+/** The one choice a section with a single feature shows. */
+function onlyChoice(fixture: ComponentFixture<CharacterCreatorFeatureChoices>) {
+  return fixture.componentInstance.groups()[0].groups[0];
 }
 
 const expertise = feature({
@@ -70,6 +91,8 @@ const classSpells: SpellChoice[] = [
     duration: '10 minutes',
     components: 'V, S',
     description: 'You sense magic nearby.',
+    dealsDamage: false,
+    attackRoll: false,
   },
   {
     ref: 'pack/find-familiar',
@@ -83,46 +106,46 @@ const classSpells: SpellChoice[] = [
     duration: 'Instantaneous',
     components: 'V, S, M',
     description: 'You gain a familiar.',
+    dealsDamage: false,
+    attackRoll: false,
   },
 ];
 
-interface CreateOptions {
-  level?: number;
-  choices?: CharacterFeatureChoice[];
-  proficientSkills?: CharacterSkill[];
-  spells?: SpellChoice[];
-  bookSpells?: readonly string[];
-  allSpells?: SpellChoice[];
-  maxSpellLevel?: number;
-  proficiencyBonus?: number;
-  skills?: ContentChoice[];
-  tools?: ContentChoice[];
-  originFeats?: ContentChoice[];
-  excludedFeats?: readonly string[];
-  invocations?: ContentChoice[];
+function inputsFor(features: FeatureDetail[], overrides: Partial<ChoiceInputs> = {}): ChoiceInputs {
+  return {
+    features,
+    level: 1,
+    proficiencyBonus: 2,
+    choices: [],
+    proficientSkills: [],
+    heldTools: [],
+    heldLanguages: [],
+    spells: [],
+    bookSpells: [],
+    allSpells: [],
+    maxSpellLevel: 9,
+    skills: [],
+    tools: [],
+    languages: [],
+    originFeats: [],
+    excludedFeats: [],
+    heldFeats: [],
+    invocations: [],
+    invocationChoices: [],
+    knownCantrips: [],
+    preparedSpells: [],
+    ...overrides,
+  };
 }
 
 describe('CharacterCreatorFeatureChoices', () => {
-  const create = async (features: FeatureDetail[], options: CreateOptions = {}) => {
+  const create = async (features: FeatureDetail[], options: Partial<ChoiceInputs> = {}) => {
     await TestBed.configureTestingModule({
       imports: [CharacterCreatorFeatureChoices],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(CharacterCreatorFeatureChoices);
-    fixture.componentRef.setInput('features', features);
-    fixture.componentRef.setInput('level', options.level ?? 1);
-    fixture.componentRef.setInput('proficiencyBonus', options.proficiencyBonus ?? 2);
-    fixture.componentRef.setInput('choices', options.choices ?? []);
-    fixture.componentRef.setInput('proficientSkills', options.proficientSkills ?? []);
-    fixture.componentRef.setInput('spells', options.spells ?? []);
-    fixture.componentRef.setInput('bookSpells', options.bookSpells ?? []);
-    fixture.componentRef.setInput('allSpells', options.allSpells ?? []);
-    fixture.componentRef.setInput('maxSpellLevel', options.maxSpellLevel ?? 9);
-    fixture.componentRef.setInput('skills', options.skills ?? []);
-    fixture.componentRef.setInput('tools', options.tools ?? []);
-    fixture.componentRef.setInput('originFeats', options.originFeats ?? []);
-    fixture.componentRef.setInput('excludedFeats', options.excludedFeats ?? []);
-    fixture.componentRef.setInput('invocations', options.invocations ?? []);
+    fixture.componentRef.setInput('inputs', inputsFor(features, options));
     await fixture.whenStable();
     return fixture;
   };
@@ -148,14 +171,15 @@ describe('CharacterCreatorFeatureChoices', () => {
     const fixture = await create([order]);
     expect(textOf(fixture)).toContain('0 of 1 chosen');
 
-    fixture.componentRef.setInput('choices', [
+    const picks = [
       {
         feature: 'pack/divine-order',
         choiceKey: 'order',
         pickNo: 1,
         payload: { feature: 'pack/protector' },
       },
-    ]);
+    ];
+    fixture.componentRef.setInput('inputs', inputsFor([order], { choices: picks }));
     await fixture.whenStable();
 
     expect(textOf(fixture)).toContain('1 of 1 chosen');
@@ -206,7 +230,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(order, 'order', 'feature_option', 'pack/protector', true);
+    fixture.componentInstance.toggle(order, 'order', { kind: 'feature_option', ref: 'pack/protector' }, true);
 
     expect(emitted).toEqual([
       [
@@ -258,7 +282,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     let emitted = false;
     fixture.componentInstance.choicesChanged.subscribe(() => (emitted = true));
 
-    fixture.componentInstance.toggle(order, 'order', 'feature_option', 'pack/thaumaturge', true);
+    fixture.componentInstance.toggle(order, 'order', { kind: 'feature_option', ref: 'pack/thaumaturge' }, true);
     await fixture.whenStable();
 
     expect(emitted).toBe(false);
@@ -269,13 +293,12 @@ describe('CharacterCreatorFeatureChoices', () => {
 
   it('takes its count from the level row the level has reached', async () => {
     const fixture = await create([expertise]);
-    const [expertiseChoice] = expertise.choices!;
-    expect(fixture.componentInstance.expected(expertiseChoice)).toBe(2);
+    expect(onlyChoice(fixture).expected).toBe(2);
 
-    fixture.componentRef.setInput('level', 6);
+    fixture.componentRef.setInput('inputs', inputsFor([expertise], { level: 6 }));
     await fixture.whenStable();
 
-    expect(fixture.componentInstance.expected(expertiseChoice)).toBe(4);
+    expect(onlyChoice(fixture).expected).toBe(4);
     expect(textOf(fixture)).toContain('0 of 4 chosen');
   });
 
@@ -285,7 +308,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
     expect(textOf(fixture)).toContain('pack/stealth');
-    fixture.componentInstance.toggle(expertise, 'expertise', 'skill', 'pack/stealth', true);
+    fixture.componentInstance.toggle(expertise, 'expertise', { kind: 'skill', ref: 'pack/stealth' }, true);
 
     expect(emitted[0]).toEqual([
       {
@@ -323,7 +346,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     for (const ability of ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']) {
       expect(text).toContain(ability);
     }
-    fixture.componentInstance.toggle(lineage, 'ability', 'ability', 'DEX', true);
+    fixture.componentInstance.toggle(lineage, 'ability', { kind: 'ability', ref: 'DEX' }, true);
 
     expect(emitted[0][0].payload).toEqual({ ability: 'DEX' });
   });
@@ -348,7 +371,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(spellcasting, 'spellbook', 'spellbook', 'pack/detect-magic', true);
+    fixture.componentInstance.toggle(spellcasting, 'spellbook', { kind: 'spellbook', ref: 'pack/detect-magic' }, true);
 
     expect(emitted[0]).toEqual([
       {
@@ -378,7 +401,7 @@ describe('CharacterCreatorFeatureChoices', () => {
         },
       ],
     });
-    const rows = fixture.componentInstance.rows(secrets.choices![0]);
+    const rows = onlyChoice(fixture).rows;
 
     expect(rows.some((row) => row.ref === 'pack/fireball')).toBe(true);
   });
@@ -403,7 +426,7 @@ describe('CharacterCreatorFeatureChoices', () => {
       bookSpells: ['pack/find-familiar'],
     });
 
-    const rows = fixture.componentInstance.rows(mastery.choices![0]);
+    const rows = onlyChoice(fixture).rows;
 
     expect(rows.map((row) => row.ref)).toEqual(['pack/find-familiar']);
   });
@@ -424,8 +447,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.toggle(
       spellcasting,
       'spellbook',
-      'spellbook',
-      'pack/detect-magic',
+      { kind: 'spellbook', ref: 'pack/detect-magic' },
       true,
     );
 
@@ -481,7 +503,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(versatile, 'origin-feat', 'origin_feat', 'pack/tough', true);
+    fixture.componentInstance.toggle(versatile, 'origin-feat', { kind: 'origin_feat', ref: 'pack/tough' }, true);
 
     expect(emitted[0][0].payload).toEqual({ feat: 'pack/tough' });
   });
@@ -510,7 +532,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     expect(tough.disabled).toBe(false);
     expect(textOf(fixture)).toContain('Already chosen elsewhere');
 
-    fixture.componentInstance.toggle(versatile, 'origin-feat', 'origin_feat', 'pack/alert', true);
+    fixture.componentInstance.toggle(versatile, 'origin-feat', { kind: 'origin_feat', ref: 'pack/alert' }, true);
     expect(emitted).toBe(false);
   });
 
@@ -533,7 +555,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(languages, 'language', 'language', 'pack/elvish', true);
+    fixture.componentInstance.toggle(languages, 'language', { kind: 'language', ref: 'pack/elvish' }, true);
 
     expect(emitted[0][0].payload).toEqual({ language: 'pack/elvish' });
   });
@@ -546,8 +568,8 @@ describe('CharacterCreatorFeatureChoices', () => {
     });
     const fixture = await create([invocations], {
       invocations: [
-        { ref: 'pack/armor-of-shadows', name: 'Armor of Shadows' },
-        { ref: 'pack/agonizing-blast', name: 'Agonizing Blast' },
+        invocation('pack/armor-of-shadows', 'Armor of Shadows'),
+        invocation('pack/agonizing-blast', 'Agonizing Blast'),
       ],
     });
     const emitted: CharacterFeatureChoice[][] = [];
@@ -559,8 +581,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.toggle(
       invocations,
       'invocation',
-      'invocation',
-      'pack/agonizing-blast',
+      { kind: 'invocation', ref: 'pack/agonizing-blast' },
       true,
     );
     expect(emitted[0][0].payload).toEqual({ invocation: 'pack/agonizing-blast' });
@@ -597,8 +618,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     fixture.componentInstance.toggle(
       meta,
       'metamagic',
-      'metamagic',
-      'pack/quickened-spell',
+      { kind: 'metamagic', ref: 'pack/quickened-spell' },
       true,
     );
 
@@ -622,7 +642,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(feat, 'ability', 'ability', 'INT', true);
+    fixture.componentInstance.toggle(feat, 'ability', { kind: 'ability', ref: 'INT' }, true);
 
     expect(emitted[0][0]).toMatchObject({
       payload: { ability: 'INT' },
@@ -647,7 +667,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     });
     const fixture = await create([feat], { level: 5, proficiencyBonus: 3 });
 
-    expect(fixture.componentInstance.expected(feat.choices![0])).toBe(3);
+    expect(onlyChoice(fixture).expected).toBe(3);
   });
 
   it('ticks a metamagic option from its checkbox', async () => {    const meta = feature({
@@ -766,7 +786,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(tools, 'tools', 'tool', 'pack/thieves-tools', false);
+    fixture.componentInstance.toggle(tools, 'tools', { kind: 'tool', ref: 'pack/thieves-tools' }, false);
 
     expect(emitted[0]).toEqual([
       {
@@ -807,7 +827,7 @@ describe('CharacterCreatorFeatureChoices', () => {
     const emitted: CharacterFeatureChoice[][] = [];
     fixture.componentInstance.choicesChanged.subscribe((value) => emitted.push(value));
 
-    fixture.componentInstance.toggle(tools, 'tools', 'tool', 'pack/herbalism-kit', true);
+    fixture.componentInstance.toggle(tools, 'tools', { kind: 'tool', ref: 'pack/herbalism-kit' }, true);
 
     expect(emitted[0].map((pick) => pick.pickNo)).toEqual([1, 2]);
   });

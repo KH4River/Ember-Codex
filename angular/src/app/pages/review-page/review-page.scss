@@ -1,0 +1,61 @@
+.review-page {
+  display: flex;
+  width: calc(100% - 2 * var(--page-gutter));
+  height: 100dvh;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.title-row,
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.confirm {
+  padding: 0.75rem var(--gap-md);
+}
+
+.title,
+.confirm p {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+
+h1 {
+  margin: 0;
+  font: var(--mat-sys-headline-small);
+}
+
+.back {
+  --mat-icon-button-icon-color: var(--mat-sys-primary);
+}
+
+.title-row > button {
+  min-width: 10rem;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.counts .material-symbols-outlined {
+  font-size: 1rem;
+  vertical-align: text-bottom;
+}
+
+.panes {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: auto minmax(22rem, 1fr) minmax(20rem, 45%);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0.75rem;
+}

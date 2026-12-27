@@ -9,13 +9,15 @@ import {
   setQuantity,
   toggleAttuned,
   toggleEquipped,
+  togglePact,
   type InventoryEntry,
 } from '../../../shared/characters/sheetItems';
+import type { CreatedItem } from '../../../shared/models/CustomItem';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import { coinText } from '../../../shared/characters/sheetText';
 import { carriedWeight } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
-import { ItemForm } from '../items/ItemForm';
+import { EntryForm } from '../content/EntryForm';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Dropdown } from '../ui/Dropdown';
@@ -89,9 +91,11 @@ export function InventoryView(props: Props) {
         <Text style={{ color: palette.primary }}>{t('homebrew.newItem')}</Text>
       </Pressable>
       {making && (
-        <ItemForm
+        <EntryForm
+          kind="item"
+          start={{ mode: 'new' }}
           close={() => setMaking(false)}
-          created={(item) => props.store.update((past) => addCreatedItem(past, item))}
+          saved={(item) => props.store.update((past) => addCreatedItem(past, item as CreatedItem))}
         />
       )}
       <Quantity store={props.store} entry={counted} close={() => setCounting(null)} />
@@ -215,13 +219,20 @@ function Item({
       <Button
         tone="tonal"
         text={entry.equipLabel}
-        onPress={() => store.update((past) => toggleEquipped(past, entry.ref))}
+        onPress={() => store.updateGear((past) => toggleEquipped(past, entry.ref))}
       />
       {entry.attuneLabel !== null && (
         <Button
           tone="outlined"
           text={entry.attuneLabel}
           onPress={() => store.update((past) => toggleAttuned(past, entry.ref))}
+        />
+      )}
+      {entry.pactLabel !== null && (
+        <Button
+          tone="outlined"
+          text={entry.pactLabel}
+          onPress={() => store.updateGear((past) => togglePact(past, entry.ref))}
         />
       )}
       <Button

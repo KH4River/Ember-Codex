@@ -8,7 +8,9 @@ import {
 } from '../db/repositories/creation-choices';
 import type { ClassChoice, FeatureDetail } from '../models/Character';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
+import { exportPack } from '../packs/exportPack';
 import { ensureSrdContent } from './ensureSrdContent';
+import { SRD_PACK_JSON } from './srdPack';
 
 /** The shipped pack is generated, so this file is the guard that a
  *  regeneration cannot quietly drop a collection the creation steps read. */
@@ -52,7 +54,7 @@ describe('the SRD pack the app ships', () => {
     if (human === null || elf === null) throw new Error('a species is missing');
 
     expect(optionCount(human.features, 'Skillful')).toBe(18);
-    expect(optionCount(human.features, 'Versatile')).toBe(4);
+    expect(optionCount(human.features, 'Versatile')).toBe(6);
     expect(optionCount(elf.features, 'Keen Senses')).toBe(3);
   });
 
@@ -832,8 +834,10 @@ describe('the SRD pack the app ships', () => {
         ORDER BY e.slug, s.kind`,
     );
     expect(senses).toEqual([
+      { effect: 'devils-sight', kind: 'magical_darkness', range_feet: 120 },
       { effect: 'dragonborn-darkvision-60-darkvision', kind: 'darkvision', range_feet: 60 },
       { effect: 'dwarf-darkvision-120-darkvision', kind: 'darkvision', range_feet: 120 },
+      { effect: 'dwarf-stonecunning', kind: 'tremorsense', range_feet: 60 },
       { effect: 'elf-darkvision-60-darkvision', kind: 'darkvision', range_feet: 60 },
       {
         effect: 'elven-lineage-drow-darkvision-120-darkvision',
@@ -844,6 +848,8 @@ describe('the SRD pack the app ships', () => {
       { effect: 'gnome-darkvision-60-darkvision', kind: 'darkvision', range_feet: 60 },
       { effect: 'orc-darkvision-120-darkvision', kind: 'darkvision', range_feet: 120 },
       { effect: 'tiefling-darkvision-60-darkvision', kind: 'darkvision', range_feet: 60 },
+      { effect: 'truesight', kind: 'truesight', range_feet: 60 },
+      { effect: 'witch-sight', kind: 'truesight', range_feet: 30 },
     ]);
   });
 
@@ -865,6 +871,9 @@ describe('the SRD pack the app ships', () => {
       { effect: 'barbarian-unarmored-defense', kind: 'formula', base: 10, ability: 'CON' },
       { effect: 'barbarian-unarmored-defense', kind: 'formula', base: 10, ability: 'DEX' },
       { effect: 'barkskin-effect', kind: 'minimum', base: 17, ability: null },
+      { effect: 'defense', kind: 'bonus', base: 1, ability: null },
+      { effect: 'draconic-sorcery-draconic-resilience-ac', kind: 'formula', base: 10, ability: 'CHA' },
+      { effect: 'draconic-sorcery-draconic-resilience-ac', kind: 'formula', base: 10, ability: 'DEX' },
       { effect: 'haste-effect', kind: 'bonus', base: 2, ability: null },
       { effect: 'mage-armor-ac', kind: 'formula', base: 13, ability: 'DEX' },
       { effect: 'monk-unarmored-defense', kind: 'formula', base: 10, ability: 'DEX' },
@@ -908,5 +917,38 @@ describe('the SRD pack the app ships', () => {
 
     expect(cleric.description).toContain('Long Rest');
     expect(cleric.description.toLowerCase()).toContain('change');
+  });
+
+  /** A field with no reader or writer is lost on the way through the database. */
+  it('brings back every rule about changing a choice, and the passive ones', async () => {
+    const fields = [
+      'change',
+      'cantripChange',
+      'cantripRange',
+      'grantChanges',
+      'invocation',
+      'minAmount',
+      'minLevel',
+      'picked',
+      'preparedChange',
+      'repeatable',
+      'swapClass',
+      'temporary',
+      'weaponStyle',
+    ];
+    const valuesIn = (json: string) => {
+      const found: string[] = [];
+      JSON.parse(json, function (key, value) {
+        if (fields.includes(key)) found.push(`${key}: ${JSON.stringify(value)}`);
+        return value;
+      });
+      return found.sort();
+    };
+
+    const shipped = valuesIn(SRD_PACK_JSON);
+    for (const field of fields) {
+      expect(shipped.some((entry) => entry.startsWith(`${field}:`)), field).toBe(true);
+    }
+    expect(valuesIn(await exportPack(port, 'srd-5.2.1'))).toEqual(shipped);
   });
 });

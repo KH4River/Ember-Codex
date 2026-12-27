@@ -7,6 +7,9 @@ import { sheetWith } from '../testing/sheet-fixture';
 import {
   canLevelUp,
   canLevelUpAt,
+  changeExperience,
+  experienceAmount,
+  experienceNotice,
   experienceText,
   identityRows,
   levelAndClass,
@@ -58,13 +61,51 @@ describe('experienceText', () => {
   });
 });
 
+const withXp = (sheet: SheetData, experiencePoints: number): SheetData => ({
+  ...sheet,
+  character: { ...sheet.character, experiencePoints },
+});
+
+describe('experienceNotice', () => {
+  it('stays silent for milestone levelling', () => {
+    expect(experienceNotice(character({ experiencePoints: null }), t)).toBeNull();
+  });
+
+  it('says how much XP is missing for the next level', () => {
+    const notice = experienceNotice(withXp(classed(['Wizard', 1]), 100), t);
+    expect(notice).toBe('200 XP to level 2.');
+  });
+
+  it('says when there is enough XP, without naming a level change', () => {
+    const notice = experienceNotice(withXp(classed(['Wizard', 1]), 300), t);
+    expect(notice).toBe('Enough XP for level 2. Level up when your table does.');
+  });
+});
+
 describe('trainingRows', () => {
   it('leaves an empty group out', () => {
     const sheet = sheetWith({
-      training: { armourTypes: ['light'], weaponCategories: [], tools: [], languages: [] },
+      training: { armourTypes: ['light'], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
     });
     expect(trainingRows(sheet, t)).toEqual([
       { label: 'Armour', values: [t({ key: 'armour.light' })] },
+    ]);
+  });
+});
+
+describe('trainingRows with a limited category', () => {
+  it('names the properties a weapon needs, as alternatives', () => {
+    const sheet = sheetWith({
+      training: {
+        armourTypes: [],
+        weaponCategories: ['simple_melee'],
+        weaponLimits: [{ category: 'martial_melee', properties: ['finesse', 'light'] }],
+        tools: [],
+        languages: [],
+      },
+    });
+    expect(trainingRows(sheet, t)).toEqual([
+      { label: 'Weapons', values: ['Simple melee', 'Martial melee (Finesse or Light)'] },
     ]);
   });
 });
@@ -81,6 +122,28 @@ describe('levels', () => {
     expect(levelAndClass(classed(['Wizard', 3]), t)).toBe('Level 3 Wizard');
     expect(levelAndClass(classed(['Wizard', 3], ['Cleric', 1]), t)).toBe('Wizard 3 / Cleric 1');
     expect(levelAndClass(classed(), t)).toBe('Level 0');
+  });
+});
+
+describe('changing the experience total', () => {
+  const at = (experiencePoints: number | null): SheetData =>
+    ({ character: { experiencePoints } }) as unknown as SheetData;
+
+  it('adds and removes, never below 0', () => {
+    expect(changeExperience(at(250), 50).character.experiencePoints).toBe(300);
+    expect(changeExperience(at(250), -50).character.experiencePoints).toBe(200);
+    expect(changeExperience(at(30), -50).character.experiencePoints).toBe(0);
+  });
+
+  it('leaves milestone levelling alone', () => {
+    const milestone = at(null);
+    expect(changeExperience(milestone, 50)).toBe(milestone);
+  });
+
+  it('reads a whole amount above 0', () => {
+    expect(['150', '0', '-5', '1.5', 'x', ''].map(experienceAmount)).toEqual([
+      150, null, null, null, null, null,
+    ]);
   });
 });
 

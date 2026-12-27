@@ -1,5 +1,5 @@
 import { COIN_KINDS } from '../../characters/coins';
-import type { CoinKind, Coins } from '../../models/Character';
+import type { CoinKind, Coins, HitDiceSpent } from '../../models/Character';
 import type { AdvantagePreference, RollKind, RollPreferences } from '../../models/Advantage';
 import type { DatabasePort } from '../DatabasePort';
 import type {
@@ -42,6 +42,7 @@ const CHILD_TABLES = [
   'character_background_asi',
   'character_skill',
   'character_feature_choice',
+  'character_feat_choice',
   'character_tool',
   'character_language',
   'character_grant_pick',
@@ -196,6 +197,11 @@ export async function writeCharacterRoot(
     character.hp.max,
     character.hp.current,
     character.hp.temp,
+    character.hp.maxBonus ?? 0,
+    character.hp.hitDiceSpent?.[6] ?? 0,
+    character.hp.hitDiceSpent?.[8] ?? 0,
+    character.hp.hitDiceSpent?.[10] ?? 0,
+    character.hp.hitDiceSpent?.[12] ?? 0,
     bool(character.inspiration),
     character.rests.short,
     character.rests.long,
@@ -216,7 +222,10 @@ export async function writeCharacterRoot(
           SET name = ?, image_src = ?, image_alt_text = ?,
               species_id = ?, variant_id = ?, background_id = ?,
               experience_points = ?, hp_max = ?, hp_current = ?, hp_temp = ?,
-              inspiration = ?, short_rest_count = ?, long_rest_count = ?,
+              hp_max_bonus = ?,
+              hit_dice_spent_d6 = ?, hit_dice_spent_d8 = ?,
+              hit_dice_spent_d10 = ?, hit_dice_spent_d12 = ?, inspiration = ?,
+              short_rest_count = ?, long_rest_count = ?,
               alignment = ?, appearance = ?, backstory = ?, personality_traits = ?,
               ideals = ?, bonds = ?, flaws = ?, gold_cp = ?,
               coin_pp = ?, coin_gp = ?, coin_ep = ?, coin_sp = ?, coin_cp = ?,
@@ -232,10 +241,11 @@ export async function writeCharacterRoot(
        (uuid, name, image_src, image_alt_text,
         species_id, variant_id, background_id,
         experience_points, hp_max, hp_current, hp_temp,
-        inspiration, short_rest_count, long_rest_count,
+        hp_max_bonus, hit_dice_spent_d6, hit_dice_spent_d8, hit_dice_spent_d10,
+        hit_dice_spent_d12, inspiration, short_rest_count, long_rest_count,
         alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
         coin_pp, coin_gp, coin_ep, coin_sp, coin_cp)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [character.uuid, ...values],
   );
   const created = await findCharacterId(port, character.uuid);
@@ -636,9 +646,16 @@ async function writeItems(
   for (const item of resolved.items) {
     await port.run(
       `INSERT INTO character_item
-         (character_id, item_id, quantity, is_equipped, is_attuned)
-       VALUES (?, ?, ?, ?, ?)`,
-      [characterId, item.itemId, item.quantity, bool(item.equipped), bool(item.attuned)],
+         (character_id, item_id, quantity, is_equipped, is_attuned, is_pact)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        characterId,
+        item.itemId,
+        item.quantity,
+        bool(item.equipped),
+        bool(item.attuned),
+        bool(item.pact),
+      ],
     );
   }
 }
@@ -768,6 +785,11 @@ interface CharacterRootRow {
   hp_max: number;
   hp_current: number;
   hp_temp: number;
+  hp_max_bonus: number;
+  hit_dice_spent_d6: number;
+  hit_dice_spent_d8: number;
+  hit_dice_spent_d10: number;
+  hit_dice_spent_d12: number;
   inspiration: number;
   short_rest_count: number;
   long_rest_count: number;
@@ -786,6 +808,17 @@ interface CharacterRootRow {
   coin_cp: number;
 }
 
+/** The spent hit dice by size, with no entry for a size that has none. */
+function hitDiceSpentOf(root: CharacterRootRow): { hitDiceSpent?: HitDiceSpent } {
+  const spent: HitDiceSpent = {};
+  if (root.hit_dice_spent_d6 > 0) spent[6] = root.hit_dice_spent_d6;
+  if (root.hit_dice_spent_d8 > 0) spent[8] = root.hit_dice_spent_d8;
+  if (root.hit_dice_spent_d10 > 0) spent[10] = root.hit_dice_spent_d10;
+  if (root.hit_dice_spent_d12 > 0) spent[12] = root.hit_dice_spent_d12;
+  if (Object.keys(spent).length === 0) return {};
+  return { hitDiceSpent: spent };
+}
+
 export async function loadCharacter(
   port: DatabasePort,
   uuid: string,
@@ -793,7 +826,8 @@ export async function loadCharacter(
   const root = await port.get<CharacterRootRow>(
     `SELECT id, uuid, name, image_src, image_alt_text,
             species_id, variant_id, background_id, experience_points,
-            hp_max, hp_current, hp_temp, inspiration,
+            hp_max, hp_current, hp_temp, hp_max_bonus,
+            hit_dice_spent_d6, hit_dice_spent_d8, hit_dice_spent_d10, hit_dice_spent_d12, inspiration,
             short_rest_count, long_rest_count,
             alignment, appearance, backstory, personality_traits, ideals, bonds, flaws, gold_cp,
             coin_pp, coin_gp, coin_ep, coin_sp, coin_cp
@@ -811,7 +845,13 @@ export async function loadCharacter(
     variant: await refOfId(port, 'species_variant', root.variant_id),
     background: await refOfMany(port, 'background', root.background_id),
     experiencePoints: root.experience_points,
-    hp: { max: root.hp_max, current: root.hp_current, temp: root.hp_temp },
+    hp: {
+      max: root.hp_max,
+      current: root.hp_current,
+      temp: root.hp_temp,
+      ...(root.hp_max_bonus > 0 ? { maxBonus: root.hp_max_bonus } : {}),
+      ...hitDiceSpentOf(root),
+    },
     inspiration: root.inspiration === 1,
     rests: { short: root.short_rest_count, long: root.long_rest_count },
     identity: {
@@ -1421,10 +1461,10 @@ async function readCantrips(port: DatabasePort, characterId: number): Promise<Ch
 
 async function readItems(port: DatabasePort, characterId: number): Promise<CharacterItem[]> {
   const rows = await port.all<
-    RefRow & { quantity: number; equipped: number; attuned: number }
+    RefRow & { quantity: number; equipped: number; attuned: number; pact: number }
   >(
     `SELECT i.slug, o.slug AS owner, ci.quantity, ci.is_equipped AS equipped,
-            ci.is_attuned AS attuned
+            ci.is_attuned AS attuned, ci.is_pact AS pact
        FROM character_item ci
        JOIN item i ON i.id = ci.item_id
        LEFT JOIN source o ON o.id = i.source_id
@@ -1437,6 +1477,7 @@ async function readItems(port: DatabasePort, characterId: number): Promise<Chara
     quantity: row.quantity,
     equipped: row.equipped === 1,
     attuned: row.attuned === 1,
+    ...(row.pact === 1 ? { pact: true } : {}),
   }));
 }
 

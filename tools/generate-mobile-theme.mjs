@@ -1,11 +1,20 @@
 // Writes the phone app's palettes and die shapes from the desktop stylesheet, so
 // each is defined once. Run after a theme change in angular/src/styles.scss.
 import { writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as sass from 'sass';
 
 const root = new URL('../', import.meta.url);
 export const OUTPUT = new URL('mobile/src/theme/themes.generated.ts', root);
+
+/** Where `@angular/material` is installed. A linked worktree has no node_modules
+ *  of its own, so the folder next to the repository root is not always it. */
+function nodeModulesDirectory() {
+  const material = createRequire(import.meta.url).resolve('@angular/material/package.json');
+  return dirname(dirname(dirname(material)));
+}
 
 const TOKENS = {
   surface: '--mat-sys-surface',
@@ -81,7 +90,7 @@ function sides(value) {
 
 export function renderThemes() {
   const compiled = sass.compile(fileURLToPath(new URL('angular/src/styles.scss', root)), {
-    loadPaths: [fileURLToPath(new URL('node_modules', root))],
+    loadPaths: [nodeModulesDirectory()],
   });
   // A comment or the charset line would otherwise read as part of a selector.
   const css = compiled.css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@charset[^;]*;/, '');

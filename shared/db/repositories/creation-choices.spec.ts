@@ -54,6 +54,7 @@ describe('creation choices', () => {
         abilityMax: 20,
         countBasis: 'level',
         ritualOnly: false,
+        change: null,
       },
     ]);
   });
@@ -421,6 +422,8 @@ describe('creation choices', () => {
       duration: 'Instantaneous',
       components: 'V, S',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     });
     expect(starPriest.weapons).toEqual([]);
     expect(starPriest.invocations).toEqual([]);
@@ -443,6 +446,51 @@ describe('creation choices', () => {
       weapons: [],
       invocations: [],
     });
+  });
+
+  it('reads the hit points a trait adds for each level', async () => {
+    await port.exec(
+      `INSERT INTO effect (source_id, slug, name)
+       VALUES ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'elf-toughness', 'Toughness')`,
+    );
+    await port.exec(
+      `INSERT INTO effect_hp_max (effect_id, per_level)
+       VALUES ((SELECT id FROM effect WHERE slug = 'elf-toughness'), 1)`,
+    );
+    await port.exec(
+      `INSERT INTO feature_effect (feature_id, effect_id)
+       VALUES ((SELECT id FROM feature WHERE slug = 'elf-darkvision'),
+               (SELECT id FROM effect WHERE slug = 'elf-toughness'))`,
+    );
+
+    const elf = await getSpeciesDetail(port, 'my-homebrew/elf');
+
+    expect(elf?.features[0]?.hpPerLevel).toBe(1);
+  });
+
+  it('reads the hit points a feat and an equipped item add for each level', async () => {
+    await port.exec(
+      `INSERT INTO effect (source_id, slug, name) VALUES
+         ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'tough-hp', 'Tough'),
+         ((SELECT id FROM source WHERE slug = 'my-homebrew'), 'shirt-hp', 'Shirt');
+       INSERT INTO effect_hp_max (effect_id, per_level) VALUES
+         ((SELECT id FROM effect WHERE slug = 'tough-hp'), 2),
+         ((SELECT id FROM effect WHERE slug = 'shirt-hp'), 1);
+       INSERT INTO feat_effect (feat_id, effect_id)
+       VALUES ((SELECT id FROM feat WHERE slug = 'alert'),
+               (SELECT id FROM effect WHERE slug = 'tough-hp'));
+       INSERT INTO item_effect (item_id, effect_id)
+       VALUES ((SELECT id FROM item WHERE slug = 'chain-shirt'),
+               (SELECT id FROM effect WHERE slug = 'shirt-hp'))`,
+    );
+
+    const content = await listCreationContent(port);
+
+    expect(content.feats?.find((feat) => feat.ref === 'my-homebrew/alert')?.hpPerLevel).toBe(2);
+    expect(content.feats?.find((feat) => feat.ref === 'my-homebrew/ember-brand')?.hpPerLevel).toBe(
+      undefined,
+    );
+    expect(content.items.find((item) => item.ref === 'my-homebrew/chain-shirt')?.hpPerLevel).toBe(1);
   });
 
   it('reads a species with its traits, variants and granted spells', async () => {

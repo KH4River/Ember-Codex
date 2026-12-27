@@ -1,0 +1,163 @@
+@if (body().fields.length > 0) {
+  <div class="fields">
+    @for (field of body().fields; track field.key) {
+      <app-entry-field [field]="field" />
+    }
+  </div>
+}
+
+@for (part of body().parts; track part.key) {
+  @if (part.kind === 'field') {
+    <div class="single" [attr.data-added]="part.key">
+      <app-entry-field [field]="part.field" />
+      @if (part.remove; as gone) {
+        <button
+          type="button"
+          class="icon"
+          [attr.aria-label]="
+            locale.t({ key: 'authoring.removeNamed', values: { name: part.title } })
+          "
+          (click)="take(gone)"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      }
+    </div>
+  } @else {
+    <section class="part">
+      <header class="part-head">
+        <h3>{{ part.title }}</h3>
+        @if (part.kind !== 'list' && part.remove !== null) {
+          <button
+            matButton
+            type="button"
+            [attr.aria-label]="
+              locale.t({ key: 'authoring.removeNamed', values: { name: part.title } })
+            "
+            (click)="take(part.remove)"
+          >
+            {{ locale.t({ key: 'authoring.remove' }) }}
+          </button>
+        }
+      </header>
+
+      @switch (part.kind) {
+        @case ('group') {
+          <div [attr.data-added]="part.key">
+            <app-entry-body [source]="part" [at]="at()" [depth]="depth()" />
+          </div>
+        }
+        @case ('levels') {
+          <app-entry-level-table [part]="part" [attr.data-added]="part.key" />
+        }
+        @case ('list') {
+          @for (group of rowGroups(part.rows); track group.heading) {
+            @if (group.heading) {
+              <h4 class="group-heading">{{ group.heading }}</h4>
+            }
+            @for (row of group.rows; track row.key) {
+              @if (row.title === null) {
+                <div class="inline" [attr.data-added]="part.key">
+                  <app-entry-body [source]="row" [at]="inside(part.key, row)" [depth]="depth()" />
+                  <button
+                    type="button"
+                    class="icon"
+                    [attr.aria-label]="
+                      locale.t({ key: 'authoring.removeNamed', values: { name: part.title } })
+                    "
+                    (click)="remove(row)"
+                  >
+                    <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                  </button>
+                </div>
+              } @else {
+                <div class="record" [class.nested]="depth() > 0">
+                  <button
+                    type="button"
+                    class="record-head"
+                    [attr.data-row]="row.key"
+                    [attr.aria-expanded]="isOpen(part.key, row)"
+                    (click)="toggle(part.key, row)"
+                  >
+                    <span class="record-title">{{ row.title }}</span>
+                    <span class="record-summary">{{ row.summary }}</span>
+                    <span class="material-symbols-outlined" aria-hidden="true">{{
+                      arrow(part.key, row)
+                    }}</span>
+                  </button>
+                  @if (isOpen(part.key, row)) {
+                    <div
+                      class="record-body"
+                      [attr.data-added]="row.key"
+                      (keydown.escape)="closeOnEscape($event, part.key, row)"
+                    >
+                      <app-entry-body
+                        [source]="row"
+                        [at]="inside(part.key, row)"
+                        [depth]="depth() + 1"
+                      />
+                      @if (asking() === row.key) {
+                        <div class="ask" role="alert">
+                          <p>
+                            {{
+                              locale.t({ key: 'authoring.removeAsk', values: { name: row.title } })
+                            }}
+                          </p>
+                          <button matButton type="button" (click)="asking.set(null)">
+                            {{ locale.t({ key: 'authoring.keep' }) }}
+                          </button>
+                          <button matButton class="danger" type="button" (click)="take(row.remove)">
+                            {{ locale.t({ key: 'authoring.remove' }) }}
+                          </button>
+                        </div>
+                      } @else {
+                        <button matButton class="danger" type="button" (click)="remove(row)">
+                          {{
+                            locale.t({ key: 'authoring.removeNamed', values: { name: row.title } })
+                          }}
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            }
+          }
+          <div class="adds">
+            @for (added of part.adds; track added.key) {
+              <button matButton type="button" (click)="add(added, part.key)">
+                <span matButtonIcon class="material-symbols-outlined" aria-hidden="true">add</span>
+                {{ added.label }}
+              </button>
+            }
+          </div>
+        }
+      }
+    </section>
+  }
+}
+
+@if (body().adds.length > 0) {
+  <button
+    matButton="outlined"
+    type="button"
+    class="menu"
+    [matMenuTriggerFor]="parts"
+    [matMenuTriggerRestoreFocus]="false"
+  >
+    <span matButtonIcon class="material-symbols-outlined" aria-hidden="true">add</span>
+    {{ menuLabel() }}
+  </button>
+  <mat-menu #parts="matMenu">
+    @for (group of menu(); track group.heading) {
+      @if (group.heading) {
+        <p class="menu-heading">{{ group.heading }}</p>
+      }
+      @for (added of group.adds; track added.key) {
+        <button mat-menu-item type="button" (click)="add(added, added.key)">
+          {{ added.label }}
+        </button>
+      }
+    }
+  </mat-menu>
+}

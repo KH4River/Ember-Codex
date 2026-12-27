@@ -2,6 +2,7 @@ import type { MessageKey } from '../i18n/en';
 import type { PremadeChoice } from '../models/Character';
 import { abilityScoreProblems } from './abilityScores';
 import {
+  classChoiceFindings,
   grantProblems,
   legalBackgroundAsi,
   multiclassProblems,
@@ -116,6 +117,7 @@ const FINISHED: Record<CreationStepId, (sheet: CreationSheet, t: Translate) => b
   class: (sheet, t) =>
     sheet.character.classes.length > 0 &&
     [
+      ...classChoiceFindings(sheet, t),
       ...subclassProblems(sheet, t),
       ...grantProblems(sheet, t),
       ...spellProblems(sheet, t),

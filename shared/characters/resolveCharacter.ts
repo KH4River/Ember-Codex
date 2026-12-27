@@ -1,4 +1,5 @@
 import { EN } from '../i18n/en';
+import { repeatableFeatRefs } from './ownedFeats';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { DatabasePort } from '../db/DatabasePort';
 import {
@@ -29,6 +30,7 @@ import { proficiencyProblems, restoredMulticlassPlan } from './proficiencies';
 import {
   buildSpellPlan,
   optionsWithSubclassSpells,
+  withPreparedPool,
   spellContentProblems,
   spellPlanProblems,
 } from './spells';
@@ -95,7 +97,7 @@ export interface ResolvedCharacter {
   grantedSpells: { featureId: number; spellId: number }[];
   spells: { spellId: number; classId: number; prepared: boolean; inSpellbook: boolean }[];
   cantrips: { spellId: number; classId: number }[];
-  items: { itemId: number; quantity: number; equipped: boolean; attuned: boolean }[];
+  items: { itemId: number; quantity: number; equipped: boolean; attuned: boolean; pact: boolean }[];
   goldCp: number;
   coins?: Character['coins'];
   startingOptions: { optionId: number }[];
@@ -527,6 +529,7 @@ async function validateClassChoices(
       character.asiBonuses,
       false,
       resolver.t,
+      repeatableFeatRefs([...options.values()].flatMap((entry) => entry.feats)),
     ),
     ...grantContentProblems(character.grantPicks, options, scores, resolver.t),
     ...spellProblems(character, choices, options, resolver.t),
@@ -555,9 +558,10 @@ function spellProblems(
       (candidate) => candidate.ref === entry.subclass,
     );
     const plan = buildSpellPlan(choice, entry.level, subclass);
-    const classOptions = optionsWithSubclassSpells(
-      options.get(entry.class) ?? emptyClassOptions(),
-      subclass,
+    const classOptions = withPreparedPool(
+      optionsWithSubclassSpells(options.get(entry.class) ?? emptyClassOptions(), subclass),
+      entry.level,
+      (ref) => options.get(ref),
     );
     problems.push(
       ...spellPlanProblems(
@@ -617,6 +621,12 @@ async function classOptionsFor(
   for (const entry of classes) {
     if (options.has(entry.class)) continue;
     options.set(entry.class, await listClassOptions(port, entry.class));
+  }
+  for (const own of [...options.values()]) {
+    for (const pool of own.preparedPool ?? []) {
+      if (options.has(pool.classRef)) continue;
+      options.set(pool.classRef, await listClassOptions(port, pool.classRef));
+    }
   }
   return options;
 }
@@ -966,11 +976,20 @@ async function grantedSpells(
     const spellId = await resolver.keyedRef('spell', granted.spell);
     if (!featureId.found || !spellId.found) continue;
 
-    const grant = await port.get<{ replaceable: number }>(
-      'SELECT replaceable FROM granted_spell WHERE feature_id = ? AND spell_id = ?',
-      [featureId.id, spellId.id],
+    // The spell is one the feature offers, or takes the place of one it grants.
+    const legal = await port.get(
+      `SELECT 1 FROM granted_spell
+        WHERE feature_id = ? AND spell_id = ? AND replaceable = 1
+       UNION
+       SELECT 1
+         FROM granted_spell gs
+         JOIN spell given ON given.id = gs.spell_id
+         JOIN class_spell cs ON cs.class_id = gs.swap_class_id
+         JOIN spell taken ON taken.id = cs.spell_id
+        WHERE gs.feature_id = ? AND taken.id = ? AND taken.spell_level = given.spell_level`,
+      [featureId.id, spellId.id, featureId.id, spellId.id],
     );
-    if (grant === undefined || grant.replaceable !== 1) {
+    if (legal === undefined) {
       resolver.blockers.push(
         resolver.t({
           key: 'problem.grantedSpell.notReplaceable',
@@ -1032,6 +1051,7 @@ async function items(
         quantity: item.quantity,
         equipped: item.equipped,
         attuned: item.attuned,
+        pact: item.pact === true,
       });
     }
   }

@@ -5,8 +5,8 @@ import { readPdfBook } from './pdf-book';
 
 /** A one-page PDF with one line of text and one bookmark. pdfjs rebuilds the
  *  missing cross-reference table. */
-function tinyPdf(destination = '[3 0 R /Fit]'): Uint8Array {
-  const stream = 'BT /F1 11 Tf 55 700 Td (EMBER LANCE) Tj ET';
+function tinyPdf(destination = '[3 0 R /Fit]', rendering = 0): Uint8Array {
+  const stream = `BT ${rendering} Tr /F1 11 Tf 55 700 Td (EMBER LANCE) Tj ET`;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R /Dests << /lance [3 0 R /Fit] >> >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -28,6 +28,11 @@ describe('readPdfBook', () => {
     expect(book.outline).toEqual([bookmark]);
     expect(book.pages[0]).toMatchObject({ number: 1, width: 612, height: 792 });
     expect(book.pages[0]?.runs[0]).toMatchObject({ text: 'EMBER LANCE', x: 55, y: 700, height: 11 });
+  });
+
+  it('knows a scan by its invisible text', async () => {
+    expect((await readPdfBook(tinyPdf())).scanned).toBe(false);
+    expect((await readPdfBook(tinyPdf(undefined, 3))).scanned).toBe(true);
   });
 
   it('follows a bookmark that names its destination', async () => {

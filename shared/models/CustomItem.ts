@@ -2,18 +2,27 @@ import type {
   AbilityCode,
   ArmourType,
   AttackProficiency,
+  CantripNeed,
+  CastingProgression,
+  ChoiceChange,
   DamageRelation,
+  FeatCategory,
   MasteryProperty,
   PackActionOverride,
+  PackClass,
   PackDuration,
   PackEffectArmourClass,
+  PackFeature,
+  PackFeatureChoice,
   PackItem,
-  PackRollModifier,
+  PreparedChange,
   RechargeInterval,
   RollModifierKind,
   SenseKind,
   SpeciesSize,
   SpeedKind,
+  SpellSchool,
+  VariantKind,
   WeaponCategory,
   WeaponProperty,
 } from './ContentPack';
@@ -26,6 +35,8 @@ import type {
   PackActionSlotRestore,
   PackStepAmountKind,
   RerollBonusKind,
+  ResourceRecoveryEvent,
+  ResourceTermKind,
   RestTrigger,
   RestUse,
 } from './Sheet';
@@ -35,7 +46,7 @@ import type { Ref } from './ContentPack';
 /** The pack the app writes a player's own items into. It is an ordinary pack:
  *  the Packs page lists it, export writes it to a file, and removal follows the
  *  same usage rules as any other. Migration 059 seeds it so the first item has
- *  a home; `createCustomItem` recreates it if the player removed the pack and
+ *  a home; saving an item recreates it if the player removed the pack and
  *  then wrote another item. */
 export const CUSTOM_SOURCE_SLUG = 'ember-custom';
 
@@ -49,23 +60,6 @@ export const CUSTOM_SOURCE_SLUG = 'ember-custom';
  *  added, an `apply_effect` step names it, and the writer stores it as the
  *  row's slug. */
 export type CustomItemInput = Omit<PackItem, 'key'>;
-
-/** What the form offers: the closed vocabulary read from the seeded tables,
- *  and the pack-extensible rows an effect or an action may name. */
-export interface ItemFormOptions {
-  abilities: AbilityCode[];
-  categories: WeaponCategory[];
-  damageTypes: string[];
-  masteries: MasteryProperty[];
-  properties: WeaponProperty[];
-  /** `roll_scope.code`, for an effect's roll modifiers. */
-  rollScopes: string[];
-  conditions: ContentChoice[];
-  languages: ContentChoice[];
-  classes: ContentChoice[];
-  /** Every installed item marked as ammunition, so a weapon can name one. */
-  ammunition: ContentChoice[];
-}
 
 // ---- The closed lists the form shows ----
 // Enumerated from the pack's own unions rather than retyped, so a list and the
@@ -84,6 +78,7 @@ export const SENSE_KINDS: readonly SenseKind[] = [
   'blindsight',
   'tremorsense',
   'truesight',
+  'magical_darkness',
 ];
 export const SIZES: readonly SpeciesSize[] = [
   'tiny',
@@ -93,7 +88,11 @@ export const SIZES: readonly SpeciesSize[] = [
   'huge',
   'gargantuan',
 ];
-export const ARMOUR_CLASS_KINDS: readonly PackEffectArmourClass['kind'][] = ['formula', 'bonus'];
+export const ARMOUR_CLASS_KINDS: readonly PackEffectArmourClass['kind'][] = [
+  'formula',
+  'bonus',
+  'minimum',
+];
 export const ROLL_KINDS: readonly RollModifierKind[] = [
   'advantage',
   'disadvantage',
@@ -113,8 +112,6 @@ export const ROLL_CONSTRAINTS: readonly RollConstraint[] = [
   'ability_at_least',
 ];
 type RollConstraint = 'always' | 'proficient' | 'not_proficient' | 'ability_at_least';
-export const ROLL_LIMITS: readonly RollLimit[] = ['none', 'turn', 'rest'];
-type RollLimit = NonNullable<PackRollModifier['limit']> | 'none';
 export const RECHARGE_INTERVALS: readonly RechargeInterval[] = [
   'short_rest',
   'long_rest',
@@ -199,9 +196,67 @@ export const OVERRIDE_ACTIONS: readonly string[] = [
   'opportunity',
 ];
 
-/** What a host needs after a save: the ref to carry the item, and the input
- *  that made it, so the host can show the row before the next load. */
+export const SPELL_SCHOOLS: readonly SpellSchool[] = [
+  'abjuration',
+  'conjuration',
+  'divination',
+  'enchantment',
+  'evocation',
+  'illusion',
+  'necromancy',
+  'transmutation',
+];
+export const FREE_CASTS: readonly NonNullable<PackFeature['freeCast']>[] = [
+  'at_will',
+  'short_rest',
+  'long_rest',
+];
+export const SPELL_POOLS: readonly NonNullable<PackFeatureChoice['pool']>[] = [
+  'class_spell',
+  'spellbook',
+  'any_class',
+];
+export const CANTRIP_NEEDS: readonly CantripNeed[] = ['damage', 'ranged_damage', 'attack_damage'];
+export const PREPARED_CHANGES: readonly PreparedChange[] = [
+  'level_up',
+  'long_rest_one',
+  'long_rest_any',
+];
+export const CHOICE_CHANGES: readonly ChoiceChange[] = [...PREPARED_CHANGES, 'short_rest_one'];
+export const RESOURCE_TERM_KINDS: readonly ResourceTermKind[] = [
+  'constant',
+  'class_level',
+  'character_level',
+  'half_level',
+  'ability_modifier',
+  'proficiency_bonus',
+];
+export const RECOVERY_EVENTS: readonly ResourceRecoveryEvent[] = [
+  'short_rest',
+  'long_rest',
+  'turn_start',
+  'initiative',
+  'manual',
+];
+export const FEAT_CATEGORIES: readonly FeatCategory[] = [
+  'origin',
+  'general',
+  'fighting_style',
+  'epic_boon',
+];
+export const VARIANT_KINDS: readonly VariantKind[] = ['lineage', 'ancestry', 'legacy'];
+export const CASTING_PROGRESSIONS: readonly CastingProgression[] = [
+  'none',
+  'full',
+  'half',
+  'third',
+  'pact',
+];
+export const HIT_DICE: readonly PackClass['hitDie'][] = [6, 8, 10, 12];
+
+/** What a host needs after a save: the ref to carry the item, and the entry
+ *  it was saved as, so the host can show the row before the next load. */
 export interface CreatedItem {
   ref: Ref;
-  input: CustomItemInput;
+  entry: CustomItemInput;
 }

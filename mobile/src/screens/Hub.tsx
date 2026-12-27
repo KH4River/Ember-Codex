@@ -6,7 +6,7 @@ import { Icon } from '../ui/Icon';
 
 const SMALL = [
   { screen: 'library', label: 'nav.library', icon: 'library_books' },
-  { screen: 'items', label: 'homebrew.items', icon: 'construction' },
+  { screen: 'content', label: 'authoring.title', icon: 'construction' },
   { screen: 'settings', label: 'settings.title', icon: 'settings' },
 ] as const;
 

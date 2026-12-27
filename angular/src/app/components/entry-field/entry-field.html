@@ -1,0 +1,165 @@
+@let shown = field();
+@switch (shown.kind) {
+  @case ('toggle') {
+    <mat-slide-toggle [checked]="shown.value" (change)="editor.edit(shown.change($event.checked))">
+      {{ shown.label }}
+    </mat-slide-toggle>
+  }
+  @case ('text') {
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ shown.label }}</mat-label>
+      @if (shown.multiline) {
+        <textarea
+          matInput
+          rows="4"
+          [required]="shown.required === true"
+          [value]="shown.value"
+          (input)="editor.edit(shown.change(valueOf($event)))"
+        ></textarea>
+      } @else {
+        <input
+          matInput
+          [required]="shown.required === true"
+          [placeholder]="shown.placeholder ?? ''"
+          [value]="shown.value"
+          (input)="editor.edit(shown.change(valueOf($event)))"
+        />
+      }
+    </mat-form-field>
+  }
+  @case ('number') {
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ shown.label }}</mat-label>
+      <input
+        matInput
+        type="number"
+        [attr.min]="shown.min"
+        [attr.max]="shown.max"
+        [attr.step]="shown.step"
+        [value]="shown.value"
+        (input)="editor.edit(shown.change(valueOf($event)))"
+      />
+    </mat-form-field>
+  }
+  @case ('choice') {
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ shown.label }}</mat-label>
+      @if (isLong()) {
+        <input
+          matInput
+          [matAutocomplete]="choices"
+          [value]="query() ?? labelOf(shown.value)"
+          (focus)="$any($event.target).select()"
+          (input)="query.set(valueOf($event))"
+        />
+        <mat-autocomplete
+          #choices="matAutocomplete"
+          [displayWith]="labelOf"
+          (optionSelected)="choose(shown, $event.option.value)"
+          (closed)="query.set(null)"
+        >
+          @for (option of results().shown; track option.value) {
+            <mat-option [value]="option.value">
+              {{ option.label }}
+              @if (option.hint) {
+                <span class="hint">{{ option.hint }}</span>
+              }
+            </mat-option>
+          }
+          @if (narrow(); as words) {
+            <mat-option disabled>{{ words }}</mat-option>
+          }
+        </mat-autocomplete>
+      } @else {
+        <mat-select
+          [value]="shown.value"
+          (selectionChange)="editor.edit(shown.change($event.value))"
+        >
+          @for (option of shown.options; track option.value) {
+            <mat-option [value]="option.value">{{ option.label }}</mat-option>
+          }
+        </mat-select>
+      }
+    </mat-form-field>
+  }
+  @case ('many') {
+    @if (isLong()) {
+      <div class="long" role="group" [attr.aria-label]="shown.label" (focusout)="leftList($event)">
+        @if (shown.value.length > 0) {
+          <p class="picks-label">{{ shown.label }} ({{ shown.value.length }})</p>
+          <ul class="picks">
+            @for (option of shownPicks(shown); track option.value) {
+              <li>
+                <button
+                  type="button"
+                  class="pick"
+                  [attr.aria-label]="
+                    locale.t({ key: 'authoring.removeNamed', values: { name: option.label } })
+                  "
+                  (click)="press(shown, option.value)"
+                >
+                  {{ option.label }}
+                  <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                </button>
+              </li>
+            }
+            @if (shownPicks(shown).length < shown.value.length) {
+              <li>
+                <button type="button" class="more" (click)="showsAll.set(true)">
+                  {{
+                    locale.t({ key: 'authoring.showAll', values: { count: shown.value.length } })
+                  }}
+                </button>
+              </li>
+            }
+          </ul>
+        }
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>
+            {{ locale.t({ key: 'authoring.addTo', values: { field: shown.label } }) }}
+          </mat-label>
+          <input
+            matInput
+            type="search"
+            [value]="query() ?? ''"
+            (focus)="searching.set(true)"
+            (keydown.escape)="closeOnEscape($event)"
+            (input)="query.set(valueOf($event))"
+          />
+        </mat-form-field>
+        @if (searching()) {
+          <div class="results" (keydown.escape)="closeOnEscape($event)">
+            @for (option of results().shown; track option.value) {
+              <button
+                type="button"
+                [attr.aria-pressed]="shown.value.includes(option.value)"
+                (click)="press(shown, option.value)"
+              >
+                <span>{{ option.label }}</span>
+                @if (option.hint) {
+                  <span class="hint">{{ option.hint }}</span>
+                }
+              </button>
+            }
+            @if (narrow(); as words) {
+              <p class="hint" role="status">{{ words }}</p>
+            }
+          </div>
+        }
+      </div>
+    } @else {
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ shown.label }}</mat-label>
+        <mat-select
+          multiple
+          [value]="shown.value"
+          (selectionChange)="editor.edit(shown.change($event.value))"
+        >
+          @for (option of shown.options; track option.value) {
+            <mat-option [value]="option.value">{{ option.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+  }
+}

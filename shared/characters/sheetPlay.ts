@@ -1,12 +1,15 @@
+import type { MessageKey } from '../i18n/en';
 import type { MessageRef } from '../i18n/messages';
-import type { AbilityCode } from '../models/ContentPack';
-import type { ActionDetail, ActionStep, SheetData } from '../models/Sheet';
+import type { CharacterRollLogEntry } from '../models/Character';
+import type { AbilityCode, Ref } from '../models/ContentPack';
+import type { ActionDetail, ActionStep, PackOwnSave, SheetData } from '../models/Sheet';
 import { spellCastAt } from './actions';
 import type { RollMode } from './advantage';
 import { rollD20 } from './combat';
-import { liveEffects } from './derive';
+import { effectiveAbilityScore, liveEffects } from './derive';
 import { applyAction, applyCost } from './sheetCombat';
-import { d20Dice, d20Formula, type RollDisplay } from './sheetDice';
+import { d20Dice, d20Formula, randomFace, type RollDisplay } from './sheetDice';
+import { withHealing } from './sheetHp';
 import { appendLogs, logMessage } from './sheetLog';
 import {
   reactionOutcome,
@@ -19,9 +22,19 @@ import {
   type RollEnv,
 } from './sheetOutcomes';
 import { markActionUsed, restActionUsed, type Spent } from './sheetRest';
-import { rollBonus, rollContext, rollScopes } from './sheetRolls';
+import { exhaustionPenalty } from './sheetExhaustion';
+import { recoverOnInitiative } from './sheetResources';
+import {
+  rollBonus,
+  rollContext,
+  rollScopes,
+  saveModifier,
+  saveProficient,
+  skillSlug,
+} from './sheetRolls';
 import { ACTIVATION_LABELS } from './sheetText';
-import { actionOverrideFor } from './sheetViews';
+import { d20Rules, flooredTotal, hasTrait, slotHealing, slotSpent } from './sheetTraits';
+import { actionOverrideFor, resourceForAction } from './sheetViews';
 
 /** A pressed action that has not happened yet: nothing is spent or applied. */
 export interface PlayStep {
@@ -87,7 +100,8 @@ export function castElsewhere(play: PlayStep): PlayStep {
 
 function stepElsewhere(step: ActionStep): ActionStep {
   if (!step.askOnSelf) return step;
-  return { ...step, effect: null, condition: null, healsSelf: false };
+  const healsOther = step.kind === 'heal' && step.temporary !== true;
+  return { ...step, effect: null, condition: null, healsSelf: false, healsOther };
 }
 
 /** Rolls the step and says how to write it. Null when there is nothing to roll
@@ -104,12 +118,114 @@ export function resolveStep(
   // An applied effect logs itself, so it is the one step with no roll entry.
   const appliesEffect = step.kind === 'apply_effect' || effects.length > 0;
   if (outcome.entries.length === 0 && !appliesEffect) return null;
+  const { cast, entry } = recallSlot(sheet, action, env);
+  const entries = [...outcome.entries];
+  if (entry !== null) entries.push(entry);
   return {
     display: outcome.display,
     spent: outcome.spent,
-    commit: (current) =>
-      applyAction(current, action, step, outcome.entries, effects, env.render, env.t, env.now),
+    commit: (current) => {
+      const next = applyAction(current, cast, step, entries, effects, env.render, env.t, env.now);
+      return healCaster(next, action, step, env);
+    },
   };
+}
+
+/** Spell Recall reaches the slots up to this level. */
+const RECALLED_LEVEL = 4;
+
+/** A slot is kept when a d4 rolls its level: the cast then costs none. */
+function recallSlot(
+  sheet: SheetData,
+  action: ActionDetail,
+  env: RollEnv,
+): { cast: ActionDetail; entry: CharacterRollLogEntry | null } {
+  const level = slotSpent(action);
+  const recalls = action.source === 'spell' && hasTrait(liveEffects(sheet), 'spell_recall');
+  if (!recalls || level === null || level > RECALLED_LEVEL) return { cast: action, entry: null };
+  const roll = randomFace(4, env.random);
+  const kept = roll === level;
+  let key: MessageKey = 'sheet.log.slotSpent';
+  if (kept) key = 'sheet.log.slotKept';
+  const entry: CharacterRollLogEntry = {
+    ...logMessage({ key, values: { level } }, 'other', env.t, env.now),
+    formula: '1d4',
+    total: roll,
+  };
+  if (!kept) return { cast: action, entry };
+  const costs = action.costs.filter((cost) => cost.kind !== 'spell_slot');
+  return { cast: { ...action, costs }, entry };
+}
+
+/** Blessed Healer: a slot spell that healed someone else heals its caster. */
+function healCaster(
+  sheet: SheetData,
+  action: ActionDetail,
+  step: ActionStep,
+  env: RollEnv,
+): SheetData {
+  if (!step.healsOther) return sheet;
+  const amount = slotHealing(liveEffects(sheet), 'heal_caster_bonus', action);
+  if (amount === 0) return sheet;
+  const entry = {
+    ...logMessage({ key: 'sheet.log.casterHealed' }, 'damage', env.t, env.now),
+    total: amount,
+  };
+  const healed = withHealing(sheet, amount);
+  return { ...healed, rollLog: appendLogs(healed.rollLog, [entry], env.now) };
+}
+
+/** The DC rises with each use already spent of the pool the action costs. */
+export function ownSaveDc(sheet: SheetData, action: ActionDetail, save: PackOwnSave): number {
+  const pool = resourceForAction(sheet, action);
+  return save.dc + (save.dcPerUse ?? 0) * (pool?.spent ?? 0);
+}
+
+/** The character's own save: it is paid for either way, and a success gives
+ *  the hit points of the action's first step. */
+export function ownSaveRoll(
+  sheet: SheetData,
+  action: ActionDetail,
+  save: PackOwnSave,
+  mode: RollMode,
+  spent: Spent,
+  env: RollEnv,
+): DeferredRoll {
+  const effects = liveEffects(sheet);
+  const dc = ownSaveDc(sheet, action, save);
+  const check = {
+    label: { key: 'sheet.log.ownSave', values: { action: env.render(action.name), dc } },
+    modifier: saveModifier(sheet.character, save.ability, effects),
+    kind: 'save',
+    ability: save.ability,
+    proficient: saveProficient(sheet.character, save.ability, effects),
+    skill: null,
+  } as const;
+  const rolled = checkRoll(sheet, check, mode, spent, env);
+  const succeeded = rolled.card.total >= dc;
+  return {
+    ...rolled,
+    commit: (current) => {
+      let next = rolled.commit(current);
+      for (const cost of action.costs) next = applyCost(next, cost);
+      if (!succeeded) return next;
+      return withFirstStep(next, action, spent, env);
+    },
+  };
+}
+
+/** The first step on its own, with nothing left to pay. */
+function withFirstStep(
+  sheet: SheetData,
+  action: ActionDetail,
+  spent: Spent,
+  env: RollEnv,
+): SheetData {
+  const step = action.steps[0];
+  if (step === undefined) return sheet;
+  const { entries } = rollsFor(sheet, action, step, 'normal', spent, env);
+  const paid = { ...action, costs: [] };
+  return applyAction(sheet, paid, step, entries, [], env.render, env.t, env.now);
 }
 
 /** A reaction row is one button: the reduction or the reroll is the whole
@@ -164,19 +280,28 @@ export function checkRoll(
     kind: 'check' | 'save' | 'initiative';
     ability: AbilityCode | null;
     proficient: boolean;
-    skill: boolean;
+    skill: Ref | null;
   },
   mode: RollMode,
   spent: Spent,
   env: RollEnv,
 ): DeferredRoll {
   const effects = liveEffects(sheet);
-  const context = rollContext(sheet.character, effects, check.proficient);
-  const scopes = rollScopes(check.kind, check.skill);
+  const context = rollContext(sheet.character, effects, check.proficient, {
+    skill: skillSlug(check.skill),
+  });
+  const scopes = rollScopes(check.kind, check.skill !== null);
   const fired = rollBonus(effects, scopes, check.ability, context, spent);
-  const roll = rollD20(check.modifier + fired.bonus.modifier, mode, env.random);
+  const roll = rollD20(
+    check.modifier + fired.bonus.modifier - exhaustionPenalty(sheet),
+    mode,
+    env.random,
+    d20Rules(effects, check),
+  );
   const riders = rollEffectDice(fired.bonus.dice, env);
-  const total = roll.total + riders.total;
+  const total = flooredTotal(effects, check, roll.total + riders.total, (ability) =>
+    effectiveAbilityScore(sheet.character, ability, effects),
+  );
   const card = rollCard(check.label, d20Dice(roll), total, env);
   const detail = rollDetail(roll, fired.bonus, riders, effects, false, env.t);
   return {
@@ -189,7 +314,9 @@ export function checkRoll(
         total,
         detail,
       };
-      return { ...current, rollLog: appendLogs(current.rollLog, [entry], env.now) };
+      const logged = { ...current, rollLog: appendLogs(current.rollLog, [entry], env.now) };
+      if (check.kind !== 'initiative') return logged;
+      return recoverOnInitiative(logged);
     },
   };
 }

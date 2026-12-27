@@ -35,7 +35,6 @@ const pool = (overrides: Partial<SheetResource> = {}): SheetResource => ({
     { event: 'short_rest', amount: 1 },
     { event: 'long_rest' },
   ],
-  manual: false,
   level: 1,
   spent: 3,
   maxOverride: null,
@@ -124,11 +123,75 @@ describe('shortRest', () => {
   });
 });
 
+describe('a use that returns after a number of long rests', () => {
+  const lethargy = (overrides: Partial<SheetResource> = {}) =>
+    sheetWith({
+      resources: [
+        pool({
+          terms: [{ kind: 'constant', amount: 1 }],
+          spent: 1,
+          recovery: [{ event: 'long_rest', restDice: '1d4' }],
+          ...overrides,
+        }),
+      ],
+    });
+
+  it('rolls the rests it waits for at the first long rest after the use', () => {
+    const next = longRest(lethargy(), english, now, () => 0.5);
+
+    expect(next.resources[0].spent).toBe(1);
+    expect(next.resources[0].restsLeft).toBe(2);
+  });
+
+  it('counts the first rest, so a roll of one returns the use at once', () => {
+    const next = longRest(lethargy(), english, now, () => 0);
+
+    expect(next.resources[0].spent).toBe(0);
+    expect(next.resources[0].restsLeft).toBeNull();
+  });
+
+  it('returns the use when the wait runs out', () => {
+    const waiting = lethargy({ restsLeft: 1 });
+
+    const next = longRest(waiting, english, now, () => 0.99);
+
+    expect(next.resources[0].spent).toBe(0);
+    expect(next.resources[0].restsLeft).toBeNull();
+  });
+
+  it('keeps counting down while the use stays spent', () => {
+    const next = longRest(lethargy({ restsLeft: 3 }), english, now, () => 0.99);
+
+    expect(next.resources[0].spent).toBe(1);
+    expect(next.resources[0].restsLeft).toBe(2);
+  });
+
+  it('does not roll for a use that was never spent', () => {
+    const next = longRest(lethargy({ spent: 0 }), english, now, () => 0.5);
+
+    expect(next.resources[0].restsLeft ?? null).toBeNull();
+    expect(next.rollLog).toHaveLength(1);
+  });
+
+  it('writes the roll in the log', () => {
+    const next = longRest(lethargy(), english, now, () => 0.5);
+
+    expect(next.rollLog.map((entry) => entry.label)).toContain('Pool: 1d4 long rests, rolled 3');
+  });
+
+  it('is untouched by a short rest', () => {
+    const next = shortRest(lethargy({ restsLeft: 2 }));
+
+    expect(next.resources[0].spent).toBe(1);
+    expect(next.resources[0].restsLeft).toBe(2);
+  });
+});
+
 describe('longRest', () => {
-  const after = () => longRest(rested(), english, now);
+  const after = () => longRest(rested(), english, now, () => 0);
 
   it('restores hit points and drops temporary ones', () => {
-    expect(after().character.hp).toEqual({ max: 20, current: 20, temp: 0 });
+    expect(after().character.hp).toEqual({ max: 20, current: 20, temp: 0, hitDiceSpent: {} });
     expect(after().character.rests.long).toBe(1);
   });
 
@@ -152,7 +215,7 @@ describe('longRest', () => {
   });
 
   it('writes a Spanish label and keeps the key', () => {
-    const spanish = longRest(rested(), (message) => translate(ES, message), now);
+    const spanish = longRest(rested(), (message) => translate(ES, message), now, () => 0);
     expect(spanish.rollLog[0].label).not.toBe(after().rollLog[0].label);
     expect(spanish.rollLog[0].messageKey).toBe('sheet.log.longRest');
   });
@@ -166,15 +229,15 @@ describe('hit dice', () => {
     expect(first.dice.every((die) => die.value >= 1 && die.value <= 8)).toBe(true);
   });
 
-  it('heals each die plus the modifier and never a negative amount', () => {
+  it('heals each die plus the modifier, with a minimum of 1 hit point per die', () => {
     const low = rollHitDice(4, 6, -10, () => 0);
-    expect(low.healed).toBe(0);
+    expect(low.healed).toBe(4);
     const flat = rollHitDice(2, 6, 1, () => 0);
     expect(flat.healed).toBe(4);
   });
 
   it('heals up to the maximum and logs the dice', () => {
-    const next = healFromHitDice(rested(), 2, 99, english, now);
+    const next = healFromHitDice(rested(), { 8: 2 }, 99, english, now);
     expect(next.character.hp.current).toBe(20);
     expect(next.rollLog[0].messageKey).toBe('sheet.log.hitDice');
     expect(next.rollLog[0].values).toEqual({ count: 2 });
@@ -210,7 +273,7 @@ describe('rest actions', () => {
   it('is available again after the rest it names', () => {
     const next = runRestAction(withAction(), restore);
     expect(restActionUsed(next, restore)).toBe(true);
-    expect(restActionUsed(longRest(next, english, now), restore)).toBe(false);
+    expect(restActionUsed(longRest(next, english, now, () => 0), restore)).toBe(false);
   });
 
   it('restores the highest slots the budget allows', () => {
@@ -270,5 +333,14 @@ describe('finishTurn', () => {
 
     expect(store.state().sheet?.combat.turn).toBe(3);
     expect(store.state().spent).toEqual({ turn: new Set(), rest: new Set([2]) });
+  });
+});
+
+describe('long rest', () => {
+  it('lowers exhaustion by one level on a long rest', () => {
+    const tired = (severity: number) =>
+      sheetWith({ conditions: [{ condition: 'exhaustion', remainingRounds: null, severity }] });
+    expect(longRest(tired(3), english, now, () => 0).conditions[0].severity).toBe(2);
+    expect(longRest(tired(1), english, now, () => 0).conditions).toEqual([]);
   });
 });

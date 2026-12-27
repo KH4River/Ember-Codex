@@ -1,0 +1,87 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+
+import type { ReviewDraft } from '@/packs/review';
+import { RulebookService } from '@/rulebook/rulebook.service';
+
+import { ReviewPage } from './review-page';
+import { ReviewService } from './review.service';
+
+const draft: ReviewDraft = {
+  name: 'Lamps',
+  source: { key: 'lamps', name: 'Lamps', version: '1', license: null, attribution: null },
+  entries: [{
+    id: 'spells:0', kind: 'spells', page: 3, status: 'check',
+    entry: { key: 'ember', name: 'Ember', spellRange: 'Se1f' },
+    notes: [{ kind: 'readers-differ', field: 'spellRange', detail: '"Self"' }],
+  }],
+};
+
+describe('ReviewPage', () => {
+  const api = {
+    draft: vi.fn(async () => structuredClone(draft)),
+    saveDraft: vi.fn(async () => undefined),
+    page: vi.fn(async () => ({ url: 'data:image/png;base64,', pages: 9 })),
+    closePages: vi.fn(async () => undefined),
+    clear: vi.fn(async () => undefined),
+    state: vi.fn(async () => ({ status: 'idle' })),
+    onChange: vi.fn(),
+  };
+  let fixture: ComponentFixture<ReviewPage>;
+  let element: HTMLElement;
+
+  const settle = async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  const press = async (text: string) => {
+    [...element.querySelectorAll('button')].find((button) => button.textContent!.trim() === text)!.click();
+    await settle();
+  };
+
+  beforeEach(async () => {
+    Object.assign(window, { electronAPI: { rulebook: api } });
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    fixture = TestBed.createComponent(ReviewPage);
+    element = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await settle();
+    await settle();
+  });
+
+  afterEach(() => {
+    delete (window as { electronAPI?: unknown }).electronAPI;
+  });
+
+  it('shows the doubted entry and its page, and takes the other reading', async () => {
+    expect(element.querySelector('h2.side-title, .entry-head h2')).not.toBeNull();
+    expect(element.querySelector('.entry-head h2')!.textContent).toContain('Ember');
+    expect(api.page).toHaveBeenCalledWith(3);
+
+    await press('Use "Self"');
+
+    expect(api.saveDraft).toHaveBeenCalled();
+    expect(element.querySelector('.title p')!.textContent).toContain('All checked');
+  });
+
+  it('reads a box into a number field as a number', async () => {
+    const review = fixture.debugElement.injector.get(ReviewService);
+    element.querySelector<HTMLInputElement>('input[type="number"]')!.dispatchEvent(new Event('focus'));
+
+    review.target()!.write('Level 3', false);
+
+    expect(review.selected()!.entry['spellLevel']).toBe(3);
+  });
+
+  it('asks before importing with entries unchecked, then hands the pack to Packs', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    await press('Import');
+    expect(element.querySelector('.confirm')!.textContent).toContain('1 still need checking');
+    await press('Import anyway');
+
+    const importing = TestBed.inject(RulebookService).importing!;
+    expect(JSON.parse(importing.contents).spells).toHaveLength(1);
+    expect(navigate).toHaveBeenCalledWith(['/packs']);
+  });
+});

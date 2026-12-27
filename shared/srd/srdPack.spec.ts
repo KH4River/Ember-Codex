@@ -93,6 +93,18 @@ describe('generated SRD pack', () => {
     await port.close();
   });
 
+  it('grants every Tiefling the Thaumaturgy cantrip in both editions', () => {
+    for (const json of [SRD_PACK_JSON, SRD_PACK_ES_JSON]) {
+      const pack = JSON.parse(json) as PackFile;
+      const tiefling = pack.species?.find((entry) => entry.key === 'tiefling');
+      const presence = tiefling?.features?.find(
+        (feature) => feature.key === 'tiefling-otherworldly-presence',
+      );
+
+      expect(presence?.grantedSpells?.map((grant) => grant.spell)).toEqual(['thaumaturgy']);
+    }
+  });
+
   it('authors the Wood Elf speed increase as a speed effect', async () => {
     const rows = await port.all<{ speed_delta: number }>(
       `SELECT es.speed_delta
@@ -104,6 +116,54 @@ describe('generated SRD pack', () => {
     );
 
     expect(rows).toEqual([{ speed_delta: 5 }]);
+  });
+
+  it('stores the limited uses of the class and subclass features', async () => {
+    const pools = await port.all<{ slug: string; max_uses: number | null }>(
+      `SELECT r.slug, m.max_uses
+         FROM resource r
+         LEFT JOIN resource_max_by_level m ON m.resource_id = r.id AND m.class_level = 1
+        WHERE r.slug IN ('favored-enemy', 'stroke-of-luck', 'dragon-wings')
+        ORDER BY r.slug`,
+    );
+    const freeCasts = await port.all<{ interval: string }>(
+      `SELECT fs.interval
+         FROM spell_free_cast fs
+         JOIN feature f ON f.id = fs.feature_id
+        WHERE f.slug = 'ranger-favored-enemy'`,
+    );
+    const pactRestore = await port.all<{ pool: string }>(
+      `SELECT r.pool
+         FROM ability_action_slot_restore r
+         JOIN ability_action a ON a.id = r.action_id
+        WHERE a.slug = 'magical-cunning'`,
+    );
+
+    expect(pools).toEqual([
+      { slug: 'dragon-wings', max_uses: null },
+      { slug: 'favored-enemy', max_uses: 2 },
+      { slug: 'stroke-of-luck', max_uses: null },
+    ]);
+    expect(freeCasts).toEqual([{ interval: 'long_rest' }]);
+    expect(pactRestore).toEqual([{ pool: 'pact' }]);
+  });
+
+  it('stores the limited uses of the species features', async () => {
+    const breath = await port.all<{ slug: string }>(
+      `SELECT r.slug
+         FROM resource r
+         JOIN feature f ON f.id = r.feature_id
+        WHERE f.slug = 'draconic-ancestor-red-draconic-breath-weapon-fire'`,
+    );
+    const lineageCast = await port.all<{ interval: string }>(
+      `SELECT c.interval
+         FROM spell_free_cast c
+         JOIN feature f ON f.id = c.feature_id
+        WHERE f.slug = 'elven-lineage-drow-lineage-spell-faerie-fire'`,
+    );
+
+    expect(breath).toEqual([{ slug: 'draconic-ancestor-red-draconic-breath-weapon-fire' }]);
+    expect(lineageCast).toEqual([{ interval: 'long_rest' }]);
   });
 
   it('does not invent a speed effect for a variant the API leaves alone', async () => {
@@ -288,5 +348,11 @@ describe('generated SRD pack', () => {
     expect(innate?.resources?.[0]?.name).toBe('Hechicería innata');
     expect(step?.kind === 'apply_effect' ? step.name : null).toBe('Hechicería innata');
     expect(effect?.name).toBe('Hechicería innata');
+  });
+
+  it.each([SRD_PACK_JSON, SRD_PACK_ES_JSON])('files Hide Armor as medium, and ends the Ladder at its own text', (json) => {
+    const { items } = JSON.parse(json) as PackFile;
+    expect(items?.find((item) => item.key === 'hide-armor')?.armour?.armourType).toBe('medium');
+    expect(items?.find((item) => item.key === 'ladder')?.description).not.toContain('SP)');
   });
 });

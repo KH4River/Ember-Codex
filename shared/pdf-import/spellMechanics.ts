@@ -13,7 +13,7 @@ const DAMAGE = new RegExp(
   'gi',
 );
 const SCALING = /^(Using a Higher-Level Spell Slot|Cantrip Upgrade|At Higher Levels)\./;
-const HEALING = /\bregains?\b[^.]*\bHit Points?\b/i;
+const HEALING = /\b(?:regain|restor)\w*\b[^.]*\bHit Points?\b|\bTemporary Hit Points\b/i;
 const SLOT_SCALING =
   /^Using a Higher-Level Spell Slot\. The damage increases by (?<added>\d+)d(?<die>\d+) for each spell slot level above (?<above>\d)\.$/;
 const CANTRIP_SCALING =
