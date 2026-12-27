@@ -1,5 +1,6 @@
 import type { CharacterFeatureChoice } from '../models/Character';
 import type { SheetData, SheetFeatureContent, SheetSpellContent } from '../models/Sheet';
+import { conditionText } from '../i18n/vocabulary';
 import type { Translate } from '../packs/diagnostics';
 import { invocationPicks, picksOfCopy } from './invocationChoices';
 import { plainProse, proseSections, type ProseSection } from './prose';
@@ -26,7 +27,8 @@ export function textInfo(name: string, body: string | null): SheetInfo {
 
 export function conditionInfo(sheet: SheetData, ref: string, t: Translate): SheetInfo {
   const content = sheet.conditionContent.find((entry) => entry.ref === ref);
-  return textInfo(conditionName(sheet, ref, t), content?.description ?? null);
+  const text = conditionText(ref, content?.description ?? '', t);
+  return textInfo(conditionName(sheet, ref, t), text);
 }
 
 /** A spell keeps its sections ("At Higher Levels") apart. */

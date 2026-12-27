@@ -113,6 +113,33 @@ export const EN = {
   'condition.restrained': 'Restrained',
   'condition.stunned': 'Stunned',
   'condition.unconscious': 'Unconscious',
+  'condition.text.blinded':
+    'You cannot see. Attacks against you have advantage, your attacks have disadvantage, and a check that needs sight fails.',
+  'condition.text.charmed':
+    'You cannot attack the charmer and the charmer has advantage on checks to influence you.',
+  'condition.text.deafened': 'You cannot hear, and a check that needs hearing fails.',
+  'condition.text.exhaustion':
+    'Each level of exhaustion gives a -2 penalty to d20 tests and cuts your speed by 5 feet. Six levels kill you.',
+  'condition.text.frightened':
+    'While you can see the source of your fear, you have disadvantage on tests and attacks and cannot move closer to it.',
+  'condition.text.grappled':
+    'Your speed is 0. The condition ends if the grappler is incapacitated or you are moved out of its reach.',
+  'condition.text.incapacitated': 'You cannot take actions, bonus actions or reactions.',
+  'condition.text.invisible':
+    'Nothing can see you without magic or a special sense. Attacks against you have disadvantage and your attacks have advantage.',
+  'condition.text.paralyzed':
+    'You are incapacitated and cannot move or speak, and you fail Strength and Dexterity saves. Attacks against you have advantage, and a hit from within 5 feet is a critical hit.',
+  'condition.text.petrified':
+    'You are turned to stone: incapacitated, speed 0, unaware of your surroundings, resistant to all damage, you fail Strength and Dexterity saves, attacks against you have advantage, and you do not age.',
+  'condition.text.poisoned': 'You have disadvantage on attack rolls and ability checks.',
+  'condition.text.prone':
+    'You can only crawl, or stand up by spending half your movement. Attacks within 5 feet of you have advantage, and ranged attacks against you have disadvantage.',
+  'condition.text.restrained':
+    'Your speed is 0, attacks against you have advantage, and your attacks and Dexterity saves have disadvantage.',
+  'condition.text.stunned':
+    'You are incapacitated, you fail Strength and Dexterity saves, and attacks against you have advantage.',
+  'condition.text.unconscious':
+    'You are incapacitated and prone, unaware, you drop what you hold, your speed is 0, you fail Strength and Dexterity saves, attacks against you have advantage, and a hit from within 5 feet is a critical hit.',
   'size.tiny': 'Tiny',
   'size.small': 'Small',
   'size.medium': 'Medium',

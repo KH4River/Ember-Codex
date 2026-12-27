@@ -113,6 +113,35 @@ export const ES = {
   'condition.restrained': 'Apresado',
   'condition.stunned': 'Aturdido',
   'condition.unconscious': 'Inconsciente',
+  'condition.text.blinded':
+    'No puedes ver. Los ataques contra ti tienen ventaja, tus ataques tienen desventaja y fallas cualquier prueba que requiera la vista.',
+  'condition.text.charmed':
+    'No puedes atacar a quien te hechizó, y esa criatura tiene ventaja en las pruebas para influir en ti.',
+  'condition.text.deafened': 'No puedes oír y fallas cualquier prueba que requiera el oído.',
+  'condition.text.exhaustion':
+    'Cada nivel de agotamiento resta 2 a tus pruebas con d20 y reduce tu velocidad en 5 pies. Con seis niveles, mueres.',
+  'condition.text.frightened':
+    'Mientras puedas ver la fuente de tu miedo, tienes desventaja en las pruebas y los ataques, y no puedes acercarte a ella.',
+  'condition.text.grappled':
+    'Tu velocidad es 0. La condición termina si quien te agarra queda incapacitado o si te sacan de su alcance.',
+  'condition.text.incapacitated':
+    'No puedes realizar acciones, acciones adicionales ni reacciones.',
+  'condition.text.invisible':
+    'Nadie puede verte sin magia o un sentido especial. Los ataques contra ti tienen desventaja y tus ataques tienen ventaja.',
+  'condition.text.paralyzed':
+    'Estás incapacitado, no puedes moverte ni hablar y fallas las salvaciones de Fuerza y Destreza. Los ataques contra ti tienen ventaja, y un impacto a 5 pies o menos es un golpe crítico.',
+  'condition.text.petrified':
+    'Te has convertido en piedra: estás incapacitado, tu velocidad es 0, no percibes tu entorno, tienes resistencia a todo el daño, fallas las salvaciones de Fuerza y Destreza, los ataques contra ti tienen ventaja y no envejeces.',
+  'condition.text.poisoned':
+    'Tienes desventaja en las tiradas de ataque y las pruebas de característica.',
+  'condition.text.prone':
+    'Solo puedes arrastrarte, o levantarte gastando la mitad de tu movimiento. Los ataques a 5 pies o menos de ti tienen ventaja, y los ataques a distancia contra ti tienen desventaja.',
+  'condition.text.restrained':
+    'Tu velocidad es 0, los ataques contra ti tienen ventaja, y tus ataques y salvaciones de Destreza tienen desventaja.',
+  'condition.text.stunned':
+    'Estás incapacitado, fallas las salvaciones de Fuerza y Destreza, y los ataques contra ti tienen ventaja.',
+  'condition.text.unconscious':
+    'Estás incapacitado y derribado, no percibes nada, sueltas lo que sostienes, tu velocidad es 0, fallas las salvaciones de Fuerza y Destreza, los ataques contra ti tienen ventaja, y un impacto a 5 pies o menos es un golpe crítico.',
   'size.tiny': 'Diminuto',
   'size.small': 'Pequeño',
   'size.medium': 'Mediano',
