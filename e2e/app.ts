@@ -33,6 +33,7 @@ export async function launchApp(): Promise<RunningApp> {
   if (process.env['CI'] !== undefined) args.push('--no-sandbox');
   const app = await electron.launch({ args, cwd: process.cwd() });
   const page = await app.firstWindow();
+  await widenWindow(app);
   await page.waitForURL(`${APP_URL}/**`);
   await expect(page.getByRole('heading', { name: 'Ember Codex', exact: true })).toBeVisible();
 
@@ -41,6 +42,16 @@ export async function launchApp(): Promise<RunningApp> {
     throw new Error(`the test asked for ${userData} but Electron opened ${actual}`);
   }
   return { app, page, userData };
+}
+
+/** The specs drive the wide layout. The app only asks to be maximised, which a
+ *  screen with no window manager ignores, leaving the narrow one. */
+async function widenWindow(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ BrowserWindow }) => {
+    const [win] = BrowserWindow.getAllWindows();
+    win.unmaximize();
+    win.setContentSize(1440, 900);
+  });
 }
 
 export async function closeApp(running: RunningApp | undefined): Promise<void> {
