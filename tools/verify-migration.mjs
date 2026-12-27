@@ -2322,6 +2322,16 @@ expect('a pack is not the player’s until it is marked',
 expectFail('a pack is either the player’s or not', () =>
   ins(`UPDATE source SET is_own = 2 WHERE id = ?`, src));
 
+// 085 completes the condition texts.
+const conditionText = (slug) =>
+  q(`SELECT description AS text FROM condition WHERE slug = ? AND source_id IS NULL`, slug).text;
+expect('an incapacitated character is told concentration is lost',
+  conditionText('incapacitated').includes('You lose concentration.'), true);
+expect('a petrified character is not told they are unaware',
+  conditionText('petrified').includes('unaware'), false);
+expect('every standard condition has a text',
+  count('condition', "source_id IS NULL AND COALESCE(description, '') = ''"), 0);
+
 ins(`DELETE FROM player_character WHERE id = ?`, pc);
 expect('deleting a character cascades to its rows (no orphans)',
   count('character_grant_pick'), 0);

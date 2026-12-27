@@ -116,30 +116,31 @@ export const EN = {
   'condition.text.blinded':
     'You cannot see. Attacks against you have advantage, your attacks have disadvantage, and a check that needs sight fails.',
   'condition.text.charmed':
-    'You cannot attack the charmer and the charmer has advantage on checks to influence you.',
+    'You cannot attack the charmer or aim harmful abilities or magic at them. The charmer has advantage on ability checks to deal with you socially.',
   'condition.text.deafened': 'You cannot hear, and a check that needs hearing fails.',
   'condition.text.exhaustion':
-    'Each level of exhaustion gives a -2 penalty to d20 tests and cuts your speed by 5 feet. Six levels kill you.',
+    'Exhaustion adds up, one level each time you receive it. Each level takes 2 off your d20 tests and 5 feet off your speed, and you die at six levels. A long rest removes one level.',
   'condition.text.frightened':
-    'While you can see the source of your fear, you have disadvantage on tests and attacks and cannot move closer to it.',
+    'You have disadvantage on ability checks and attacks while you can see the source of your fear. You cannot choose to move closer to it, even when you do not see it.',
   'condition.text.grappled':
-    'Your speed is 0. The condition ends if the grappler is incapacitated or you are moved out of its reach.',
-  'condition.text.incapacitated': 'You cannot take actions, bonus actions or reactions.',
+    'Your speed is 0 and nothing can raise it. You have disadvantage on attacks against anyone but the grappler, who can drag or carry you by spending extra movement. You can use your action to try to escape with Athletics or Acrobatics. It also ends if the grappler lets go or is incapacitated, or if you are moved out of its reach.',
+  'condition.text.incapacitated':
+    'You cannot take actions, bonus actions or reactions, and you cannot speak. You lose concentration. If you roll initiative in this state, you have disadvantage.',
   'condition.text.invisible':
-    'Nothing can see you without magic or a special sense. Attacks against you have disadvantage and your attacks have advantage.',
+    'Effects that need to see their target cannot affect you, and what you wear and carry is hidden too. Attacks against you have disadvantage and your attacks have advantage. A creature that can see you anyway ignores all of this. If you roll initiative while invisible, you have advantage.',
   'condition.text.paralyzed':
-    'You are incapacitated and cannot move or speak, and you fail Strength and Dexterity saves. Attacks against you have advantage, and a hit from within 5 feet is a critical hit.',
+    'You are incapacitated, your speed is 0 and nothing can raise it, and you fail Strength and Dexterity saves. Attacks against you have advantage, and a hit from within 5 feet is a critical hit.',
   'condition.text.petrified':
-    'You are turned to stone: incapacitated, speed 0, unaware of your surroundings, resistant to all damage, you fail Strength and Dexterity saves, attacks against you have advantage, and you do not age.',
+    'You and the nonmagical things you wear and carry are turned to stone or something like it. You weigh ten times as much and do not age. You are incapacitated, your speed is 0 and nothing can raise it, and you fail Strength and Dexterity saves. Attacks against you have advantage. You are resistant to all damage and cannot be poisoned.',
   'condition.text.poisoned': 'You have disadvantage on attack rolls and ability checks.',
   'condition.text.prone':
-    'You can only crawl, or stand up by spending half your movement. Attacks within 5 feet of you have advantage, and ranged attacks against you have disadvantage.',
+    'You can only crawl, or stand up by spending movement equal to half your speed, which you cannot do at speed 0. Your attacks have disadvantage. Attacks against you have advantage from within 5 feet and disadvantage from farther away.',
   'condition.text.restrained':
-    'Your speed is 0, attacks against you have advantage, and your attacks and Dexterity saves have disadvantage.',
+    'Your speed is 0 and nothing can raise it. Attacks against you have advantage, and your attacks and Dexterity saves have disadvantage.',
   'condition.text.stunned':
     'You are incapacitated, you fail Strength and Dexterity saves, and attacks against you have advantage.',
   'condition.text.unconscious':
-    'You are incapacitated and prone, unaware, you drop what you hold, your speed is 0, you fail Strength and Dexterity saves, attacks against you have advantage, and a hit from within 5 feet is a critical hit.',
+    'You are incapacitated and prone, you drop what you hold, and you do not notice what happens around you. Your speed is 0 and nothing can raise it, and you fail Strength and Dexterity saves. Attacks against you have advantage, and a hit from within 5 feet is a critical hit. You are still prone when you wake up.',
   'size.tiny': 'Tiny',
   'size.small': 'Small',
   'size.medium': 'Medium',
