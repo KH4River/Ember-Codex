@@ -185,6 +185,21 @@ describe('writing an entry', () => {
     expect(form.state().problems.join()).not.toContain('items[0]');
   });
 
+  it('asks for the maximum of limited uses', async () => {
+    const form = await openForm('feat');
+    type(form, 'name', 'Ember Gift');
+    form.edit((draft) => ({
+      ...draft,
+      resources: [{ key: 'embers', name: 'Embers', max: [], recovery: [{ event: 'long_rest' }] }],
+    }));
+
+    expect(await form.save()).toBeNull();
+
+    expect(form.state().problems).toEqual([
+      'Ember Gift › Embers needs a maximum number of uses',
+    ]);
+  });
+
   it('asks for dice that can be rolled', async () => {
     const form = await openForm('spell');
     type(form, 'name', 'Ember Bolt');

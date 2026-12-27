@@ -230,7 +230,6 @@ export const RESOURCE_TERM_KINDS: readonly ResourceTermKind[] = [
   'half_level',
   'ability_modifier',
   'proficiency_bonus',
-  'manual',
 ];
 export const RECOVERY_EVENTS: readonly ResourceRecoveryEvent[] = [
   'short_rest',

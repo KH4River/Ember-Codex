@@ -13,7 +13,6 @@ const pool: SheetResource = {
   maxByLevel: [],
   minimum: 0,
   recovery: [],
-  manual: false,
   level: 3,
   spent: 2,
   maxOverride: 5,

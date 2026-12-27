@@ -513,7 +513,7 @@ function withCostNow(sheet: SheetData, action: ActionDetail): ActionDetail {
   if (action.slotCost === undefined) return action;
   const resource = resourceForAction(sheet, action);
   if (resource === null) return action;
-  if (resource.spent < (resourceMax(sheet, resource) ?? 0)) return action;
+  if (resource.spent < resourceMax(sheet, resource)) return action;
   return { ...action, costs: [action.slotCost], slotPool: action.slotCost.pool };
 }
 

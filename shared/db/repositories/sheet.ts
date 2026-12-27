@@ -1785,7 +1785,6 @@ async function readResourceDetails(
             if (entry.up_to !== null) recovery.upTo = entry.up_to;
             return recovery;
           }),
-        manual: resourceTerms.some((term) => term.kind === 'manual'),
       },
     };
   });

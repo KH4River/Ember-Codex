@@ -838,7 +838,6 @@ export const EN = {
   'mobile.noLog': 'Nothing rolled yet',
   'mobile.more': 'Add one',
   'mobile.less': 'Remove one',
-  'mobile.maximum': 'Maximum',
   'mobile.rollCheck': 'Roll {name} check',
   'mobile.rollSave': 'Roll {name} save',
   'problem.missing.subclass': 'a subclass',
@@ -1742,6 +1741,7 @@ export const EN = {
   'pack.reference.noSeed':
     'cannot check this pack: the {table} table is empty, so the seed data is missing',
   'pack.holder': '{table} "{key}"',
+  'pack.resource.noMax': '{path} needs a maximum number of uses',
   'pack.premade.field': '{path}.{field} must be a non-empty string',
   'pack.replaces.notSubclass': '{path} "{key}": only a subclass feature can replace a feature',
   'pack.replaces.itself': '{path} "{key}": a feature cannot replace itself',

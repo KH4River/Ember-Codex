@@ -238,7 +238,6 @@ describe('starter premades', () => {
     );
     if (rage === undefined) throw new Error('the Barbarian has no Rage');
 
-    expect(rage.manual).toBe(false);
     expect(rage.maxByLevel).toEqual([
       { level: 1, max: 2 },
       { level: 3, max: 3 },
@@ -302,7 +301,6 @@ describe('starter premades', () => {
     ]);
     const secondWind = sheet?.resources[0];
     if (secondWind === undefined) throw new Error('Second Wind did not load');
-    expect(secondWind.manual).toBe(false);
     expect(secondWind.level).toBe(1);
     expect(
       resourceTotal(secondWind, {

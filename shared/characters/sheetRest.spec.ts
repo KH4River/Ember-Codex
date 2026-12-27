@@ -35,7 +35,6 @@ const pool = (overrides: Partial<SheetResource> = {}): SheetResource => ({
     { event: 'short_rest', amount: 1 },
     { event: 'long_rest' },
   ],
-  manual: false,
   level: 1,
   spent: 3,
   maxOverride: null,

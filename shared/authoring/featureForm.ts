@@ -35,7 +35,6 @@ import {
   partOf,
   optionalChoice,
   optionalNumber,
-  optionalText,
   optionalToggle,
   readOnlyPlace,
   setKey,
@@ -326,7 +325,6 @@ function termBody(place: Place<PackResourceTerm>, context: FormContext): FormBod
     ),
     ...amountFields(place, kind, context),
   ];
-  if (kind === 'manual') return formBody([...fields, optionalText(place, 'note', label('note'))]);
   if (kind === 'constant') return formBody(fields);
   return formBody([
     ...fields,

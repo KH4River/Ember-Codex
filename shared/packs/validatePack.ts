@@ -22,6 +22,7 @@ import type {
   SenseKind,
 } from '../models/ContentPack';
 import { FEATURE_CHOICE_KINDS } from '../models/ContentPack';
+import { RESOURCE_TERM_KINDS } from '../models/CustomItem';
 import type { PackAbilityAction, PackResource } from '../models/Sheet';
 import { STANDARD_ACTION_KEYS } from '../characters/actions';
 import type { DatabasePort } from '../db/DatabasePort';
@@ -223,7 +224,7 @@ export interface ReferenceSite {
 
 /** Every reference to a row a pack can own. */
 export function packReferences(file: PackFile): (ReferenceSite & { table: KeyedTable })[] {
-  return collectEveryReference(file).filter(
+  return collectEveryReference(file).all().filter(
     (site): site is ReferenceSite & { table: KeyedTable } => site.kind === 'pack',
   );
 }
@@ -243,6 +244,9 @@ class ReferenceCollector {
   all(): readonly ReferenceSite[] {
     return this.found;
   }
+
+  /** The limited uses in the file, which the walk passes on its way. */
+  readonly resources: { resource: PackResource; atPath: string }[] = [];
 
   /** A `key` or `source/key` reference: spell, skill, feat, effect, ... */
   addPackReference(
@@ -288,7 +292,7 @@ class ReferenceCollector {
 
 /** Walks every collection and records every reference it finds. A collection
  *  nobody visits is a reference nobody checks, so each gets its own function. */
-function collectEveryReference(file: PackFile): readonly ReferenceSite[] {
+function collectEveryReference(file: PackFile): ReferenceCollector {
   const references = new ReferenceCollector();
 
   for (const [index, skill] of (file.skills ?? []).entries()) {
@@ -350,7 +354,7 @@ function collectEveryReference(file: PackFile): readonly ReferenceSite[] {
     collectPremade(references, premade, index);
   }
 
-  return references.all();
+  return references;
 }
 
 function collectSkill(references: ReferenceCollector, skill: PackSkill, index: number): void {
@@ -422,6 +426,7 @@ function collectResources(
 ): void {
   for (const [index, resource] of (resources ?? []).entries()) {
     const path = `${atPath}.resources[${index}]`;
+    references.resources.push({ resource, atPath: path });
     addTermReferences(references, resource.max, heldBy, `${path}.max`);
     for (const [recoveryIndex, recovery] of resource.recovery.entries()) {
       if (recovery.terms === undefined) continue;
@@ -1376,12 +1381,27 @@ export async function validateReferences(
   problems.push(...masteryRequirementProblems(file, t));
   problems.push(...multiclassPrereqProblems(file, t));
   problems.push(...(await replacementProblems(port, file, t)));
+  const references = collectEveryReference(file);
+  problems.push(...resourceProblems(references, t));
   const declared = declaredKeys(file);
-  for (const site of collectEveryReference(file)) {
+  for (const site of references.all()) {
     const problem = await checkOne(site, port, file.source.key, declared, t);
     if (problem !== undefined) problems.push(problem);
   }
   return problems;
+}
+
+/** Limited uses say how many there are: something is added up, or a table
+ *  gives the number at each level. */
+function resourceProblems({ resources }: ReferenceCollector, t: Translate): string[] {
+  return resources
+    .filter(({ resource }) => !hasMax(resource))
+    .map(({ atPath }) => t({ key: 'pack.resource.noMax', values: { path: atPath } }));
+}
+
+function hasMax({ max, maxByLevel = [] }: PackResource): boolean {
+  if (max.some(({ kind }) => !RESOURCE_TERM_KINDS.includes(kind))) return false;
+  return max.length > 0 || maxByLevel.length > 0;
 }
 
 /** A premade names four things and nothing else. The keys are unique in the

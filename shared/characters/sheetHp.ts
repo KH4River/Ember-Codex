@@ -48,7 +48,7 @@ function hasUses(sheet: SheetData, action: ActionDetail): boolean {
   return action.costs.every((cost) => {
     const pool = sheet.resources.find((entry) => entry.ref === cost.resource);
     if (pool === undefined) return true;
-    return pool.spent + cost.amount <= (resourceMax(sheet, pool) ?? 0);
+    return pool.spent + cost.amount <= resourceMax(sheet, pool);
   });
 }
 

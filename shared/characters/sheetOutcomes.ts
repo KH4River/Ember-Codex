@@ -244,7 +244,7 @@ function stepBonusValue(step: ActionStep, context: ResourceContext): number {
   if (bonus.plusAbility !== undefined) {
     terms.push({ kind: 'ability_modifier', ability: bonus.plusAbility });
   }
-  return termsMax(terms, context) ?? 0;
+  return termsMax(terms, context);
 }
 
 /** A number the player adds or subtracts at the table. */

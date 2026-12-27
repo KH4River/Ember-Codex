@@ -221,7 +221,7 @@ function Pips({ sheet, store, action }: Props) {
   const { palette, translate } = useAppearance();
   const resource = resourceForAction(sheet, action);
   if (resource === null) return null;
-  const max = resourceMax(sheet, resource) ?? 0;
+  const max = resourceMax(sheet, resource);
   return (
     <View style={styles.pips}>
       {pips(max, resource.spent).map((pip, index) => {

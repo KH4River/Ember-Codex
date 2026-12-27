@@ -542,8 +542,9 @@ the sheet does not roll the target's save or hold a target list.
 ```
 
 `max` terms: `constant` (`amount`), `class_level` (`class`), `character_level`,
-`half_level`, `ability_modifier` (`ability`), `proficiency_bonus`, `manual`.
-`multiplier` scales a term. A `manual` term means the player types the maximum.
+`half_level`, `ability_modifier` (`ability`), `proficiency_bonus`.
+`multiplier` scales a term. A resource needs at least one term or a
+`maxByLevel` row; a pack without either is refused.
 
 `maxByLevel` replaces the term sum when present; it exists because the SRD's
 breakpoints (Second Wind 2 at Fighter 1, 3 at 4, 4 at 10) are not a formula.

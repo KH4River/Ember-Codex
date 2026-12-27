@@ -486,6 +486,29 @@ describe('pack validation', () => {
       ]);
     });
 
+    it('refuses limited uses with no maximum', async () => {
+      const uses = (resource: object) => ({
+        ...aPackFile(),
+        classes: [
+          aClass({
+            resources: [
+              { key: 'embers', name: 'Embers', recovery: [{ event: 'long_rest' }], ...resource },
+            ] as PackClass['resources'],
+          }),
+        ],
+      });
+      const refused = 'classes[0].resources[0] needs a maximum number of uses';
+
+      await expect(validatePack(port, uses({ max: [] }))).rejects.toThrow(refused);
+      await expect(validatePack(port, uses({ max: [{ kind: 'manual' }] }))).rejects.toThrow(refused);
+      await expect(
+        validatePack(port, uses({ max: [], maxByLevel: [{ level: 1, max: 2 }] })),
+      ).resolves.toBeDefined();
+      await expect(
+        validatePack(port, uses({ max: [{ kind: 'proficiency_bonus' }] })),
+      ).resolves.toBeDefined();
+    });
+
     it('accepts a premade that references local origin and class content', async () => {
       const file = {
         ...aPackFile(),

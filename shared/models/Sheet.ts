@@ -43,8 +43,7 @@ export type ResourceTermKind =
   | 'character_level'
   | 'ability_modifier'
   | 'proficiency_bonus'
-  | 'half_level'
-  | 'manual';
+  | 'half_level';
 
 export interface PackResourceTerm {
   kind: ResourceTermKind;
@@ -363,7 +362,6 @@ export interface ResourceDetail extends ContentChoice {
   /** The floor after the table or the term sum. */
   minimum: number;
   recovery: PackResourceRecovery[];
-  manual: boolean;
 }
 
 export interface SheetResource extends ResourceDetail {

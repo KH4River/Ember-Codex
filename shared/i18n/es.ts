@@ -841,7 +841,6 @@ export const ES = {
   'mobile.noLog': 'Aún no has tirado nada',
   'mobile.more': 'Añadir uno',
   'mobile.less': 'Quitar uno',
-  'mobile.maximum': 'Máximo',
   'mobile.rollCheck': 'Tirar prueba de {name}',
   'mobile.rollSave': 'Tirar salvación de {name}',
   'problem.missing.subclass': 'una subclase',
@@ -1754,6 +1753,7 @@ export const ES = {
   'pack.reference.noSeed':
     'no se puede comprobar este paquete: la tabla {table} está vacía, así que faltan los datos iniciales',
   'pack.holder': '{table} "{key}"',
+  'pack.resource.noMax': '{path} necesita un número máximo de usos',
   'pack.premade.field': '{path}.{field} debe ser una cadena no vacía',
   'pack.replaces.notSubclass': '{path} "{key}": solo un rasgo de subclase puede sustituir a otro rasgo',
   'pack.replaces.itself': '{path} "{key}": un rasgo no puede sustituirse a sí mismo',

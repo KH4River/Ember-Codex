@@ -261,16 +261,14 @@ export interface ResourceContext {
   proficiencyBonus: number;
 }
 
-/** The sum of a resource's terms, or null when one term is manual and the
- *  player must type the maximum. */
+/** The sum of a resource's terms. */
 export function resourceMax(
   terms: readonly PackResourceTerm[],
   context: ResourceContext,
-): number | null {
+): number {
   let total = 0;
   for (const term of terms) {
     const multiplier = term.multiplier ?? 1;
-    if (term.kind === 'manual') return null;
     if (term.kind === 'constant') total += (term.amount ?? 0) * multiplier;
     if (term.kind === 'class_level') {
       const classRef = term.class ?? '';
@@ -300,12 +298,10 @@ export function resourceTotal(
     level: number;
   },
   context: ResourceContext,
-): number | null {
+): number {
   const table = usesAtLevel(resource.maxByLevel, resource.level);
   if (table !== null) return Math.max(table, resource.minimum);
-  const terms = resourceMax(resource.terms, context);
-  if (terms === null) return null;
-  return Math.max(terms, resource.minimum);
+  return Math.max(resourceMax(resource.terms, context), resource.minimum);
 }
 
 /** The highest row at or below the reached level, as the progression tables

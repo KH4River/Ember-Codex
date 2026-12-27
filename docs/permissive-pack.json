@@ -40,7 +40,7 @@
             {
               "key": "thread-dice",
               "name": "Thread Dice",
-              "max": [{ "kind": "manual" }],
+              "max": [{ "kind": "proficiency_bonus" }],
               "recovery": [{ "event": "long_rest" }]
             }
           ]
