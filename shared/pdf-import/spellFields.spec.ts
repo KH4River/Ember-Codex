@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readSpellFields, type SpellFields } from './spellFields';
 import type { Line } from './types';
 
-const body = (...texts: string[]): Line[] => texts.map((text) => ({ text, page: 1, indent: false }));
+const body = (...texts: string[]): Line[] => texts.map((text) => ({ text, page: 1, indent: false, size: 10 }));
 const fields = (casting: string, range: string, components: string, duration: string, ...rest: string[]) =>
   readSpellFields(body(`Casting Time: ${casting}`, `Range: ${range}`, `Components: ${components}`,
     `Duration: ${duration}`, ...rest));
@@ -25,7 +25,7 @@ describe('readSpellFields', () => {
     const result = readSpellFields([
       ...body('Casting Time: Action', 'Range: Touch', 'Components: V, M (a coil of', 'copper wire)',
         'Duration: Instantaneous', 'First part.'),
-      { text: 'Second part.', page: 1, indent: true },
+      { text: 'Second part.', page: 1, indent: true, size: 10 },
       ...body('Cantrip Upgrade. Third part.'),
     ]);
     expect(result.values).toMatchObject({ somatic: false, material: true, materialCostCp: 0,

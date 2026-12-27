@@ -177,6 +177,13 @@ export function createPacksStore(api: PacksApi, files: JsonFilesApi, locale: () 
         await importContents(opened.contents, {});
       });
     },
+    /** A pack drafted here rather than picked from a file. */
+    importDrafted(contents: string): Promise<void> {
+      return busyDuring(async () => {
+        set({ lastImport: null, pendingImport: null, newKey: '' });
+        await importContents(contents, {});
+      });
+    },
     importTranslation(): Promise<void> {
       return busyDuring(async () => {
         const opened = await files.openJson(locale());

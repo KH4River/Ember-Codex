@@ -86,6 +86,7 @@ describe('JSON file seam', () => {
       rendererReady: () => undefined,
       database,
       jsonFiles: { openJson, saveJson },
+      rulebook: {} as never,
       portraitFiles: { pickPortrait: async () => null },
     };
     window.electronAPI = api;

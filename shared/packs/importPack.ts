@@ -931,9 +931,11 @@ function collectEffects(file: PackFile, features: readonly FeatureEntry[]): Pack
   for (const feat of file.feats ?? []) {
     for (const effect of feat.effects ?? []) effects.push(effect);
   }
-  for (const { feature } of features) {
-    for (const effect of feature.effects ?? []) effects.push(effect);
-  }
+  const addFeature = (feature: PackFeature): void => {
+    effects.push(...(feature.effects ?? []));
+    feature.options?.forEach(addFeature);
+  };
+  for (const { feature } of features) addFeature(feature);
   for (const item of file.items ?? []) {
     for (const effect of item.effects ?? []) effects.push(effect);
   }

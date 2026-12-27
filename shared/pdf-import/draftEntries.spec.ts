@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+
+import { draftItems } from './draftItems';
+import { draftMetamagics } from './draftOptions';
+import { draftSpecies } from './draftSpecies';
+import type { Line, PdfBook } from './types';
+
+const book: PdfBook = { pages: [], outline: [] };
+const line = (text: string, size = 10): Line => ({ text, page: 7, indent: true, size });
+
+describe('draftSpecies', () => {
+  it('ends the last trait where the next species begins', () => {
+    const [read] = draftSpecies(book, [
+      line('SPECIES DESCRIPTIONS', 20), line('EMBERFOLK TRAITS', 14),
+      line('Creature Type: Humanoid'), line('Size: Medium'), line('Speed: 30 feet'),
+      line('Glow. You shed light.'), line('Warmth. You feel no cold.'),
+      line('ASH'), line('The ash people walked out of a fire long ago.'),
+    ]);
+    expect(read!.entry.features!.map((one) => one.description)).toEqual(['You shed light.', 'You feel no cold.']);
+  });
+});
+
+describe('draftMetamagics', () => {
+  it('reads a cost whose colon the scan lost', () => {
+    const read = draftMetamagics(book, [
+      line('METAMAGIC OPTIONS', 16), line('DIM SPELL', 14), line('Cost: 2 Sorcery Points'), line('It dims.'),
+      line('LOUD SPELL', 14), line('Cost 1Sorcery Point'), line('It is loud.'),
+    ]);
+    expect(read.map(({ entry }) => [entry.name, entry.cost, entry.description])).toEqual(
+      [['Dim Spell', 2, 'It dims.'], ['Loud Spell', 1, 'It is loud.']]);
+  });
+});
+
+describe('draftItems', () => {
+  const table = [line('Item Weight Cost Item Weight Cost'), line('Wick 1 lb. 5 SP Oil Jar — 2 CP')];
+
+  it('reads two columns of gear set on one line', () => {
+    expect(draftItems(book, undefined, table).map(({ entry }) => [entry.name, entry.weight, entry.costCp]))
+      .toEqual([['Wick', 1, 50], ['Oil Jar', 0, 2]]);
+  });
+
+  it('names a saddle listed by its kind', () => {
+    const [saddle] = draftItems(book, undefined, [...table.slice(0, 1), line('Exotic 40 lb. 60 GP')]);
+    expect(saddle!.entry).toMatchObject({ key: 'saddle-exotic', name: 'Saddle, Exotic' });
+  });
+
+  it('leaves out a row of a table with other numbers', () => {
+    expect(draftItems(book, undefined, [...table, line('Raft 1 mph 1 3 — 50 GP')])).toHaveLength(2);
+  });
+
+  it('doubts gear with no text where its neighbours have one', () => {
+    const read = draftItems(book, undefined, [...table, line('WICK (5 SP)', 14), line('It burns for an hour or for as long as you like.')]);
+    expect(read.map(({ entry, status }) => [entry.name, status])).toEqual([['Wick', 'good'], ['Oil Jar', 'check']]);
+  });
+});

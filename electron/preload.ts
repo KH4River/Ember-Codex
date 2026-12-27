@@ -3,6 +3,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 import type { ElectronApi } from '../shared/api/ElectronApi';
+import type { ReadingState } from '../shared/api/RulebookApi';
 import type { ImportProgress } from '../shared/packs/importPack';
 
 let nextImportId = 1;
@@ -78,6 +79,25 @@ const api: ElectronApi = {
   },
   portraitFiles: {
     pickPortrait: (locale) => ipcRenderer.invoke('portrait:pick', locale),
+  },
+  rulebook: {
+    choose: (locale) => ipcRenderer.invoke('rulebook:choose', locale),
+    clear: () => ipcRenderer.invoke('rulebook:clear'),
+    state: () => ipcRenderer.invoke('rulebook:state'),
+    draft: () => ipcRenderer.invoke('rulebook:draft'),
+    saveDraft: (draft) => ipcRenderer.invoke('rulebook:save-draft', draft),
+    page: (page) => ipcRenderer.invoke('rulebook:page', page),
+    findPdf: (locale) => ipcRenderer.invoke('rulebook:find-pdf', locale),
+    readBox: (page, box) => ipcRenderer.invoke('rulebook:read-box', page, box),
+    readEntry: (kind, page, lines) => ipcRenderer.invoke('rulebook:read-entry', kind, page, lines),
+    closePages: () => ipcRenderer.invoke('rulebook:close-pages'),
+    onChange: (listener) => {
+      const hear = (_event: unknown, state: ReadingState): void => listener(state);
+      ipcRenderer.on('rulebook:state', hear);
+      return () => {
+        ipcRenderer.removeListener('rulebook:state', hear);
+      };
+    },
   },
 };
 

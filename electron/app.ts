@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
+import { fork } from 'node:child_process';
 import { join } from 'node:path';
 
 import { enableWriteAheadLog, openDatabase, openReader } from '../shared/db/openDatabase';
@@ -7,8 +8,12 @@ import { ensureSrdContent } from '../shared/srd/ensureSrdContent';
 import { GameDatabase } from './database';
 import { MainDatabaseApi } from './database-api';
 import { ElectronDatabasePort } from './database-port';
-import { registerDatabaseIpc, registerFileIpc } from './ipc';
+import { registerDatabaseIpc, registerFileIpc, registerRulebookIpc } from './ipc';
 import { mainTranslate } from './messages';
+import { createReadingJob, type ReadingJob, type WorkerMessage, type WorkerRequest } from './reading-job';
+import { startReadingModel } from './reading-model';
+import { draftFile, type DraftFile } from './draft-file';
+import { reviewPages } from './review-pages';
 
 /** Where the Angular dev server runs. Must match the "serve" target. */
 const DEV_SERVER_URL = 'http://localhost:4200/';
@@ -134,6 +139,33 @@ const loadDevServer = async (win: BrowserWindow): Promise<void> => {
   }
 };
 
+/** The reading model stands beside the player's data, or where a developer
+ *  says. */
+const modelDirectory = (): string =>
+  process.env['EMBER_READER_DIR'] ?? join(app.getPath('userData'), 'reader');
+
+const startWorker = (request: WorkerRequest, send: (message: WorkerMessage) => void) => {
+  // A plain Node process: in an Electron one pdf.js takes itself for a browser.
+  const worker = fork(join(__dirname, 'reading-worker.js'));
+  worker.on('message', (message) => send(message as WorkerMessage));
+  worker.on('error', (error) => send({ type: 'error', message: error.message }));
+  // A worker that dies without an answer must not leave the reading running.
+  worker.on('exit', (code) => send({ type: 'error', message: `the reader stopped (${code})` }));
+  worker.send(request);
+  return { kill: () => void worker.kill() };
+};
+
+const createReading = (drafts: DraftFile): ReadingJob => createReadingJob({
+  drafts,
+  startModel: () => startReadingModel(modelDirectory()),
+  startWorker,
+  onChange: (state) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send('rulebook:state', state);
+    }
+  },
+});
+
 const createWindow = () => {
   const win = new BrowserWindow({
     show: false,
@@ -217,6 +249,14 @@ app.whenReady().then(async () => {
     void writer.close();
   });
   registerFileIpc();
+  const drafts = draftFile(join(app.getPath('userData'), 'rulebook-draft.json'));
+  const reading = createReading(drafts);
+  const pages = reviewPages(drafts, modelDirectory());
+  registerRulebookIpc(reading, drafts, pages);
+  app.on('will-quit', () => {
+    reading.stop();
+    pages.close();
+  });
 
   createWindow();
 

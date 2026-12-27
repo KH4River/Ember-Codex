@@ -9,15 +9,15 @@ directories:
   buildResources: build
   output: release
 
-# Only the built output ships. The main process uses Electron and Node
-# built-ins, and the renderer is already bundled by the Angular builder.
+# Only the built output ships. The renderer is already bundled by the Angular
+# builder; the main process needs the two packages that read PDFs.
 files:
   - package.json
   - electron/build/**
   - angular/dist/**
-  # Every runtime import is either an Electron/Node built-in or already bundled
-  # by the Angular builder, so the dependency tree has no place in the archive.
   - '!node_modules/**'
+  - node_modules/pdfjs-dist/**
+  - node_modules/@napi-rs/**
 
 # The MIT licence travels with the binary, outside the asar archive.
 extraResources:

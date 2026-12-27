@@ -80,6 +80,14 @@ const PRICE_CP_OVERRIDES = new Map([
   ['parchment', 10],
 ]);
 
+/** Armour the source files under the wrong category. */
+const ARMOUR_TYPE_OVERRIDES = new Map([['hide-armor', 'medium']]);
+
+/** Text the source runs on into the next entry of the document. */
+const DESCRIPTION_OVERRIDES = new Map([
+  ['ladder', 'A Ladder is 10 feet tall. You must climb to move up or down it.'],
+]);
+
 async function api(path) {
   if (cache.has(path)) return cache.get(path);
   const response = await fetch(`${BASE}${path}`);
@@ -220,7 +228,9 @@ async function buildEquipment() {
       requiresAttunement: false,
     };
     if (categories.has('ammunition')) item.ammunition = true;
-    if (row.description?.length) item.description = row.description.join('\n');
+    if (row.description?.length) {
+      item.description = DESCRIPTION_OVERRIDES.get(row.index) ?? row.description.join('\n');
+    }
 
     if (categories.has('weapons')) {
       if (category === undefined) throw new Error(`weapon ${row.index} has no category`);
@@ -265,7 +275,7 @@ async function buildEquipment() {
         maxDexBonus = 0;
       }
       const armour = {
-        armourType: armourType[1],
+        armourType: ARMOUR_TYPE_OVERRIDES.get(row.index) ?? armourType[1],
         baseAc: row.armor_class.base,
         maxDexBonus,
         stealthDisadvantage: row.stealth_disadvantage ?? false,

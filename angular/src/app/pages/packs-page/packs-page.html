@@ -7,6 +7,17 @@
       </p>
     </div>
     <div class="header-actions">
+      @if (rulebook.state(); as reading) {
+        @if (reading.status === 'done') {
+          <a matButton="filled" routerLink="/packs/review">
+            {{ locale.t({ key: 'review.open', values: { name: reading.name } }) }}
+          </a>
+        } @else if (rulebook.available) {
+          <button matButton type="button" (click)="readPdf()" [disabled]="reading.status === 'running'">
+            {{ locale.t({ key: 'rulebook.read' }) }}
+          </button>
+        }
+      }
       <button matButton type="button" (click)="importTranslation()" [disabled]="busy()">
         {{ locale.t({ key: 'packs.importTranslation' }) }}
       </button>

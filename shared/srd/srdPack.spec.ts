@@ -349,4 +349,10 @@ describe('generated SRD pack', () => {
     expect(step?.kind === 'apply_effect' ? step.name : null).toBe('Hechicería innata');
     expect(effect?.name).toBe('Hechicería innata');
   });
+
+  it.each([SRD_PACK_JSON, SRD_PACK_ES_JSON])('files Hide Armor as medium, and ends the Ladder at its own text', (json) => {
+    const { items } = JSON.parse(json) as PackFile;
+    expect(items?.find((item) => item.key === 'hide-armor')?.armour?.armourType).toBe('medium');
+    expect(items?.find((item) => item.key === 'ladder')?.description).not.toContain('SP)');
+  });
 });

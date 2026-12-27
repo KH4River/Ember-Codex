@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 
@@ -16,17 +17,19 @@ import {
 } from '@/packs/packsStore';
 import { LocaleService } from '@/locale/locale.service';
 import { AppMenu } from '@/components/app-menu/app-menu';
+import { RulebookService } from '@/rulebook/rulebook.service';
 
 /** The installed packs: import one or a translation of one, export, remove. */
 @Component({
   selector: 'app-packs-page',
-  imports: [AppMenu, MatButtonModule, MatProgressBarModule],
+  imports: [AppMenu, MatButtonModule, MatProgressBarModule, RouterLink],
   templateUrl: './packs-page.html',
   styleUrl: './packs-page.scss',
 })
 export class PacksPage {
   protected readonly locale = inject(LocaleService);
   private readonly store = inject(PacksService).create();
+  protected readonly rulebook = inject(RulebookService);
   private readonly state = signal(this.store.state());
   private readonly t = (message: MessageRef) => this.locale.t(message);
 
@@ -56,7 +59,7 @@ export class PacksPage {
 
   constructor() {
     inject(DestroyRef).onDestroy(this.store.subscribe(() => this.state.set(this.store.state())));
-    void this.store.load();
+    void this.store.load().then(() => this.importReviewed());
   }
 
   totalsText(report: ImportReport): string {
@@ -69,6 +72,24 @@ export class PacksPage {
 
   importPicked(): Promise<void> {
     return this.store.importPicked();
+  }
+
+  readPdf(): void {
+    this.rulebook.choose(this.locale.locale());
+  }
+
+  /** The draft is dropped only once the pack has it: a refusal keeps it. */
+  private async importReviewed(): Promise<void> {
+    const reviewed = this.rulebook.importing;
+    if (!reviewed) {
+      return;
+    }
+    this.rulebook.importing = null;
+    this.picked.set(reviewed.key);
+    await this.store.importDrafted(reviewed.contents);
+    if (this.lastImport()?.status === 'imported' || this.pendingImport() !== null) {
+      this.rulebook.clear();
+    }
   }
 
   importTranslation(): Promise<void> {

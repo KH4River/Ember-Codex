@@ -163,6 +163,14 @@ describe('createPacksStore', () => {
     expect(store.state().lastImport).toBeNull();
   });
 
+  it('imports a drafted pack without asking for a file', async () => {
+    const { store, api, files } = await opened();
+    await store.importDrafted('{"drafted":true}');
+
+    expect(files.openJson).not.toHaveBeenCalled();
+    expect(api.importPack).toHaveBeenCalledWith('{"drafted":true}', { locale: 'es' }, expect.any(Function));
+  });
+
   it('keeps the progress the import reports, and tells its listeners', async () => {
     const api = fakeApi();
     const progress = { phase: 'Spells', percent: 40, rowsWritten: 120 };

@@ -1,17 +1,22 @@
-import type { PackSpell } from '../models/ContentPack';
+import type { PackClass, PackSpell } from '../models/ContentPack';
+import type { Named } from './names';
 
 /** PDF coordinates: origin bottom left, so a larger y is higher up. */
 export interface TextRun { text: string; x: number; y: number; width: number; height: number }
 export interface PdfPage { number: number; width: number; height: number; runs: TextRun[] }
 export interface OutlineEntry { title: string; page: number; depth: number }
-export interface PdfBook { pages: PdfPage[]; outline: OutlineEntry[] }
-export interface Line { text: string; page: number; indent: boolean }
+/** A scanned book's text was guessed from its pictures, so it may be misread. */
+export interface PdfBook { pages: PdfPage[]; outline: OutlineEntry[]; scanned?: boolean }
+export interface Line { text: string; page: number; indent: boolean; size: number }
 
 export type NoteKind =
   | 'not-found' | 'unexpected-value' | 'ocr-corrected' | 'name-differs-from-outline'
   | 'unread-text' | 'older-layout' | 'may-hold-another-entry' | 'unmapped-mechanic'
-  | 'unknown-class' | 'cut-short' | 'duplicate-key' | 'unknown-words';
-export interface DraftNote { kind: NoteKind; field: string; detail?: string }
+  | 'unknown-class' | 'cut-short' | 'duplicate-key' | 'unknown-words' | 'misread-name'
+  | 'table-feature-missing' | 'model-filled' | 'readers-differ' | 'read-once'
+  | 'feature-differs';
+/** `page` is where a second reading could settle the doubt. */
+export interface DraftNote { kind: NoteKind; field: string; detail?: string; page?: number }
 
 export type EntryStatus = 'good' | 'check' | 'missing';
 export interface DraftSpell {
@@ -21,3 +26,28 @@ export interface DraftSpell {
   notes: DraftNote[];
 }
 export interface SpellDraft { spells: DraftSpell[]; missed: OutlineEntry[] }
+
+export interface DraftClass {
+  class: Partial<PackClass> & { key: string; name: string };
+  /** The level table's own columns, such as a count of uses per level. */
+  columns: { name: string; values: string[] }[];
+  /** The text of the core traits table, for a reader that fills what was missed. */
+  traitsText: string;
+  page: number;
+  /** Where its traits table and its level table stand, the latter if found. */
+  traitsPage: number;
+  tablePage?: number;
+  /** The names inside it: its features, its subclasses and theirs. */
+  named: Named[];
+  status: EntryStatus;
+  notes: DraftNote[];
+}
+export interface ClassDraft { classes: DraftClass[] }
+
+/** One drafted entry of any kind that needs no table of its own. */
+export interface DraftEntry<T> {
+  entry: Partial<T> & { key: string; name: string };
+  page: number;
+  status: EntryStatus;
+  notes: DraftNote[];
+}

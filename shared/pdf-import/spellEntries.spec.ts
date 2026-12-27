@@ -4,7 +4,7 @@ import { findSpells } from './spellEntries';
 import type { Line } from './types';
 
 const lines = (page: number, ...texts: string[]): Line[] =>
-  texts.map((text) => ({ text, page, indent: false }));
+  texts.map((text) => ({ text, page, indent: false, size: 10 }));
 const lance = lines(1, 'EMBER LANCE', 'Level 3 Evocation (Sorcerer, Wizard)', 'Casting Time: Action', 'A lance of embers.');
 const spark = lines(1, 'SPARK OF DUSK', 'Evocation Cantrip (Wizard)', 'Casting Time: Action', 'A dim spark.');
 
@@ -78,5 +78,13 @@ describe('findSpells', () => {
     const headed = lines(1, 'SPELLS BY NAME', 'ASH VEIL', 'Level 2 Illusion (Bard)');
     const outline = [{ title: 'Ash Veil', page: 1, depth: 3 }];
     expect(findSpells(headed, outline).blocks[0]?.name).toBe('Ash Veil');
+  });
+});
+
+describe('a bracket that never closes', () => {
+  it('is not followed past the lines a class list wraps over', () => {
+    const texts = ['EMBER', 'Level 1 Evocation (Wizard', 'one', 'two', 'three', 'four', 'five)'];
+    const lines = texts.map((text) => ({ text, page: 1, indent: false, size: 10 }));
+    expect(findSpells(lines, []).blocks).toEqual([]);
   });
 });

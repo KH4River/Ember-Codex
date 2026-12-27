@@ -1,0 +1,85 @@
+<header class="page-nav">
+  <button matIconButton type="button" [attr.aria-label]="locale.t({ key: 'review.previousPage' })" [disabled]="page() <= 1"
+    (click)="step(-1)">
+    <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+  </button>
+  <input type="number" min="1" [max]="pages()" [value]="page()" [attr.aria-label]="locale.t({ key: 'review.page' })"
+    (change)="go(+$any($event.target).value)" />
+  <button matIconButton type="button" [attr.aria-label]="locale.t({ key: 'review.nextPage' })" [disabled]="page() >= pages()"
+    (click)="step(1)">
+    <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+  </button>
+  <span class="spacer"></span>
+  <button matIconButton type="button" [attr.aria-label]="locale.t({ key: 'review.zoomOut' })" [disabled]="zoom() <= zooms.least"
+    (click)="zoomBy(-1)">
+    <span class="material-symbols-outlined" aria-hidden="true">zoom_out</span>
+  </button>
+  <button matIconButton type="button" [attr.aria-label]="locale.t({ key: 'review.zoomIn' })" [disabled]="zoom() >= zooms.most"
+    (click)="zoomBy(1)">
+    <span class="material-symbols-outlined" aria-hidden="true">zoom_in</span>
+  </button>
+</header>
+
+<p class="hint">
+  @if (review.target(); as target) {
+    {{ locale.t({ key: 'review.boxInto', values: { field: target.label } }) }}
+  } @else {
+    {{ locale.t({ key: 'review.boxEntry' }) }}
+  }
+</p>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+
+@if (missing() !== null) {
+  <div class="notice gone" role="alert">
+    <p>{{ locale.t({ key: 'review.pdfMissing', values: { path: missing()! } }) }}</p>
+    @if (otherBook()) {
+      <p>{{ locale.t({ key: 'review.otherBook' }) }}</p>
+    }
+    <button matButton="outlined" type="button" (click)="findPdf()">{{ locale.t({ key: 'review.findPdf' }) }}</button>
+  </div>
+}
+
+<div #scroll class="scroll" tabindex="0" role="region" [attr.aria-label]="locale.t({ key: 'review.page' })">
+  @if (image(); as url) {
+    <div class="sheet" [style.width.%]="zoom() * 100" (pointerdown)="press($event)" (pointermove)="pull($event)"
+      (pointerup)="release()">
+      <img [src]="url" [alt]="locale.t({ key: 'review.pageNumber', values: { page: page() } })" draggable="false" />
+      @if (box(); as drawn) {
+        <div class="box" [style.left.%]="drawn.x * 100" [style.top.%]="drawn.y * 100"
+          [style.width.%]="drawn.width * 100" [style.height.%]="drawn.height * 100"></div>
+      }
+      @if (reading(); as read) {
+        <div #popover class="popover card" role="dialog" [attr.aria-label]="locale.t({ key: 'review.boxText' })"
+          [style.top.%]="(read.box.y + read.box.height) * 100"
+          (pointerdown)="$event.stopPropagation()" (pointerup)="$event.stopPropagation()">
+          @if (!read.text) {
+            <p>{{ locale.t({ key: 'review.reading' }) }}</p>
+            <mat-progress-bar mode="indeterminate" />
+          } @else if (!read.text.lines.trim()) {
+            <p>{{ locale.t({ key: 'review.noText' }) }}</p>
+          } @else {
+            <p class="text">{{ read.text.paragraphs }}</p>
+            @if (review.target(); as target) {
+              <div class="choices">
+                <span>{{ locale.t({ key: 'review.into', values: { field: target.label } }) }}</span>
+                <button matButton="filled" type="button" (click)="into(false)">
+                  {{ locale.t({ key: 'review.replace' }) }}
+                </button>
+                @if (target.long) {
+                  <button matButton="outlined" type="button" (click)="into(true)">
+                    {{ locale.t({ key: 'review.append' }) }}
+                  </button>
+                }
+              </div>
+            }
+            <button mat-button type="button" (click)="readEntry()">{{ locale.t({ key: 'review.readEntry' }) }}</button>
+          }
+          <button mat-button type="button" (click)="dismiss()">{{ locale.t({ key: 'review.cancel' }) }}</button>
+        </div>
+      }
+    </div>
+  }
+</div>

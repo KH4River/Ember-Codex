@@ -53,6 +53,10 @@ describe('readSpellMechanics', () => {
     expect(result.notes.map((n) => n.field)).toEqual(['save', 'heal']);
   });
 
+  it.each(['restoring 70 Hit Points', 'You gain 5 Temporary Hit Points'])('notes healing put as "%s"', (text) => {
+    expect(read(text).notes).toEqual([{ kind: 'unmapped-mechanic', field: 'heal' }]);
+  });
+
   it('grows damage by the slot used', () => {
     const { values, notes } = read(
       'It deals 6d6 Fire damage.\n\nUsing a Higher-Level Spell Slot. The damage increases by 1d6 for each spell slot level above 7.', 7);

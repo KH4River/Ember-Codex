@@ -1,0 +1,32 @@
+@if (state().status !== 'idle' && !reviewing()) {
+  <aside class="card reading" role="status">
+    @for (line of lines(); track $index) {
+      <p>{{ line }}</p>
+    }
+    @if (state().status === 'running') {
+      @if (percent(); as value) {
+        <mat-progress-bar mode="determinate" [value]="value" />
+      } @else {
+        <mat-progress-bar mode="indeterminate" />
+      }
+    }
+    <div class="actions">
+      @if (state().status === 'running') {
+        <button mat-button type="button" (click)="rulebook.clear()">
+          {{ locale.t({ key: 'rulebook.cancel' }) }}
+        </button>
+      } @else if (state().status === 'failed') {
+        <button mat-button type="button" (click)="rulebook.clear()">
+          {{ locale.t({ key: 'rulebook.discard' }) }}
+        </button>
+      }
+      @if (state(); as read) {
+        @if (read.status === 'done') {
+          <a matButton="filled" routerLink="/packs/review">
+            {{ locale.t({ key: 'review.open', values: { name: read.name } }) }}
+          </a>
+        }
+      }
+    </div>
+  </aside>
+}

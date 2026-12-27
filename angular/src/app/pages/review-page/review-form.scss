@@ -1,0 +1,122 @@
+:host {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h2 {
+  font: var(--mat-sys-title-large);
+}
+
+h3 {
+  font: var(--mat-sys-title-small);
+}
+
+.entry-head .material-symbols-outlined {
+  font-size: 1rem;
+  vertical-align: text-bottom;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mat-sys-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.doubt {
+  margin-inline-end: 0.75rem;
+  color: var(--mat-sys-primary);
+}
+
+h3 {
+  margin-block-start: 0.5rem;
+}
+
+.fields {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow-y: auto;
+}
+
+.field,
+.nested {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.nested {
+  padding-inline-start: 0.6rem;
+  border-inline-start: 2px solid var(--line);
+}
+
+.nested > button,
+.field > button {
+  align-self: flex-start;
+}
+
+.feature-head {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.feature-head mat-form-field:first-child {
+  flex: 1;
+}
+
+.level {
+  width: 6rem;
+}
+
+.code {
+  font-family: monospace;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.note span:not(.material-symbols-outlined) {
+  min-width: 0;
+  flex: 1 1 8rem;
+}
+
+.note .material-symbols-outlined {
+  font-size: 1.1rem;
+}
+
+.entry-actions {
+  display: grid;
+  white-space: nowrap;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+}

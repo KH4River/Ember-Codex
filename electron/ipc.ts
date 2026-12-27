@@ -3,6 +3,8 @@ import { app, dialog, ipcMain } from 'electron';
 import { basename, join } from 'node:path';
 
 import type { DatabaseApi } from '../shared/api/DatabaseApi';
+import type { PageBox } from '../shared/api/RulebookApi';
+import { REVIEW_KINDS, type ReviewDraft, type ReviewKind } from '../shared/packs/review';
 import type { CharacterImportTextOptions } from '../shared/characters/importCharacterText';
 import { isLocale, type Locale } from '../shared/i18n/messages';
 import { isAccent, isScheme, type Accent, type Scheme } from '../shared/models/Theme';
@@ -13,6 +15,9 @@ import type { ImportTextOptions } from '../shared/packs/importPackText';
 import { readJsonFile, writeJsonFile } from './files';
 import { mainTranslate } from './messages';
 import { portraitDataUrl } from './portrait';
+import type { DraftFile } from './draft-file';
+import type { ReadingJob } from './reading-job';
+import type { ReviewPages } from './review-pages';
 
 function assertJsonText(contents: unknown): asserts contents is string {
   if (typeof contents !== 'string') {
@@ -291,4 +296,88 @@ export function registerFileIpc(): void {
       return true;
     },
   );
+}
+
+function assertPage(page: unknown): asserts page is number {
+  if (!Number.isInteger(page) || (page as number) < 1) {
+    throw new TypeError('rulebook: a page must be a positive integer');
+  }
+}
+
+function assertBox(box: unknown): asserts box is PageBox {
+  const sides = ['x', 'y', 'width', 'height'] as const;
+  if (typeof box !== 'object' || box === null || !sides.every((side) => Number.isFinite((box as PageBox)[side]))) {
+    throw new TypeError('rulebook: a box needs its four sides');
+  }
+}
+
+function assertDraft(draft: unknown): asserts draft is ReviewDraft {
+  if (typeof draft !== 'object' || draft === null || !Array.isArray((draft as ReviewDraft).entries)) {
+    throw new TypeError('rulebook: a draft needs its entries');
+  }
+}
+
+async function pickPdf(): Promise<string | null> {
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile'],
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  const [path] = result.filePaths;
+  if (result.canceled || !path) {
+    return null;
+  }
+  return path;
+}
+
+/** The renderer asks for a reading; which file is read is chosen here. */
+export function registerRulebookIpc(reading: ReadingJob, drafts: DraftFile, pages: ReviewPages): void {
+  ipcMain.handle('rulebook:choose', async (_event, locale: unknown) => {
+    assertLocale(locale);
+    const path = await pickPdf();
+    if (path) {
+      // The reading runs on; the window hears of it as it goes.
+      void reading.start(path);
+    }
+  });
+  ipcMain.handle('rulebook:clear', () => {
+    pages.close();
+    reading.clear();
+  });
+  ipcMain.handle('rulebook:state', () => reading.state());
+  ipcMain.handle('rulebook:draft', () => drafts.read()?.draft ?? null);
+  ipcMain.handle('rulebook:save-draft', (_event, draft: unknown) => {
+    assertDraft(draft);
+    const saved = drafts.read();
+    if (saved) {
+      reading.changed({ ...saved, draft });
+    }
+  });
+  ipcMain.handle('rulebook:page', (_event, page: unknown) => {
+    assertPage(page);
+    return pages.image(page);
+  });
+  ipcMain.handle('rulebook:find-pdf', async (_event, locale: unknown) => {
+    assertLocale(locale);
+    const path = await pickPdf();
+    if (!path) {
+      return 'cancelled';
+    }
+    if (await pages.moveTo(path)) {
+      return 'found';
+    }
+    return 'other';
+  });
+  ipcMain.handle('rulebook:read-box', (_event, page: unknown, box: unknown) => {
+    assertPage(page);
+    assertBox(box);
+    return pages.box(page, box);
+  });
+  ipcMain.handle('rulebook:read-entry', (_event, kind: unknown, page: unknown, lines: unknown) => {
+    assertPage(page);
+    if (!REVIEW_KINDS.includes(kind as ReviewKind) || typeof lines !== 'string') {
+      throw new TypeError('rulebook: an entry needs its kind and its text');
+    }
+    return pages.entry(kind as ReviewKind, page, lines);
+  });
+  ipcMain.handle('rulebook:close-pages', () => pages.close());
 }

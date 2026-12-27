@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { validateStructure } from '../packs/validatePack';
 import { draftSpells } from './draftSpells';
-import type { PdfBook } from './types';
+import type { PdfBook, SpellDraft } from './types';
 
 const bookOf = (...texts: string[]): PdfBook => ({
   outline: [],
@@ -11,7 +11,7 @@ const bookOf = (...texts: string[]): PdfBook => ({
 });
 const spell = (header: string, duration = 'Instantaneous') => ['EMBER LANCE', header,
   'Casting Time: Action', 'Range: 60 feet', 'Components: V, S', `Duration: ${duration}`, 'A lance of embers.'];
-const WORDS = new Set(['a', 'lance', 'of', 'embers']);
+const WORDS = new Set(['a', 'ember', 'lance', 'of', 'embers']);
 const draft = (...texts: string[]) => draftSpells(bookOf(...texts), WORDS);
 const [good] = draft(...spell('Level 3 Evocation (Wizard)')).spells;
 
@@ -63,6 +63,17 @@ describe('draftSpells', () => {
 
   it('gives an empty draft for a book with no text', () => {
     expect(draft()).toEqual({ spells: [], missed: [] });
+  });
+
+  it('no longer misses a spell the second reading found', () => {
+    const texts = spell('Level 1 Evocation (Wizard)');
+    const outline = ['Ember Lance', 'Glass Veil (R)', 'Ash Ring'].map((title) => ({ title, page: 1, depth: 1 }));
+    const book = { ...bookOf(...texts), outline };
+    const second = [...texts, 'GLASS VEIL', ...texts.slice(1)];
+    const seen = new Map([[1, second.map((text) => ({ text, page: 1, indent: true, size: 10 }))]]);
+    const missed = (draft: SpellDraft) => draft.missed.map((entry) => entry.title);
+    expect(missed(draftSpells(book, WORDS))).toEqual(['Glass Veil (R)', 'Ash Ring']);
+    expect(missed(draftSpells(book, WORDS, seen))).toEqual(['Ash Ring']);
   });
 
   it('knows a class name the page broke apart', () => {

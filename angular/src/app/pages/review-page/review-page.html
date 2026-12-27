@@ -1,0 +1,57 @@
+<div class="page review-page">
+  <header class="title-row">
+    <a matIconButton class="back" routerLink="/packs" [attr.aria-label]="locale.t({ key: 'review.back' })">
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+    </a>
+    <div class="title">
+      <h1>{{ draft()?.name }}</h1>
+      <p class="muted counts">
+        @if (draft()) {
+          @if (counts().check === 0 && counts().missing === 0) {
+            {{ locale.t({ key: 'review.allChecked' }) }}
+          } @else {
+            @for (status of statuses; track status) {
+              <span>
+                <span class="material-symbols-outlined" aria-hidden="true">{{ icons[status] }}</span>
+                {{ locale.t({ key: `review.count.${status}`, values: { count: counts()[status] } }) }}
+              </span>
+            }
+          }
+        }
+      </p>
+    </div>
+    <button mat-button type="button" (click)="confirming.set('discard')">
+      {{ locale.t({ key: 'review.discard' }) }}
+    </button>
+    <button matButton="filled" type="button" (click)="askImport()" [disabled]="!draft()">
+      {{ locale.t({ key: 'review.import' }) }}
+    </button>
+    <app-menu />
+  </header>
+
+  @if (confirming() === 'import') {
+    <section class="card confirm" role="alert">
+      <p>
+        {{ locale.t({ key: 'review.importConfirm', values: { count: counts().good + counts().check, check: counts().check } }) }}
+      </p>
+      <button matButton="filled" type="button" (click)="importNow()">{{ locale.t({ key: 'review.importAnyway' }) }}</button>
+      <button mat-button type="button" (click)="confirming.set(null)">{{ locale.t({ key: 'review.back' }) }}</button>
+    </section>
+  } @else if (confirming() === 'discard') {
+    <section class="card confirm" role="alert">
+      <p>{{ locale.t({ key: 'review.discardConfirm' }) }}</p>
+      <button matButton="filled" type="button" (click)="discard()">{{ locale.t({ key: 'rulebook.discard' }) }}</button>
+      <button mat-button type="button" (click)="confirming.set(null)">{{ locale.t({ key: 'review.back' }) }}</button>
+    </section>
+  }
+
+  @if (draft()) {
+    <div class="panes">
+      <app-review-list (enter)="focusForm()" />
+      <app-review-form (showPage)="showPage($event)" />
+      <app-review-sheet />
+    </div>
+  } @else {
+    <mat-progress-bar mode="indeterminate" />
+  }
+</div>

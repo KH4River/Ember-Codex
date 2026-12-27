@@ -4,6 +4,9 @@ import type { OutlineEntry, PdfBook, PdfPage, TextRun } from '../shared/pdf-impo
 type Bookmark = Awaited<ReturnType<PDFDocumentProxy['getOutline']>>[number];
 type Progress = (page: number, total: number) => void;
 
+const INVISIBLE_TEXT = 3;
+const SCAN_SAMPLES = 5;
+
 export async function readPdfBook(data: Uint8Array, onProgress?: Progress): Promise<PdfBook> {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   // pdfjs refuses a Node Buffer, so it gets a plain view of the same bytes.
@@ -14,10 +17,30 @@ export async function readPdfBook(data: Uint8Array, onProgress?: Progress): Prom
     return {
       pages: await readPages(document, onProgress),
       outline: await readOutline(document, await document.getOutline(), 0),
+      scanned: await isScannedBook(document),
     };
   } finally {
     await task.destroy();
   }
+}
+
+/** A scan's text layer is written invisibly over the picture of the page. */
+export async function isScannedPage(document: PDFDocumentProxy, number: number): Promise<boolean> {
+  const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const { fnArray, argsArray } = await (await document.getPage(number)).getOperatorList();
+  return fnArray.some((operator, i) =>
+    operator === OPS.setTextRenderingMode && argsArray[i]?.[0] === INVISIBLE_TEXT);
+}
+
+/** Looks at a few pages spread over the book, past a cover that has no text. */
+async function isScannedBook(document: PDFDocumentProxy): Promise<boolean> {
+  for (let sample = 1; sample <= SCAN_SAMPLES; sample++) {
+    const number = Math.ceil(document.numPages * sample / (SCAN_SAMPLES + 1));
+    if (await isScannedPage(document, number)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 async function readPages(document: PDFDocumentProxy, onProgress?: Progress): Promise<PdfPage[]> {
@@ -29,7 +52,7 @@ async function readPages(document: PDFDocumentProxy, onProgress?: Progress): Pro
   return pages;
 }
 
-async function readPage(document: PDFDocumentProxy, number: number): Promise<PdfPage> {
+export async function readPage(document: PDFDocumentProxy, number: number): Promise<PdfPage> {
   const page = await document.getPage(number);
   const [left = 0, bottom = 0, right = 0, top = 0] = page.view;
   const content = await page.getTextContent();

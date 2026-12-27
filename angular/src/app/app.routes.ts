@@ -19,6 +19,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/packs-page/packs-page').then((page) => page.PacksPage),
   },
   {
+    path: 'packs/review',
+    loadComponent: () => import('./pages/review-page/review-page').then((page) => page.ReviewPage),
+  },
+  {
     path: 'creation',
     loadComponent: () => import('./pages/creation-page/creation-page').then((page) => page.CreationPage),
   },

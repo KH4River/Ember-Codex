@@ -13,6 +13,7 @@ describe('PortraitFilesService', () => {
       rendererReady: () => undefined,
       database: {} as never,
       jsonFiles: { openJson: async () => null, saveJson: async () => false },
+      rulebook: {} as never,
       portraitFiles: { pickPortrait },
     };
 
