@@ -18,8 +18,9 @@ import {
   packageSelection,
   purchaseTotal,
 } from './equipment';
-import { groupByType, type ItemType } from './homebrewList';
-import { damageTypeLabel } from './itemDraft';
+import type { ItemType } from '../models/Authoring';
+import { groupByType } from './homebrewList';
+import { codeText } from '../authoring/context';
 import { matchesName } from './listRows';
 import { join } from './sheetText';
 
@@ -483,7 +484,7 @@ function itemRow(inputs: EquipmentInputs, item: ItemDetail, floor: number, t: Tr
 
 function damageLabel({ weapon }: ItemDetail, t: Translate): string {
   if (weapon === null) return '';
-  return `${weapon.damageDice} ${damageTypeLabel(weapon.damageType, t)}`;
+  return `${weapon.damageDice} ${codeText(weapon.damageType, t)}`;
 }
 
 /** By hand there is no package amount to keep. */

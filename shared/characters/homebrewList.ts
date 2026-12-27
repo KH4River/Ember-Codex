@@ -26,7 +26,7 @@ interface Typed {
   ammunition?: boolean;
 }
 
-const TYPES: { type: ItemType; label: MessageKey; holds: (item: Typed) => boolean }[] = [
+export const ITEM_TYPES: { type: ItemType; label: MessageKey; holds: (item: Typed) => boolean }[] = [
   { type: 'weapon', label: 'homebrew.type.weapon', holds: (item) => Boolean(item.weapon) },
   { type: 'armour', label: 'homebrew.type.armour', holds: (item) => Boolean(item.armour) },
   { type: 'ammunition', label: 'homebrew.type.ammunition', holds: (item) => item.ammunition === true },
@@ -35,12 +35,12 @@ const TYPES: { type: ItemType; label: MessageKey; holds: (item: Typed) => boolea
 
 /** The type an item is listed under: the first that fits. */
 export function itemType(item: Typed) {
-  return TYPES.find((entry) => entry.holds(item))!;
+  return ITEM_TYPES.find((entry) => entry.holds(item))!;
 }
 
 /** Every type in a fixed order, empty ones included, each with its items. */
 export function groupByType<Item extends Typed>(items: readonly Item[]) {
-  return TYPES.map(({ type, label }) => ({
+  return ITEM_TYPES.map(({ type, label }) => ({
     type,
     label,
     items: items.filter((item) => itemType(item).type === type),
