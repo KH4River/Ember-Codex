@@ -20,6 +20,17 @@ import type {
 import type { PackSummary } from '../models/PackSummary';
 import type { CustomItemInput, ItemFormOptions } from '../models/CustomItem';
 import type { CustomItemResult } from '../characters/customItems';
+import type {
+  AuthoringOptions,
+  ContentEntries,
+  ContentKind,
+  DeleteEntryResult,
+  PackDetails,
+  PackEntrySummary,
+  SaveEntryRequest,
+  SaveEntryResult,
+  SavePackResult,
+} from '../models/Authoring';
 import type { AdvantagePreference, RollKind } from '../models/Advantage';
 import type { AppSettings } from '../models/AppSettings';
 import type { ImportProgressHandler } from '../packs/importPack';
@@ -78,6 +89,25 @@ export interface DatabaseApi {
   createCustomItem(input: CustomItemInput, locale?: Locale): Promise<CustomItemResult>;
   /** The closed vocabulary the item form offers, read from the seeded tables. */
   listItemFormOptions(): Promise<ItemFormOptions>;
+  /** Every installed entry a player can open or copy. */
+  listPackEntries(): Promise<PackEntrySummary[]>;
+  /** One entry as a form edits it, or null when it is gone. A copy gets keys
+   *  of its own, so it never replaces the original. */
+  loadPackEntry<K extends ContentKind>(
+    kind: K,
+    ref: Ref,
+    copy: boolean,
+  ): Promise<ContentEntries[K] | null>;
+  /** The vocabulary and the installed rows the forms offer. */
+  listAuthoringOptions(): Promise<AuthoringOptions>;
+  /** `locale` names the pack's language, and the language of a refusal. */
+  createPack(details: PackDetails, locale?: Locale): Promise<SavePackResult>;
+  editPack(slug: string, details: PackDetails, locale?: Locale): Promise<SavePackResult>;
+  /** Writes the entry into one of the player's packs, or into one made with
+   *  it, and returns its ref. */
+  savePackEntry(request: SaveEntryRequest, locale?: Locale): Promise<SaveEntryResult>;
+  /** Refused, naming who, while a character or another pack uses the entry. */
+  deletePackEntry(kind: ContentKind, ref: Ref, locale?: Locale): Promise<DeleteEntryResult>;
   deleteCharacter(uuid: string): Promise<boolean>;
   /** The character file as text. `locale` only chooses the language of a
    *  refusal. */

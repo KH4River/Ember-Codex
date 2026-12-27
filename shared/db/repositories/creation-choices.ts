@@ -1132,7 +1132,80 @@ async function readChoiceOptions(
   for (const row of rows) {
     appendGroup(byChoice, row.choice_id, choiceOption(row));
   }
+  for (const row of await ownOptions(port, tables)) {
+    appendGroup(byChoice, row.choice_id, {
+      kind: row.kind,
+      ref: reference(row.owner, row.slug),
+      name: row.name,
+      description: row.description,
+      text: null,
+      ...extra(row),
+    });
+  }
   return byChoice;
+}
+
+function extra({ kind, repeatable, cost }: OwnOption) {
+  if (kind === 'invocation') return { repeatable: repeatable === 1 };
+  if (kind === 'metamagic') return { cost };
+  return {};
+}
+
+interface OwnOption {
+  choice_id: number;
+  kind: 'invocation' | 'metamagic' | 'origin_feat';
+  slug: string;
+  name: string;
+  owner: string;
+  description: string | null;
+  repeatable: number | null;
+  cost: number | null;
+}
+
+/** A choice that lists every invocation its packs have means any invocation,
+ *  so the ones the player wrote are offered after them. The same goes for
+ *  metamagics and for the feats of a category. A choice that leaves one out
+ *  offers only what it lists. A feat a single feature leads to belongs to that
+ *  class alone, so it is neither missed nor offered. */
+async function ownOptions(port: DatabasePort, tables: ChoiceReadTables) {
+  return port.all<OwnOption>(
+    `WITH pool AS (
+       SELECT 'invocation' AS kind, id, source_id, slug, name, NULL AS description,
+              repeatable, NULL AS cost
+         FROM invocation
+       UNION ALL
+       SELECT 'metamagic', id, source_id, slug, name, description, NULL, cost FROM metamagic
+       UNION ALL
+       SELECT CASE k.code WHEN 'origin' THEN 'origin_feat' ELSE 'fighting_style' END,
+              f.id, f.source_id, f.slug, f.name, NULL, NULL, NULL
+         FROM feat f
+         JOIN feat_category k ON k.id = f.category_id
+        WHERE k.code IN ('origin', 'fighting_style')
+          AND (SELECT COUNT(*) FROM feat_prereq_feature_option q WHERE q.feat_id = f.id) <> 1
+     ),
+     listed AS (
+       SELECT o.choice_id, c.kind, p.id, p.source_id
+         FROM ${tables.option} o
+         JOIN ${tables.choice} c ON c.id = o.choice_id
+         JOIN pool p ON p.kind = c.kind
+          AND p.id = COALESCE(o.invocation_id, o.metamagic_id, o.feat_id)
+     )
+     SELECT c.id AS choice_id,
+            CASE c.kind WHEN 'fighting_style' THEN 'origin_feat' ELSE c.kind END AS kind,
+            p.slug, p.name, s.slug AS owner, p.description, p.repeatable, p.cost
+       FROM ${tables.choice} c
+       JOIN pool p ON p.kind = c.kind
+       JOIN source s ON s.id = p.source_id
+      WHERE s.is_own = 1
+        AND EXISTS (SELECT 1 FROM listed l WHERE l.choice_id = c.id)
+        AND NOT EXISTS (SELECT 1 FROM listed l WHERE l.choice_id = c.id AND l.id = p.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM pool missing
+           WHERE missing.kind = c.kind
+             AND missing.source_id IN (SELECT l.source_id FROM listed l WHERE l.choice_id = c.id)
+             AND missing.id NOT IN (SELECT l.id FROM listed l WHERE l.choice_id = c.id))
+      ORDER BY c.id, p.name`,
+  );
 }
 
 function choiceOption(row: {

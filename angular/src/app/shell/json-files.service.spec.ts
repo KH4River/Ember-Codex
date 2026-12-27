@@ -5,6 +5,8 @@ import type { ElectronApi } from '@/api/ElectronApi';
 
 import { JsonFilesService } from './json-files.service';
 
+const noOptions = {} as Awaited<ReturnType<DatabaseApi['listAuthoringOptions']>>;
+
 const database: DatabaseApi = {
   listAbilities: async () => [],
   getSettings: async () => ({ uiLocale: 'en', uiScheme: 'dark', uiAccent: 'ember' }),
@@ -39,6 +41,13 @@ const database: DatabaseApi = {
     classes: [],
     ammunition: [],
   }),
+  listPackEntries: async () => [],
+  loadPackEntry: async () => null,
+  listAuthoringOptions: async () => noOptions,
+  createPack: async () => ({ ok: false, problems: [] }),
+  editPack: async () => ({ ok: false, problems: [] }),
+  savePackEntry: async () => ({ ok: false, problems: [] }),
+  deletePackEntry: async () => ({ ok: false, problems: [] }),
   deleteCharacter: async () => true,
   exportCharacter: async () => '',
   importCharacter: async () => ({ status: 'blocked', blockers: [] }),

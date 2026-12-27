@@ -36,6 +36,7 @@ describe('SettingsPage', () => {
     supersededBy: null,
     license: attribution === null ? null : 'CC-BY-4.0',
     attribution,
+  isOwn: false,
   });
   let installed: PackSummary[] = [];
   const packsService = {

@@ -20,6 +20,17 @@ import type { CharacterImportTextOptions } from '@/characters/importCharacterTex
 import type { PackSummary } from '@/models/PackSummary';
 import type { CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
 import type { CustomItemResult } from '@/characters/customItems';
+import type {
+  AuthoringOptions,
+  ContentEntries,
+  ContentKind,
+  DeleteEntryResult,
+  PackDetails,
+  PackEntrySummary,
+  SaveEntryRequest,
+  SaveEntryResult,
+  SavePackResult,
+} from '@/models/Authoring';
 import type { AppSettings } from '@/models/AppSettings';
 import type { ImportProgressHandler } from '@/packs/importPack';
 import type { ImportTextOptions } from '@/packs/importPackText';
@@ -197,6 +208,38 @@ export class WorkerDatabaseClient implements DatabaseApi {
 
   listItemFormOptions(): Promise<ItemFormOptions> {
     return this.call('listItemFormOptions', []);
+  }
+
+  listPackEntries(): Promise<PackEntrySummary[]> {
+    return this.call('listPackEntries', []);
+  }
+
+  loadPackEntry<K extends ContentKind>(
+    kind: K,
+    ref: Ref,
+    copy: boolean,
+  ): Promise<ContentEntries[K] | null> {
+    return this.call('loadPackEntry', [kind, ref, copy]);
+  }
+
+  listAuthoringOptions(): Promise<AuthoringOptions> {
+    return this.call('listAuthoringOptions', []);
+  }
+
+  createPack(details: PackDetails, locale?: Locale): Promise<SavePackResult> {
+    return this.call('createPack', [details, locale]);
+  }
+
+  editPack(slug: string, details: PackDetails, locale?: Locale): Promise<SavePackResult> {
+    return this.call('editPack', [slug, details, locale]);
+  }
+
+  savePackEntry(request: SaveEntryRequest, locale?: Locale): Promise<SaveEntryResult> {
+    return this.call('savePackEntry', [request, locale]);
+  }
+
+  deletePackEntry(kind: ContentKind, ref: Ref, locale?: Locale): Promise<DeleteEntryResult> {
+    return this.call('deletePackEntry', [kind, ref, locale]);
   }
 
   deleteCharacter(uuid: string): Promise<boolean> {

@@ -32,6 +32,7 @@ describe('PacksPage', () => {
     supersededBy: null,
     license: null,
     attribution: null,
+    isOwn: false,
   };
 
   const aPack: PackFile = {

@@ -2314,6 +2314,14 @@ ins(`DELETE FROM invocation WHERE id = ?`, ruleInvocation);
 expect('the type choices go with the step', count('ability_action_step_damage_choice'), 0);
 expect('the action and its dice go with the invocation', count('ability_action_step_dice'), 0);
 
+// 084 marks the packs the player writes in the app.
+expect('the custom-items pack is the player’s own',
+  q(`SELECT is_own AS own FROM source WHERE slug = 'ember-custom'`).own, 1);
+expect('a pack is not the player’s until it is marked',
+  q(`SELECT is_own AS own FROM source WHERE id = ?`, src).own, 0);
+expectFail('a pack is either the player’s or not', () =>
+  ins(`UPDATE source SET is_own = 2 WHERE id = ?`, src));
+
 ins(`DELETE FROM player_character WHERE id = ?`, pc);
 expect('deleting a character cascades to its rows (no orphans)',
   count('character_grant_pick'), 0);

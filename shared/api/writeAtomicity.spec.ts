@@ -65,6 +65,8 @@ const combatSave = {
 
 const uuid = characterFixture.uuid;
 
+const packDetails = { name: 'Mine', version: '1', license: null, attribution: null };
+
 const WRITES: [string, (api: DatabaseApi) => Promise<unknown>][] = [
   ['saveCharacter', (api) => api.saveCharacter({ ...characterFixture, name: 'Again' })],
   ['saveCombatState', (api) => api.saveCombatState(uuid, combatSave)],
@@ -79,6 +81,18 @@ const WRITES: [string, (api: DatabaseApi) => Promise<unknown>][] = [
         requiresAttunement: false,
       }),
   ],
+  ['createPack', (api) => api.createPack(packDetails)],
+  ['editPack', (api) => api.editPack('ember-custom', packDetails)],
+  [
+    'savePackEntry',
+    (api) =>
+      api.savePackEntry({
+        target: { newPack: packDetails },
+        kind: 'item',
+        entry: { key: 'key', name: 'Key', weight: 0, costCp: 0, requiresAttunement: false },
+      }),
+  ],
+  ['deletePackEntry', (api) => api.deletePackEntry('item', 'ember-custom/none')],
   [
     'importCharacter',
     async (api) => api.importCharacter(await api.exportCharacter(uuid), { mode: 'replace' }),

@@ -8,25 +8,34 @@ export interface PackSourceRow {
 }
 
 export async function listPacks(port: DatabasePort): Promise<PackSummary[]> {
-  return port.all<PackSummary>(
+  const rows = await port.all<PackSummaryRow>(
     `SELECT s.slug, s.name, s.version, s.locale, s.imported_at AS importedAt,
-            p.slug AS supersededBy, s.license, s.attribution
+            p.slug AS supersededBy, s.license, s.attribution, s.is_own AS isOwn
        FROM source s LEFT JOIN source p ON p.id = s.superseded_by
       ORDER BY s.slug`,
   );
+  return rows.map(summaryOf);
+}
+
+type PackSummaryRow = Omit<PackSummary, 'isOwn'> & { isOwn: number };
+
+function summaryOf(row: PackSummaryRow): PackSummary {
+  return { ...row, isOwn: row.isOwn === 1 };
 }
 
 export async function getPack(
   port: DatabasePort,
   slug: string,
 ): Promise<PackSummary | undefined> {
-  return port.get<PackSummary>(
+  const row = await port.get<PackSummaryRow>(
     `SELECT s.slug, s.name, s.version, s.locale, s.imported_at AS importedAt,
-            p.slug AS supersededBy, s.license, s.attribution
+            p.slug AS supersededBy, s.license, s.attribution, s.is_own AS isOwn
        FROM source s LEFT JOIN source p ON p.id = s.superseded_by
       WHERE s.slug = ?`,
     [slug],
   );
+  if (row === undefined) return undefined;
+  return summaryOf(row);
 }
 
 export async function findPackSource(
@@ -95,6 +104,11 @@ export async function upsertPackSource(
     ],
   );
   return (await findPackSource(port, slug))!.id;
+}
+
+/** Marks a pack as the player's own, which is what makes it editable. */
+export async function markOwn(port: DatabasePort, slug: string): Promise<void> {
+  await port.run('UPDATE source SET is_own = 1 WHERE slug = ?', [slug]);
 }
 
 /** The keep-both pointer. The old pack stays installed and keeps its content. */

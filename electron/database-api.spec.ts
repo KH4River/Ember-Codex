@@ -56,6 +56,7 @@ describe('MainDatabaseApi', () => {
         supersededBy: null,
         license: null,
         attribution: null,
+        isOwn: true,
       },
       {
         slug: 'my-homebrew',
@@ -66,6 +67,7 @@ describe('MainDatabaseApi', () => {
         supersededBy: null,
         license: null,
         attribution: null,
+        isOwn: false,
       },
     ]);
   });

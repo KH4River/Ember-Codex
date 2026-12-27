@@ -1,4 +1,6 @@
 import type { DatabasePort } from '../db/DatabasePort';
+import type { PackSourceRow } from '../db/repositories/sources';
+import type { ContentEntries, ContentKind } from '../models/Authoring';
 import type {
   AbilityCode,
   ArmourType,
@@ -173,6 +175,71 @@ export async function exportPack(
   return JSON.stringify(file, null, 2);
 }
 
+/** One entry as `exportPack` would write it, without reading the rest of the
+ *  pack. A class comes without its subclasses, which are entries of their own,
+ *  and a spell names every class that lists it. */
+export async function exportEntry<K extends ContentKind>(
+  port: DatabasePort,
+  kind: K,
+  source: PackSourceRow,
+  key: string,
+): Promise<ContentEntries[K] | undefined> {
+  const pack: Pack = { port, sourceId: source.id, sourceSlug: source.slug };
+  const [entry] = await ENTRY_READERS[kind](pack, key);
+  if (entry === undefined) return undefined;
+  // The exporter leaves absent fields as `undefined`; a file has no such value.
+  return JSON.parse(JSON.stringify(entry)) as ContentEntries[K];
+}
+
+const ENTRY_READERS: {
+  [K in ContentKind]: (pack: Pack, key: string) => Promise<ContentEntries[K][]>;
+} = {
+  item: items,
+  spell: spellsWithClasses,
+  feat: feats,
+  background: backgrounds,
+  species,
+  subclass: subclassesOfAnyClass,
+  class: classesAlone,
+  invocation: invocations,
+  metamagic: metamagics,
+};
+
+async function spellsWithClasses(pack: Pack, key: string): Promise<PackSpell[]> {
+  const found = await spells(pack, key);
+  const rows = await pack.port.all<{ slug: string; owner: string }>(
+    `SELECT c.slug, o.slug AS owner
+       FROM class_spell cs
+       JOIN spell sp ON sp.id = cs.spell_id
+       JOIN class c ON c.id = cs.class_id
+       JOIN source o ON o.id = c.source_id
+      WHERE sp.slug = ? AND sp.source_id = ? AND cs.source_id = ?
+      ORDER BY o.slug, c.slug`,
+    [key, pack.sourceId, pack.sourceId],
+  );
+  const listedBy = orAbsent(rows.map((row) => reference(pack, row)));
+  return found.map((spell) => ({ ...spell, classes: listedBy }));
+}
+
+async function classesAlone(pack: Pack, key: string): Promise<PackClass[]> {
+  return (await classes(pack, key)).map((found) => ({ ...found, subclasses: undefined }));
+}
+
+async function subclassesOfAnyClass(pack: Pack, key: string): Promise<PackSubclassEntry[]> {
+  const rows = await pack.port.all<SubclassRow & { class_slug: string; class_owner: string }>(
+    `SELECT s.id, s.slug, s.name, s.unlock_level, s.recommended_level, s.casting_progression,
+            a.code AS spellcasting_ability,
+            c.slug AS class_slug, co.slug AS class_owner
+       FROM subclass s
+       JOIN class c ON c.id = s.class_id
+       JOIN source co ON co.id = c.source_id
+       LEFT JOIN ability a ON a.id = s.spellcasting_ability_id
+      WHERE s.source_id = ? AND s.slug = ?`,
+    [pack.sourceId, key],
+  );
+  return entriesWithClass(pack, rows);
+}
+
 /** A pack with no rows for a collection does not name it at all: absent
  *  means "this pack adds none". */
 function orAbsent<T>(rows: T[]): T[] | undefined {
@@ -252,16 +319,19 @@ async function conditions(pack: Pack): Promise<PackCondition[]> {
 
 // ---- Species and features ----
 
-async function species(pack: Pack): Promise<PackSpecies[]> {
+async function species(pack: Pack, only: string | null = null): Promise<PackSpecies[]> {
   const rows = await pack.port.all<{
     id: number;
     slug: string;
     name: string;
     size: SpeciesSize;
     speed: number;
-  }>('SELECT id, slug, name, size, speed FROM species WHERE source_id = ? ORDER BY slug', [
-    pack.sourceId,
-  ]);
+  }>(
+    `SELECT id, slug, name, size, speed FROM species
+      WHERE source_id = ? AND slug = coalesce(?, slug)
+      ORDER BY slug`,
+    [pack.sourceId, only],
+  );
 
   const result: PackSpecies[] = [];
   for (const row of rows) {
@@ -730,7 +800,7 @@ function choiceOptionFile(
   return { text: row.option_text ?? '' };
 }
 
-async function metamagics(pack: Pack): Promise<PackMetamagic[]> {
+async function metamagics(pack: Pack, only: string | null = null): Promise<PackMetamagic[]> {
   const rows = await pack.port.all<{
     slug: string;
     name: string;
@@ -745,9 +815,9 @@ async function metamagics(pack: Pack): Promise<PackMetamagic[]> {
        FROM metamagic m
        LEFT JOIN resource r ON r.id = m.resource_id
        LEFT JOIN source ro ON ro.id = r.source_id
-      WHERE m.source_id = ?
+      WHERE m.source_id = ? AND m.slug = coalesce(?, m.slug)
       ORDER BY m.slug`,
-    [pack.sourceId],
+    [pack.sourceId, only],
   );
   return rows.map((row) => ({
     key: row.slug,
@@ -874,15 +944,15 @@ async function grantedSpells(pack: Pack, featureId: number): Promise<PackGranted
 
 // ---- Backgrounds ----
 
-async function backgrounds(pack: Pack): Promise<PackBackground[]> {
+async function backgrounds(pack: Pack, only: string | null = null): Promise<PackBackground[]> {
   const rows = await pack.port.all<{
     id: number;
     slug: string;
     name: string;
     description: string | null;
   }>(
-    'SELECT id, slug, name, description FROM background WHERE source_id = ? ORDER BY slug',
-    [pack.sourceId],
+    'SELECT id, slug, name, description FROM background WHERE source_id = ? AND slug = coalesce(?, slug) ORDER BY slug',
+    [pack.sourceId, only],
   );
 
   const result: PackBackground[] = [];
@@ -1048,7 +1118,7 @@ async function startingEquipmentEntries(
 
 // ---- Classes and subclasses ----
 
-async function classes(pack: Pack): Promise<PackClass[]> {
+async function classes(pack: Pack, only: string | null = null): Promise<PackClass[]> {
   const rows = await pack.port.all<{
     id: number;
     slug: string;
@@ -1062,9 +1132,9 @@ async function classes(pack: Pack): Promise<PackClass[]> {
     `SELECT c.id, c.slug, c.name, c.hit_die, c.casting_progression, c.prepared_change,
             c.cantrip_change, a.code AS spellcasting_ability
        FROM class c LEFT JOIN ability a ON a.id = c.spellcasting_ability_id
-      WHERE c.source_id = ?
+      WHERE c.source_id = ? AND c.slug = coalesce(?, c.slug)
       ORDER BY c.slug`,
-    [pack.sourceId],
+    [pack.sourceId, only],
   );
 
   const result: PackClass[] = [];
@@ -1468,15 +1538,17 @@ async function classMulticlassPrereqs(
   return [...grouped.values()];
 }
 
+/** The list the class was written with. A spell another pack adds to it is
+ *  that pack's to export. */
 async function classSpells(pack: Pack, classId: number): Promise<string[]> {
   const rows = await pack.port.all<{ slug: string; owner: string | null }>(
     `SELECT sp.slug, o.slug AS owner
        FROM class_spell cs
        JOIN spell sp ON sp.id = cs.spell_id
        LEFT JOIN source o ON o.id = sp.source_id
-      WHERE cs.class_id = ?
+      WHERE cs.class_id = ? AND (cs.source_id IS NULL OR cs.source_id = ?)
       ORDER BY sp.slug`,
-    [classId],
+    [classId, pack.sourceId],
   );
   return rows.map((row) => reference(pack, row));
 }
@@ -1523,7 +1595,13 @@ async function detachedSubclasses(pack: Pack): Promise<PackSubclassEntry[]> {
       ORDER BY co.slug, c.slug, s.slug`,
     [pack.sourceId, pack.sourceId],
   );
+  return entriesWithClass(pack, rows);
+}
 
+async function entriesWithClass(
+  pack: Pack,
+  rows: (SubclassRow & { class_slug: string; class_owner: string })[],
+): Promise<PackSubclassEntry[]> {
   const result: PackSubclassEntry[] = [];
   for (const row of rows) {
     result.push({
@@ -1667,7 +1745,7 @@ async function subclassSpells(pack: Pack, subclassId: number): Promise<string[]>
 
 // ---- Feats and effects ----
 
-async function feats(pack: Pack): Promise<PackFeat[]> {
+async function feats(pack: Pack, only: string | null = null): Promise<PackFeat[]> {
   const rows = await pack.port.all<{
     id: number;
     slug: string;
@@ -1689,9 +1767,9 @@ async function feats(pack: Pack): Promise<PackFeat[]> {
        LEFT JOIN feat_free_cast_resource ffr ON ffr.feat_id = f.id
        LEFT JOIN resource r ON r.id = ffr.resource_id
        LEFT JOIN source ro ON ro.id = r.source_id
-      WHERE f.source_id = ?
+      WHERE f.source_id = ? AND f.slug = coalesce(?, f.slug)
       ORDER BY f.slug`,
-    [pack.sourceId],
+    [pack.sourceId, only],
   );
 
   const result: PackFeat[] = [];
@@ -2392,7 +2470,7 @@ async function effectModifiers(pack: Pack, effectId: number): Promise<PackAbilit
 
 // ---- Spells ----
 
-async function invocations(pack: Pack): Promise<PackInvocation[]> {
+async function invocations(pack: Pack, only: string | null = null): Promise<PackInvocation[]> {
   const rows = await pack.port.all<{
     id: number;
     slug: string;
@@ -2402,8 +2480,8 @@ async function invocations(pack: Pack): Promise<PackInvocation[]> {
     repeatable: number;
   }>(
     `SELECT id, slug, name, description, min_level, repeatable
-       FROM invocation WHERE source_id = ? ORDER BY slug`,
-    [pack.sourceId],
+       FROM invocation WHERE source_id = ? AND slug = coalesce(?, slug) ORDER BY slug`,
+    [pack.sourceId, only],
   );
   const result: PackInvocation[] = [];
   for (const row of rows) {
@@ -3156,7 +3234,7 @@ async function stepDamage(
 
 // ---- Spells ----
 
-async function spells(pack: Pack): Promise<PackSpell[]> {
+async function spells(pack: Pack, only: string | null = null): Promise<PackSpell[]> {
   const rows = await pack.port.all<{
     id: number;
     slug: string;
@@ -3177,9 +3255,9 @@ async function spells(pack: Pack): Promise<PackSpell[]> {
     `SELECT id, slug, name, spell_level, school, casting_time, spell_range, duration,
             concentration, ritual, verbal, somatic, material, material_cost_cp, description
        FROM spell
-      WHERE source_id = ?
+      WHERE source_id = ? AND slug = coalesce(?, slug)
       ORDER BY slug`,
-    [pack.sourceId],
+    [pack.sourceId, only],
   );
 
   const result: PackSpell[] = [];
@@ -3408,7 +3486,7 @@ function premadeFile(pack: Pack, row: PremadeRow): PackPremade {
   return premade;
 }
 
-async function items(pack: Pack): Promise<PackItem[]> {
+async function items(pack: Pack, only: string | null = null): Promise<PackItem[]> {
   const rows = await pack.port.all<{
     id: number;
     slug: string;
@@ -3424,9 +3502,9 @@ async function items(pack: Pack): Promise<PackItem[]> {
             i.is_magical_item,
             EXISTS (SELECT 1 FROM ammunition a WHERE a.item_id = i.id) AS is_ammunition
        FROM item i
-      WHERE i.source_id = ?
+      WHERE i.source_id = ? AND i.slug = coalesce(?, i.slug)
       ORDER BY i.slug`,
-    [pack.sourceId],
+    [pack.sourceId, only],
   );
 
   const result: PackItem[] = [];

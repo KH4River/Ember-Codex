@@ -2,6 +2,7 @@ import type { DatabasePort, DatabaseStatement } from '../db/DatabasePort';
 import { charactersUsing, usagesOfRemovedRows, type Usage } from '../db/repositories/character-usage';
 import {
   findPackSource,
+  markOwn,
   markSuperseded,
   upsertPackSource,
   type PackSourceRow,
@@ -62,6 +63,11 @@ export interface ImportOptions {
   mode?: ImportMode;
   /** The new slug when keeping both. Required for `keep-both` on an installed pack. */
   newSlug?: string;
+  /** Marks the pack as the player's own. */
+  own?: boolean;
+  /** Refuses the import when a row the file leaves out has to stay, instead of
+   *  keeping it with a warning. */
+  strict?: boolean;
 }
 
 /** One progress frame. `percent` covers the whole import, so the page draws one
@@ -1086,7 +1092,7 @@ async function writeContent(
     writeSpells(port, file, sourceId, ids),
   );
   await progress.step(t({ key: 'pack.progress.freeCasts' }), () =>
-    writeFeatureFreeSpells(port, file, sourceId, ids),
+    writeFeatureFreeSpells(port, sourceId, ids, features),
   );
   await progress.step(t({ key: 'pack.progress.effects' }), () =>
     writeEffects(port, sourceId, ids, effects),
@@ -2471,45 +2477,26 @@ async function writeBackgroundToolChoices(
 
 async function writeFeatureFreeSpells(
   port: ImportSession,
-  file: PackFile,
   sourceId: number,
   ids: PackIds,
+  features: readonly FeatureEntry[],
 ): Promise<void> {
-  const visit = async (feature: PackFeature): Promise<void> => {
+  for (const { feature } of features.flatMap(withOptions)) {
     const featureId = ids.features.get(feature.key);
-    if (featureId !== undefined) {
-      await port.run('DELETE FROM spell_free_cast WHERE feature_id = ?', [featureId]);
-      for (const free of feature.freeSpells ?? []) {
-        const spellId = await requiredReference(port, 'spell', free.spell, sourceId);
-        const resourceId =
-          free.resource === undefined
-            ? null
-            : await requiredReference(port, 'resource', free.resource, sourceId);
-        await port.run(
-          `INSERT INTO spell_free_cast (feature_id, spell_id, interval, resource_id)
-           VALUES (?, ?, ?, ?)`,
-          [featureId, spellId, free.interval, resourceId],
-        );
-      }
+    if (featureId === undefined) continue;
+    await port.run('DELETE FROM spell_free_cast WHERE feature_id = ?', [featureId]);
+    for (const free of feature.freeSpells ?? []) {
+      const spellId = await requiredReference(port, 'spell', free.spell, sourceId);
+      const resourceId =
+        free.resource === undefined
+          ? null
+          : await requiredReference(port, 'resource', free.resource, sourceId);
+      await port.run(
+        `INSERT INTO spell_free_cast (feature_id, spell_id, interval, resource_id)
+         VALUES (?, ?, ?, ?)`,
+        [featureId, spellId, free.interval, resourceId],
+      );
     }
-    for (const child of feature.options ?? []) await visit(child);
-  };
-  for (const classEntry of file.classes ?? []) {
-    for (const feature of classEntry.features ?? []) await visit(feature);
-    for (const subclass of classEntry.subclasses ?? []) {
-      for (const feature of subclass.features ?? []) await visit(feature);
-    }
-  }
-  // A species or background trait casts without a slot too (a lineage's
-  // innate magic), and every row is owned by the same feature table.
-  for (const species of file.species ?? []) {
-    for (const feature of species.features ?? []) await visit(feature);
-    for (const variant of species.variants ?? []) {
-      for (const feature of variant.features ?? []) await visit(feature);
-    }
-  }
-  for (const background of file.backgrounds ?? []) {
-    for (const feature of background.features ?? []) await visit(feature);
   }
 }
 
@@ -4528,6 +4515,7 @@ export async function importPack(
     const sourceId = await upsertPackSource(session, file.source, existing, slug);
     session.rememberSource(slug, sourceId);
     session.setSourceId(sourceId);
+    if (options.own === true) await markOwn(session, slug);
     if (!replacesExisting) {
       // A new source owns no child rows yet, so the importer's DELETE-then-
       // rewrite pattern can skip every DELETE and still write the same rows.
@@ -4558,14 +4546,14 @@ export async function importPack(
           deleteRemoved(session, sourceId, file),
         )
       : [];
-    for (const row of kept) {
-      warnings.push(
-        t({
-          key: 'pack.import.keptInUse',
-          values: { table: tableName(row.table, t), slug: row.slug },
-        }),
-      );
-    }
+    const keptInUse = kept.map((row) =>
+      t({
+        key: 'pack.import.keptInUse',
+        values: { table: tableName(row.table, t), slug: row.slug },
+      }),
+    );
+    if (options.strict === true && keptInUse.length > 0) throw new PackImportError(keptInUse);
+    warnings.push(...keptInUse);
     await session.flush();
     await port.exec('COMMIT');
     progress.finish(t({ key: 'pack.progress.done' }));

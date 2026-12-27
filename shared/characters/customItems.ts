@@ -184,7 +184,14 @@ async function problemsOf(
     if (error instanceof PackValidationError) return error.problems;
     throw error;
   }
-  return validateReferences(port, file, t);
+  return validateReferences(port, authoringFile(withoutAmmunition(item)), t);
+}
+
+/** The ammunition was looked up above, and is a row beside the item rather
+ *  than one of its file. */
+function withoutAmmunition(item: PackItem): PackItem {
+  if (item.weapon === undefined) return item;
+  return { ...item, weapon: { ...item.weapon, ammunition: undefined } };
 }
 
 /** An authored item may name its ammunition, but the ammunition row has to

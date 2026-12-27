@@ -53,6 +53,17 @@ const api: ElectronApi = {
     createCustomItem: (input, locale) =>
       ipcRenderer.invoke('database:create-custom-item', input, locale),
     listItemFormOptions: () => ipcRenderer.invoke('database:list-weapon-options'),
+    listPackEntries: () => ipcRenderer.invoke('database:list-pack-entries'),
+    loadPackEntry: (kind, ref, copy) =>
+      ipcRenderer.invoke('database:load-pack-entry', kind, ref, copy),
+    listAuthoringOptions: () => ipcRenderer.invoke('database:list-authoring-options'),
+    createPack: (details, locale) => ipcRenderer.invoke('database:create-pack', details, locale),
+    editPack: (slug, details, locale) =>
+      ipcRenderer.invoke('database:edit-pack', slug, details, locale),
+    savePackEntry: (request, locale) =>
+      ipcRenderer.invoke('database:save-pack-entry', request, locale),
+    deletePackEntry: (kind, ref, locale) =>
+      ipcRenderer.invoke('database:delete-pack-entry', kind, ref, locale),
     deleteCharacter: (uuid) => ipcRenderer.invoke('database:delete-character', uuid),
     exportCharacter: (uuid, locale) =>
       ipcRenderer.invoke('database:export-character', uuid, locale),

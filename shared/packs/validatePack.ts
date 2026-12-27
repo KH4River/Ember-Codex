@@ -5,6 +5,7 @@ import type {
   PackEffectSpeed,
   PackFeat,
   PackFeature,
+  PackFeatureChoice,
   PackFile,
   PackInvocation,
   PackItem,
@@ -17,6 +18,7 @@ import type {
   PackStartingEquipment,
   PackSubclass,
   PackToolRef,
+  Ref,
   SenseKind,
 } from '../models/ContentPack';
 import { FEATURE_CHOICE_KINDS } from '../models/ContentPack';
@@ -207,7 +209,7 @@ interface Holder {
 
 /** `kind` decides how it resolves: a pack reference may live in this pack or
  *  another, a vocabulary value may only be the global row. */
-interface ReferenceSite {
+export interface ReferenceSite {
   kind: 'pack' | 'vocabulary';
   /** The table being referenced, e.g. 'spell' or 'damage_type'. */
   table: KeyedTable | ClosedTable;
@@ -217,6 +219,13 @@ interface ReferenceSite {
   heldBy: Holder;
   /** Where in the file, e.g. 'spells[0].damageTypes[0].damageType'. */
   atPath: string;
+}
+
+/** Every reference to a row a pack can own. */
+export function packReferences(file: PackFile): (ReferenceSite & { table: KeyedTable })[] {
+  return collectEveryReference(file).filter(
+    (site): site is ReferenceSite & { table: KeyedTable } => site.kind === 'pack',
+  );
 }
 
 /** The holder as one half-sentence: `spell "searing-smite"`. */
@@ -553,6 +562,9 @@ function collectActions(
           );
         }
       }
+      if ((step.kind === 'damage' || step.kind === 'heal') && step.bonus?.class !== undefined) {
+        references.addPackReference('class', step.bonus.class, heldBy, `${stepPath}.bonus.class`);
+      }
       if (step.kind === 'apply_effect' && step.condition !== undefined) {
         references.addPackReference(
           'condition',
@@ -621,7 +633,25 @@ function collectInvocation(
     collectEffect(references, effect, heldBy, `${atPath}.effects[${effectIndex}]`);
   }
   collectResources(references, invocation.resources, heldBy, atPath);
-  for (const [index, free] of (invocation.freeSpells ?? []).entries()) {
+  collectFreeCasts(references, invocation, heldBy, atPath);
+}
+
+/** The spells cast without a slot, and the pools that count them. */
+function collectFreeCasts(
+  references: ReferenceCollector,
+  owner: { freeCastResource?: Ref; freeSpells?: readonly { spell: Ref; resource?: Ref }[] },
+  heldBy: Holder,
+  atPath: string,
+): void {
+  if (owner.freeCastResource !== undefined) {
+    references.addPackReference(
+      'resource',
+      owner.freeCastResource,
+      heldBy,
+      `${atPath}.freeCastResource`,
+    );
+  }
+  for (const [index, free] of (owner.freeSpells ?? []).entries()) {
     const path = `${atPath}.freeSpells[${index}]`;
     references.addPackReference('spell', free.spell, heldBy, `${path}.spell`);
     if (free.resource !== undefined) {
@@ -728,7 +758,7 @@ function collectClass(references: ReferenceCollector, classEntry: PackClass, ind
       'tool',
       entry.tool,
       heldBy,
-      `${atPath}.multiclass.tools[${index}]`,
+      `${atPath}.multiclass.tools[${index}].tool`,
     );
   }
   references.addPackReferences('spell', classEntry.spells, heldBy, `${atPath}.spells`);
@@ -826,21 +856,8 @@ function collectFeat(references: ReferenceCollector, feat: PackFeat, index: numb
       `${atPath}.featurePrereqs[${groupIndex}].from`,
     );
   }
-  for (const [choiceIndex, choice] of (feat.choices ?? []).entries()) {
-    references.addPackReferences(
-      'class',
-      choice.spellClasses,
-      heldBy,
-      `${atPath}.choices[${choiceIndex}].spellClasses`,
-    );
-    if (choice.spellClass === undefined) continue;
-    references.addPackReference(
-      'class',
-      choice.spellClass,
-      heldBy,
-      `${atPath}.choices[${choiceIndex}].spellClass`,
-    );
-  }
+  collectChoices(references, feat.choices, heldBy, atPath);
+  collectFreeCasts(references, feat, heldBy, atPath);
 }
 
 function collectSpell(references: ReferenceCollector, spell: PackSpell, index: number): void {
@@ -881,6 +898,14 @@ function collectItem(references: ReferenceCollector, item: PackItem, index: numb
       item.weapon.damageType,
       heldBy,
       `${atPath}.weapon.damageType`,
+    );
+  }
+  if (item.weapon?.ammunition !== undefined) {
+    references.addPackReference(
+      'item',
+      item.weapon.ammunition,
+      heldBy,
+      `${atPath}.weapon.ammunition`,
     );
   }
   for (const [effectIndex, effect] of (item.effects ?? []).entries()) {
@@ -948,21 +973,22 @@ function collectFeatures(
       `${featurePath}.damageModifiers`,
       feature.damageModifiers,
     );
-    collectFeatureChoices(references, feature, heldBy, featurePath);
+    collectChoices(references, feature.choices, heldBy, featurePath);
+    collectFreeCasts(references, feature, heldBy, featurePath);
     collectResources(references, feature.resources, heldBy, featurePath);
     collectActions(references, feature.actions, heldBy, featurePath);
     collectFeatures(references, feature.options, `${featurePath}.options`);
   }
 }
 
-function collectFeatureChoices(
+function collectChoices(
   references: ReferenceCollector,
-  feature: PackFeature,
+  choices: readonly PackFeatureChoice[] | undefined,
   heldBy: Holder,
-  featurePath: string,
+  ownerPath: string,
 ): void {
-  for (const [choiceIndex, choice] of (feature.choices ?? []).entries()) {
-    const choicePath = `${featurePath}.choices[${choiceIndex}]`;
+  for (const [choiceIndex, choice] of (choices ?? []).entries()) {
+    const choicePath = `${ownerPath}.choices[${choiceIndex}]`;
     if (choice.spellClass !== undefined) {
       references.addPackReference('class', choice.spellClass, heldBy, `${choicePath}.spellClass`);
     }
