@@ -60,7 +60,8 @@ test('saves a spell into a pack named in the same form', async () => {
   await form().getByRole('button', { name: 'Save' }).click();
   await expect(form().getByRole('alert')).toContainText('Damage');
 
-  await form().getByLabel('Damage type').click();
+  // An empty field's label lies over its input, so the press lands on the label.
+  await form().locator('mat-label', { hasText: 'Damage type' }).click();
   await page.getByRole('option', { name: 'Fire', exact: true }).click();
   await form().getByRole('button', { name: 'Save' }).click();
 
