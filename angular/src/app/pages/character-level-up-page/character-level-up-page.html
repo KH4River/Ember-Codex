@@ -207,16 +207,31 @@
         </section>
       }
 
+      @if (shown.choiceSections.length > 0) {
+        <section class="card" [hidden]="section() !== 'choices'" [attr.aria-label]="locale.t({ key: 'creation.featureChoices.title' })">
+          <p class="hint choices-hint">{{ locale.t({ key: 'levelUp.choicesHint' }) }}</p>
+          @for (pick of shown.choiceSections; track $index) {
+            <app-character-creator-feature-choices
+              [inputs]="pick"
+              (choicesChanged)="store().setFeatureChoices($event)"
+            />
+          }
+          @if (shown.openPicksText; as openPicks) {
+            <p class="warning" role="alert">{{ openPicks }}</p>
+          }
+        </section>
+      }
+
       @if (shown.showSpells) {
         <section class="card" [hidden]="section() !== 'spells'" [attr.aria-label]="locale.t({ key: 'creation.spells.title', values: { class: levelPlan.className } })">
           <app-character-creator-spells
             [classChoice]="levelPlan.classChoice"
             [level]="levelPlan.toLevel"
             [options]="levelPlan.options"
-            [spells]="picked.spells.spells"
-            [cantrips]="picked.spells.cantrips"
+            [spells]="shown.spells.spells"
+            [cantrips]="shown.spells.cantrips"
             [subclass]="shown.chosenSubclass ?? undefined"
-            [bookSpells]="levelPlan.prepared.book"
+            [bookSpells]="shown.bookSpells"
             [kept]="shown.keptSpells"
             (spellsChanged)="store().setSpells($event)"
           />

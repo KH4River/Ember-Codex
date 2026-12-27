@@ -9,7 +9,6 @@ import {
   regain,
   resourceContext,
   resourceMax,
-  setResourceMax,
   slotBudget,
   spend,
   spendAmmunition,
@@ -29,7 +28,6 @@ const resource = (overrides: Partial<SheetResource> = {}): SheetResource => ({
   maxByLevel: [],
   minimum: 0,
   recovery: [],
-  manual: false,
   level: 1,
   spent: 0,
   maxOverride: null,
@@ -78,11 +76,6 @@ describe('resourceMax', () => {
     );
     expect(resourceMax(sheet, sheet.resources[0])).toBe(6);
   });
-
-  it('is null when a term is manual', () => {
-    const sheet = withResources(resource({ terms: [{ kind: 'manual' }] }));
-    expect(resourceMax(sheet, sheet.resources[0])).toBeNull();
-  });
 });
 
 describe('spending a resource', () => {
@@ -103,24 +96,12 @@ describe('spending a resource', () => {
     expect(next.resources[1]).toBe(other);
     expect(sheet.resources[0].spent).toBe(0);
   });
-
-  it('sets and clears the typed maximum', () => {
-    const sheet = withResources(resource());
-    const typed = setResourceMax(sheet, 'test/pool', 7);
-    expect(typed.resources[0].maxOverride).toBe(7);
-    expect(setResourceMax(typed, 'test/pool', null).resources[0].maxOverride).toBeNull();
-  });
 });
 
 describe('adjustResource', () => {
   it('stops a positive amount at the maximum', () => {
     const sheet = withResources(resource({ spent: 3 }));
     expect(adjustResource(sheet, 'test/pool', 5).resources[0].spent).toBe(4);
-  });
-
-  it('does not clamp a pool whose maximum is typed by hand', () => {
-    const sheet = withResources(resource({ terms: [{ kind: 'manual' }], spent: 3 }));
-    expect(adjustResource(sheet, 'test/pool', 5).resources[0].spent).toBe(8);
   });
 
   it('gives points back down to zero', () => {

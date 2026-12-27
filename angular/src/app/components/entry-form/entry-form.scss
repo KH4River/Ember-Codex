@@ -1,0 +1,94 @@
+.entry-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+
+.form-title {
+  font: var(--mat-sys-title-large);
+}
+
+.saved {
+  color: var(--heal);
+}
+
+.target {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem var(--gap-md);
+}
+
+.new-pack {
+  padding: var(--gap-md);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.path {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: 0.25rem;
+  border-block-end: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.path button {
+  min-height: 32px;
+  padding: 0.25rem 0.35rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-label-large);
+  cursor: pointer;
+}
+
+.path button:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+}
+
+.path button:last-child {
+  color: inherit;
+}
+
+.path .material-symbols-outlined {
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.refusal {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+.refusal p {
+  font: var(--mat-sys-title-small);
+}
+
+.refusal ul {
+  margin-block-start: 0.35rem;
+  padding-inline-start: 1.2rem;
+}
+
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--gap-sm);
+  padding-block: var(--gap-sm);
+  border-block-start: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.leave {
+  margin-inline-end: auto;
+}

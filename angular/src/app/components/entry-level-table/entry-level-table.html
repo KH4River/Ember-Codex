@@ -1,0 +1,66 @@
+<div class="same">
+  <mat-form-field subscriptSizing="dynamic">
+    <mat-label>{{ locale.t({ key: 'authoring.sameAs' }) }}</mat-label>
+    <mat-select [value]="replacing()" (selectionChange)="sameAs($event.value)">
+      @for (option of editor.tables(); track option.value) {
+        <mat-option [value]="option.value">{{ option.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  @if (replacing(); as ref) {
+    <p role="alert">{{ locale.t({ key: 'authoring.replaceTable' }) }}</p>
+    <button matButton type="button" (click)="replacing.set(null)">
+      {{ locale.t({ key: 'authoring.keep' }) }}
+    </button>
+    <button matButton type="button" (click)="replace(ref)">
+      {{ locale.t({ key: 'authoring.replace' }) }}
+    </button>
+  }
+</div>
+
+<div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th rowspan="2" scope="col">{{ locale.t({ key: 'form.level' }) }}</th>
+        @for (column of plain(); track column) {
+          <th rowspan="2" scope="col">{{ column }}</th>
+        }
+        <th [attr.colspan]="slots().length" scope="colgroup">
+          {{ locale.t({ key: 'authoring.slotsByLevel' }) }}
+        </th>
+      </tr>
+      <tr>
+        @for (column of slots(); track column) {
+          <th scope="col">{{ column }}</th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of part().rows; track row.level) {
+        <tr>
+          <th scope="row">{{ row.level }}</th>
+          @for (cell of row.cells; track cell.key) {
+            <td>
+              <input
+                inputmode="numeric"
+                [attr.data-cell]="row.level + '/' + $index"
+                [attr.aria-label]="
+                  locale.t({ key: 'authoring.levelNumber', values: { level: row.level } }) +
+                  ', ' +
+                  cell.label
+                "
+                [placeholder]="cell.placeholder"
+                [value]="cell.value"
+                (input)="editor.edit(cell.change(valueOf($event)))"
+                (keydown.enter)="move($event, row.level + 1, $index)"
+                (keydown.arrowdown)="move($event, row.level + 1, $index)"
+                (keydown.arrowup)="move($event, row.level - 1, $index)"
+              />
+            </td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

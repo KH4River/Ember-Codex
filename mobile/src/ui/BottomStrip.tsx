@@ -12,7 +12,7 @@ const PLACES = [
   { screen: 'characters', label: 'nav.characters', icon: 'groups' },
   { screen: 'create', label: 'creation.crumb.new', icon: 'person_add' },
   { screen: 'library', label: 'nav.library', icon: 'library_books' },
-  { screen: 'items', label: 'homebrew.items', icon: 'construction' },
+  { screen: 'content', label: 'authoring.title', icon: 'construction' },
   { screen: 'backup', label: 'nav.backup', icon: 'backup' },
   { screen: 'settings', label: 'settings.title', icon: 'settings' },
 ] as const;

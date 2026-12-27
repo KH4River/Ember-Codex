@@ -11,4 +11,6 @@ export interface PackSummary {
   /** As the pack declares them; most homebrew has neither. */
   license: string | null;
   attribution: string | null;
+  /** Written by the player in the app, so it can be edited here. */
+  isOwn: boolean;
 }

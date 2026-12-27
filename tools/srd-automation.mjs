@@ -3,6 +3,8 @@
 // by a one-off patch of the committed JSON. Every string it writes is chosen
 // by locale, because the same mechanics ship in an English and a Spanish pack.
 
+import { applySrdRules } from './srd-rules.mjs';
+import { applySrdSheetRules } from './srd-sheet-rules.mjs';
 import { addFeatureUses, addSpeciesUses } from './srd-uses.mjs';
 
 const SPEED = (speedDelta, byLevel) => ({ speedDelta, ...(byLevel ? { byLevel } : {}) });
@@ -415,6 +417,8 @@ export function applySrdAutomation(pack, locale = 'en') {
   addFontOfInspirationRecovery(pack);
   addFeatureUses(pack, locale);
   addSpeciesUses(pack);
+  applySrdRules(pack, locale);
+  applySrdSheetRules(pack, locale);
   return pack;
 }
 

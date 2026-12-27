@@ -71,6 +71,8 @@ const options: ClassOptions = {
       duration: '1 round',
       components: 'V',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     },
     {
       ref: 'pack/guiding-bolt',
@@ -84,6 +86,8 @@ const options: ClassOptions = {
       duration: '1 round',
       components: 'V, S',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     },
     {
       ref: 'pack/fireball',
@@ -97,6 +101,8 @@ const options: ClassOptions = {
       duration: 'Instantaneous',
       components: 'V, S',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     },
   ],
 };
@@ -167,6 +173,8 @@ const spellblade: SubclassChoice = {
       duration: '1 round',
       components: 'V, S',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     },
   ],
   features: [],

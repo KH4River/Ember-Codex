@@ -65,7 +65,7 @@ function basicSheet(overrides: Partial<SheetData> = {}): SheetData {
     spells: [],
     features: [],
     effects: [],
-    training: { armourTypes: [], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
+    training: { armourTypes: ['light', 'medium', 'heavy', 'shield'], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
     speed: 30,
     useDetails: [],
     spellSlotMax: [],
@@ -223,7 +223,7 @@ describe('derived character values', () => {
       spells: [],
       features: [],
       effects: [],
-      training: { armourTypes: [], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
+      training: { armourTypes: ['medium', 'shield'], weaponCategories: [], weaponLimits: [], tools: [], languages: [] },
       speed: 30,
       useDetails: [],
       spellSlotMax: [],
@@ -560,6 +560,7 @@ describe('derived character values', () => {
       notes: [],
       usedTurn: [],
       usedRest: [],
+      rollTwice: false,
     });
   });
 

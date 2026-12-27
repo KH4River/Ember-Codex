@@ -280,9 +280,10 @@ describe('casting', () => {
 
   it('prints a step’s damage with its flat bonus', () => {
     const rows = step({ damage: [fire, { dice: '1d4', type: 'srd-5.2.1/cold' }], damageBonus: 3 });
-    expect(damageForStep(rows)).toBe('1d6+3 + 1d4+3');
-    expect(damageForStep(step({ damage: [fire], damageBonus: -1 }))).toBe('1d6-1');
-    expect(damageForStep(step({ damage: [fire] }))).toBe('1d6');
+    const row = action();
+    expect(damageForStep(sheet(), row, rows)).toBe('1d6+3 + 1d4+3');
+    expect(damageForStep(sheet(), row, step({ damage: [fire], damageBonus: -1 }))).toBe('1d6-1');
+    expect(damageForStep(sheet(), row, step({ damage: [fire] }))).toBe('1d6');
   });
 
   it('asks to replace only a different concentration', () => {

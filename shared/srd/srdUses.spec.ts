@@ -196,12 +196,18 @@ describe('the class and subclass uses', () => {
     }
   });
 
-  it('gives Magical Cunning half the Pact Magic slots, once until a Long Rest', () => {
+  it('gives Magical Cunning half the Pact Magic slots, and all of them at level 20', () => {
     for (const pack of [english, spanish]) {
       expect(featureNamed(pack, 'warlock-magical-cunning').actions).toEqual([
         expect.objectContaining({
           oncePer: 'long_rest',
+          maxLevel: 19,
           slotRestore: { pool: 'pact', budgetKind: 'half_max', rounding: 'up' },
+        }),
+        expect.objectContaining({
+          oncePer: 'long_rest',
+          minLevel: 20,
+          slotRestore: { pool: 'pact', budgetKind: 'all' },
         }),
       ]);
     }

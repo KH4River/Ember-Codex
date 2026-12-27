@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppearance } from './appearance';
+import { keyboardFirst } from './keyboardFirst';
 import { useReducedMotion } from './useReducedMotion';
 
 /** The one bottom sheet: the menu and every prompt. The scrim and the system
@@ -36,7 +37,7 @@ export function BottomSheet({
       animationType={animation}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={() => keyboardFirst(onClose)}
     >
       <Pressable
         style={[StyleSheet.absoluteFill, styles.scrim]}

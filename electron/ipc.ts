@@ -9,7 +9,12 @@ import type { CharacterImportTextOptions } from '../shared/characters/importChar
 import { isLocale, type Locale } from '../shared/i18n/messages';
 import { isAccent, isScheme, type Accent, type Scheme } from '../shared/models/Theme';
 import type { Character } from '../shared/models/Character';
-import type { CustomItemInput } from '../shared/models/CustomItem';
+import {
+  CONTENT_KINDS,
+  type ContentKind,
+  type PackDetails,
+  type SaveEntryRequest,
+} from '../shared/models/Authoring';
 import type { ImportTextOptions } from '../shared/packs/importPackText';
 
 import { readJsonFile, writeJsonFile } from './files';
@@ -76,14 +81,41 @@ function assertCharacter(character: unknown): asserts character is Character {
   assertUuid((character as { uuid?: unknown }).uuid);
 }
 
-/** The item writer validates every code and number itself; this only keeps a
- *  non-object off the IPC surface before it reaches a port. */
-function assertCustomItem(input: unknown): asserts input is CustomItemInput {
-  if (typeof input !== 'object' || input === null) {
-    throw new TypeError('database: a custom item must be an object');
+/** The kind names a table, so nothing else may reach the SQL. */
+function assertContentKind(kind: unknown): asserts kind is ContentKind {
+  if (!(CONTENT_KINDS as readonly unknown[]).includes(kind)) {
+    throw new TypeError('database: unknown kind of content');
   }
-  if (typeof (input as { name?: unknown }).name !== 'string') {
-    throw new TypeError('database: a custom item needs a name');
+}
+
+function assertPackDetails(details: unknown): asserts details is PackDetails {
+  if (typeof details !== 'object' || details === null) {
+    throw new TypeError('database: the pack details must be an object');
+  }
+  if (typeof (details as { name?: unknown }).name !== 'string') {
+    throw new TypeError('database: a pack needs a name');
+  }
+}
+
+/** The importer checks every value of the entry; this only keeps another shape
+ *  off the IPC surface before it reaches a port. */
+function assertSaveEntryRequest(request: unknown): asserts request is SaveEntryRequest {
+  if (typeof request !== 'object' || request === null) {
+    throw new TypeError('database: a save must be an object');
+  }
+  const { target, kind, entry } = request as Record<string, unknown>;
+  assertContentKind(kind);
+  if (typeof target !== 'object' || target === null) {
+    throw new TypeError('database: a save names its pack');
+  }
+  if ('newPack' in target) assertPackDetails(target.newPack);
+  else assertSlug((target as { pack?: unknown }).pack);
+  if (typeof entry !== 'object' || entry === null) {
+    throw new TypeError('database: an entry must be an object');
+  }
+  assertReference((entry as { key?: unknown }).key);
+  if (typeof (entry as { name?: unknown }).name !== 'string') {
+    throw new TypeError('database: an entry needs a name');
   }
 }
 
@@ -211,12 +243,44 @@ export function registerDatabaseIpc(api: DatabaseApi): void {
     assertLocale(locale);
     return api.saveCharacter(character, locale);
   });
-  ipcMain.handle('database:create-custom-item', (_event, input: unknown, locale: unknown) => {
-    assertCustomItem(input);
+  ipcMain.handle('database:list-pack-entries', () => api.listPackEntries());
+  ipcMain.handle(
+    'database:load-pack-entry',
+    (_event, kind: unknown, ref: unknown, copy: unknown) => {
+      assertContentKind(kind);
+      assertReference(ref);
+      return api.loadPackEntry(kind, ref, copy === true);
+    },
+  );
+  ipcMain.handle('database:list-authoring-options', () => api.listAuthoringOptions());
+  ipcMain.handle('database:create-pack', (_event, details: unknown, locale: unknown) => {
+    assertPackDetails(details);
     assertLocale(locale);
-    return api.createCustomItem(input, locale);
+    return api.createPack(details, locale);
   });
-  ipcMain.handle('database:list-weapon-options', () => api.listItemFormOptions());
+  ipcMain.handle(
+    'database:edit-pack',
+    (_event, slug: unknown, details: unknown, locale: unknown) => {
+      assertSlug(slug);
+      assertPackDetails(details);
+      assertLocale(locale);
+      return api.editPack(slug, details, locale);
+    },
+  );
+  ipcMain.handle('database:save-pack-entry', (_event, request: unknown, locale: unknown) => {
+    assertSaveEntryRequest(request);
+    assertLocale(locale);
+    return api.savePackEntry(request, locale);
+  });
+  ipcMain.handle(
+    'database:delete-pack-entry',
+    (_event, kind: unknown, ref: unknown, locale: unknown) => {
+      assertContentKind(kind);
+      assertReference(ref);
+      assertLocale(locale);
+      return api.deletePackEntry(kind, ref, locale);
+    },
+  );
   ipcMain.handle('database:delete-character', (_event, uuid: unknown) => {
     assertUuid(uuid);
     return api.deleteCharacter(uuid);

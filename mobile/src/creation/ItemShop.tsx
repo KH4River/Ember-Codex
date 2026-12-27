@@ -10,7 +10,7 @@ import {
   type ItemGroup,
   type ItemRow,
 } from '../../../shared/characters/creationEquipment';
-import type { ItemType } from '../../../shared/characters/homebrewList';
+import type { ItemType } from '../../../shared/models/Authoring';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Hint } from './parts';

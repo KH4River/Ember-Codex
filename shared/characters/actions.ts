@@ -1,7 +1,7 @@
 import type { MessageKey } from '../i18n/en';
 import type { DisplayText } from '../i18n/messages';
 import { message, plainText, text } from '../i18n/messages';
-import type { Character } from '../models/Character';
+import type { Character, CharacterItem } from '../models/Character';
 import type {
   AbilityCode,
   MasteryProperty,
@@ -32,6 +32,8 @@ import type {
 import { durationFromRounds, isInstantaneous } from './combat';
 import type { ResourceContext } from './combat';
 import { abilityModifier, effectiveAbilityScore } from './derive';
+import { ownedFeatRefs } from './ownedFeats';
+import { hasTrait, traitOf } from './sheetTraits';
 
 /** What every character can do, derived from the rules and the equip list.
  *  Nothing here names a class, a weapon or a spell: a pack's weapon and a
@@ -210,7 +212,7 @@ function resourceActions(input: ActionInput): ActionDetail[] {
           pool: null,
         },
       ],
-      steps: [noteStep(message('action.use'))],
+      steps: [{ ...noteStep(message('action.use')), dice: resource.useDice ?? null }],
     });
   }
   return rows;
@@ -271,6 +273,7 @@ export function actionProducesRoll(action: ActionDetail): boolean {
 export function actionNeedsRow(action: ActionDetail): boolean {
   if (actionProducesRoll(action)) return true;
   if (action.costs.length > 0) return true;
+  if (action.steps.some((step) => step.dice !== null)) return true;
   if (action.mitigation !== undefined && action.mitigation !== null) return true;
   if (action.reroll !== undefined && action.reroll !== null) return true;
   return action.steps.some((step) => step.kind === 'spend' || step.kind === 'regain');
@@ -319,6 +322,7 @@ function unarmedActions(input: ActionInput): ActionDetail[] {
           damageDice: martialDie > 0 ? `1d${martialDie}` : '1',
           damageType: 'bludgeoning',
           damageBonus: modifier,
+          weaponRange: 'melee',
           label: message('action.unarmed.damage'),
         }),
         noteStep(message('action.unarmed.grapple', { dc })),
@@ -334,22 +338,62 @@ function unarmedActions(input: ActionInput): ActionDetail[] {
 function weaponActions(input: ActionInput): ActionDetail[] {
   const actions: ActionDetail[] = [];
   let lightCarried = 0;
-  const light: { item: SheetItemContent; weapon: SheetWeaponContent }[] = [];
+  const light: { item: SheetItemContent; weapon: SheetWeaponContent; pact: boolean }[] = [];
   for (const carried of input.character.items) {
     if (!carried.equipped) continue;
     const item = input.items.find((entry) => entry.ref === carried.item);
     if (item === undefined || item.weapon === null) continue;
-    actions.push(weaponAction(input, item, item.weapon));
+    const pact = isPactWeapon(input, carried, item.weapon);
+    actions.push(weaponAction(input, item, item.weapon, pact));
     if (item.weapon.properties.includes('light')) {
-      light.push({ item, weapon: item.weapon });
+      light.push({ item, weapon: item.weapon, pact });
       lightCarried += carried.quantity;
     }
   }
   if (lightCarried < 2) return actions;
   for (const entry of light) {
-    actions.push(offHandAction(input, entry.item, entry.weapon));
+    actions.push(offHandAction(input, entry.item, entry.weapon, entry.pact));
   }
   return actions;
+}
+
+/** The weapon bound with Pact of the Blade: always trained, and it may use
+ *  Charisma. */
+function isPactWeapon(
+  input: ActionInput,
+  carried: CharacterItem,
+  weapon: SheetWeaponContent,
+): boolean {
+  if (carried.pact !== true || !canBePactWeapon(weapon)) return false;
+  return hasTrait(input.effects ?? [], 'pact_weapon');
+}
+
+/** The pact takes a Simple or Martial Melee weapon. */
+export function canBePactWeapon(weapon: SheetWeaponContent): boolean {
+  return weaponRange(weapon) === 'melee';
+}
+
+function weaponAbility(
+  input: ActionInput,
+  weapon: SheetWeaponContent,
+  martialDie: number,
+  pact: boolean,
+): AbilityCode {
+  const effects = input.effects ?? [];
+  const own = attackAbility(weapon, input.character, effects, martialDie);
+  if (!pact) return own;
+  if (modifierOf(input.character, 'CHA', effects) >= modifierOf(input.character, own, effects)) {
+    return 'CHA';
+  }
+  return own;
+}
+
+/** The attacks of the Attack action with this weapon: a pact weapon may have
+ *  more than the class table gives. */
+function weaponAttacks(input: ActionInput, pact: boolean): number {
+  const attacks = attacksPerAction(input);
+  if (!pact) return attacks;
+  return Math.max(attacks, traitOf(input.effects ?? [], 'pact_weapon_attacks')?.amount ?? 1);
 }
 
 /** Trained in the category, or in it only for weapons with a property the
@@ -367,11 +411,12 @@ function weaponAction(
   input: ActionInput,
   item: SheetItemContent,
   weapon: SheetWeaponContent,
+  pact: boolean,
 ): ActionDetail {
   const martialDie = martialArtsDie(input);
-  const ability = attackAbility(weapon, input.character, input.effects ?? [], martialDie);
+  const ability = weaponAbility(input, weapon, martialDie, pact);
   const modifier = modifierOf(input.character, ability, input.effects ?? []);
-  const trained = weaponIsTrained(input.training, weapon);
+  const trained = pact || weaponIsTrained(input.training, weapon);
   const steps = [
     attackStep({
       ability,
@@ -380,6 +425,8 @@ function weaponAction(
       damageDice: weaponDamageDice(weapon.damageDice, weapon, martialDie),
       damageType: weapon.damageType,
       damageBonus: modifier + weapon.damageBonus,
+      weaponRange: weaponRange(weapon),
+      twoHanded: weaponRange(weapon) === 'melee' && weapon.properties.includes('two_handed'),
       label: message('action.weapon.attack'),
     }),
   ];
@@ -392,6 +439,8 @@ function weaponAction(
         damageDice: weaponDamageDice(weapon.versatileDice, weapon, martialDie),
         damageType: weapon.damageType,
         damageBonus: modifier + weapon.damageBonus,
+        weaponRange: weaponRange(weapon),
+        twoHanded: weaponRange(weapon) === 'melee',
         label: message('action.weapon.twoHanded'),
       }),
     );
@@ -403,11 +452,11 @@ function weaponAction(
     source: 'weapon',
     group: 'attack',
     activation: 'action',
-    note: weaponNote(input, item, weapon, ability),
+    note: weaponNote(input, item, weapon, ability, pact),
     ownerKind: 'item',
     owner: item.ref,
     costs: [],
-    attacks: attacksPerAction(input),
+    attacks: weaponAttacks(input, pact),
     ammunition: weapon.ammunition,
     range: weapon.range ?? weapon.thrownRange,
     steps,
@@ -420,11 +469,12 @@ function offHandAction(
   input: ActionInput,
   item: SheetItemContent,
   weapon: SheetWeaponContent,
+  pact: boolean,
 ): ActionDetail {
   const martialDie = martialArtsDie(input);
-  const ability = attackAbility(weapon, input.character, input.effects ?? [], martialDie);
+  const ability = weaponAbility(input, weapon, martialDie, pact);
   const modifier = modifierOf(input.character, ability, input.effects ?? []);
-  const trained = weaponIsTrained(input.training, weapon);
+  const trained = pact || weaponIsTrained(input.training, weapon);
   return {
     ref: `offhand:${item.ref}`,
     key: item.ref,
@@ -444,11 +494,30 @@ function offHandAction(
         bonus: weapon.attackBonus,
         damageDice: weaponDamageDice(weapon.damageDice, weapon, martialDie),
         damageType: weapon.damageType,
-        damageBonus: Math.min(0, modifier) + weapon.damageBonus,
+        damageBonus: offHandModifier(input, modifier) + weapon.damageBonus,
+        weaponRange: weaponRange(weapon),
         label: message('action.weapon.offHandStep'),
       }),
     ],
   };
+}
+
+function hasTwoWeaponFighting(input: ActionInput): boolean {
+  return (input.effects ?? []).some((effect) => effect.weaponStyle?.offHandModifier === true);
+}
+
+/** The extra attack drops a positive modifier unless Two-Weapon Fighting adds
+ *  it back. */
+function offHandModifier(input: ActionInput, modifier: number): number {
+  if (hasTwoWeaponFighting(input)) return modifier;
+  return Math.min(0, modifier);
+}
+
+function weaponRange(weapon: SheetWeaponContent): 'melee' | 'ranged' {
+  if (weapon.category === 'simple_ranged' || weapon.category === 'martial_ranged') {
+    return 'ranged';
+  }
+  return 'melee';
 }
 
 /** The off-hand note states the damage rule, then the weapon's mastery line, so
@@ -459,7 +528,8 @@ function offHandNote(
   weapon: SheetWeaponContent,
   ability: AbilityCode,
 ): DisplayText {
-  const notes: DisplayText = [...message('action.weapon.offHandNote')];
+  const notes: DisplayText = [];
+  if (!hasTwoWeaponFighting(input)) notes.push(...message('action.weapon.offHandNote'));
   const mastery = masteryNote(input, item, weapon, ability);
   if (mastery !== null) notes.push(...mastery);
   return notes;
@@ -474,9 +544,7 @@ function attackAbility(
   effects: readonly SheetEffect[],
   martialDie: number,
 ): AbilityCode {
-  if (weapon.category === 'simple_ranged' || weapon.category === 'martial_ranged') {
-    return 'DEX';
-  }
+  if (weaponRange(weapon) === 'ranged') return 'DEX';
   if (weapon.properties.includes('finesse') || martialDie > 0) {
     return betterOfStrengthAndDexterity(character, effects);
   }
@@ -544,8 +612,10 @@ function weaponNote(
   item: SheetItemContent,
   weapon: SheetWeaponContent,
   ability: AbilityCode,
+  pact: boolean,
 ): DisplayText | null {
   const notes: DisplayText = [];
+  if (pact) notes.push(...message('action.weapon.pact'));
   if (
     weapon.properties.includes('heavy') &&
     effectiveAbilityScore(input.character, ability) < 13
@@ -623,6 +693,8 @@ interface AttackSpec {
   damageDice: string;
   damageType: Ref;
   damageBonus: number;
+  weaponRange?: 'melee' | 'ranged';
+  twoHanded?: boolean;
   label: DisplayText;
 }
 
@@ -688,13 +760,35 @@ function spellActions(input: ActionInput): ActionDetail[] {
   return input.spells.map((spell) => spellAction(input, spell));
 }
 
-function spellAction(input: ActionInput, content: SheetSpellContent): ActionDetail {
+/** The action that casts this row of the spell list. */
+export function spellActionRef(spell: Pick<SheetSpellContent, 'ref' | 'classRef'>): Ref {
+  return `spell:${spell.ref}:${spell.classRef ?? 'granted'}`;
+}
+
+/** Foe Slayer: one spell's dice become a bigger die. */
+function withSpellDie(
+  spell: SheetSpellContent,
+  effects: readonly SheetEffect[],
+): SheetSpellContent {
+  const trait = traitOf(effects, 'spell_die');
+  if (trait === null || trait.spell !== spell.ref) return spell;
+  const bigger = (rows: SheetSpellContent['damage']) =>
+    rows.map((row) => ({ ...row, dice: row.dice.replace(/d\d+/, `d${trait.amount}`) }));
+  return {
+    ...spell,
+    damage: bigger(spell.damage),
+    scaling: spell.scaling.map((row) => ({ ...row, damage: bigger(row.damage) })),
+  };
+}
+
+function spellAction(input: ActionInput, listed: SheetSpellContent): ActionDetail {
+  const content = withSpellDie(listed, input.effects ?? []);
   const spell = withPlainDice(content);
   const caster = input.classes.find((entry) => entry.ref === spell.classRef);
   const ability =
     spell.attack?.ability ??
     caster?.spellcastingAbility ??
-    chosenLineageAbility(input.character, spell) ??
+    chosenGrantAbility(input.character, spell) ??
     highestCastingAbility(input);
   const modifier = ability === null ? 0 : modifierOf(input.character, ability, input.effects ?? []);
   const dc = 8 + modifier + input.proficiencyBonus;
@@ -738,11 +832,13 @@ function spellAction(input: ActionInput, content: SheetSpellContent): ActionDeta
       steps.push(damageStep(damage, damageBonus));
     }
   }
+  const freeCast = freeCastFor(input, spell) ?? freeSpellFor(input, spell);
   if (spell.heal !== null) {
     const temporary = TEMPORARY_TERM.test(content.heal ?? '');
     steps.push({
       ...healStep(spell.heal, healBonus),
       temporary,
+      ...(freeCast?.maximumDice ? { maximumDice: true } : {}),
       healsSelf: true,
       askOnSelf: !isSelfRange(spell.range),
     });
@@ -768,10 +864,12 @@ function spellAction(input: ActionInput, content: SheetSpellContent): ActionDeta
   }
   if (steps.length === 0) steps.push(noteStep(message('action.spell.cast', { name: spell.name })));
 
-  const freeCast = freeCastFor(input, spell) ?? freeSpellFor(input, spell);
-  const costs = freeCast === null ? spellCosts(spell, caster) : freeCastCosts(freeCast);
+  const slotCost = spellSlotCost(spell, slotPoolFor(input.classes, spell, caster));
+  let costs: ActionCost[] = [];
+  if (freeCast !== null) costs = freeCastCosts(freeCast);
+  else if (slotCost !== null) costs = [slotCost];
   return {
-    ref: `spell:${spell.ref}:${spell.classRef ?? 'granted'}`,
+    ref: spellActionRef(spell),
     key: spell.ref,
     name: text(spell.name),
     source: 'spell',
@@ -787,6 +885,7 @@ function spellAction(input: ActionInput, content: SheetSpellContent): ActionDeta
     healsHalf: content.heal === HALF_HEAL,
     slotLevel: spell.level,
     slotPool: slotPoolOf(costs),
+    ...(slotCost !== null && freeCast?.resource != null ? { slotCost } : {}),
     scaling: spell.scaling,
     metamagics: knownMetamagics(input),
   };
@@ -803,12 +902,14 @@ interface FreeCastUse {
   interval: 'at_will' | 'short_rest' | 'long_rest';
   /** The one-use pool; null for an at-will free cast. */
   resource: Ref | null;
+  maximumDice?: boolean;
 }
 
 function freeCastFor(
   input: ActionInput,
   spell: SheetSpellContent,
 ): FreeCastUse | null {
+  if (spell.level === 0) return null;
   const pick = input.character.featureChoices.find(
     (entry) => 'spell' in entry.payload && entry.payload.spell === spell.ref,
   );
@@ -827,11 +928,19 @@ function freeSpellFor(
   input: ActionInput,
   spell: SheetSpellContent,
 ): FreeCastUse | null {
-  const free = (input.spellFreeCasts ?? []).find((entry) => entry.spell === spell.ref);
+  // Several features can cast the same spell for free: only the character's
+  // own count, and one that needs no use comes first.
+  const owned = (input.spellFreeCasts ?? []).filter((entry) => {
+    if (entry.spell !== spell.ref) return false;
+    return entry.held === true || (input.features ?? []).some(({ ref }) => ref === entry.feature);
+  });
+  const free = owned.find((entry) => entry.interval === 'at_will') ?? owned[0];
   if (free === undefined) return null;
-  const owned = free.feat === true || (input.features ?? []).some((entry) => entry.ref === free.feature);
-  if (!owned) return null;
-  return { interval: free.interval, resource: free.resource ?? null };
+  return {
+    interval: free.interval,
+    resource: free.resource ?? null,
+    maximumDice: free.maximumDice,
+  };
 }
 
 /** A free cast costs no slot; a once-per-rest one spends a use from its pool.
@@ -972,27 +1081,39 @@ function replaceHeal(steps: ActionStep[], heal: string | null): ActionStep[] {
   });
 }
 
-function spellCosts(
+/** A spell no class gave is cast from whatever slots the character has. Null
+ *  when there are none. */
+function slotPoolFor(
+  classes: readonly SheetClassContent[],
   spell: SheetSpellContent,
   caster: SheetClassContent | undefined,
-): ActionCost[] {
-  if (spell.level === 0) return [];
-  if (spell.granted) return [];
-  const pool = caster?.castingProgression === 'pact' ? 'pact' : 'spellcasting';
+): 'spellcasting' | 'pact' | null {
+  if (caster?.castingProgression === 'pact') return 'pact';
+  const casts = caster !== undefined && caster.castingProgression !== 'none';
+  if (casts || !spell.granted) return 'spellcasting';
+  const progressions = classes.map((entry) => entry.castingProgression);
+  if (progressions.some((entry) => entry !== 'none' && entry !== 'pact')) return 'spellcasting';
+  if (progressions.includes('pact')) return 'pact';
+  return null;
+}
+
+function spellSlotCost(
+  spell: SheetSpellContent,
+  pool: 'spellcasting' | 'pact' | null,
+): ActionCost | null {
+  if (spell.level === 0 || pool === null) return null;
   const label =
     pool === 'pact'
       ? message('action.spell.pactSlot', { level: spell.level })
       : message('action.spell.levelSlot', { level: spell.level });
-  return [
-    {
-      kind: 'spell_slot',
-      label,
-      resource: null,
-      level: spell.level,
-      amount: 1,
-      pool,
-    },
-  ];
+  return {
+    kind: 'spell_slot',
+    label,
+    resource: null,
+    level: spell.level,
+    amount: 1,
+    pool,
+  };
 }
 
 function spellNote(
@@ -1035,10 +1156,13 @@ function characterLevel(character: Character): number {
 
 /** A spell a lineage, legacy or feat grants is cast with the ability the
  *  player chose for that trait, whatever the character's classes use. */
-function chosenLineageAbility(character: Character, spell: SheetSpellContent): AbilityCode | null {
-  if (!spell.granted || spell.classRef !== null) return null;
+function chosenGrantAbility(character: Character, spell: SheetSpellContent): AbilityCode | null {
+  const feats = ownedFeatRefs(character);
+  if (!spell.granted) return null;
   for (const choice of character.featureChoices) {
     if (choice.choiceKey !== 'casting-ability') continue;
+    if (spell.grantedBy !== undefined && choice.feature !== spell.grantedBy) continue;
+    if (spell.grantedBy === undefined && feats.has(choice.feature)) continue;
     if ('ability' in choice.payload) return choice.payload.ability;
   }
   return null;
@@ -1162,6 +1286,8 @@ function attackStep(spec: AttackSpec): ActionStep {
     label: spec.label,
     ability: spec.ability,
     proficiency: spec.proficiency,
+    weaponRange: spec.weaponRange,
+    twoHanded: spec.twoHanded,
     bonus: spec.bonus ?? 0,
     damageBonus: spec.damageBonus,
     dc: null,

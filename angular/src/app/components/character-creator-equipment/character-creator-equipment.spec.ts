@@ -3,10 +3,9 @@ import { MatDialog } from '@angular/material/dialog';
 import { ReplaySubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
+import { EntryDialog } from '@/components/entry-dialog/entry-dialog';
 import type { CreatedItem } from '@/models/CustomItem';
 import type { EquipmentState } from '@/characters/creationChanges';
-import { HomebrewService } from '@/homebrew/homebrew.service';
 
 import type {
   CharacterItem,
@@ -327,24 +326,11 @@ describe('CharacterCreatorEquipment', () => {
   it('opens the item form and hands the new ref to the host', async () => {
     const afterClosed = new ReplaySubject<CreatedItem | undefined>(1);
     const open = vi.fn(() => ({ afterClosed: () => afterClosed.asObservable() }));
-    const itemFormOptions = vi.fn(async () => ({
-      abilities: [],
-      categories: [],
-      damageTypes: [],
-      masteries: [],
-      properties: [],
-      rollScopes: [],
-      conditions: [],
-      languages: [],
-      classes: [],
-      ammunition: [],
-    }));
 
     await TestBed.configureTestingModule({
       imports: [CharacterCreatorEquipment],
       providers: [
         { provide: MatDialog, useValue: { open } },
-        { provide: HomebrewService, useValue: { itemFormOptions } },
       ],
     }).compileComponents();
 
@@ -362,11 +348,11 @@ describe('CharacterCreatorEquipment', () => {
     fixture.componentInstance.itemCreated.subscribe((ref) => emitted.push(ref));
 
     const pending = fixture.componentInstance.newItem();
-    afterClosed.next({ ref: 'ember-custom/key', input: { name: 'Rusty Key', weight: 0, costCp: 0, requiresAttunement: false } });
+    afterClosed.next({ ref: 'ember-custom/key', entry: { name: 'Rusty Key', weight: 0, costCp: 0, requiresAttunement: false } });
     afterClosed.complete();
     await pending;
 
-    expect(open).toHaveBeenCalledWith(HomebrewItemForm, expect.objectContaining({ data: expect.anything() }));
+    expect(open).toHaveBeenCalledWith(EntryDialog, expect.anything());
     expect(emitted).toEqual(['ember-custom/key']);
   });
 });

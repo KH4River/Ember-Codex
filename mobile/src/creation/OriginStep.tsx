@@ -28,6 +28,7 @@ import {
 } from '../../../shared/characters/creationPools';
 import { backgroundDetail } from '../../../shared/characters/creationSources';
 import { chooseSpecies, sizeName, speciesView } from '../../../shared/characters/creationSpecies';
+import { plainProse } from '../../../shared/characters/prose';
 import { languageLabel, skillLabel, toolLabel } from '../../../shared/i18n/vocabulary';
 import type { FeatureDetail } from '../../../shared/models/Character';
 import { useOneOpen } from '../sheet/useOneOpen';
@@ -316,7 +317,7 @@ function OriginFeat({ store, state }: StepProps) {
         ]}
         choose={(ref) => store.edit(setOriginFeats(originFeatRows(ref || null)))}
       />
-      {feat !== undefined && <Hint text={feat.description ?? t('creation.grants.noDescription')} />}
+      {feat !== undefined && <Hint text={plainProse(feat.description ?? t('creation.grants.noDescription'))} />}
     </>
   );
 }

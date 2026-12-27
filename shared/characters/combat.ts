@@ -37,6 +37,8 @@ export interface DiceRoll {
 export function rollDice(
   formula: string,
   random: RandomSource = Math.random,
+  /** A die that lands lower counts as this. */
+  least = 1,
 ): DiceRoll | null {
   if (/^\s*\d+\s*$/.test(formula)) return { dice: [], total: Number(formula) };
   const match = /^\s*(\d*)d(\d+)\s*([+-]\s*\d+)?\s*$/i.exec(formula);
@@ -48,7 +50,7 @@ export function rollDice(
   const modifier = match[3] === undefined ? 0 : Number(match[3].replace(/\s+/g, ''));
   const dice: number[] = [];
   for (let index = 0; index < count; index++) {
-    dice.push(1 + Math.floor(clamp(random()) * sides));
+    dice.push(Math.max(least, 1 + Math.floor(clamp(random()) * sides)));
   }
   return { dice, total: dice.reduce((sum, value) => sum + value, 0) + modifier };
 }
@@ -61,6 +63,18 @@ export interface D20Roll extends DiceRoll {
   natural: number;
   advantage: boolean;
   disadvantage: boolean;
+  /** A 1 was rolled again. */
+  rerolled?: true;
+  /** The die came up lower than what it counts as. */
+  raised?: true;
+}
+
+/** What a trait does to the d20s themselves. */
+export interface D20Rules {
+  /** One die that comes up 1 is rolled again, and the new roll stands. */
+  rerollOne?: boolean;
+  /** A lower die counts as this. */
+  least?: number;
 }
 
 /** Rolls one or two d20s and keeps the appropriate die. */
@@ -68,26 +82,31 @@ export function rollD20(
   modifier: number,
   mode: 'normal' | 'advantage' | 'disadvantage' = 'normal',
   random: RandomSource = Math.random,
+  rules: D20Rules = {},
 ): D20Roll {
-  const first = 1 + Math.floor(clamp(random()) * 20);
-  if (mode === 'normal') {
-    return {
-      dice: [first],
-      natural: first,
-      total: first + modifier,
-      advantage: false,
-      disadvantage: false,
-    };
-  }
-  const second = 1 + Math.floor(clamp(random()) * 20);
-  const natural = mode === 'advantage' ? Math.max(first, second) : Math.min(first, second);
-  return {
-    dice: [first, second],
+  const least = rules.least ?? 1;
+  const faces = [rollFace(random)];
+  if (mode !== 'normal') faces.push(rollFace(random));
+  const one = faces.indexOf(1);
+  const rerolled = rules.rerollOne === true && one !== -1;
+  if (rerolled) faces[one] = rollFace(random);
+  let kept = Math.max(...faces);
+  if (mode === 'disadvantage') kept = Math.min(...faces);
+  const natural = Math.max(least, kept);
+  const roll: D20Roll = {
+    dice: faces.map((face) => Math.max(least, face)),
     natural,
     total: natural + modifier,
     advantage: mode === 'advantage',
     disadvantage: mode === 'disadvantage',
   };
+  if (rerolled) roll.rerolled = true;
+  if (kept < least) roll.raised = true;
+  return roll;
+}
+
+function rollFace(random: RandomSource): number {
+  return 1 + Math.floor(clamp(random()) * 20);
 }
 
 /** 1 minute = 10 rounds, 1 hour = 600 rounds. A duration that does not tick
@@ -242,16 +261,14 @@ export interface ResourceContext {
   proficiencyBonus: number;
 }
 
-/** The sum of a resource's terms, or null when one term is manual and the
- *  player must type the maximum. */
+/** The sum of a resource's terms. */
 export function resourceMax(
   terms: readonly PackResourceTerm[],
   context: ResourceContext,
-): number | null {
+): number {
   let total = 0;
   for (const term of terms) {
     const multiplier = term.multiplier ?? 1;
-    if (term.kind === 'manual') return null;
     if (term.kind === 'constant') total += (term.amount ?? 0) * multiplier;
     if (term.kind === 'class_level') {
       const classRef = term.class ?? '';
@@ -281,12 +298,10 @@ export function resourceTotal(
     level: number;
   },
   context: ResourceContext,
-): number | null {
+): number {
   const table = usesAtLevel(resource.maxByLevel, resource.level);
   if (table !== null) return Math.max(table, resource.minimum);
-  const terms = resourceMax(resource.terms, context);
-  if (terms === null) return null;
-  return Math.max(terms, resource.minimum);
+  return Math.max(resourceMax(resource.terms, context), resource.minimum);
 }
 
 /** The highest row at or below the reached level, as the progression tables
@@ -365,8 +380,10 @@ export function deathSaveState(counts: DeathSaveCounts): DeathSaveState {
 export function resolveDeathSave(
   counts: DeathSaveCounts,
   roll: D20Roll,
+  /** The lowest roll that counts as a 20. */
+  twentyFrom = 20,
 ): DeathSaveOutcome {
-  if (roll.natural === 20) {
+  if (roll.natural >= twentyFrom) {
     return {
       successes: 0,
       failures: 0,

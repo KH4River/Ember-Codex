@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 
+import type { DatabaseApi } from '@/api/DatabaseApi';
 import type { AdvantagePreference, RollKind } from '@/models/Advantage';
 import { createDatabaseApi } from '@/api/createDatabaseApi';
 import { scheduleDatabaseCalls } from '@/api/scheduleDatabaseCalls';
@@ -138,6 +139,20 @@ function call(request: ApiRequest): Promise<unknown> {
       return api.applyContentLanguage(request.args[0] as Locale);
     case 'removePack':
       return api.removePack(request.args[0] as string, request.args[1] as Locale | undefined);
+    case 'listPackEntries':
+      return api.listPackEntries();
+    case 'loadPackEntry':
+      return api.loadPackEntry(...(request.args as Parameters<DatabaseApi['loadPackEntry']>));
+    case 'listAuthoringOptions':
+      return api.listAuthoringOptions();
+    case 'createPack':
+      return api.createPack(...(request.args as Parameters<DatabaseApi['createPack']>));
+    case 'editPack':
+      return api.editPack(...(request.args as Parameters<DatabaseApi['editPack']>));
+    case 'savePackEntry':
+      return api.savePackEntry(...(request.args as Parameters<DatabaseApi['savePackEntry']>));
+    case 'deletePackEntry':
+      return api.deletePackEntry(...(request.args as Parameters<DatabaseApi['deletePackEntry']>));
     case 'listCharacters':
       return api.listCharacters();
     case 'loadCharacter':

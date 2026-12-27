@@ -1111,9 +1111,99 @@ expectFail('an unknown prepared change is refused', () =>
   db.prepare("UPDATE class SET prepared_change = 'daily'").run());
 ins('UPDATE class SET prepared_change = NULL');
 
+// 080 states what a rule asks for before it applies.
+const suit = (() => {
+  ins(`INSERT INTO item (source_id, slug, name) VALUES (?, 'test-mail', 'Test Mail')`, src);
+  return idOf('item', 'test-mail');
+})();
+accepts('armour names the Strength it asks for', () =>
+  ins(`INSERT INTO armour (item_id, armour_type, base_ac, max_dex_bonus, stealth_disadvantage, strength)
+       VALUES (?, 'heavy', 16, 0, 1, 13)`, suit));
+expectFail('armour cannot ask for no Strength at all', () =>
+  ins('UPDATE armour SET strength = 0 WHERE item_id = ?', suit));
+
+const armouredBonus = effectFor('armoured-bonus');
+accepts('an armour class bonus can need armour worn', () =>
+  ins(`INSERT INTO effect_armour_class (effect_id, kind, base_ac, requires_armour)
+       VALUES (?, 'bonus', 1, 1)`, armouredBonus));
+
+const rangedBonus = effectFor('ranged-bonus');
+const weaponAttackScope = q(`SELECT id FROM roll_scope WHERE code = 'weapon_attack'`).id;
+accepts('a roll bonus can need a ranged weapon', () =>
+  ins(`INSERT INTO effect_roll_modifier (effect_id, scope_id, kind, amount, weapon_range)
+       VALUES (?, ?, 'flat', 2, 'ranged')`, rangedBonus, weaponAttackScope));
+expectFail('a weapon range is melee or ranged', () =>
+  ins(`UPDATE effect_roll_modifier SET weapon_range = 'thrown' WHERE effect_id = ?`, rangedBonus));
+
+const style = effectFor('weapon-style');
+accepts('a fighting style sets the least a damage die counts as', () =>
+  ins('INSERT INTO effect_weapon_style (effect_id, two_handed_minimum) VALUES (?, 3)', style));
+expectFail('a least die of 1 changes nothing', () =>
+  ins('UPDATE effect_weapon_style SET two_handed_minimum = 1 WHERE effect_id = ?', style));
+
+const attunement = effectFor('more-attunement');
+expectFail('an attunement row raises the usual three', () =>
+  ins('INSERT INTO effect_attunement (effect_id, max_items) VALUES (?, 3)', attunement));
+accepts('a feature can allow a fourth attuned item', () =>
+  ins('INSERT INTO effect_attunement (effect_id, max_items) VALUES (?, 4)', attunement));
+
+expectFail('a feat reads its abilities as all or any', () =>
+  ins(`UPDATE feat SET ability_prereq_mode = 'some'`));
+expectFail('a feat casts free on a known interval', () =>
+  ins(`UPDATE feat SET free_cast = 'daily'`));
+expect('the two new choice kinds are seeded',
+  q(`SELECT COUNT(*) AS n FROM feature_choice_kind
+      WHERE code IN ('fighting_style', 'skill_or_tool')`).n, 2);
+
 expect('Stunned no longer stops movement',
   /cannot move/.test(q(`SELECT description FROM condition WHERE slug = 'stunned' AND source_id IS NULL`).description),
   false);
+
+// 081 states which picks may be replaced later, and when.
+const changingFeature = q('SELECT id FROM feature LIMIT 1').id;
+const changingFeat = q('SELECT id FROM feat LIMIT 1').id;
+for (const [owner, id] of [['feature', changingFeature], ['feat', changingFeat]]) {
+  const choice = `INSERT INTO ${owner}_choice (${owner}_id, choice_key, kind, choose, change_rule)
+                  VALUES (?, 'changeable', 'skill', 1, ?)`;
+  expectFail(`an unknown change rule on a ${owner} choice is refused`, () =>
+    ins(choice, id, 'daily'));
+  accepts(`a ${owner} choice can change on gaining a level`, () =>
+    ins(choice, id, 'level_up'));
+}
+expectFail('an unknown cantrip change is refused', () =>
+  ins(`UPDATE class SET cantrip_change = 'long_rest_any'`));
+expectFail('a feature changes one prepared spell after a short rest only', () =>
+  ins(`UPDATE feature SET prepared_change = 'long_rest_any'`));
+const changingClass = q('SELECT id FROM class LIMIT 1').id;
+accepts('a class lets a weapon mastery change after a long rest', () =>
+  ins(`INSERT INTO class_grant_change (class_id, grant_kind, change_rule)
+       VALUES (?, 'weapon_mastery', 'long_rest_one')`, changingClass));
+expectFail('a grant kind changes by one rule', () =>
+  ins(`INSERT INTO class_grant_change (class_id, grant_kind, change_rule)
+       VALUES (?, 'weapon_mastery', 'long_rest_any')`, changingClass));
+
+const scholar = effectFor('scholar');
+const [firstSkill, secondSkill] = db.prepare('SELECT id FROM skill LIMIT 2').all();
+const skillBonus = `INSERT INTO effect_roll_modifier
+    (effect_id, scope_id, kind, basis_id, skill_id, min_amount)
+  VALUES (?, ?, 'ability', ?, ?, 1)`;
+accepts('one effect adds its bonus to two skills', () => {
+  ins(skillBonus, scholar, checkScope, strAbility, firstSkill.id);
+  ins(skillBonus, scholar, checkScope, strAbility, secondSkill.id);
+});
+expectFail('the same skill does not take the bonus twice', () =>
+  ins(skillBonus, scholar, checkScope, strAbility, firstSkill.id));
+
+const reach = effectFor('longer-cantrips');
+expectFail('a longer range adds feet', () =>
+  ins(`INSERT INTO effect_cantrip_range (effect_id, class_id, min_range, bonus_range)
+       VALUES (?, ?, 10, 0)`, reach, changingClass));
+accepts('an effect makes the cantrips of a class reach further', () =>
+  ins(`INSERT INTO effect_cantrip_range (effect_id, class_id, owner_level, min_range, bonus_range)
+       VALUES (?, ?, 15, 10, 300)`, reach, changingClass));
+expect('a step heals real hit points unless it says otherwise',
+  q(`SELECT dflt_value AS value FROM pragma_table_info('ability_action_step')
+      WHERE name = 'temporary'`).value, '0');
 
 const strengthBasis = effectFor('strength-basis');
 accepts('an ability basis names the ability it scales', () =>
@@ -2146,6 +2236,101 @@ expectFail('a coin count cannot be negative', () =>
   ins(`UPDATE player_character SET coin_sp = -1`));
 accepts('all five coins are stored', () =>
   ins(`UPDATE player_character SET coin_pp = 1, coin_gp = 2, coin_ep = 3, coin_sp = 4, coin_cp = 5`));
+
+// 082 lets an invocation open picks of its own.
+const openingInvocation = ins(
+  `INSERT INTO invocation (source_id, slug, name, description) VALUES (?, 'opens-picks', 'Opens Picks', 'Test.')`,
+  src,
+).lastInsertRowid;
+const openedChoice = ins(
+  `INSERT INTO feature_choice (feature_id, choice_key, kind, choose) VALUES (?, 'opened', 'known_cantrip', 1)`,
+  changingFeature,
+).lastInsertRowid;
+const openPick = `INSERT INTO feature_choice_invocation (choice_id, invocation_id, cantrip_needs)
+                  VALUES (?, ?, ?)`;
+expectFail('an unknown cantrip need is refused', () =>
+  ins(openPick, openedChoice, openingInvocation, 'healing'));
+accepts('an invocation opens a choice of a known cantrip', () =>
+  ins(openPick, openedChoice, openingInvocation, 'ranged_damage'));
+expectFail('one invocation opens a choice', () =>
+  ins(openPick, openedChoice, openingInvocation, null));
+ins(`DELETE FROM invocation WHERE id = ?`, openingInvocation);
+expect('the link goes with the invocation', count('feature_choice_invocation'), 0);
+
+// 083 names the rules the sheet applies and the buttons that pay.
+const luckEffect = ins(
+  `INSERT INTO effect (source_id, slug, name, base_value) VALUES (?, 'test-traits', 'Test Traits', 0)`,
+  src,
+).lastInsertRowid;
+const addTrait = `INSERT INTO effect_trait (effect_id, kind, amount, ability_id) VALUES (?, ?, ?, ?)`;
+accepts('a trait needs no amount when its rule has none', () =>
+  ins(addTrait, luckEffect, 'reroll_ones', null, null));
+expectFail('an unknown trait is refused', () =>
+  ins(addTrait, luckEffect, 'always_twenty', null, null));
+expectFail('a score floor names its ability', () =>
+  ins(addTrait, luckEffect, 'score_floor', null, null));
+expectFail('a die minimum names its number', () =>
+  ins(addTrait, luckEffect, 'proficient_check_minimum', null, null));
+accepts('an effect can see in magical darkness', () =>
+  ins(`INSERT INTO effect_sense (effect_id, kind, range_feet) VALUES (?, 'magical_darkness', 120)`,
+    luckEffect));
+expectFail('an unknown sense is still refused', () =>
+  ins(`INSERT INTO effect_sense (effect_id, kind, range_feet) VALUES (?, 'smell', 30)`, luckEffect));
+
+const ruleInvocation = ins(
+  `INSERT INTO invocation (source_id, slug, name, description) VALUES (?, 'casts-free', 'Casts Free', 'Test.')`,
+  src,
+).lastInsertRowid;
+const ruleAction = ins(
+  `INSERT INTO ability_action
+     (source_id, slug, name, activation, feature_id, invocation_id, max_level)
+   VALUES (?, 'rule-action', 'Rule Action', 'free', ?, ?, 9)`,
+  src,
+  changingFeature,
+  ruleInvocation,
+).lastInsertRowid;
+expectFail('a last level over 20 is refused', () =>
+  ins(`UPDATE ability_action SET max_level = 21 WHERE id = ?`, ruleAction));
+expectFail('a save the character makes has a DC', () =>
+  ins(`INSERT INTO ability_action_own_save (action_id, ability_id, dc) VALUES (?, ?, 0)`,
+    ruleAction, strAbility));
+accepts('a pact slot can be a cost', () =>
+  ins(`INSERT INTO ability_action_cost (action_id, cost_no, kind, slot_level, amount, pool)
+       VALUES (?, 1, 'spell_slot', 1, 1, 'pact')`, ruleAction));
+const ruleStep = ins(
+  `INSERT INTO ability_action_step (action_id, step_no, kind, text) VALUES (?, 1, 'damage', '1d6')`,
+  ruleAction,
+).lastInsertRowid;
+const stepDice = `INSERT INTO ability_action_step_dice (step_id, owner_level, dice) VALUES (?, ?, ?)`;
+accepts('dice grow at an owner level', () => ins(stepDice, ruleStep, 3, '2d6'));
+expectFail('one row of dice per level', () => ins(stepDice, ruleStep, 3, '3d6'));
+const typeChoice = `INSERT INTO ability_action_step_damage_choice (step_id, choice_no, damage_type_id)
+                    VALUES (?, ?, (SELECT id FROM damage_type WHERE slug = ?))`;
+accepts('a damage step offers a type', () => ins(typeChoice, ruleStep, 1, 'necrotic'));
+expectFail('a type is offered once', () => ins(typeChoice, ruleStep, 2, 'necrotic'));
+expectFail('a heal reaches self or other', () =>
+  ins(`UPDATE ability_action_step SET target = 'everyone' WHERE id = ?`, ruleStep));
+ins(`DELETE FROM invocation WHERE id = ?`, ruleInvocation);
+expect('the type choices go with the step', count('ability_action_step_damage_choice'), 0);
+expect('the action and its dice go with the invocation', count('ability_action_step_dice'), 0);
+
+// 084 marks the packs the player writes in the app.
+expect('the custom-items pack is the player’s own',
+  q(`SELECT is_own AS own FROM source WHERE slug = 'ember-custom'`).own, 1);
+expect('a pack is not the player’s until it is marked',
+  q(`SELECT is_own AS own FROM source WHERE id = ?`, src).own, 0);
+expectFail('a pack is either the player’s or not', () =>
+  ins(`UPDATE source SET is_own = 2 WHERE id = ?`, src));
+
+// 085 completes the condition texts.
+const conditionText = (slug) =>
+  q(`SELECT description AS text FROM condition WHERE slug = ? AND source_id IS NULL`, slug).text;
+expect('an incapacitated character is told concentration is lost',
+  conditionText('incapacitated').includes('You lose concentration.'), true);
+expect('a petrified character is not told they are unaware',
+  conditionText('petrified').includes('unaware'), false);
+expect('every standard condition has a text',
+  count('condition', "source_id IS NULL AND COALESCE(description, '') = ''"), 0);
 
 ins(`DELETE FROM player_character WHERE id = ?`, pc);
 expect('deleting a character cascades to its rows (no orphans)',

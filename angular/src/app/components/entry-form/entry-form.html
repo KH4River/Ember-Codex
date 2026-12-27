@@ -1,0 +1,94 @@
+<form class="entry-form" novalidate (submit)="save(); $event.preventDefault()">
+  <h2 class="form-title">{{ title() }}</h2>
+
+  @if (state(); as form) {
+    @if (form.savedIn; as pack) {
+      <p class="saved" role="status">
+        {{ locale.t({ key: 'authoring.saved', values: { pack } }) }}
+      </p>
+    }
+
+    @if (form.options) {
+      <div class="target">
+        @if (fixedPack(); as pack) {
+          <p class="muted">{{ locale.t({ key: 'authoring.savedIn', values: { pack } }) }}</p>
+        } @else {
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>{{ locale.t({ key: 'authoring.saveIn' }) }}</mat-label>
+            <mat-select [value]="form.pack ?? ''" (selectionChange)="choosePack($event.value)">
+              @for (pack of packs(); track pack.value) {
+                <mat-option [value]="pack.value">{{ pack.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+        @if (startsFrom()) {
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>{{ locale.t({ key: 'authoring.startFrom' }) }}</mat-label>
+            <mat-select [value]="form.startedFrom" (selectionChange)="startFrom($event.value)">
+              <app-list-search #search />
+              <mat-option value="">{{ locale.t({ key: 'authoring.blank' }) }}</mat-option>
+              @for (option of form.starts; track option.value) {
+                <mat-option [value]="option.value" [hidden]="!search.matches(option.label)">
+                  {{ option.label }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+      </div>
+
+      @if (form.pack === null) {
+        <app-pack-details
+          class="new-pack"
+          [details]="form.newPack"
+          (changed)="nameNewPack($event)"
+        />
+      }
+
+      @if (editor.opened().length > 0) {
+        <nav class="path">
+          <button type="button" (click)="closeInside(0)">{{ form.draft.name || title() }}</button>
+          @for (row of editor.opened(); track $index) {
+            @if (row.title) {
+              <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+              <button type="button" (click)="closeInside($index + 1)">{{ row.title }}</button>
+            }
+          }
+        </nav>
+      }
+
+      <app-entry-body [source]="editor" />
+
+      @if (form.problems.length > 0) {
+        <div class="refusal" role="alert" tabindex="-1" #refusal>
+          <p>{{ locale.t({ key: 'authoring.notSaved' }) }}</p>
+          <ul>
+            @for (problem of form.problems; track problem) {
+              <li>{{ problem }}</li>
+            }
+          </ul>
+        </div>
+      }
+    }
+
+    <footer class="foot">
+      @if (leaving()) {
+        <p class="leave" role="alert">{{ locale.t({ key: 'authoring.leaveAsk' }) }}</p>
+        <button matButton type="button" (click)="answerLeave(true)">
+          {{ locale.t({ key: 'authoring.leave' }) }}
+        </button>
+        <button matButton="filled" type="button" (click)="answerLeave(false)">
+          {{ locale.t({ key: 'authoring.keepEditing' }) }}
+        </button>
+      } @else {
+        <button matButton type="button" [disabled]="form.saving" (click)="cancel()">
+          {{ locale.t({ key: 'authoring.cancel' }) }}
+        </button>
+        <button matButton="filled" type="submit" [disabled]="form.saving || form.options === null">
+          {{ saveLabel() }}
+        </button>
+      }
+    </footer>
+  }
+</form>

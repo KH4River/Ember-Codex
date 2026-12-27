@@ -154,7 +154,7 @@ describe('checkRoll', () => {
         kind: 'initiative',
         ability: 'DEX',
         proficient: false,
-        skill: false,
+        skill: null,
       },
       'normal',
       unspent,

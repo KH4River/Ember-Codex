@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
-import type { Character, ClassChoice, ClassOptions, CreationContent } from '../models/Character';
+import type { Character, ClassChoice, ClassOptions } from '../models/Character';
 import { grantSlotsFor, pickAsiChoice, pickAsiMode } from './creationGrants';
+import { emptyContent } from './creationSources';
 import { emptyCharacter } from './emptyCharacter';
 import { createLevelUpStore, levelUpProblems, type LevelUpApi } from './levelUpStore';
 
@@ -14,6 +15,12 @@ const classOf = (ref: string, name: string) =>
     ref,
     name,
     hitDie: 10,
+    skills: [],
+    tools: [],
+    skillChoice: null,
+    toolChoice: null,
+    armourTypes: [],
+    weaponCategories: [],
     subclasses: [],
     grantSlots: [],
     cantripCounts: [],
@@ -43,7 +50,7 @@ function fakeApi() {
       async (_ref: string) => ({ feats: [], spells: [], weapons: [], invocations: [] } as ClassOptions)
     ),
     getSpeciesDetail: vi.fn(async () => null),
-    listCreationContent: vi.fn(async () => ({ items: [], feats: [] }) as unknown as CreationContent),
+    listCreationContent: vi.fn(async () => emptyContent()),
     save: vi.fn(async (character: Character) => character.uuid),
   };
 }

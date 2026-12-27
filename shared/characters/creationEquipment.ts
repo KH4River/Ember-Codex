@@ -18,12 +18,14 @@ import {
   packageSelection,
   purchaseTotal,
 } from './equipment';
-import { groupByType, type ItemType } from './homebrewList';
-import { damageTypeLabel } from './itemDraft';
+import type { ItemType } from '../models/Authoring';
+import { groupByType } from './homebrewList';
+import { codeText } from '../authoring/context';
 import { matchesName } from './listRows';
 import { join } from './sheetText';
 
-/** 2024: a creature can be attuned to at most three items at a time. */
+/** 2024: a creature can be attuned to at most three items at a time, unless a
+ *  feature says more. */
 export const ATTUNEMENT_CAP = 3;
 
 /** Nested picks by package entry. The character stores only the items. */
@@ -34,6 +36,8 @@ export interface EquipmentInputs extends EquipmentState {
   classPackages: readonly StartingEquipmentDetail[];
   backgroundPackages: readonly StartingEquipmentDetail[];
   allowCustomEquipment: boolean;
+  /** The magic items the character can attune to. */
+  attunementCap: number;
   /** The picks made while the step is open. */
   picks: PackagePicks;
 }
@@ -284,7 +288,7 @@ export function setEquipped(inputs: EquipmentInputs, ref: Ref, equipped: boolean
   return unchangedPicks(inputs, withItem(inputs, ref, { equipped }));
 }
 
-/** A fourth attunement is refused here as well as by the view, so a caller
+/** An attunement past the cap is refused here as well as by the view, so a caller
  *  cannot get past the cap. */
 export function setAttuned(
   inputs: EquipmentInputs,
@@ -294,8 +298,8 @@ export function setAttuned(
 ): EquipmentResult {
   const existing = inputs.items.find((entry) => entry.item === ref);
   if (existing === undefined) return null;
-  if (attuned && !existing.attuned && attunedCount(inputs) >= ATTUNEMENT_CAP) {
-    const values = { cap: ATTUNEMENT_CAP };
+  if (attuned && !existing.attuned && attunedCount(inputs) >= inputs.attunementCap) {
+    const values = { cap: inputs.attunementCap };
     return { warning: t({ key: 'creation.equipment.attunementCap', values }) };
   }
   return unchangedPicks(inputs, withItem(inputs, ref, { attuned }));
@@ -480,7 +484,7 @@ function itemRow(inputs: EquipmentInputs, item: ItemDetail, floor: number, t: Tr
 
 function damageLabel({ weapon }: ItemDetail, t: Translate): string {
   if (weapon === null) return '';
-  return `${weapon.damageDice} ${damageTypeLabel(weapon.damageType, t)}`;
+  return `${weapon.damageDice} ${codeText(weapon.damageType, t)}`;
 }
 
 /** By hand there is no package amount to keep. */

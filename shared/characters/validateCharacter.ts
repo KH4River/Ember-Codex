@@ -820,6 +820,7 @@ function readItem(reader: CharacterReader, raw: Record<string, unknown>): Charac
     quantity: reader.integer(raw, 'quantity', '"items.quantity"', 1),
     equipped: reader.boolean(raw, 'equipped', '"items.equipped"'),
     attuned: reader.boolean(raw, 'attuned', '"items.attuned"'),
+    ...(raw['pact'] === true ? { pact: true } : {}),
   };
 }
 

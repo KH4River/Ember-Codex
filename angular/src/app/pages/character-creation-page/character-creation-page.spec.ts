@@ -213,6 +213,8 @@ describe('CharacterCreationPage', () => {
       duration: 'Instantaneous',
       components: 'V, S',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     });
     const bard: ClassChoice = {
       ...fighter,

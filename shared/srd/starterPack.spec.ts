@@ -17,6 +17,7 @@ import {
 } from '../characters/featureChoices';
 import { buildGrantPlan, grantPlanProblems } from '../characters/grants';
 import { buildProficiencyPlanFor, proficiencyProblems } from '../characters/proficiencies';
+import type { Character } from '../models/Character';
 import { quickBuildCharacter } from '../characters/quickBuild';
 import { buildSpellPlan, spellPlanProblems } from '../characters/spells';
 import { expectedCount } from '../characters/featureChoices';
@@ -26,6 +27,15 @@ import { saveCharacter } from '../characters/saveCharacter';
 import { loadSheet } from '../db/repositories/sheet';
 import { abilityModifier, deriveSheet, effectiveAbilityScore } from '../characters/derive';
 import { resourceMax, resourceTotal } from '../characters/combat';
+
+/** What the feature and feat picks already give, apart from the class picks. */
+function pickedProficiencies(character: Character) {
+  const payloads = character.featureChoices.map((pick) => pick.payload);
+  return {
+    skills: payloads.flatMap((payload) => ('skill' in payload ? [payload.skill] : [])),
+    tools: payloads.flatMap((payload) => ('tool' in payload ? [payload.tool] : [])),
+  };
+}
 
 /** The starter pack is a format test as much as a content test: every premade
  *  must expand into a character the creation page would let the player save. */
@@ -96,6 +106,7 @@ describe('starter premades', () => {
         proficiencyProblems(
           buildProficiencyPlanFor(background, [classChoice], subclasses),
           character,
+          pickedProficiencies(character),
         ),
         premade.name,
       ).toEqual([]);
@@ -209,6 +220,7 @@ describe('starter premades', () => {
       }),
     ).toBe(2);
     expect(focus.recovery).toEqual([
+      { event: 'initiative', fromLevel: 15, upTo: 4 },
       { event: 'long_rest' },
       { event: 'short_rest' },
     ]);
@@ -226,7 +238,6 @@ describe('starter premades', () => {
     );
     if (rage === undefined) throw new Error('the Barbarian has no Rage');
 
-    expect(rage.manual).toBe(false);
     expect(rage.maxByLevel).toEqual([
       { level: 1, max: 2 },
       { level: 3, max: 3 },
@@ -262,7 +273,8 @@ describe('starter premades', () => {
     const feature = warlock?.features.find(
       (entry) => entry.ref === 'srd-5.2.1/warlock-eldritch-invocations',
     );
-    expect(feature?.choices?.[0].options).toHaveLength(28);
+    const offered = feature?.choices?.find((choice) => choice.kind === 'invocation');
+    expect(offered?.options).toHaveLength(28);
   });
 
   it('shows a level-1 Fighter only the resource its own class grants', async () => {
@@ -289,7 +301,6 @@ describe('starter premades', () => {
     ]);
     const secondWind = sheet?.resources[0];
     if (secondWind === undefined) throw new Error('Second Wind did not load');
-    expect(secondWind.manual).toBe(false);
     expect(secondWind.level).toBe(1);
     expect(
       resourceTotal(secondWind, {

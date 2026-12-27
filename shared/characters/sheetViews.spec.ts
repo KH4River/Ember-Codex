@@ -157,6 +157,14 @@ describe('features', () => {
     expect(groups[0].rows.map((row) => row.name)).toEqual(['First', 'Later']);
   });
 
+  it('titles the feats with their kind, since no owner gave them', () => {
+    const alert = feature({ ref: 'test/alert', ownerKind: 'feat', owner: 'feat', ownerName: '' });
+    const [group] = featureGroups(sheetWith({ features: [alert] }), t);
+
+    expect(group.label).toBe('Feats');
+    expect(group.kindLabel).toBeUndefined();
+  });
+
   it('nests a chosen option under the feature that offered it', () => {
     const parent = feature({ ref: 'test/style', name: 'Fighting Style' });
     const child = feature({ ref: 'test/archery', name: 'Archery' });

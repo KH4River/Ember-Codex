@@ -38,18 +38,18 @@ export function usesText(max: number, spent: number): string {
   return `${max - spent}/${max}`;
 }
 
-/** The number a resource's pips are measured against, or null when the player
- *  must type it. It reads the sheet's raw effects, as the page always did. */
-export function resourceMax(sheet: SheetData, resource: SheetResource): number | null {
+/** The number a resource's pips are measured against. */
+export function resourceMax(sheet: SheetData, resource: SheetResource): number {
   if (resource.maxOverride !== null) return resource.maxOverride;
   const character = sheet.character;
+  const effects = liveEffects(sheet);
   const characterLevel = character.classes.reduce((sum, entry) => sum + entry.level, 0);
   return resourceTotal(resource, {
     characterLevel,
     classLevel: (classRef) =>
       character.classes.find((entry) => entry.class === classRef)?.level ?? 0,
     abilityModifier: (ability) =>
-      abilityModifier(effectiveAbilityScore(character, ability, sheet.effects)),
+      abilityModifier(effectiveAbilityScore(character, ability, effects)),
     proficiencyBonus: 2 + Math.floor((characterLevel - 1) / 4),
   });
 }
@@ -85,15 +85,6 @@ export function regain(sheet: SheetData, ref: Ref, amount: number): SheetData {
   return spend(sheet, ref, -amount);
 }
 
-export function setResourceMax(sheet: SheetData, ref: Ref, max: number | null): SheetData {
-  return {
-    ...sheet,
-    resources: sheet.resources.map((entry) =>
-      entry.ref === ref ? { ...entry, maxOverride: max } : entry,
-    ),
-  };
-}
-
 /** What an action's cost or step does to a pool: spending stops at the
  *  maximum, and regaining stops at zero. */
 export function adjustResource(sheet: SheetData, ref: Ref, amount: number): SheetData {
@@ -108,7 +99,7 @@ export function adjustResource(sheet: SheetData, ref: Ref, amount: number): Shee
       const max = resourceMax(sheet, resource);
       return {
         ...resource,
-        spent: max === null ? next : Math.min(max, Math.max(0, next)),
+        spent: Math.min(max, Math.max(0, next)),
       };
     }),
   };
@@ -175,7 +166,7 @@ export function spendAmmunition(sheet: SheetData, ref: Ref): SheetData {
 /** What a rest leaves of a pool's spent pips. */
 export function recovered(
   resource: SheetResource,
-  event: 'short_rest' | 'long_rest',
+  event: 'short_rest' | 'long_rest' | 'initiative',
   context: ResourceContext,
 ): number {
   const recovery = resource.recovery.find(
@@ -185,6 +176,21 @@ export function recovered(
   const amount = recoveryTotal(recovery, context);
   if (amount === null) return 0;
   return Math.max(0, resource.spent - amount);
+}
+
+/** Rolling Initiative gives back what the pools say, up to the uses they name. */
+export function recoverOnInitiative(sheet: SheetData): SheetData {
+  const context = resourceContext(sheet);
+  return {
+    ...sheet,
+    resources: sheet.resources.map((resource) => {
+      const spent = recovered(resource, 'initiative', context);
+      const recovery = resource.recovery.find((entry) => entry.event === 'initiative');
+      if (recovery?.upTo === undefined) return { ...resource, spent };
+      const kept = Math.max(0, resourceMax(sheet, resource) - recovery.upTo);
+      return { ...resource, spent: Math.min(resource.spent, Math.max(spent, kept)) };
+    }),
+  };
 }
 
 export interface LongRestResult {
@@ -225,7 +231,7 @@ export function stepAmount(step: ActionStep, context: ResourceContext): number {
       class: step.amountClass ?? undefined,
     },
   ];
-  return termsMax(terms, context) ?? 0;
+  return termsMax(terms, context);
 }
 
 /** The combined slot levels a restore can spend. */
@@ -246,10 +252,7 @@ export function slotBudget(
 export interface TrackerRow {
   ref: Ref;
   name: string;
-  /** Null until the player types it. */
-  max: number | null;
-  /** The player may set the maximum: the content gives none, or says so. */
-  typed: boolean;
+  max: number;
   spent: number;
   pips: Pip[];
   text: string;
@@ -261,15 +264,14 @@ export interface TrackerRow {
 export function trackerRows(sheet: SheetData): TrackerRow[] {
   return sheet.resources.map((resource) => {
     const max = resourceMax(sheet, resource);
-    const row = {
+    return {
       ref: resource.ref,
       name: resource.name,
       max,
-      typed: resource.manual || max === null,
       spent: resource.spent,
+      pips: pips(max, resource.spent),
+      text: usesText(max, resource.spent),
       restsLeft: resource.restsLeft ?? null,
     };
-    if (max === null) return { ...row, pips: [], text: '' };
-    return { ...row, pips: pips(max, resource.spent), text: usesText(max, resource.spent) };
   });
 }

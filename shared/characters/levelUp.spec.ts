@@ -451,6 +451,7 @@ describe('what a level adds', () => {
     expect(added).toEqual({
       preparedSpells: ['test/booked', 'test/new'],
       cantrips: ['test/spark'],
+      replacedCantrips: [],
       replacedSpells: [],
     });
   });
@@ -611,6 +612,8 @@ describe('level-up prepared pool', () => {
     duration: 'Instantaneous',
     components: 'V',
     description: null,
+    dealsDamage: false,
+    attackRoll: false,
   });
   const bard = classChoice({
     ref: 'test/bard',
@@ -713,6 +716,7 @@ describe('level-up prepared pool', () => {
     expect(levelUpSpells(target, bard.ref, picked)).toEqual({
       cantrips: [],
       preparedSpells: ['test/spirit-guardians'],
+      replacedCantrips: [],
       replacedSpells: ['test/healing-word'],
     });
   });

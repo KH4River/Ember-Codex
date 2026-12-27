@@ -570,6 +570,10 @@
   white-space: nowrap;
 }
 
+.action-table.spell-table .notes-cell {
+  white-space: normal;
+}
+
 .action-table th,
 .action-table td {
   padding: 0.45rem 0.5rem;
@@ -876,7 +880,16 @@ button.roll-box:focus-visible {
   background: var(--surface-raised);
 }
 
-.prepared-link {
+.notice.offers {
+  align-items: center;
+}
+
+.offer {
+  color: inherit;
+  font-weight: 500;
+}
+
+.rest-change-link {
   margin-inline-start: auto;
 }
 

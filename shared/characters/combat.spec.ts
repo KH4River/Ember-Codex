@@ -182,7 +182,6 @@ describe('combat engine', () => {
         context,
       ),
     ).toBe(11);
-    expect(resourceMax([{ kind: 'manual' }], context)).toBeNull();
   });
 
   it('reads a uses table at the owner level and applies the floor', () => {
@@ -221,12 +220,6 @@ describe('combat engine', () => {
         { ...context, abilityModifier: () => -1 },
       ),
     ).toBe(1);
-    expect(
-      resourceTotal(
-        { terms: [{ kind: 'manual' }], maxByLevel: [], minimum: 0, level: 1 },
-        context,
-      ),
-    ).toBeNull();
   });
 
   it('rolls dice from an injected source', () => {

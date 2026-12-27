@@ -16,7 +16,6 @@ const pool = (change: Partial<SheetResource>): SheetResource =>
     maxByLevel: [],
     minimum: 0,
     recovery: [],
-    manual: false,
     level: 1,
     spent: 0,
     maxOverride: 2,
@@ -114,18 +113,5 @@ describe('featureSections', () => {
     const { sections, unplaced } = featureSections(sheet, t);
     expect(unplaced.map((row) => row.name)).toEqual(['Loose', 'Gone']);
     expect(sections[0].entries[0].pools.map((row) => row.name)).toEqual(['Second Wind']);
-  });
-
-  it('keeps a pool with no maximum yet', () => {
-    const sheet = sheetWith({
-      features,
-      resources: [
-        pool({ ref: 'test/typed', name: 'Typed', featureRef: 'test/lucky', manual: true, maxOverride: null }),
-      ],
-    });
-    const species = featureSections(sheet, t).sections[1];
-    const [row] = species.entries[0].pools;
-    expect(row.typed).toBe(true);
-    expect(row.pips).toEqual([]);
   });
 });

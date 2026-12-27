@@ -15,6 +15,7 @@ import {
   visibleClassFeatures,
 } from './creationReplacement';
 import type { Translate } from './creationSources';
+import { plainProse } from './prose';
 import {
   buildGrantPlan,
   featCategoriesFor,
@@ -37,6 +38,8 @@ export interface GrantInputs {
   options: ClassOptions;
   picks: readonly CharacterGrantPick[];
   asiBonuses: readonly CharacterAsiBonus[];
+  /** The slots, by key, whose pick cannot change here. */
+  locked?: readonly string[];
 }
 
 /** The rules text a small "?" opens for the chosen feat. */
@@ -57,6 +60,7 @@ export interface GrantRow {
   isAsi: boolean;
   isPlusTwo: boolean;
   info: GrantInfo | null;
+  locked: boolean;
 }
 
 /** The grant kinds whose pick is a feat, so the explainer has rules text. */
@@ -81,6 +85,7 @@ export function grantRows(inputs: GrantInputs, t: Translate): GrantRow[] {
       isAsi: asiChoiceOf(inputs, pick) === ASI_CHOICE,
       isPlusTwo: bonuses.some((entry) => entry.bonus === 2),
       info: infoFor(inputs, slot, pick, t),
+      locked: (inputs.locked ?? []).includes(slotKey(slot)),
     };
   });
 }
@@ -220,7 +225,7 @@ function featInfo(inputs: GrantInputs, ref: string, t: Translate): GrantInfo | n
   if (feat === undefined) return null;
   return {
     name: feat.name,
-    text: feat.description ?? t({ key: 'creation.grants.noDescription' }),
+    text: plainProse(feat.description ?? t({ key: 'creation.grants.noDescription' })),
   };
 }
 

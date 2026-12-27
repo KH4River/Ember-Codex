@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createCustomItem } from '../../characters/customItems';
 import { saveCharacter } from '../../characters/saveCharacter';
 import { characterFixture } from '../../testing/character-fixture';
+import { createCustomItem } from '../../testing/customItem';
 import { NodeSqlitePort } from '../../testing/node-sqlite.port';
 import { FIXTURE_SQL } from '../../testing/pack-fixture';
 import { runMigrations } from '../migrate';

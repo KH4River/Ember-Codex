@@ -9,11 +9,14 @@
  * database stores ids; the repository translates at its edge.
  */
 
+import type { MessageValues } from '../i18n/messages';
 import type { RollPreferences } from './Advantage';
 import type {
   AbilityCode,
   ArmourType,
   CastingProgression,
+  CantripNeed,
+  ChoiceChange,
   PreparedChange,
   DamageRelation,
   FeatCategory,
@@ -266,6 +269,8 @@ export interface CharacterItem {
   quantity: number;
   equipped: boolean;
   attuned: boolean;
+  /** The weapon of Pact of the Blade. */
+  pact?: true;
 }
 
 /** character_condition */
@@ -325,7 +330,7 @@ export interface CharacterRollLogEntry {
    *  because a stored row outlives the catalogue that wrote it. */
   messageKey: string | null;
   /** The key's placeholders. */
-  values: Record<string, string | number> | null;
+  values: MessageValues | null;
   kind: 'attack' | 'damage' | 'save' | 'check' | 'initiative' | 'other';
   formula: string | null;
   total: number | null;
@@ -430,6 +435,8 @@ export interface SpellSlotCount {
 export interface FeatChoice extends ContentChoice {
   category: FeatCategory;
   prerequisites: { ability: AbilityCode; minScore: number }[];
+  /** `any` reads the prerequisites as alternatives; absent means all. */
+  prerequisiteMode?: 'any';
   minLevel?: number | null;
   repeatable?: boolean;
   featurePrereqs?: { choose: number; from: ContentChoice[] }[];
@@ -464,6 +471,10 @@ export interface SpellChoice extends ContentChoice {
   /** "V, S, M" in that order; empty when the spell needs no component. */
   components: string;
   description: string | null;
+  /** The spell rolls damage of its own. */
+  dealsDamage: boolean;
+  /** The spell asks for an attack roll. */
+  attackRoll: boolean;
 }
 
 export interface WeaponChoice extends ContentChoice {
@@ -479,6 +490,8 @@ export interface ArmourChoice {
   baseAc: number;
   maxDexBonus: number | null;
   stealthDisadvantage: boolean;
+  /** Below this Strength score the wearer loses 10 feet of Speed. */
+  strength?: number;
 }
 
 /** One package a class or background offers at creation. The entries are
@@ -526,6 +539,10 @@ export interface GrantedSpellChoice {
   /** The class level the spell arrives. Null means innate. */
   grantLevel: number | null;
   replaceable: boolean;
+  /** The option that grants it, when only the players who pick it get it. */
+  option?: Ref;
+  /** The class list a replacement comes from after a long rest. */
+  swapClass?: Ref;
 }
 
 export interface FeatureDetail extends ContentChoice {
@@ -542,6 +559,11 @@ export interface FeatureDetail extends ContentChoice {
   /** Hit points the feature adds to the maximum for each level of its owner
    *  (Dwarven Toughness). Absent means none. */
   hpPerLevel?: number;
+  /** The magic items the feature lets its owner attune to. Absent means it
+   *  changes nothing. */
+  attunementMax?: number;
+  /** One prepared spell may be replaced after a short rest. */
+  preparedChange?: 'short_rest_one';
   /** Named child features a feature_option choice points at. */
   options?: FeatureDetail[];
 }
@@ -556,6 +578,8 @@ export interface FeatureChoiceOption {
   text: string | null;
   /** A metamagic option's point cost; null for every other kind. */
   cost?: number | null;
+  /** An invocation that can be taken more than once. */
+  repeatable?: boolean;
 }
 
 export interface FeatureChoiceDetail {
@@ -568,6 +592,8 @@ export interface FeatureChoiceDetail {
   pool?: 'class_spell' | 'spellbook' | 'any_class' | null;
   /** A spell choice that reads this class's list, whichever pack adds to it. */
   spellClass?: Ref;
+  spellClasses?: Ref[];
+  spellSchool?: SpellSchool;
   minSpellLevel?: number | null;
   maxSpellLevel?: number | null;
   /** An `ability` choice's score increase and the cap it respects. */
@@ -577,7 +603,18 @@ export interface FeatureChoiceDetail {
   countBasis?: 'level' | 'proficiency';
   /** A spell choice that offers rituals only. */
   ritualOnly?: boolean;
+  /** When a pick may be replaced; null or absent means never. */
+  change?: PickChange | null;
+  /** The invocation that opens the choice, once for each time it is taken. */
+  invocation?: Ref;
+  /** What a known cantrip must do to be picked. */
+  cantripNeeds?: CantripNeed;
+  /** Only spells the character does not have prepared already. */
+  unpreparedOnly?: boolean;
 }
+
+/** `short_rest_any` is every pick, after a short or a long rest. */
+export type PickChange = ChoiceChange | 'short_rest_any';
 
 /** A creation step's choice. Refs are resolved by the repository. */
 export interface SubclassChoice {
@@ -645,6 +682,10 @@ export interface ClassChoice {
   slotRecovery: 'short_rest' | 'long_rest' | null;
   /** Null or absent means one on gaining a level. */
   preparedChange?: PreparedChange | null;
+  /** When one cantrip may be replaced; null or absent means never. */
+  cantripChange?: 'level_up' | 'long_rest_one' | null;
+  /** When the picks of a grant slot may be replaced. */
+  grantChanges?: { kind: GrantKind; change: PreparedChange }[];
   masteryCategories: WeaponCategory[];
   /** Weapon categories the class is trained with. */
   weaponCategories: WeaponCategory[];

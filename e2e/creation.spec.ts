@@ -230,6 +230,11 @@ async function openBardLevelUp(species: string): Promise<{ uuid: string }> {
   return { uuid };
 }
 
+/** Each step has a numbered button in the side panel. */
+async function openStep(name: string): Promise<void> {
+  await page.locator('.step-list').getByRole('button', { name }).first().click();
+}
+
 async function gainFromPanel(): Promise<number> {
   const gain = page.locator('body');
   await expect(gain).toContainText(/Hit points\s*\+\d+/);
@@ -239,7 +244,7 @@ async function gainFromPanel(): Promise<number> {
 
 test('Bard 9 to 10: the spell picker offers Bard cantrips and Bard, Cleric, Druid and Wizard spells', async () => {
   await openBardLevelUp('human');
-  for (let step = 0; step < 4; step += 1) await page.getByRole('button', { name: 'Next' }).click();
+  await openStep('Spells');
   await expect(page.getByRole('checkbox', { name: 'Vicious Mockery', exact: true })).toBeVisible();
   for (const absent of ['Guidance', 'Druidcraft', 'Fire Bolt']) {
     await expect(page.getByRole('checkbox', { name: absent, exact: true })).toHaveCount(0);
@@ -251,7 +256,7 @@ test('Bard 9 to 10: the spell picker offers Bard cantrips and Bard, Cleric, Drui
 
 test('a Cleric spell chosen at Bard 10 is a Bard spell on the sheet', async () => {
   const { uuid } = await openBardLevelUp('human');
-  for (let step = 0; step < 4; step += 1) await page.getByRole('button', { name: 'Next' }).click();
+  await openStep('Spells');
   await page.getByRole('checkbox', { name: 'Bless', exact: true }).check({ force: true });
   await page.getByRole('button', { name: 'Review level up' }).click();
   await page.getByRole('button', { name: 'Confirm level up' }).click();
@@ -270,7 +275,7 @@ test('a Cleric spell chosen at Bard 10 is a Bard spell on the sheet', async () =
 // have spell slots."
 test('Bard 10 replaces one prepared spell with a Cleric spell, which is then a Bard spell', async () => {
   const { uuid } = await openBardLevelUp('human');
-  for (let step = 0; step < 4; step += 1) await page.getByRole('button', { name: 'Next' }).click();
+  await openStep('Spells');
   await expect(page.locator('body')).toContainText('replace one prepared spell');
   const stored = page
     .locator('app-character-creator-spells input[type=checkbox]:checked:not(:disabled)')

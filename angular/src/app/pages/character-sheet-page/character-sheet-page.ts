@@ -37,9 +37,7 @@ import {
   signed,
   deriveSheet,
 } from '@/characters/derive';
-import { HomebrewItemForm } from '@/components/homebrew-item-form/homebrew-item-form';
-import { HomebrewService } from '@/homebrew/homebrew.service';
-import type { CreatedItem, ItemFormOptions } from '@/models/CustomItem';
+import { writeItem } from '@/components/entry-dialog/write-item';
 import type { MessageKey } from '@/i18n/en';
 import type { DisplayText, MessageRef } from '@/i18n/messages';
 import { LocaleService } from '@/locale/locale.service';
@@ -120,6 +118,7 @@ import {
   setQuantity,
   toggleAttuned,
   toggleEquipped,
+  togglePact,
   type InventoryEntry,
 } from '@/characters/sheetItems';
 import {
@@ -164,7 +163,7 @@ import {
 } from '@/characters/sheetHitDice';
 import { adjustDeathSave, canAct, deathNote, deathSaves, setTempHp, withHealing } from '@/characters/sheetHp';
 import { vitals } from '@/characters/sheetVitals';
-import { canChangePrepared } from '@/characters/preparedChange';
+import { restChangeMoments, type RestMoment } from '@/characters/choiceChange';
 import {
   addCondition,
   endEffect,
@@ -245,7 +244,7 @@ const VIEW_TABS: ViewTab[] = [
 const DEFAULT_VIEW: SheetView = 'actions';
 
 /** The tumble a roll takes before it settles: 20 ticks of 50 ms, one second. */
-const DESKTOP_SUBTITLE: readonly SubtitlePart[] = ['source', 'activation', 'override', 'attacks'];
+const DESKTOP_SUBTITLE: readonly SubtitlePart[] = ['source', 'activation', 'override', 'attacks', 'moment'];
 
 const NO_CELLS: SpellCells = {
   source: '',
@@ -284,7 +283,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   protected readonly locale = inject(LocaleService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
-  private readonly homebrew = inject(HomebrewService);
   /** The catalogue bound to this component; the label helpers take a
    *  `Translate` so the same rule serves the view and the log builders. */
   private readonly t: Translate = (message) => this.locale.t(message);
@@ -371,6 +369,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly prompt = signal<Prompt | null>(null);
   readonly pendingReplace = computed(() => this.promptOf('replace'));
   readonly pendingTarget = computed(() => this.promptOf('onSelf'));
+  readonly pendingType = computed(() => this.promptOf('damageType'));
+  readonly pendingWorked = computed(() => this.promptOf('worked'));
   readonly pendingRoll = computed(() => this.promptOf('mode'));
   readonly pendingConcentrationSave = computed(() => this.promptOf('concentrationSave'));
 
@@ -398,6 +398,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     read: ElementRef<HTMLElement>,
   });
   private readonly targetConfirm = viewChild('targetConfirm', {
+    read: ElementRef<HTMLElement>,
+  });
+  private readonly typeOption = viewChild('typeOption', {
+    read: ElementRef<HTMLElement>,
+  });
+  private readonly workedConfirm = viewChild('workedConfirm', {
     read: ElementRef<HTMLElement>,
   });
   private readonly replaceConfirm = viewChild('replaceConfirm', {
@@ -547,11 +553,20 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     field.value = '';
   }
 
-  readonly canChangePrepared = computed(() => {
+  /** The rests after which something can change. */
+  readonly restChangeMoments = computed(() => {
     const sheet = this.sheet();
-    if (sheet === null) return false;
-    return canChangePrepared(sheet);
+    if (sheet === null) return [];
+    return restChangeMoments(sheet);
   });
+
+  /** The rest just finished, while its changes are still offered. */
+  readonly finishedRest = signal<RestMoment | null>(null);
+
+  private offerRestChange(moment: RestMoment): void {
+    if (this.restChangeMoments().includes(moment)) this.finishedRest.set(moment);
+    else this.finishedRest.set(null);
+  }
 
   readonly canLevelUp = computed(() => {
     const sheet = this.sheet();
@@ -933,7 +948,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   useBlocked(use: NonNullable<RowButtons['use']>, action: ActionDetail): boolean {
-    if (this.isDown()) return true;
     return use === 'reaction' && this.restActionUsed(action);
   }
 
@@ -992,8 +1006,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.flow().damageRoll(action, step);
   }
 
-  damageForStep(step: ActionStep): string {
-    return damageForStep(step);
+  damageForStep(sheet: SheetData, action: ActionDetail, step: ActionStep): string {
+    return damageForStep(sheet, action, step);
   }
 
   /** A reaction row is one button, not a step: the reduction or the reroll is
@@ -1237,11 +1251,15 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   }
 
   toggleEquipped(row: InventoryRow): void {
-    this.update((sheet) => toggleEquipped(sheet, row.ref));
+    void this.store().updateGear((sheet) => toggleEquipped(sheet, row.ref));
   }
 
   toggleAttuned(row: InventoryRow): void {
     this.update((sheet) => toggleAttuned(sheet, row.ref));
+  }
+
+  togglePact(row: InventoryRow): void {
+    void this.store().updateGear((sheet) => togglePact(sheet, row.ref));
   }
 
   /** The box goes back to the count when what was typed changed nothing. */
@@ -1253,13 +1271,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** Writes an item the player typed and carries one of it. */
   protected async newItem(): Promise<void> {
-    const options = await this.homebrew.itemFormOptions();
-    const ref = this.dialog.open<HomebrewItemForm, ItemFormOptions, CreatedItem>(
-      HomebrewItemForm,
-      { data: options, width: '44rem', maxWidth: '95vw' },
-    );
-    const created = await firstValueFrom(ref.afterClosed());
-    if (created === undefined || created === null) return;
+    const created = await writeItem(this.dialog);
+    if (created === undefined) return;
     this.update((sheet) => addCreatedItem(sheet, created));
   }
 
@@ -1287,6 +1300,8 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     watch(() => this.rollConfirm()?.nativeElement.focus());
     watch(() => this.settingsClose()?.nativeElement.focus());
     watch(() => this.targetConfirm()?.nativeElement.focus());
+    watch(() => this.typeOption()?.nativeElement.focus());
+    watch(() => this.workedConfirm()?.nativeElement.focus());
     watch(() => this.replaceConfirm()?.nativeElement.focus());
     watch(() => this.saveConfirm()?.nativeElement.focus());
   }
@@ -1364,6 +1379,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.notice.set(
       this.locale.t({ key: 'sheet.rest.shortDone', values: { count } }),
     );
+    this.offerRestChange('short_rest');
   }
 
   confirmLongRest(): void {
@@ -1371,6 +1387,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.stopRoll();
     this.flow().longRest();
     this.notice.set(this.locale.t({ key: 'sheet.rest.longDone' }));
+    this.offerRestChange('long_rest');
   }
 
   /** The features a rest can run. */
@@ -1536,6 +1553,10 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   cancelTarget(): void {
     this.cancelPrompt(this.pendingTarget());
+  }
+
+  cancelType(): void {
+    this.cancelPrompt(this.pendingType());
   }
 
   private promptOf<K extends Prompt['kind']>(kind: K): Extract<Prompt, { kind: K }> | null {

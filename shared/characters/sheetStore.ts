@@ -113,6 +113,20 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     await load();
   }
 
+  /** A change to what is worn or wielded, which the rows of attacks are read
+   *  from: it is saved and the sheet read again. */
+  async function updateGear(change: (sheet: SheetData) => SheetData): Promise<void> {
+    update(change);
+    await flush();
+    if (unsaved !== null) return;
+    try {
+      const sheet = await api.loadSheet(uuid);
+      if (sheet !== null && unsaved === null) set({ sheet });
+    } catch (error) {
+      set({ failure: failureOf(error) });
+    }
+  }
+
   function flush(): Promise<void> {
     clearTimeout(timer);
     const written = write();
@@ -135,6 +149,7 @@ export function createSheetStore(api: SheetApi, uuid: string) {
   return {
     load,
     update,
+    updateGear,
     setPortrait,
     state: () => state,
     spend: (spent: Spent) => set({ spent }),

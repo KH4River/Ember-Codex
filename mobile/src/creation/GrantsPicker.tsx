@@ -96,6 +96,7 @@ function Weapon({ row, inputs, change }: ChoiceProps) {
     <PickField
       label={t('creation.grants.weapon')}
       value={row.pick?.item ?? ''}
+      disabled={row.locked}
       options={[
         { value: '', label: t('creation.grants.chooseWeapon') },
         ...inputs.options.weapons.map((weapon) => ({ value: weapon.ref, label: weapon.name })),

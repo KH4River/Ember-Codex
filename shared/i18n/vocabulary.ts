@@ -109,6 +109,24 @@ const CONDITION_NAMES: Readonly<Record<string, MessageKey | undefined>> = {
   unconscious: 'condition.unconscious',
 };
 
+const CONDITION_TEXTS: Readonly<Record<string, MessageKey | undefined>> = {
+  blinded: 'condition.text.blinded',
+  charmed: 'condition.text.charmed',
+  deafened: 'condition.text.deafened',
+  exhaustion: 'condition.text.exhaustion',
+  frightened: 'condition.text.frightened',
+  grappled: 'condition.text.grappled',
+  incapacitated: 'condition.text.incapacitated',
+  invisible: 'condition.text.invisible',
+  paralyzed: 'condition.text.paralyzed',
+  petrified: 'condition.text.petrified',
+  poisoned: 'condition.text.poisoned',
+  prone: 'condition.text.prone',
+  restrained: 'condition.text.restrained',
+  stunned: 'condition.text.stunned',
+  unconscious: 'condition.text.unconscious',
+};
+
 const LANGUAGE_NAMES: Readonly<Record<string, MessageKey | undefined>> = {
   abyssal: 'language.abyssal',
   celestial: 'language.celestial',
@@ -179,6 +197,11 @@ export function languageLabel(ref: string, fallback: string, t: Translate): stri
 
 export function conditionLabel(ref: string, fallback: string, t: Translate): string {
   return label(CONDITION_NAMES, ref, fallback, t);
+}
+
+/** What a standard condition does. */
+export function conditionText(ref: string, fallback: string, t: Translate): string {
+  return label(CONDITION_TEXTS, ref, fallback, t);
 }
 
 const SCHOOL_LABELS: Record<SpellSchool, MessageKey> = {

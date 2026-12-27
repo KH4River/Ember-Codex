@@ -14,6 +14,7 @@ import type {
 import { actionNeedsRow, actionProducesRoll, deriveActions, mitigationFlat, rerollBonus, spellCastAt } from './actions';
 import type { ActionInput } from './actions';
 import { emptyCharacter } from './emptyCharacter';
+import { sheetEffect } from '../testing/sheet-fixture';
 
 function render(value: DisplayText): string {
   return value
@@ -407,6 +408,22 @@ describe('derived actions', () => {
     const offHand = actionFor(derived, 'offhand:pack/shortsword');
     expect(offHand.activation).toBe('bonus_action');
     expect(offHand.steps[0].damageBonus).toBe(0);
+  });
+
+  it('adds the ability modifier to the extra attack with Two-Weapon Fighting', () => {
+    const light = weapon({ properties: ['light', 'finesse'], damageDice: '1d4' });
+    const derived = deriveActions(
+      input({
+        character: carrying(character(), 'pack/dagger', 'pack/shortsword'),
+        items: [
+          item('pack/dagger', 'Dagger', { weapon: light }),
+          item('pack/shortsword', 'Shortsword', { weapon: light }),
+        ],
+        effects: [sheetEffect({ weaponStyle: { offHandModifier: true } })],
+      }),
+    );
+
+    expect(actionFor(derived, 'offhand:pack/shortsword').steps[0].damageBonus).toBe(4);
   });
 
   describe('which light weapon makes the extra attack', () => {
@@ -1047,7 +1064,7 @@ describe('derived actions', () => {
     expect(spellCastAt(cantrip, 2)).toBe(cantrip);
   });
 
-  it('spends a slot for a ritual spell cast normally, none for a cantrip or a grant', () => {
+  it('spends a slot for any leveled spell, always prepared or not, and none for a cantrip', () => {
     const derived = deriveActions(
       input({
         classes: [mage()],
@@ -1061,7 +1078,7 @@ describe('derived actions', () => {
 
     expect(
       derived.filter((entry) => entry.group === 'magic').map((entry) => entry.costs.length),
-    ).toEqual([0, 1, 0]);
+    ).toEqual([0, 1, 1]);
   });
 
   it('casts a lineage spell with the ability the player chose for the lineage', () => {

@@ -4,8 +4,17 @@ import { Injectable, inject, signal } from '@angular/core';
 import type { DatabaseApi, PackImportResult } from '@/api/DatabaseApi';
 import type { CharacterImportResult } from '@/api/DatabaseApi';
 import type { SheetCombatSave, SheetData } from '@/models/Sheet';
-import type { CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
-import type { CustomItemResult } from '@/characters/customItems';
+import type {
+  AuthoringOptions,
+  ContentEntries,
+  ContentKind,
+  DeleteEntryResult,
+  PackDetails,
+  PackEntrySummary,
+  SaveEntryRequest,
+  SaveEntryResult,
+  SavePackResult,
+} from '@/models/Authoring';
 import type { Ability } from '@/models/Ability';
 import type {
   Character,
@@ -144,12 +153,36 @@ export class DatabaseService implements DatabaseApi {
     return this.call((api) => api.saveCharacter(character, locale));
   }
 
-  createCustomItem(input: CustomItemInput, locale?: Locale): Promise<CustomItemResult> {
-    return this.call((api) => api.createCustomItem(input, locale));
+  listPackEntries(): Promise<PackEntrySummary[]> {
+    return this.call((api) => api.listPackEntries());
   }
 
-  listItemFormOptions(): Promise<ItemFormOptions> {
-    return this.call((api) => api.listItemFormOptions());
+  loadPackEntry<K extends ContentKind>(
+    kind: K,
+    ref: Ref,
+    copy: boolean,
+  ): Promise<ContentEntries[K] | null> {
+    return this.call((api) => api.loadPackEntry(kind, ref, copy));
+  }
+
+  listAuthoringOptions(): Promise<AuthoringOptions> {
+    return this.call((api) => api.listAuthoringOptions());
+  }
+
+  createPack(details: PackDetails, locale?: Locale): Promise<SavePackResult> {
+    return this.call((api) => api.createPack(details, locale));
+  }
+
+  editPack(slug: string, details: PackDetails, locale?: Locale): Promise<SavePackResult> {
+    return this.call((api) => api.editPack(slug, details, locale));
+  }
+
+  savePackEntry(request: SaveEntryRequest, locale?: Locale): Promise<SaveEntryResult> {
+    return this.call((api) => api.savePackEntry(request, locale));
+  }
+
+  deletePackEntry(kind: ContentKind, ref: Ref, locale?: Locale): Promise<DeleteEntryResult> {
+    return this.call((api) => api.deletePackEntry(kind, ref, locale));
   }
 
   deleteCharacter(uuid: string): Promise<boolean> {

@@ -300,6 +300,8 @@ The effect's rows are flattened into one shape whatever the owner was:
 | `crit` | The lowest threshold wins; a natural roll at or above it is logged as critical |
 | `weaponProperties`, `conditionModifiers` | Shown in the Effects list |
 | `damageModifiers`, `saveProficiencies` | A timed resistance and a granted saving throw |
+| `traits` | A rule that changes a roll in a way no modifier states; see below |
+| `whileActive` | Another effect: this one applies only while that one is open. Mindless Rage names Rage |
 | `actionOverrides` | A standard action the effect moves to another activation |
 | `extraActions` | Extra actions the effect's window grants |
 | `hpMaxPerLevel` | Hit point maximum added for each level the owner has: the character level for a species or background feature, the class level for a class or subclass feature |
@@ -372,8 +374,31 @@ multiplied after every delta is added:
 { "senses": [{ "kind": "blindsight", "rangeFeet": 30 }] }
 ```
 
-`kind` is `darkvision`, `blindsight`, `tremorsense` or `truesight`. The older
+`kind` is `darkvision`, `blindsight`, `tremorsense`, `truesight` or
+`magical_darkness` (sight in Darkness, magical Darkness included). The older
 `darkvision` field imports as a darkvision sense; export writes `senses`.
+
+A trait is one rule the sheet applies by itself:
+
+```json
+{ "traits": [{ "kind": "score_floor", "ability": "STR" }] }
+```
+
+| `kind` | Rule | Fields |
+|---|---|---|
+| `reroll_ones` | A 1 on the d20 of a check, attack or save is rolled again | |
+| `proficient_check_minimum` | A lower d20 counts as `amount` on a check with a proficient skill or tool | `amount` |
+| `score_floor` | A check or save of `ability` is never under its score | `ability` |
+| `concentration_advantage` | Advantage on the save that keeps Concentration | |
+| `death_save_twenty` | A death save of `amount` or higher counts as a 20 | `amount` |
+| `heal_slot_bonus` | A spell cast with a slot heals `amount` plus the slot level more | `amount` |
+| `heal_caster_bonus` | Healing someone else with a slot heals the caster `amount` plus its level | `amount` |
+| `heal_maximum` | Healing dice of a spell, or of an action that spends `resource`, count as their highest number | `resource` |
+| `long_rest_inspiration` | Heroic Inspiration after a long rest | |
+| `spell_recall` | A slot of level 1 to 4 is kept when a d4 rolls its level | |
+| `spell_die` | `spell` rolls dice of `amount` sides | `spell`, `amount` |
+| `pact_weapon` | One carried melee weapon can be bound and use Charisma | |
+| `pact_weapon_attacks` | The Attack action makes `amount` attacks with the pact weapon | `amount` |
 
 An effect can also change the action economy:
 
@@ -413,6 +438,7 @@ below the owner's level wins. `choose` is the fallback when no row applies.
 | `origin_feat` | `{ "feat": "alert" }` | Every installed Origin feat |
 | `ability` | `{ "ability": "WIS" }` | The six abilities |
 | `spell`, `spellbook` | `{ "spell": "fireball" }` | The class's spell list at this level; `spellbook` offers leveled spells only |
+| `known_cantrip` | `{ "spell": "eldritch-blast" }` | The cantrips the character has as this class's |
 
 A `spell` pick is granted: it enters the character's cantrips or spells by the
 spell's own level and does not count against the class's cap. A `spellbook`
@@ -445,6 +471,26 @@ lists for the Warlock, is offered with no change to the choice.
 `minSpellLevel` and `maxSpellLevel` are inclusive; 0 is a cantrip. Mystic
 Arcanum uses `class_spell` with one exact level; Spell Mastery and Signature
 Spells use `spellbook`.
+
+An invocation that asks for a pick of its own states it as a choice on the
+feature that offers the invocations. `invocation` names the one that opens it,
+and the choice opens once for each time that invocation is taken:
+
+```json
+{ "key": "agonizing-blast", "kind": "known_cantrip", "choose": 1,
+  "invocation": { "ref": "agonizing-blast", "cantripNeeds": "damage" } }
+```
+
+| Field of `invocation` | What it declares |
+|---|---|
+| `ref` | The invocation that opens the choice |
+| `cantripNeeds` | What a `known_cantrip` pick must do: `damage`, `ranged_damage` (a range of 10 feet or more) or `attack_damage` (an attack roll) |
+| `unpreparedOnly` | Only spells the character does not have prepared already |
+| `everyRest` | Every pick may be made again after a short or a long rest |
+
+An effect of that invocation reaches the picked cantrips with `"picked": true`,
+in the `spell` filter of a roll modifier or in a `cantripRange`. `perLevel` on a
+`cantripRange` multiplies `bonusRange` by the level in the class.
 
 A feature may also declare `freeCast` (`at_will`, `short_rest` or `long_rest`):
 the spells its choice picks cost no slot. `freeCastResource` names the one-use
@@ -496,8 +542,9 @@ the sheet does not roll the target's save or hold a target list.
 ```
 
 `max` terms: `constant` (`amount`), `class_level` (`class`), `character_level`,
-`half_level`, `ability_modifier` (`ability`), `proficiency_bonus`, `manual`.
-`multiplier` scales a term. A `manual` term means the player types the maximum.
+`half_level`, `ability_modifier` (`ability`), `proficiency_bonus`.
+`multiplier` scales a term. A resource needs at least one term or a
+`maxByLevel` row; a pack without either is refused.
 
 `maxByLevel` replaces the term sum when present; it exists because the SRD's
 breakpoints (Second Wind 2 at Fighter 1, 3 at 4, 4 at 10) are not a formula.
@@ -514,8 +561,16 @@ spent rolls the number and counts as one of them. The roll is written in the
 roll log. A long rest refreshes only the resources
 that list `long_rest`.
 
-A resource belongs to a character through its class or the feature that grants
-it. A resource with neither is nobody's and never reaches the sheet.
+An `initiative` recovery runs when Initiative is rolled on the sheet, and
+`upTo` stops it at that many uses left: Superior Inspiration is
+`{ "event": "initiative", "fromLevel": 18, "upTo": 2 }`.
+
+`useDice` (`1d10`) is what one use rolls, for a number the player adds or
+subtracts at the table.
+
+A resource belongs to a character through its class or the feature, feat or
+invocation that grants it. A resource with none is nobody's and never reaches
+the sheet.
 
 ## Actions
 
@@ -539,6 +594,30 @@ manual action renders its note and rolls nothing.
 Steps: `attack`, `damage`, `heal`, `save`, `check`, `apply_effect`, `spend`,
 `regain`, `note`.
 
+Dice can grow with the owner's level: `byLevel` on a `damage`, `heal` or `note`
+step lists `{ "level", "dice" }` rows, and the highest at or below the level
+wins. A `damage` step with `types` asks the player for one of them on each roll;
+without `type` or `types` it deals the type of the weapon that hit, and
+`diceAbility` rolls its die once per point of that modifier (at least once). A
+`note` step with `dice` rolls a number for the player to use. A `heal` step asks
+who receives it unless `target` is `self` or `other`; its `dice` may be `HIT_DIE`, which
+spends the largest Hit Point Die left. `bonus.plusAbility` adds an ability
+modifier to a bonus that is already a level or the proficiency bonus.
+
+When an action can be used:
+
+| Field | Meaning |
+|---|---|
+| `minLevel`, `maxLevel` | The owner levels between which the action is listed |
+| `invocation` | Only a character with this invocation has the action |
+| `whileActive` | Only while this effect is open |
+| `whenDown` | Only at 0 Hit Points, while a use is left |
+| `spendOnSuccess` | The sheet asks how the roll went and pays the costs only on a success |
+| `ownSave` | `{ "ability", "dc", "dcPerUse" }`: the character saves first; the costs are paid either way, and a success gives what the first step says |
+
+A `spell_slot` cost with `"pool": "pact"` spends a Pact Magic slot, whatever
+level the Warlock has reached.
+
 An `attack` step may carry `proficiency`: `weapon` (add the proficiency bonus
 when the character is trained with the weapon's category), `spell` (always add
 it) or `none`. When it is omitted, the older `proficient` boolean decides:
@@ -558,6 +637,7 @@ it) or `none`. When it is omitted, the older `proficient` boolean decides:
 }
 ```
 
+`name` is what the sheet calls it; without one it goes by the action's name.
 `effect` names the content effect whose modifiers apply while the window is
 open. The effect is written at the pack's top level, not attached to the
 feature, so it stays off the sheet until an activation starts it.

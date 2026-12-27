@@ -35,6 +35,7 @@ describe('pack sources', () => {
         supersededBy: null,
         license: null,
         attribution: null,
+        isOwn: true,
       },
       {
         slug: 'my-homebrew',
@@ -45,6 +46,7 @@ describe('pack sources', () => {
         supersededBy: null,
         license: packFixture.source.license,
         attribution: packFixture.source.attribution,
+        isOwn: false,
       },
       {
         slug: 'srd-lite',
@@ -55,6 +57,7 @@ describe('pack sources', () => {
         supersededBy: null,
         license: null,
         attribution: null,
+        isOwn: false,
       },
     ]);
   });

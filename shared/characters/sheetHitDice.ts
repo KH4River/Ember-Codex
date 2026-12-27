@@ -35,6 +35,18 @@ export function hitDiceLeft(sheet: SheetData): number {
   return hitDicePool(sheet).reduce((sum, row) => sum + row.left, 0);
 }
 
+/** The dice of a heal step that spends one of the character's Hit Point Dice. */
+export const HIT_DIE = 'HIT_DIE';
+
+/** One die of the biggest size with any left; null when all are spent. */
+export function biggestHitDie(sheet: SheetData): HitDiceSpend | null {
+  const row = hitDicePool(sheet)
+    .filter((entry) => entry.left > 0)
+    .at(-1);
+  if (row === undefined) return null;
+  return { [row.sides]: 1 };
+}
+
 /** The request cut down to what the pool has: whole numbers, no size
  *  without dice, none below 1. */
 export function affordableSpend(sheet: SheetData, request: HitDiceSpend): HitDiceSpend {

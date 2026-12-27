@@ -343,7 +343,6 @@ describe('sheet repository', () => {
         ],
         minimum: 0,
         recovery: [{ event: 'short_rest', amount: undefined }],
-        manual: false,
         level: 1,
         spent: 5,
         maxOverride: null,
@@ -845,7 +844,7 @@ describe('sheet repository', () => {
     const spells = (await loadSheet(port, characterFixture.uuid))?.spells ?? [];
 
     expect(spells.find((spell) => spell.ref === 'srd-lite/fireball')).toMatchObject({
-      classRef: null,
+      classRef: 'my-homebrew/fighter',
       prepared: false,
       inSpellbook: false,
       granted: true,

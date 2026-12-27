@@ -313,6 +313,30 @@ describe('the experience total', () => {
   });
 });
 
+describe('opening a stored character', () => {
+  it('reads the spell list a feat names', async () => {
+    const cleric = { ...fighter, ref: 'test/cleric', name: 'Cleric' };
+    const initiate = {
+      ref: 'test/initiate',
+      name: 'Initiate',
+      choices: [{ key: 'spell', kind: 'spell', choose: 1, spellClass: 'test/cleric' }],
+    };
+    const { api } = await opened({
+      uuid: 'stored',
+      api: {
+        load: async () => ({
+          ...complete,
+          originFeats: [{ feat: 'test/initiate', origin: 'background' }],
+        }),
+        listClasses: async () => [fighter, cleric],
+        listCreationContent: async () => ({ ...content, feats: [initiate] }) as never,
+      },
+    });
+
+    expect(api.listClassOptions).toHaveBeenCalledWith('test/cleric');
+  });
+});
+
 describe('generating and saving', () => {
   it('asks for name, class and species before a quick build', async () => {
     const { store } = await opened();

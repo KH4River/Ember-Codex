@@ -255,7 +255,7 @@ export function spellDamage(
   if (cast === null) return null;
   const steps = cast.steps.filter((step) => step.damage.length > 0);
   if (steps.length === 0) return null;
-  let text = steps.map(damageForStep).join(' + ');
+  let text = steps.map((step) => damageForStep(sheet, cast, step)).join(' + ');
   if (damageType !== null) text = `${text} (${damageLabel(damageType, t)})`;
   return { cast, step: steps[0], text };
 }
@@ -273,7 +273,7 @@ export function spellSeparate(
   const cast = castAtRow(sheet, spell, level, damageType);
   const step = cast?.separateDamage;
   if (cast === null || step === undefined) return null;
-  const dice = damageForStep(step);
+  const dice = damageForStep(sheet, cast, step);
   if (step.ability === null) return { cast, step, text: dice };
   // The DC and its ability wrap together on a narrow column.
   const save = saveText(casting, spell, step.ability, t).replace(' ', '\u00a0');
@@ -324,9 +324,7 @@ export function spellUses(sheet: SheetData, spell: SheetSpellContent): string | 
   if (action === null) return null;
   const resource = resourceForAction(sheet, action);
   if (resource === null) return null;
-  const max = resourceMax(sheet, resource);
-  if (max === null) return null;
-  return usesText(max, resource.spent);
+  return usesText(resourceMax(sheet, resource), resource.spent);
 }
 
 /** Everything a spell row prints and rolls at the level it is listed at. */
@@ -390,13 +388,10 @@ export function metamagicOptions(sheet: SheetData, action: ActionDetail): Metama
   }));
 }
 
-/** A pool with no known maximum pays anything. */
 function canPay(sheet: SheetData, option: SheetMetamagicContent): boolean {
   const pool = sheet.resources.find((entry) => entry.ref === option.resource);
   if (pool === undefined) return true;
-  const max = resourceMax(sheet, pool);
-  if (max === null) return true;
-  return max - pool.spent >= option.cost;
+  return resourceMax(sheet, pool) - pool.spent >= option.cost;
 }
 
 /** Each pool the options spend, with what is left in it. */
@@ -405,8 +400,7 @@ export function metamagicPools(sheet: SheetData, action: ActionDetail): string[]
   const texts: string[] = [];
   for (const pool of sheet.resources) {
     if (!spent.has(pool.ref)) continue;
-    const max = resourceMax(sheet, pool);
-    if (max !== null) texts.push(`${pool.name} ${usesText(max, pool.spent)}`);
+    texts.push(`${pool.name} ${usesText(resourceMax(sheet, pool), pool.spent)}`);
   }
   return texts;
 }

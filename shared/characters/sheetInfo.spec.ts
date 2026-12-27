@@ -1,6 +1,10 @@
+import { runMigrations } from '../db/migrate';
+import { MIGRATIONS } from '../db/migrations.generated';
 import { EN } from '../i18n/en';
+import { ES } from '../i18n/es';
 import { translate, type MessageRef } from '../i18n/messages';
 import type { SheetData } from '../models/Sheet';
+import { NodeSqlitePort } from '../testing/node-sqlite.port';
 import { feature, sheetWith, spell } from '../testing/sheet-fixture';
 import { chosenOptionNames, conditionInfo, featureDetailLine, featureInfo, featureText, spellInfo, textInfo } from './sheetInfo';
 
@@ -43,6 +47,29 @@ describe('conditionInfo', () => {
       body: '',
       sections: [],
     });
+  });
+
+  it('explains every standard condition in Spanish', async () => {
+    const port = new NodeSqlitePort();
+    await port.open();
+    await runMigrations(port, MIGRATIONS);
+    const rows = await port.all<{ ref: string; name: string; description: string }>(
+      'SELECT slug AS ref, name, description FROM condition WHERE source_id IS NULL',
+    );
+    await port.close();
+    const spanish = (message: MessageRef): string => translate(ES, message);
+    const sheet = sheetWith({ conditionContent: rows });
+
+    expect(rows.length).toBe(15);
+    for (const { ref, description } of rows) {
+      expect(conditionInfo(sheet, ref, t).body).toBe(description);
+      expect(conditionInfo(sheet, ref, spanish).body).not.toBe(description);
+    }
+  });
+
+  it('keeps the text a pack gives its own condition', () => {
+    const own = { ref: 'mine/prone', name: 'Prone', description: 'My rule.' };
+    expect(conditionInfo(sheetWith({ conditionContent: [own] }), own.ref, t).body).toBe('My rule.');
   });
 });
 

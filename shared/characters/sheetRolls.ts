@@ -2,7 +2,7 @@ import type { MessageKey } from '../i18n/en';
 import type { MessageRef } from '../i18n/messages';
 import type { AdvantagePreference, RollKind } from '../models/Advantage';
 import { ABILITY_CODES } from '../models/Character';
-import type { AbilityCode } from '../models/ContentPack';
+import type { AbilityCode, Ref } from '../models/ContentPack';
 import type {
   ActionDetail,
   ActionStep,
@@ -24,7 +24,7 @@ import {
   signed,
 } from './derive';
 import type { Spent } from './sheetRest';
-import type { RenderText } from './sheetText';
+import { codeOf, type RenderText } from './sheetText';
 
 /** What a d20 roll needs to know before it is thrown. */
 export interface D20Request {
@@ -33,6 +33,12 @@ export interface D20Request {
   scopes: readonly EffectRollScope[];
   ability: AbilityCode | null;
   proficient: boolean;
+  /** The skill a check uses, by slug. */
+  skill?: string;
+  /** The kind of weapon an attack uses. */
+  weaponRange?: 'melee' | 'ranged';
+  /** The save keeps Concentration. */
+  concentration?: boolean;
 }
 
 function totalLevel(character: SheetData['character']): number {
@@ -105,6 +111,7 @@ export function rollContext(
   character: SheetData['character'],
   effects: readonly SheetEffect[],
   proficient: boolean,
+  situation: Pick<RollContext, 'skill' | 'weaponRange' | 'unarmed' | 'concentration' | 'spell'> = {},
 ): RollContext {
   const abilityScores = {} as Record<AbilityCode, number>;
   for (const ability of ABILITY_CODES) {
@@ -115,6 +122,11 @@ export function rollContext(
     proficient,
     abilityScores,
     level: totalLevel(character),
+    skill: situation.skill,
+    weaponRange: situation.weaponRange,
+    unarmed: situation.unarmed,
+    concentration: situation.concentration,
+    spell: situation.spell,
   };
 }
 
@@ -144,6 +156,12 @@ export function checkKind(kind: 'check' | 'save' | 'initiative', skill: boolean)
   return 'ability_check';
 }
 
+/** The slug a check's skill filter compares. */
+export function skillSlug(skill: Ref | null | undefined): string | undefined {
+  if (skill === null || skill === undefined) return undefined;
+  return codeOf(skill);
+}
+
 export function isModeNote(note: MessageRef): boolean {
   return note.key === 'sheet.roll.effect.advantage' || note.key === 'sheet.roll.effect.disadvantage';
 }
@@ -165,6 +183,7 @@ export function d20Request(
       scopes: attackScopes(step),
       ability: step.ability,
       proficient: step.proficiency !== 'none',
+      weaponRange: step.weaponRange,
     };
   }
   // A save is the target's to roll, never the character's.
@@ -175,6 +194,7 @@ export function d20Request(
     scopes: rollScopes('check'),
     ability: step.ability,
     proficient: false,
+    skill: skillSlug(step.skill),
   };
 }
 
@@ -187,7 +207,7 @@ export function planD20(
   preference: AdvantagePreference,
 ): { plan: RollPlan; preview: EffectRollBonus } {
   const effects = liveEffects(sheet);
-  const context = rollContext(sheet.character, effects, request.proficient);
+  const context = rollContext(sheet.character, effects, request.proficient, request);
   const preview = effectRollBonus(effects, request.scopes, request.ability, context, spent);
   return { plan: planRoll(preference, preview), preview };
 }
@@ -209,6 +229,12 @@ export function rollBonus(
   return { bonus, spent: { turn, rest } };
 }
 
+function sourceName(note: MessageRef, t: Translate): string {
+  const source = note.values?.['effect'] ?? '';
+  if (typeof source === 'object') return t(source);
+  return String(source);
+}
+
 /** Why the roll has the mode it has, for the dice banner. */
 export function reasonFor(
   sheet: SheetData,
@@ -222,7 +248,7 @@ export function reasonFor(
   const label = t({ key: `advantage.mode.${mode}` });
   const sources = preview.notes
     .filter((note) => note.key === `sheet.roll.effect.${mode}`)
-    .map((note) => String(note.values?.['effect'] ?? ''));
+    .map((note) => sourceName(note, t));
   if (sources.length > 0) {
     return t({
       key: 'advantage.reason.effects',
@@ -244,10 +270,16 @@ export interface SaveDc {
   ability: AbilityCode | null;
 }
 
+/** What the attack adds to its d20, with the bonuses that always apply. */
 export function hitBonus(sheet: SheetData, action: ActionDetail): number | null {
   const attack = action.steps.find((step) => step.kind === 'attack');
   if (attack === undefined) return null;
-  return attackModifier(sheet.character, attack, sheet.effects);
+  const effects = liveEffects(sheet);
+  const context = rollContext(sheet.character, effects, attack.proficiency !== 'none', {
+    weaponRange: attack.weaponRange,
+  });
+  const bonus = effectRollBonus(effects, attackScopes(attack), attack.ability, context);
+  return attackModifier(sheet.character, attack, effects) + bonus.modifier;
 }
 
 export function saveDc(action: ActionDetail): SaveDc | null {

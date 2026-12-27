@@ -94,7 +94,7 @@
 /* A pick is a pill and its colour is the state; the input is only for the keyboard. */
 .spell-pick {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: min-content;
   padding: 0.3rem 0.8rem;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -140,7 +140,7 @@
 }
 
 .spell-name {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-weight: 600;
 }
 

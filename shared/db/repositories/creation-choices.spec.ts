@@ -54,6 +54,7 @@ describe('creation choices', () => {
         abilityMax: 20,
         countBasis: 'level',
         ritualOnly: false,
+        change: null,
       },
     ]);
   });
@@ -421,6 +422,8 @@ describe('creation choices', () => {
       duration: 'Instantaneous',
       components: 'V, S',
       description: null,
+      dealsDamage: false,
+      attackRoll: false,
     });
     expect(starPriest.weapons).toEqual([]);
     expect(starPriest.invocations).toEqual([]);
