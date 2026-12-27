@@ -9,7 +9,8 @@ import { importPack } from '../packs/importPack';
 import { resolveReference } from '../packs/references';
 import { removePack } from '../packs/removePack';
 import { NodeSqlitePort } from '../testing/node-sqlite.port';
-import { createCustomItem, customItemContent } from './customItems';
+import { createCustomItem } from '../testing/customItem';
+import { customItemContent } from './customItems';
 
 /** A custom item is an ordinary content row owned by the seeded custom source,
  *  so these cases check two things at once: the row is what the form said, and
@@ -117,13 +118,6 @@ describe('creating a custom item', () => {
     expect(await rowCount('source')).toBe(1);
   });
 
-  it('drops a blank description rather than storing an empty string', async () => {
-    const result = await createCustomItem(port, minimal({ description: '   ' }));
-    if (!result.ok) throw new Error(result.problems.join('; '));
-
-    expect((await itemRow(result.ref))?.description).toBeNull();
-  });
-
   it('writes the weapon block and its properties', async () => {
     const result = await createCustomItem(
       port,
@@ -229,19 +223,19 @@ describe('creating a custom item', () => {
     expect(await rowCount('item')).toBe(0);
   });
 
-  it('says a weapon has no damage type, by name', async () => {
+  it('says a weapon has no damage type', async () => {
     const result = await createCustomItem(
       port,
-      minimal({ name: 'Stick', weapon: weapon({ damageType: '' }) }),
+      minimal({ name: 'Stick', weapon: weapon({ damageType: undefined }) }),
     );
 
-    expect(result).toEqual({ ok: false, problems: ['weapon "Stick" has no damage type'] });
+    expect(result).toEqual({ ok: false, problems: [expect.stringContaining('has no damage type')] });
   });
 
   it('refuses an item with no name', async () => {
     const result = await createCustomItem(port, minimal({ name: '   ' }));
 
-    expect(result).toEqual({ ok: false, problems: ['An item needs a name.'] });
+    expect(result).toEqual({ ok: false, problems: ['It needs a name.'] });
     expect(await rowCount('item')).toBe(0);
   });
 

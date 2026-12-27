@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { matchesName } from '../../../shared/characters/listRows';
+import { narrowText, searchOptions } from '../../../shared/authoring/form';
 import { useAppearance } from './appearance';
 import { Icon } from './Icon';
 import { SearchField } from './SearchField';
@@ -23,12 +23,15 @@ export function OptionRow({
   hint,
   selected,
   disabled = false,
+  role = 'radio',
   onPress,
 }: {
   label: string;
   hint?: string;
   selected: boolean;
   disabled?: boolean;
+  /** A checkbox where several can be picked. */
+  role?: 'radio' | 'checkbox';
   onPress: () => void;
 }) {
   const { palette } = useAppearance();
@@ -42,7 +45,7 @@ export function OptionRow({
   }
   return (
     <Pressable
-      accessibilityRole="radio"
+      accessibilityRole={role}
       accessibilityState={{ checked: selected, disabled }}
       disabled={disabled}
       style={[styles.option, face, disabled && styles.disabled]}
@@ -71,11 +74,17 @@ export function PickField({
   searchable?: boolean;
   disabled?: boolean;
 }) {
-  const { palette } = useAppearance();
+  const { palette, translate } = useAppearance();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const chosen = options.find((option) => option.value === value);
-  const shown = options.filter((option) => matchesName(option.name ?? option.label, query));
+  let shown = options;
+  let narrow: string | null = null;
+  if (searchable) {
+    const results = searchOptions(options, query);
+    shown = results.shown;
+    narrow = narrowText(results, query, translate);
+  }
 
   function close() {
     setOpen(false);
@@ -112,6 +121,7 @@ export function PickField({
             }}
           />
         ))}
+        {narrow !== null && <Text style={{ color: palette.muted }}>{narrow}</Text>}
       </BottomSheet>
     </>
   );

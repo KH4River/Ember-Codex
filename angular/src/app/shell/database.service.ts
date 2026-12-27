@@ -4,8 +4,6 @@ import { Injectable, inject, signal } from '@angular/core';
 import type { DatabaseApi, PackImportResult } from '@/api/DatabaseApi';
 import type { CharacterImportResult } from '@/api/DatabaseApi';
 import type { SheetCombatSave, SheetData } from '@/models/Sheet';
-import type { CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
-import type { CustomItemResult } from '@/characters/customItems';
 import type {
   AuthoringOptions,
   ContentEntries,
@@ -153,14 +151,6 @@ export class DatabaseService implements DatabaseApi {
 
   saveCharacter(character: Character, locale?: Locale): Promise<string> {
     return this.call((api) => api.saveCharacter(character, locale));
-  }
-
-  createCustomItem(input: CustomItemInput, locale?: Locale): Promise<CustomItemResult> {
-    return this.call((api) => api.createCustomItem(input, locale));
-  }
-
-  listItemFormOptions(): Promise<ItemFormOptions> {
-    return this.call((api) => api.listItemFormOptions());
   }
 
   listPackEntries(): Promise<PackEntrySummary[]> {

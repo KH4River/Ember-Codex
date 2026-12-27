@@ -6,7 +6,7 @@ export type Place =
         | 'hub'
         | 'characters'
         | 'library'
-        | 'items'
+        | 'content'
         | 'settings'
         | 'credits'
         | 'backup'

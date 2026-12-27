@@ -18,8 +18,6 @@ import type { Locale } from '@/i18n/messages';
 import type { Accent, Scheme } from '@/models/Theme';
 import type { CharacterImportTextOptions } from '@/characters/importCharacterText';
 import type { PackSummary } from '@/models/PackSummary';
-import type { CustomItemInput, ItemFormOptions } from '@/models/CustomItem';
-import type { CustomItemResult } from '@/characters/customItems';
 import type {
   AuthoringOptions,
   ContentEntries,
@@ -200,14 +198,6 @@ export class WorkerDatabaseClient implements DatabaseApi {
 
   saveCharacter(character: Character, locale?: Locale): Promise<string> {
     return this.call('saveCharacter', [character, locale]);
-  }
-
-  createCustomItem(input: CustomItemInput, locale?: Locale): Promise<CustomItemResult> {
-    return this.call('createCustomItem', [input, locale]);
-  }
-
-  listItemFormOptions(): Promise<ItemFormOptions> {
-    return this.call('listItemFormOptions', []);
   }
 
   listPackEntries(): Promise<PackEntrySummary[]> {

@@ -21,7 +21,7 @@ import { attunementCap } from '../../../shared/characters/creationPools';
 import { STEP_LABELS, type CreationPosition } from '../../../shared/characters/creationSteps';
 import { backgroundPackages, classPackages } from '../../../shared/characters/equipment';
 import type { StartingEquipmentDetail } from '../../../shared/models/Character';
-import { ItemForm } from '../items/ItemForm';
+import { EntryForm } from '../content/EntryForm';
 import { useOneOpen } from '../sheet/useOneOpen';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
@@ -147,9 +147,11 @@ export function GearStep({
       )}
       <Button tone="outlined" text={t('homebrew.newItem')} onPress={() => setMaking(true)} />
       {making && (
-        <ItemForm
+        <EntryForm
+          kind="item"
+          start={{ mode: 'new' }}
           close={() => setMaking(false)}
-          created={(item) => store.addCreatedItem(item.ref)}
+          saved={({ ref }) => store.addCreatedItem(ref)}
         />
       )}
     </>

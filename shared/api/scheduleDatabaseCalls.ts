@@ -26,8 +26,6 @@ const CALL_KINDS: Record<keyof DatabaseApi, CallKind> = {
   loadSheet: 'characterRead',
   saveCombatState: 'write',
   saveCharacter: 'write',
-  createCustomItem: 'write',
-  listItemFormOptions: 'read',
   listPackEntries: 'read',
   loadPackEntry: 'read',
   listAuthoringOptions: 'read',

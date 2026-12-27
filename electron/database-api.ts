@@ -19,8 +19,6 @@ import type { PackRemoval } from '../shared/packs/removePack';
 import type { TranslationResult } from '../shared/packs/translation';
 import type { ContentLanguageResult } from '../shared/srd/contentLanguage';
 import type { BundleRestoreResult } from '../shared/api/backupBundle';
-import type { CustomItemInput, ItemFormOptions } from '../shared/models/CustomItem';
-import type { CustomItemResult } from '../shared/characters/customItems';
 import type {
   AuthoringOptions,
   ContentEntries,
@@ -115,14 +113,6 @@ export class MainDatabaseApi implements DatabaseApi {
 
   saveCharacter(character: Character, locale?: Locale): Promise<string> {
     return this.api.saveCharacter(character, locale);
-  }
-
-  createCustomItem(input: CustomItemInput, locale?: Locale): Promise<CustomItemResult> {
-    return this.api.createCustomItem(input, locale);
-  }
-
-  listItemFormOptions(): Promise<ItemFormOptions> {
-    return this.api.listItemFormOptions();
   }
 
   listPackEntries(): Promise<PackEntrySummary[]> {

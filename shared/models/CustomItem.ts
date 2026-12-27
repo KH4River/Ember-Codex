@@ -15,7 +15,6 @@ import type {
   PackFeature,
   PackFeatureChoice,
   PackItem,
-  PackRollModifier,
   PreparedChange,
   RechargeInterval,
   RollModifierKind,
@@ -74,26 +73,6 @@ export const DAMAGE_RELATIONS: readonly DamageRelation[] = [
   'vulnerable',
 ];
 export const SPEED_KINDS: readonly SpeedKind[] = ['walk', 'fly', 'climb', 'swim', 'hover'];
-/** What the form offers: the closed vocabulary read from the seeded tables,
- *  and the pack-extensible rows an effect or an action may name. */
-export interface ItemFormOptions {
-  abilities: AbilityCode[];
-  categories: WeaponCategory[];
-  damageTypes: string[];
-  masteries: MasteryProperty[];
-  properties: WeaponProperty[];
-  /** `roll_scope.code`, for an effect's roll modifiers. */
-  rollScopes: string[];
-  conditions: ContentChoice[];
-  languages: ContentChoice[];
-  classes: ContentChoice[];
-  /** Every installed item marked as ammunition, so a weapon can name one. */
-  ammunition: ContentChoice[];
-}
-
-export const ROLL_LIMITS: readonly RollLimit[] = ['none', 'turn', 'rest'];
-type RollLimit = NonNullable<PackRollModifier['limit']> | 'none';
-
 export const SENSE_KINDS: readonly SenseKind[] = [
   'darkvision',
   'blindsight',

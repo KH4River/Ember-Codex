@@ -42,7 +42,6 @@ describe('a connection that only reads', () => {
     await api.listPacks();
     await api.listCharacters();
     await api.loadCharacter(uuid);
-    await api.listItemFormOptions();
     await api.listPackEntries();
     await api.loadPackEntry('class', classRef, true);
     await api.listAuthoringOptions();

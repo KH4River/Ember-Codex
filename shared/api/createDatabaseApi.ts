@@ -15,8 +15,6 @@ import {
   listPremades,
 } from '../db/repositories/creation-choices';
 import { exportCharacter } from '../characters/exportCharacter';
-import { createCustomItem } from '../characters/customItems';
-import { readItemFormOptions } from '../db/repositories/items';
 import { listPackEntries, readAuthoringOptions } from '../db/repositories/authoring';
 import { importCharacterResult } from '../characters/importCharacterResult';
 import { listPacks } from '../db/repositories/sources';
@@ -145,14 +143,6 @@ export function createDatabaseApi(
 
     async saveCharacter(character, locale) {
       return saveCharacter(await writer(), character, {}, serverTranslator(locale));
-    },
-
-    async createCustomItem(input, locale) {
-      return createCustomItem(await writer(), input, serverTranslator(locale));
-    },
-
-    async listItemFormOptions() {
-      return readItemFormOptions(await reader());
     },
 
     async listPackEntries() {

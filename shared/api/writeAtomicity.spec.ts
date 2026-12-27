@@ -70,17 +70,6 @@ const packDetails = { name: 'Mine', version: '1', license: null, attribution: nu
 const WRITES: [string, (api: DatabaseApi) => Promise<unknown>][] = [
   ['saveCharacter', (api) => api.saveCharacter({ ...characterFixture, name: 'Again' })],
   ['saveCombatState', (api) => api.saveCombatState(uuid, combatSave)],
-  [
-    'createCustomItem',
-    (api) =>
-      api.createCustomItem({
-        name: 'Key',
-        description: '',
-        weight: 0,
-        costCp: 0,
-        requiresAttunement: false,
-      }),
-  ],
   ['createPack', (api) => api.createPack(packDetails)],
   ['editPack', (api) => api.editPack('ember-custom', packDetails)],
   [
