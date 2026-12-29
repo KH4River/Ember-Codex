@@ -72,6 +72,26 @@ describe('saving and loading a character', () => {
     expect(stored?.rules.rollPreferences).toEqual({ weapon_attack: 'always' });
   });
 
+  it('keeps the shortcuts', async () => {
+    const character = {
+      ...characterFixture,
+      rules: { ...characterFixture.rules, shortcuts: ['spells', 'features'] as const },
+    };
+
+    await saveCharacter(port, character);
+
+    const stored = await loadCharacter(port, character.uuid);
+    expect(stored?.rules.shortcuts).toEqual(['spells', 'features']);
+  });
+
+  it('reads half a pair of shortcuts as none', async () => {
+    await saveCharacter(port, characterFixture);
+    await port.run(`UPDATE character_rule_preference SET shortcut_first = 'spells'`);
+
+    const stored = await loadCharacter(port, characterFixture.uuid);
+    expect(stored?.rules.shortcuts).toBeUndefined();
+  });
+
   it('stores the image columns 002 added', async () => {
     await saveCharacter(port, characterFixture);
 

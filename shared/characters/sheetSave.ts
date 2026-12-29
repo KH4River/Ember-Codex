@@ -30,5 +30,6 @@ export function toCombatSave(sheet: SheetData): SheetCombatSave {
     armourClassOverride: sheet.character.rules.armourClassOverride,
     speedOverride: sheet.character.rules.speedOverride,
     rollPreferences: sheet.character.rules.rollPreferences,
+    shortcuts: sheet.character.rules.shortcuts,
   };
 }

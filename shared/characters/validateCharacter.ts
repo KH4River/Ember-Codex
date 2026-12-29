@@ -32,6 +32,7 @@ import type { DamageRelation } from '../models/ContentPack';
 import { EN, type MessageKey } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
 import { CharacterValidationError } from './errors';
+import { isSheetSection, type SheetShortcuts } from '../models/SheetSection';
 
 type Translate = (message: MessageRef) => string;
 
@@ -579,6 +580,7 @@ function readRules(reader: CharacterReader, raw: Record<string, unknown>): Chara
     ),
     speedOverride: reader.integerOrNull(raw, 'speedOverride', '"rules.speedOverride"'),
     ...readRollPreferences(raw['rollPreferences']),
+    ...readShortcuts(raw['shortcuts']),
   };
 }
 
@@ -590,6 +592,14 @@ function readRollPreferences(raw: unknown): { rollPreferences?: RollPreferences 
   );
   if (known.length === 0) return {};
   return { rollPreferences: Object.fromEntries(known) };
+}
+
+/** Anything but two known sections is no choice. */
+function readShortcuts(raw: unknown): { shortcuts?: SheetShortcuts } {
+  if (!Array.isArray(raw) || raw.length !== 2) return {};
+  const [first, second] = raw;
+  if (!isSheetSection(first) || !isSheetSection(second)) return {};
+  return { shortcuts: [first, second] };
 }
 
 /** Files written before the method existed are manual: that was the only

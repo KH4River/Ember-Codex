@@ -29,6 +29,7 @@ import type {
   WeaponCategory,
   WeaponProperty,
 } from './ContentPack';
+import type { SheetShortcuts } from './SheetSection';
 
 export type LevelingType = 'xp' | 'milestone';
 export type HpType = 'fixed' | 'rolled';
@@ -102,6 +103,8 @@ export interface CharacterRules {
   speedOverride: number | null;
   /** Only the kinds where this character differs from the app default. */
   rollPreferences?: RollPreferences;
+  /** Absent means the default pair. */
+  shortcuts?: SheetShortcuts;
 }
 
 export interface CharacterHp {

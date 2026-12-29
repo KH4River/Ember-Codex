@@ -12,7 +12,7 @@ export type Place =
         | 'backup'
         | 'create';
     }
-  | { name: 'sheet' | 'levelUp' | 'edit'; uuid: string }
+  | { name: 'sheet' | 'levelUp' | 'edit' | 'characterSettings'; uuid: string }
   | { name: 'restChange'; uuid: string; rest?: RestMoment };
 
 export function open(visited: Place[], place: Place): Place[] {
