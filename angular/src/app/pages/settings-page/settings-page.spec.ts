@@ -114,15 +114,6 @@ describe('SettingsPage', () => {
     expect(text).toContain('High contrast');
   });
 
-  it('shows the credits the Spanish content requires', async () => {
-    const fixture = TestBed.createComponent(SettingsPage);
-    await fixture.whenStable();
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-
-    expect(text).toContain('Wizards of the Coast');
-    expect(text).toContain('dnd-srd-markdown-espanol');
-  });
-
   it('shows the license and attribution of each installed pack that declares one', async () => {
     installed = [pack('star-pack', 'Star text by Ada'), pack('plain-pack', null)];
     const fixture = TestBed.createComponent(SettingsPage);

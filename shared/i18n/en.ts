@@ -428,11 +428,6 @@ export const EN = {
   'settings.modeHint':
     'Page brightness: black, white, or the system setting. Every theme works with all three.',
   'settings.credits': 'Credits',
-  'settings.creditsSrd':
-    'Spanish content: System Reference Document 5.2.1, © Wizards of the Coast LLC, CC-BY-4.0, official Spanish translation.',
-  'settings.creditsTranslation':
-    'Markdown conversion used for alignment: github.com/alex3rq/dnd-srd-markdown-espanol (CC-BY-4.0).',
-  'settings.creditsFont': 'Icons: Material Symbols by Google, licensed under the Apache License 2.0.',
   'locale.en': 'English',
   'locale.es': 'Español',
   'scheme.dark': 'Black',

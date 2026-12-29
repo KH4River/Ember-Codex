@@ -285,12 +285,10 @@ if (packMode) {
     formatVersion: 1,
     source: 'srd-5.2.1',
     locale: 'es',
-    // Required by CC-BY-4.0: the Spanish text is Wizards of the Coast's official
-    // Spanish SRD 5.2.1. The Markdown conversion is by the dnd-srd-markdown-espanol
-    // project; it supplied the bilingual index, not a different translation.
+    // CC-BY-4.0 credit for the Markdown conversion. The SRD's own statement is on
+    // the pack this file translates.
     attribution:
-      'Spanish text: System Reference Document 5.2.1, (c) Wizards of the Coast LLC, ' +
-      'CC-BY-4.0, official Spanish translation. Markdown conversion by ' +
+      'Texto en español a partir de la conversión a Markdown de ' +
       'github.com/alex3rq/dnd-srd-markdown-espanol (CC-BY-4.0).',
     entries: overlayEntries(entries),
   };
@@ -425,11 +423,14 @@ function applyTranslations(source, entries) {
   }
   copy.source.name = 'Documento de referencia del sistema 5.2.1';
   copy.source.locale = 'es';
+  // The SRD statement travels unchanged and is the only credit to Wizards.
+  const statement = source.source.attribution.replace(
+    'This material has been adapted for use in this app.',
+    'Este material se ha adaptado para esta aplicación.',
+  );
   copy.source.attribution =
-    `${source.source.attribution ?? ''} Spanish translation: System Reference ` +
-    'Document 5.2.1, (c) Wizards of the Coast LLC, CC-BY-4.0, official Spanish ' +
-    'translation. Bilingual index: github.com/alex3rq/dnd-srd-markdown-espanol ' +
-    '(CC-BY-4.0).';
+    `${statement} Texto en español a partir de la conversión a Markdown de ` +
+    'github.com/alex3rq/dnd-srd-markdown-espanol (CC-BY-4.0).';
   localizeMechanics(copy, source);
   return copy;
 }
