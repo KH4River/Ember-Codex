@@ -666,6 +666,14 @@ describe('the SRD pack the app ships', () => {
     });
   });
 
+  it('has Seeking Spell reroll a miss rather than grant Advantage', async () => {
+    const seeking = await port.get<{ description: string; effect_json: string }>(
+      `SELECT description, effect_json FROM metamagic WHERE slug = 'seeking-spell'`,
+    );
+    expect(seeking?.description).toContain('reroll the d20');
+    expect(JSON.parse(seeking?.effect_json ?? 'null')).toEqual({ note: 'Reroll a missed spell attack.' });
+  });
+
   it('offers the Sorcerer the Metamagic choice at 2, 4 and 6 options', async () => {
     const choice = await port.get<{ id: number; kind: string; choose: number }>(
       `SELECT id, kind, choose FROM feature_choice
