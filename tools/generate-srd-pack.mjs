@@ -997,9 +997,9 @@ const METAMAGIC_OPTIONS = [
     name: 'Seeking Spell',
     cost: 1,
     description:
-      "When you cast a spell that requires you to make an attack roll, you can spend 1 Sorcery Point to gain Advantage on that roll. You can use Seeking Spell even if you've already used a different Metamagic option during the casting of the spell.",
+      "If you make an attack roll for a spell and miss, you can spend 1 Sorcery Point to reroll the d20, and you must use the new roll. You can use Seeking Spell even if you've already used a different Metamagic option during the casting of the spell.",
     resource: 'sorcery-points',
-    effect: { attackMode: 'advantage' },
+    effect: { note: 'Reroll a missed spell attack.' },
   },
   {
     key: 'subtle-spell',

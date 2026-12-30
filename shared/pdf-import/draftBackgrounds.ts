@@ -14,6 +14,9 @@ const ABILITIES: Record<string, AbilityCode> = {
   strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA',
 };
 
+/** The lists a feat that grants spells may be taken for. */
+const SPELL_LISTS = new Set(['cleric', 'druid', 'wizard']);
+
 export function draftBackgrounds(
   book: PdfBook, vocabulary: BackgroundVocabulary, lines = bookLines(book.pages),
 ): DraftEntry<PackBackground>[] {
@@ -75,7 +78,7 @@ function draftOne(
   };
   const abilities = written('Ability Scores').split(',')
     .flatMap((word) => ABILITIES[squeeze(word)] ?? []);
-  const feat = written('Feat').replace(/\(.*/, '').trim();
+  const feat = featKey(written('Feat'));
   const listed = written('Skill Proficiencies').split(/,| and /).map(squeeze);
   const skills = vocabulary.skills.filter((skill) => listed.includes(skill.replace(/-/g, '')));
   const tool = written('Tool Proficiency');
@@ -94,7 +97,7 @@ function draftOne(
       key,
       name,
       abilities,
-      originFeats: [`srd-5.2.1/${slug(feat)}`],
+      originFeats: [`srd-5.2.1/${feat}`],
       skills: skills.map((skill) => ({ skill: `srd-5.2.1/${skill}` })),
       ...(item && { tools: [{ tool: `srd-5.2.1/${item.key}` }] }),
       startingEquipment: equipment.packages,
@@ -103,6 +106,17 @@ function draftOne(
     status: grade(notes),
     notes,
   };
+}
+
+/** "Magic Initiate (Cleric) (see chapter 5)": the spell list is part of which
+ *  feat it is, and the pointer is not. */
+function featKey(written: string): string {
+  const [name = '', bracket = ''] = written.split('(');
+  const list = squeeze(bracket.split(')')[0]!);
+  if (SPELL_LISTS.has(list)) {
+    return `${slug(name.trim())}-${list}`;
+  }
+  return slug(name.trim());
 }
 
 function labelled(text: string): Map<string, string> {

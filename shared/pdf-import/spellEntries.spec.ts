@@ -38,6 +38,25 @@ describe('findSpells', () => {
     expect(findSpells(lines(1, 'ASH VEIL', 'Level 3 Evocatlon (Bard)'), []).blocks).toEqual([]);
   });
 
+  it.each([
+    ['Level 3 Necrnmancy (Cleric, Wizard)', 3, 'necromancy'],
+    ['• Level 2 TI-ansmutation (Druid)', 2, 'transmutation'],
+    ['Level I Abjuration (Warlock)', 1, 'abjuration'],
+    ['Cantrip Evocation (Sorcerer)', 0, 'evocation'],
+  ])('splits at a header the scan garbled: %s', (written, level, school) => {
+    const next = lines(1, 'DUSK CALL', written, 'Casting Time: Action', 'A call.');
+    const { blocks } = findSpells([...lance, ...next], []);
+    expect(blocks.map((b) => [b.name, b.body.length])).toEqual([['Ember Lance', 2], ['Dusk Call', 2]]);
+    expect(blocks[1]?.header).toMatchObject({ level, school });
+    expect(blocks[1]?.notes.map((note) => note.kind)).toContain('ocr-corrected');
+  });
+
+  it('doubts a level the scan turned into another letter', () => {
+    const next = lines(1, 'DUSK CALL', 'LevelJ Divination (Bard)', 'Casting Time: Action');
+    expect(findSpells([...lance, ...next], []).blocks[1]?.notes)
+      .toContainEqual({ kind: 'unexpected-value', field: 'spellLevel' });
+  });
+
   it('joins a name set over two lines', () => {
     const long = lines(1, 'THE LANTERN OF', 'QUIET HOURS', 'Level 2 Divination (Bard)');
     expect(findSpells(long, []).blocks[0]?.name).toBe('The Lantern of Quiet Hours');

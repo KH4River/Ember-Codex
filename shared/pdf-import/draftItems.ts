@@ -14,7 +14,7 @@ const WEIGHT = '(—|[\\d¼½¾/ lI]+ ?lb\\.)(?: \\(full\\))?';
 const WEAPON = new RegExp(
   `^(.+?) (\\d+d\\d+|\\d+) (Bludgeoning|Piercing|Slashing) (.*?) (Cleave|Graze|Nick|Push|Sap|Slow|Topple|Vex) ${WEIGHT} ${COST}`);
 const ARMOUR = new RegExp(
-  `^(.+?) \\+?(\\d+)( \\+ Dex modifier)?(?: \\(max (\\d+)\\))? (?:Str \\d+|—) (Disadvantage|—) ${WEIGHT} ${COST}`);
+  `^(.+?) \\+?(\\d+)( \\+ Dex modifier)?(?: \\(max (\\d+)\\))? (?:Str (\\d+)|—) (Disadvantage|—) ${WEIGHT} ${COST}`);
 const AMMUNITION = new RegExp(`^(.+?) \\d+ (?:Case|Pouch|Quiver) ${WEIGHT} ${COST}$`);
 /** The saddles are listed by kind under a heading of their own. */
 const SADDLE = /^(Exotic|Military|Riding)$/;
@@ -161,12 +161,15 @@ function armour(rows: string[], page: number): DraftEntry<PackItem>[] {
     if (!match || !armourType) {
       return [];
     }
-    const [, name, baseAc, dex, max, stealth, weight, cost] = match;
+    const [, name, baseAc, dex, max, strength, stealth, weight, cost] = match;
     const worn: PackArmour = { armourType, baseAc: Number(baseAc), stealthDisadvantage: stealth !== '—' };
     if (max) {
       worn.maxDexBonus = Number(max);
     } else if (!dex) {
       worn.maxDexBonus = 0;
+    }
+    if (strength) {
+      worn.strength = Number(strength);
     }
     return [item(name!, weight!, cost!, page, { armour: worn })];
   });
