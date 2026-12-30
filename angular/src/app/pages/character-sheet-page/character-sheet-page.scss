@@ -936,6 +936,32 @@ button.roll-box:focus-visible {
   text-transform: capitalize;
 }
 
+button.tag.tag-roll {
+  border-color: var(--primary);
+  color: var(--primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.tag.tag-roll:hover,
+button.tag.tag-roll:focus-visible {
+  background: var(--surface);
+}
+
+/* Separate pills: the joined strip breaks apart once it wraps. */
+.roll-skills.mat-button-toggle-group {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border: 0;
+  border-radius: 0;
+}
+
+.roll-skills.mat-button-toggle-group > mat-button-toggle.mat-button-toggle {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
 .tag-note {
   color: var(--muted);
   font: var(--mat-sys-label-small);

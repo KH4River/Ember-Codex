@@ -996,9 +996,24 @@
             </mat-button-toggle>
           }
         </mat-button-toggle-group>
-        @if (pending.effects.length > 0) {
+        @if (pending.skills.length > 0) {
+          <h3 class="group-title">{{ locale.t({ key: 'sheet.tool.withSkill' }) }}</h3>
+          <mat-button-toggle-group
+            class="roll-skills"
+            hideSingleSelectionIndicator
+            [attr.aria-label]="locale.t({ key: 'sheet.tool.withSkill' })"
+            [value]="chosenSkill() ?? ''"
+            (change)="pickSkill($event.value)"
+          >
+            <mat-button-toggle value="">{{ locale.t({ key: 'sheet.tool.noSkill' }) }}</mat-button-toggle>
+            @for (skill of pending.skills; track skill.ref) {
+              <mat-button-toggle [value]="skill.ref">{{ skill.label }}</mat-button-toggle>
+            }
+          </mat-button-toggle-group>
+        }
+        @if (modeEffects().length > 0) {
           <ul class="metamagic-list hint">
-            @for (note of pending.effects; track $index) {
+            @for (note of modeEffects(); track $index) {
               <li>{{ locale.t(note) }}</li>
             }
           </ul>
@@ -1585,7 +1600,7 @@
         <div class="profile-grid">
           <section class="card">
             <h2 class="card-title">{{ locale.t({ key: 'sheet.proficiencies' }) }}</h2>
-            @if (trainingRows().length === 0) {
+            @if (trainingRows().length === 0 && toolRows().length === 0) {
               <p class="empty">{{ locale.t({ key: 'sheet.noTraining' }) }}</p>
             } @else {
               @for (group of trainingRows(); track group.label) {
@@ -1594,6 +1609,29 @@
                   @for (value of group.values; track value) {
                     <li class="tag">
                       <span class="tag-name">{{ value }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+              @if (toolRows().length > 0) {
+                <h3 class="group-title">{{ locale.t({ key: 'sheet.training.tools' }) }}</h3>
+                <ul class="tag-list">
+                  @for (tool of toolRows(); track tool.ref) {
+                    <li>
+                      @if (tool.canRoll) {
+                        <button
+                          type="button"
+                          class="tag tag-roll"
+                          [attr.aria-label]="locale.t({ key: 'sheet.tool.roll', values: { tool: tool.label } })"
+                          (click)="rollTool(tool.ref)"
+                        >
+                          <span class="tag-name">{{ tool.label }}</span>
+                        </button>
+                      } @else {
+                        <span class="tag">
+                          <span class="tag-name">{{ tool.label }}</span>
+                        </span>
+                      }
                     </li>
                   }
                 </ul>

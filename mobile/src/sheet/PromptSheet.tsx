@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { RollMode } from '../../../shared/characters/advantage';
 import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
-import type { Prompt } from '../../../shared/characters/rollFlow';
+import { effectsWithSkill, modeWithSkill, type Prompt } from '../../../shared/characters/rollFlow';
 import { RollSheet } from './RollSheet';
 
 const MODES: RollMode[] = ['disadvantage', 'normal', 'advantage'];
@@ -111,7 +111,13 @@ function Worked({ prompt }: { prompt: Of<'worked'> }) {
 
 function Mode({ prompt, cancel }: { prompt: Of<'mode'>; cancel: () => void }) {
   const { palette, t, translate } = useAppearance();
-  const [mode, setMode] = useState(prompt.suggested);
+  const [skill, setSkill] = useState(prompt.preselected);
+  const [mode, setMode] = useState(() => modeWithSkill(prompt, prompt.preselected));
+  function pick(next: string | null) {
+    setSkill(next);
+    setMode(modeWithSkill(prompt, next));
+  }
+  const effects = effectsWithSkill(prompt, skill);
   return (
     <>
       <Title>{prompt.label}</Title>
@@ -139,15 +145,63 @@ function Mode({ prompt, cancel }: { prompt: Of<'mode'>; cancel: () => void }) {
           );
         })}
       </View>
-      {prompt.effects.map((note, index) => (
+      {prompt.skills.length > 0 && <Skills skills={prompt.skills} chosen={skill} pick={pick} />}
+      {effects.map((note, index) => (
         <Line key={index}>{translate(note)}</Line>
       ))}
-      {prompt.effects.length === 0 && (
+      {effects.length === 0 && (
         <Line>{t('advantage.prompt.ask', { kind: t(`advantage.kind.${prompt.rollKind}`) })}</Line>
       )}
       <Actions cancel={cancel}>
-        <Button tone="filled" text={t('advantage.roll')} onPress={() => prompt.choose(mode)} />
+        <Button tone="filled" text={t('advantage.roll')} onPress={() => prompt.choose(mode, skill)} />
       </Actions>
+    </>
+  );
+}
+
+/** The skill a tool check also uses, "No skill" first. */
+function Skills({
+  skills,
+  chosen,
+  pick,
+}: {
+  skills: Of<'mode'>['skills'];
+  chosen: string | null;
+  pick: (skill: string | null) => void;
+}) {
+  const { palette, t } = useAppearance();
+  const options = [{ ref: null, label: t('sheet.tool.noSkill') }, ...skills];
+  return (
+    <>
+      <Line>{t('sheet.tool.withSkill')}</Line>
+      <View accessibilityRole="radiogroup" style={styles.skills}>
+        {options.map(({ ref, label }) => {
+          const checked = ref === chosen;
+          return (
+            <Pressable
+              key={ref ?? 'none'}
+              accessibilityRole="radio"
+              accessibilityState={{ checked }}
+              style={[
+                styles.skill,
+                { borderColor: palette.line },
+                checked && { backgroundColor: palette.selected },
+              ]}
+              onPress={() => pick(ref)}
+            >
+              <Text
+                style={[
+                  styles.modeText,
+                  { color: palette.text },
+                  checked && { color: palette.onSelected },
+                ]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </>
   );
 }
@@ -218,6 +272,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   modeText: { fontSize: 14, textAlign: 'center' },
+  skills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  skill: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 999,
+  },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

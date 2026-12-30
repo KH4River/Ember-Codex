@@ -281,7 +281,12 @@ function Loaded({
                 />
               )}
               {view === 'features' && (
-                <FeaturesView sheet={sheet} store={store} showInfo={setPrompt} />
+                <FeaturesView
+                  sheet={sheet}
+                  store={store}
+                  showInfo={setPrompt}
+                  rollTool={flow.toolCheck}
+                />
               )}
               {view === 'abilities' && <AbilitiesView sheet={sheet} flow={flow} />}
               {view === 'inventory' && (

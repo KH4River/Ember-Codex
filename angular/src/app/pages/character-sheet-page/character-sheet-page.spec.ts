@@ -2019,6 +2019,64 @@ describe('CharacterSheetPage', () => {
     expect(component.rollDisplay()?.modifier).toBe(2);
   });
 
+  const toolSheet = (): SheetData =>
+    sheetWith({
+      skills: [{ ref: 'srd-5.2.1/nature', name: 'Nature', ability: 'INT' }],
+      character: {
+        ...sheetWith().character,
+        skills: [{ skill: 'srd-5.2.1/nature', proficient: true, expertise: false }],
+      },
+      training: {
+        armourTypes: [],
+        weaponCategories: [],
+        weaponLimits: [],
+        tools: [
+          { ref: 'my-pack/kit', name: 'Kit', ability: 'INT' },
+          { ref: 'my-pack/old', name: 'Old Tool', ability: null },
+        ],
+        languages: [],
+      },
+    });
+
+  const openTool = async (): Promise<HTMLElement> => {
+    open();
+    await seed(toolSheet());
+    show('features');
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLElement>('[aria-label="Roll Kit"]')!.click();
+    fixture.detectChanges();
+    return page;
+  };
+
+  it('gives a roll button only to a tool that states its ability', async () => {
+    const page = await openTool();
+
+    expect(page.querySelector('[aria-label="Roll Old Tool"]')).toBeNull();
+    expect(page.textContent).toContain('Old Tool');
+  });
+
+  it('opens a tool check on the matching skill, with Advantage', async () => {
+    const page = await openTool();
+
+    expect(page.querySelector('.roll-skills')?.textContent).toContain('No skill');
+    expect(component.chosenSkill()).toBe('srd-5.2.1/nature');
+    expect(component.chosenMode()).toBe('advantage');
+
+    component.confirmRoll();
+    expect(component.rollDisplay()?.dice).toHaveLength(2);
+  });
+
+  it('drops back to a plain roll on No skill', async () => {
+    await openTool();
+
+    component.pickSkill('');
+    expect(component.chosenSkill()).toBeNull();
+    expect(component.chosenMode()).toBe('normal');
+
+    component.confirmRoll();
+    expect(component.rollDisplay()?.dice).toHaveLength(1);
+  });
+
   it('sums only the kept die of two, each where it landed', async () => {
     vi.spyOn(Math, 'random').mockReturnValueOnce(0.3).mockReturnValueOnce(0.7);
     open();
@@ -3048,16 +3106,15 @@ describe('CharacterSheetPage', () => {
           armourTypes: [],
           weaponCategories: [],
           weaponLimits: [],
-          tools: [{ ref: 'srd-5.2.1/thieves-tools', name: "Thieves' Tools" }],
+          tools: [{ ref: 'srd-5.2.1/thieves-tools', name: "Thieves' Tools", ability: 'DEX' }],
           languages: [{ ref: 'srd-5.2.1/elvish', name: 'Elvish' }],
         },
       }),
     );
 
     expect(component.conditionName('srd-5.2.1/poisoned')).toBe('Envenenado');
-    expect(component.trainingRows().flatMap((row) => row.values)).toEqual(
-      expect.arrayContaining(['Herramientas de ladrón', 'Élfico']),
-    );
+    expect(component.trainingRows().flatMap((row) => row.values)).toContain('Élfico');
+    expect(component.toolRows().map((tool) => tool.label)).toEqual(['Herramientas de ladrón']);
 
     show('features');
     const skillNames = Array.from(

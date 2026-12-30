@@ -905,8 +905,13 @@ export interface SheetTraining {
   /** The tools and languages the character is trained in. They travel as refs
    *  as well as names so the view can name the standard ones in its own
    *  language and keep a pack's own wording otherwise. */
-  tools: ContentChoice[];
+  tools: SheetTool[];
   languages: ContentChoice[];
+}
+
+export interface SheetTool extends ContentChoice {
+  /** Null where the pack states none: the tool cannot be rolled. */
+  ability: AbilityCode | null;
 }
 
 export interface SheetSkillContent {

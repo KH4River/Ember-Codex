@@ -33,6 +33,7 @@ import type {
   SheetSpellContent,
   SheetSpellDamage,
   SheetSpellFreeCast,
+  SheetTool,
   SheetTraining,
   SheetUseDetail,
   SheetWeaponContent,
@@ -2512,10 +2513,11 @@ async function readSheetTraining(
        JOIN feature f ON f.id = t.feature_id
        LEFT JOIN source o ON o.id = f.source_id`,
   );
-  const toolRows = await port.all<{ ref: string; name: string }>(
-    `SELECT COALESCE(o.slug || '/', '') || t.slug AS ref, t.name
+  const toolRows = await port.all<SheetTool>(
+    `SELECT COALESCE(o.slug || '/', '') || t.slug AS ref, t.name, a.code AS ability
        FROM tool t
-       LEFT JOIN source o ON o.id = t.source_id`,
+       LEFT JOIN source o ON o.id = t.source_id
+       LEFT JOIN ability a ON a.id = t.ability_id`,
   );
   const languageRows = await port.all<{ ref: string; name: string }>(
     `SELECT COALESCE(o.slug || '/', '') || l.slug AS ref, l.name
@@ -2544,7 +2546,7 @@ async function readSheetTraining(
     ]),
     weaponCategories,
     weaponLimits: limitedWeaponTraining(ownedClassWeapons, classLimits, weaponCategories),
-    tools: collectChoices(
+    tools: collectTools(
       toolRows,
       character.tools.filter((entry) => entry.proficient).map((entry) => entry.tool),
     ),
@@ -2659,6 +2661,15 @@ function collectChoices(
     if (refs.has(row.ref)) choices.push({ ref: row.ref, name: row.name });
   }
   return uniqueChoices(choices);
+}
+
+function collectTools(rows: readonly SheetTool[], wanted: readonly Ref[]): SheetTool[] {
+  const refs = new Set(wanted);
+  const tools = new Map<Ref, SheetTool>();
+  for (const row of rows) {
+    if (refs.has(row.ref)) tools.set(row.ref, { ref: row.ref, name: row.name, ability: row.ability });
+  }
+  return [...tools.values()];
 }
 
 function uniqueChoices(choices: readonly ContentChoice[]): ContentChoice[] {

@@ -195,6 +195,12 @@ async function buildVocabulary() {
   return { skills, languages };
 }
 
+/** The ability a tool's checks use. Every SRD tool states one. */
+function toolAbility(row) {
+  if (row.ability === undefined) throw new Error(`tool ${row.index} states no ability`);
+  return row.ability.index.toUpperCase();
+}
+
 async function buildEquipment() {
   const rows = await mapLimit(await list('/equipment'), 8, (item) => detail(item));
 
@@ -217,6 +223,7 @@ async function buildEquipment() {
         key: row.index,
         name: row.name,
         isArtisan: categories.has('artisans-tools'),
+        ability: toolAbility(row),
       });
     }
 

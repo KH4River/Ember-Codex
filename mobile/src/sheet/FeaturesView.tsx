@@ -7,7 +7,7 @@ import {
   type SheetInfo,
 } from '../../../shared/characters/sheetInfo';
 import { inventoryEntries } from '../../../shared/characters/sheetItems';
-import { trainingRows } from '../../../shared/characters/sheetProfile';
+import { toolRows, trainingRows, type ToolRow } from '../../../shared/characters/sheetProfile';
 import type { SheetStore } from '../../../shared/characters/sheetStore';
 import { untrainedArmour } from '../../../shared/characters/sheetViews';
 import type { SheetData } from '../../../shared/models/Sheet';
@@ -23,14 +23,17 @@ export function FeaturesView({
   sheet,
   store,
   showInfo,
+  rollTool,
 }: {
   sheet: SheetData;
   store: SheetStore;
   showInfo: (info: SheetInfo) => void;
+  rollTool: (tool: string) => void;
 }) {
   const { palette, t, translate } = useAppearance();
   const { sections } = featureSections(sheet, translate);
   const training = trainingRows(sheet, translate);
+  const tools = toolRows(sheet, translate);
   const untrained = untrainedArmour(sheet, inventoryEntries(sheet, translate));
   const group = useOneOpen(sections[0]?.label ?? null);
 
@@ -62,14 +65,35 @@ export function FeaturesView({
       {untrained.length > 0 && (
         <Text style={{ color: palette.error }}>{t('sheet.untrainedArmour')}</Text>
       )}
-      {training.length > 0 && (
+      {(training.length > 0 || tools.length > 0) && (
         <Dropdown title={t('sheet.proficiencies')} count={0} {...group('training')}>
           {training.map((row) => (
             <Line key={row.label} name={row.label} detail={row.values.join(', ')} />
           ))}
+          {tools.map((tool) => (
+            <Tool key={tool.ref} tool={tool} roll={rollTool} />
+          ))}
         </Dropdown>
       )}
     </View>
+  );
+}
+
+/** A trained tool; one with an ability rolls when pressed. */
+function Tool({ tool, roll }: { tool: ToolRow; roll: (tool: string) => void }) {
+  const { t } = useAppearance();
+  const detail = t('sheet.training.tools');
+  if (!tool.canRoll) {
+    return <Line name={tool.label} detail={detail} />;
+  }
+  return (
+    <Line
+      name={tool.label}
+      detail={detail}
+      label={t('sheet.tool.roll', { tool: tool.label })}
+      press={() => roll(tool.ref)}
+      accent
+    />
   );
 }
 

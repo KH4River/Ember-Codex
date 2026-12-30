@@ -53,7 +53,7 @@ import type {
   SkillSummary,
 } from '@/models/Sheet';
 import type { CharacterRollLogEntry } from '@/models/Character';
-import type { AbilityCode } from '@/models/ContentPack';
+import type { AbilityCode, Ref } from '@/models/ContentPack';
 import { abilityShortLabel } from '@/i18n/vocabulary';
 import type { Translate } from '@/packs/diagnostics';
 import {
@@ -99,6 +99,7 @@ import {
   experienceNotice,
   experienceText,
   identityRows,
+  toolRows,
   trainingRows,
 } from '@/characters/sheetProfile';
 import {
@@ -199,7 +200,7 @@ import {
   type StoredText,
 } from '@/characters/sheetLog';
 import { createSheetStore, failureText, type SheetState } from '@/characters/sheetStore';
-import { rollFlow, type Prompt } from '@/characters/rollFlow';
+import { effectsWithSkill, modeWithSkill, rollFlow, type Prompt } from '@/characters/rollFlow';
 import {
   actionSubtitle,
   reactionLabel,
@@ -386,7 +387,17 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
    *  during the tumble and not only after it settles. */
   readonly shownTotal = computed(() => diceSum(this.shownDice()));
   readonly pairRolled = computed(() => this.shownDice().some((die) => die.kept));
-  readonly chosenMode = linkedSignal<RollMode>(() => this.pendingRoll()?.suggested ?? 'normal');
+  readonly chosenSkill = linkedSignal<Ref | null>(() => this.pendingRoll()?.preselected ?? null);
+  readonly chosenMode = linkedSignal<RollMode>(() => {
+    const pending = this.pendingRoll();
+    if (pending === null) return 'normal';
+    return modeWithSkill(pending, pending.preselected);
+  });
+  readonly modeEffects = computed(() => {
+    const pending = this.pendingRoll();
+    if (pending === null) return [];
+    return effectsWithSkill(pending, this.chosenSkill());
+  });
   readonly rollModes: readonly RollMode[] = ['disadvantage', 'normal', 'advantage'];
   readonly rollPreferenceRows = computed(() => {
     const state = this.state();
@@ -518,6 +529,12 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     const sheet = this.sheet();
     if (sheet === null) return [];
     return trainingRows(sheet, this.t);
+  });
+
+  readonly toolRows = computed(() => {
+    const sheet = this.sheet();
+    if (sheet === null) return [];
+    return toolRows(sheet, this.t);
   });
 
   /** Worn armour outside the character's training is a note, not a block. */
@@ -1502,8 +1519,22 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     this.update((sheet) => setRollPreference(sheet, kind, preference));
   }
 
+  rollTool(tool: Ref): void {
+    this.flow().toolCheck(tool);
+  }
+
+  /** The toggle's empty value is "No skill". */
+  pickSkill(value: string): void {
+    const pending = this.pendingRoll();
+    if (pending === null) return;
+    let skill: Ref | null = null;
+    if (value !== '') skill = value;
+    this.chosenSkill.set(skill);
+    this.chosenMode.set(modeWithSkill(pending, skill));
+  }
+
   confirmRoll(): void {
-    this.pendingRoll()?.choose(this.chosenMode());
+    this.pendingRoll()?.choose(this.chosenMode(), this.chosenSkill());
   }
 
   cancelRoll(): void {
