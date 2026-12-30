@@ -28,6 +28,7 @@ import type { CreationEdit, EquipmentState } from '@/characters/creationChanges'
 import { missingRequirements, softFindings } from '@/characters/creationRequirements';
 import * as pools from '@/characters/creationPools';
 import * as reads from '@/characters/creationSources';
+import { stepProficiencies, type ProficiencyStep } from '@/characters/stepProficiencies';
 import {
   derivedHp,
   draftName,
@@ -201,9 +202,8 @@ export class CharacterCreationPage {
       .filter((choice): choice is SubclassChoice => choice !== undefined),
   );
 
-  readonly proficiencyPlan = computed(() =>
-    reads.proficiencyPlanFor(this.state(), this.character()),
-  );
+  readonly classProficiencies = computed(() => this.proficienciesFor('class'));
+  readonly originProficiencies = computed(() => this.proficienciesFor('origin'));
 
   /** Features whose choices the character must answer. */
   readonly featureScopes = computed<FeatureScope[]>(() =>
@@ -462,6 +462,11 @@ export class CharacterCreationPage {
 
   subclassChoiceFor(entry: CharacterClass): SubclassChoice | undefined {
     return reads.subclassChoiceFor(this.state(), entry);
+  }
+
+  private proficienciesFor(step: ProficiencyStep) {
+    const sheet = { ...this.state(), character: this.character() };
+    return stepProficiencies(sheet, step, (message) => this.locale.t(message));
   }
 
   private edit(change: CreationEdit): void {

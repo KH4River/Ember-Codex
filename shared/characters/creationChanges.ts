@@ -11,6 +11,7 @@ import { xpAfterLevelChange } from './experience';
 import { ATTUNEMENT_CAP, recordedPicks } from './creationEquipment';
 import { classChoiceFor, totalLevel, type CreationContext } from './creationSources';
 import { projectChoices, recalculateHp, syncAll } from './creationSync';
+import { withoutBackgroundProficiencies } from './stepProficiencies';
 import { backgroundPackages, classPackages, packageSelection } from './equipment';
 import type { GrantSelection } from './grants';
 import type { SpellSelection } from './spells';
@@ -55,6 +56,7 @@ export function setBackground(ref: string): CreationEdit {
   return (character, context) => {
     let next: Character = { ...character, background: ref };
     if (character.background !== ref) {
+      next = { ...withoutBackgroundProficiencies(context, character), background: ref };
       // The pools belong to the background, so a stale pick would name an
       // ability or feat the new background does not offer.
       next = {

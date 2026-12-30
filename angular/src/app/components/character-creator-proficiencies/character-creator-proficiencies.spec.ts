@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
+import { skillGroup, toolGroup } from '@/characters/creationDetails';
 import type { CreationContent, ProficiencyPlan } from '@/models/Character';
 
 import { CharacterCreatorProficiencies } from './character-creator-proficiencies';
@@ -37,8 +38,12 @@ describe('CharacterCreatorProficiencies', () => {
     }).compileComponents();
 
     const fixture = TestBed.createComponent(CharacterCreatorProficiencies);
-    fixture.componentRef.setInput('content', content);
-    fixture.componentRef.setInput('plan', plan);
+    const t = () => '';
+    fixture.componentRef.setInput('view', {
+      plan,
+      skills: skillGroup(plan, [], [], content.skills, t),
+      tools: toolGroup(plan, [], [], content.tools, t),
+    });
     fixture.componentRef.setInput('skills', []);
     fixture.componentRef.setInput('tools', []);
     await fixture.whenStable();

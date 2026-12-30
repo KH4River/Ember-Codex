@@ -757,6 +757,8 @@ export interface ContentChoice {
 export interface ProficiencyChoice {
   /** Set only where fewer than `choose` picks are accepted. */
   atLeast?: number;
+  /** Slots a creation step counts as taken beyond the picks in `from`. */
+  filled?: number;
   choose: number;
   from: ContentChoice[];
 }
