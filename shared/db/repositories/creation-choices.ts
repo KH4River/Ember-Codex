@@ -1607,8 +1607,12 @@ async function readWeapons(
   categories?: readonly WeaponCategory[],
 ): Promise<Map<number, WeaponChoice>> {
   if (categories !== undefined && categories.length === 0) return new Map();
-  const categoryFilter =
-    categories === undefined ? '' : `WHERE wc.code IN (${placeholders(categories.length)})`;
+  // Categories are only given for Weapon Mastery, which picks a kind of weapon:
+  // a magic weapon is one item, not a kind.
+  const masteryFilter =
+    categories === undefined
+      ? ''
+      : `WHERE wc.code IN (${placeholders(categories.length)}) AND i.is_magical_item = 0`;
   const rows = await port.all<WeaponRow>(
     `SELECT w.item_id, i.slug, i.name, o.slug AS owner, wc.code AS category,
             w.damage_dice AS damageDice, dt.slug AS damageType, mp.code AS mastery
@@ -1618,7 +1622,7 @@ async function readWeapons(
        JOIN damage_type dt ON dt.id = w.damage_type_id
        LEFT JOIN mastery_property mp ON mp.id = w.mastery_property_id
        LEFT JOIN source o ON o.id = i.source_id
-       ${categoryFilter}
+       ${masteryFilter}
       ORDER BY i.name COLLATE NOCASE, o.slug, i.slug`,
     categories ?? [],
   );
