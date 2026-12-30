@@ -6,6 +6,8 @@ export interface SpellHeader {
   level: number; school: SpellSchool; classes: string[]; ritual: boolean; older: boolean;
   /** A bracket a book adds between the school and the class list. */
   tag?: string;
+  /** What had to be guessed of a header the scan garbled. */
+  notes?: DraftNote[];
 }
 export interface SpellBlock {
   name: string; page: number; header: SpellHeader; body: Line[]; notes: DraftNote[];
@@ -34,6 +36,12 @@ const SMALL_WORDS = new Set([
 
 const WRAPPED_HEADER_LINES = 4;
 
+const GARBLED_HEADER = /^\W*(?:level\s*(?<level>\S)(?<school>[^(]+)|cantrip(?<after>[^(]+)|(?<before>[^(]+?)cantrip)\s*\((?<classes>.*)\)/i;
+/** The letters a scan takes a level's 1 for. */
+const ONES = new Set(['1', 'i', 'l', '|']);
+/** A school this many letters out is still that school. */
+const GARBLED_LETTERS = 2;
+
 /** Line indexes of where the name, the header and the body each start. */
 interface FoundSpell { nameStart: number; headerStart: number; bodyStart: number; header: SpellHeader }
 
@@ -52,7 +60,7 @@ function findHeaders(lines: Line[], outline: OutlineEntry[]): FoundSpell[] {
   const found: FoundSpell[] = [];
   lines.forEach((_, index) => {
     const { text, next } = joinBrackets(lines, index);
-    const header = readHeader(text);
+    const header = readHeader(text) ?? readGarbledHeader(text, lines[next]);
     if (header && index > 0) {
       found.push({ nameStart: nameStart(lines, index, outline), headerStart: index, bodyStart: next, header });
     }
@@ -97,6 +105,34 @@ function readHeader(text: string): SpellHeader | null {
   return null;
 }
 
+/** A scan may spell a header past matching. The casting time under it still
+ *  says a spell starts there, and without it the spell before would run on. */
+function readGarbledHeader(text: string, under: Line | undefined): SpellHeader | null {
+  const groups = GARBLED_HEADER.exec(text)?.groups;
+  if (!groups || !/^castingtime/i.test(under?.text.replace(/\s/g, '') ?? '')) {
+    return null;
+  }
+  const written = letters(groups['school'] ?? groups['after'] ?? groups['before']!);
+  const school = SCHOOLS.find((one) => letterDistance(one, written) <= GARBLED_LETTERS);
+  if (!school) {
+    return null;
+  }
+  const notes: DraftNote[] = [{ kind: 'ocr-corrected', field: 'school' }];
+  let level = 0;
+  const digit = groups['level']?.toLowerCase();
+  if (digit !== undefined) {
+    level = Number(digit);
+    if (!/\d/.test(digit)) {
+      level = 1;
+      if (!ONES.has(digit)) {
+        notes.push({ kind: 'unexpected-value', field: 'spellLevel' });
+      }
+    }
+  }
+  const classes = groups['classes']!.split(',').map((name) => name.trim()).filter(Boolean);
+  return { level, school, classes, ritual: false, older: false, notes };
+}
+
 /** Two capital lines are one name, unless the outline names only the second. */
 function nameStart(lines: Line[], header: number, outline: OutlineEntry[]): number {
   const last = lines[header - 1];
@@ -129,6 +165,7 @@ function toBlock(
   const { name, notes } = settleName(parsed, outline.filter((entry) => entry.page === page), matched);
   const rest = lines.slice(spell.bodyStart - spell.nameStart);
   const body = rest.filter((line) => line.page <= page + 1);
+  notes.push(...spell.header.notes ?? []);
   if (spell.header.tag) {
     notes.push({ kind: 'unread-text', field: 'school', detail: spell.header.tag });
   }
