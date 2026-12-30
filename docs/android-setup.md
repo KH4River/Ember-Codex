@@ -10,7 +10,7 @@ Everything here is copy-paste. Commands are PowerShell on Windows.
 |---|---|
 | Node | 22 or later |
 | JDK | 21 |
-| Android SDK | platform 36, build-tools 36.0.0, platform-tools |
+| Android SDK | platform 37, build-tools 37.0.0, platform-tools |
 
 Android Studio is not needed. Everything below is command line.
 
@@ -32,7 +32,7 @@ Download "Command line tools only" from <https://developer.android.com/studio> a
 
 ```powershell
 $Sdk = "$env:LOCALAPPDATA\Android\Sdk"
-& "$Sdk\cmdline-tools\latest\bin\android.exe" --sdk="$Sdk" sdk install platform-tools platforms/android-36 build-tools/36.0.0
+& "$Sdk\cmdline-tools\latest\bin\android.exe" --sdk="$Sdk" sdk install platform-tools platforms/android-37.0 build-tools/37.0.0
 ```
 
 If it stops to ask about licences:

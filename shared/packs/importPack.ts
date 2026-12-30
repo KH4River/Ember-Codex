@@ -1130,11 +1130,14 @@ async function writeVocabulary(
   }
 
   for (const tool of file.tools ?? []) {
+    let abilityId: number | null = null;
+    if (tool.ability !== undefined) abilityId = await requiredCode(port, 'ability', tool.ability);
     ids.tools.set(
       tool.key,
-      await upsert(port, 'tool', sourceId, tool.key, ['name', 'is_artisan'], [
+      await upsert(port, 'tool', sourceId, tool.key, ['name', 'is_artisan', 'ability_id'], [
         tool.name,
         bool(tool.isArtisan),
+        abilityId,
       ]),
     );
   }

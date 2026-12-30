@@ -14,6 +14,7 @@ import {
 } from '../../../shared/characters/creationChanges';
 import { classRowView, keptFeature } from '../../../shared/characters/creationClass';
 import { openProficiencyCount } from '../../../shared/characters/creationDetails';
+import { stepProficiencies } from '../../../shared/characters/stepProficiencies';
 import { openPickCount } from '../../../shared/characters/creationFeatureChoices';
 import { grantRows, openGrantCount } from '../../../shared/characters/creationGrants';
 import { heroStartNotice } from '../../../shared/characters/creationHero';
@@ -50,7 +51,7 @@ import { OptionRow, PickField } from '../ui/Pick';
 import { FeatureChoices } from './FeatureChoices';
 import { GrantsPicker } from './GrantsPicker';
 import { Card, Hint } from './parts';
-import { Proficiencies, proficiencyGroups } from './Proficiencies';
+import { Proficiencies } from './Proficiencies';
 import { SpellPicker } from './SpellPicker';
 import type { StepProps } from './useCreation';
 
@@ -349,14 +350,14 @@ function FeatChoices({ store, state, group }: StepProps & { group: Group }) {
 
 function Skills({ store, state, group }: StepProps & { group: Group }) {
   const { t, translate } = useAppearance();
-  const { skills, tools } = proficiencyGroups(state, translate);
+  const { skills, tools } = stepProficiencies(state, 'class', translate);
   return (
     <ToMake
       title={t('mobile.skillsProficiencies')}
       missing={openProficiencyCount([skills, tools])}
       {...group('skills')}
     >
-      <Proficiencies store={store} state={state} />
+      <Proficiencies store={store} state={state} step="class" />
     </ToMake>
   );
 }

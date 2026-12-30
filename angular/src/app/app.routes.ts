@@ -29,6 +29,10 @@ export const routes: Routes = [
     canDeactivate: [(page: CreationPage) => page.mayLeave()],
   },
   {
+    path: 'dice',
+    loadComponent: () => import('./pages/dice-page/dice-page').then((page) => page.DicePage),
+  },
+  {
     path: 'settings',
     loadComponent: () => import('./pages/settings-page/settings-page').then((page) => page.SettingsPage),
   },

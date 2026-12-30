@@ -8,6 +8,7 @@ export type Place =
         | 'characters'
         | 'library'
         | 'content'
+        | 'dice'
         | 'settings'
         | 'credits'
         | 'backup'
@@ -23,6 +24,7 @@ export const PLACE_OF = {
   newCharacter: 'create',
   library: 'library',
   content: 'content',
+  dice: 'dice',
   backup: 'backup',
   settings: 'settings',
 } as const satisfies Record<DestinationId, Place['name']>;

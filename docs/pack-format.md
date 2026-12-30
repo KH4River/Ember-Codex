@@ -68,7 +68,7 @@ dropped. Do not bake structure into the spell name to get a label.
 | Collection | Required fields |
 |---|---|
 | `skills` | `key`, `name`, `ability` |
-| `tools` | `key`, `name`, `isArtisan` |
+| `tools` | `key`, `name`, `isArtisan`, optional `ability` (`STR` to `CHA`); a tool with one can be rolled from the sheet |
 | `languages` | `key`, `name` |
 | `conditions` | `key`, `name`, optional `description` |
 | `species` | `key`, `name`, `size`, `speed`, optional `variants`, `features` |

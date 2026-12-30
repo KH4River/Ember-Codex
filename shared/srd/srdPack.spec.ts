@@ -356,3 +356,23 @@ describe('generated SRD pack', () => {
     expect(items?.find((item) => item.key === 'ladder')?.description).not.toContain('SP)');
   });
 });
+
+describe('generated SRD tool abilities', () => {
+  const EDITIONS = [
+    ['English', SRD_PACK_JSON],
+    ['Spanish', SRD_PACK_ES_JSON],
+  ] as const;
+
+  for (const [edition, json] of EDITIONS) {
+    it(`gives every ${edition} tool the ability its checks use`, () => {
+      const tools = (JSON.parse(json) as PackFile).tools ?? [];
+      const abilities = new Map(tools.map((tool) => [tool.key, tool.ability]));
+
+      expect(tools.filter((tool) => tool.ability === undefined)).toEqual([]);
+      expect(abilities.get('herbalism-kit')).toBe('INT');
+      expect(abilities.get('thieves-tools')).toBe('DEX');
+      expect(abilities.get('smiths-tools')).toBe('STR');
+      expect(abilities.get('flute')).toBe('CHA');
+    });
+  }
+});

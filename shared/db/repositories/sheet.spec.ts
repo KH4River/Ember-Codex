@@ -542,12 +542,24 @@ describe('sheet repository', () => {
     expect(training?.armourTypes.sort()).toEqual(['heavy', 'light', 'medium', 'shield']);
     expect(training?.weaponCategories.sort()).toEqual(['martial_melee', 'simple_melee']);
     expect(training?.tools).toEqual([
-      { ref: 'my-homebrew/smiths-tools', name: "Smith's Tools" },
-      { ref: 'my-homebrew/thieves-tools', name: "Thieves' Tools" },
+      { ref: 'my-homebrew/smiths-tools', name: "Smith's Tools", ability: null },
+      { ref: 'my-homebrew/thieves-tools', name: "Thieves' Tools", ability: null },
     ]);
     expect(training?.languages).toEqual([
       { ref: 'my-homebrew/old-tongue', name: 'Old Tongue' },
     ]);
+  });
+
+  it('reads the ability a trained tool uses', async () => {
+    await saveCharacter(port, characterFixture);
+    await port.exec(
+      `UPDATE tool SET ability_id = (SELECT id FROM ability WHERE code = 'DEX')
+        WHERE slug = 'thieves-tools'`,
+    );
+
+    const training = (await loadSheet(port, characterFixture.uuid))?.training;
+
+    expect(training?.tools.map((tool) => tool.ability)).toEqual([null, 'DEX']);
   });
 
   describe('an owned effect that raises the hit point maximum for each level', () => {

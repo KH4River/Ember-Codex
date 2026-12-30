@@ -97,8 +97,8 @@ android {
         applicationId "com.embercodex.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "0.14.0"
+        versionCode 8
+        versionName "0.15.0"
     }
     signingConfigs {
         debug {

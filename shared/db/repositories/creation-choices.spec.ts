@@ -375,15 +375,6 @@ describe('creation choices', () => {
     expect(fighter.invocations).toEqual([]);
     expect(fighter.weapons).toEqual([
       {
-        ref: 'my-homebrew/ember-dagger',
-        name: 'Ember Dagger',
-        category: 'simple_melee',
-        damageDice: '1d4',
-        damageType: 'piercing',
-        properties: ['finesse', 'light'],
-        mastery: 'nick',
-      },
-      {
         ref: 'my-homebrew/longsword',
         name: 'Longsword',
         category: 'martial_melee',
@@ -433,9 +424,18 @@ describe('creation choices', () => {
     const rogue = await listClassOptions(port, 'my-homebrew/rogue');
 
     expect(rogue.weapons.map((weapon) => weapon.ref)).toEqual([
-      'my-homebrew/ember-dagger',
       'my-homebrew/rapier',
       'my-homebrew/shortbow',
+    ]);
+  });
+
+  it('offers kinds of weapon, not magic ones', async () => {
+    await port.exec("UPDATE item SET is_magical_item = 1 WHERE slug = 'rapier'");
+
+    const fighter = await listClassOptions(port, 'my-homebrew/fighter');
+
+    expect(fighter.weapons.map((weapon) => weapon.ref)).toEqual([
+      'my-homebrew/longsword',
     ]);
   });
 

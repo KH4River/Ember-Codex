@@ -2332,7 +2332,15 @@ expect('a petrified character is not told they are unaware',
 expect('every standard condition has a text',
   count('condition', "source_id IS NULL AND COALESCE(description, '') = ''"), 0);
 
-// 086 keeps the two sections of a sheet's bar.
+// 086 says which ability a tool uses.
+expectFail('a tool cannot use an unknown ability', () =>
+  ins(`INSERT INTO tool (slug, name, ability_id) VALUES ('bad-tool', 'Bad', 999)`));
+accepts('a tool may state no ability, as older packs do', () =>
+  ins(`INSERT INTO tool (slug, name) VALUES ('plain-tool', 'Plain')`));
+accepts('a tool may state one', () =>
+  ins(`INSERT INTO tool (slug, name, ability_id)
+       VALUES ('int-tool', 'Kit', (SELECT id FROM ability WHERE code = 'INT'))`));
+// 087 keeps the two sections of a sheet's bar.
 const shortcut = `UPDATE character_rule_preference SET shortcut_first = ?, shortcut_second = ?
                   WHERE character_id = ?`;
 accepts('a character keeps two shortcuts', () => ins(shortcut, 'spells', 'character', pc));

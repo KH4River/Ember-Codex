@@ -286,15 +286,23 @@ async function skills(pack: Pack): Promise<PackSkill[]> {
 }
 
 async function tools(pack: Pack): Promise<PackTool[]> {
-  const rows = await pack.port.all<{ slug: string; name: string; is_artisan: number }>(
-    'SELECT slug, name, is_artisan FROM tool WHERE source_id = ? ORDER BY slug',
+  const rows = await pack.port.all<{
+    slug: string;
+    name: string;
+    is_artisan: number;
+    ability: AbilityCode | null;
+  }>(
+    `SELECT t.slug, t.name, t.is_artisan, a.code AS ability
+       FROM tool t LEFT JOIN ability a ON a.id = t.ability_id
+      WHERE t.source_id = ?
+      ORDER BY t.slug`,
     [pack.sourceId],
   );
-  return rows.map((row) => ({
-    key: row.slug,
-    name: row.name,
-    isArtisan: row.is_artisan === 1,
-  }));
+  return rows.map((row) => {
+    const tool: PackTool = { key: row.slug, name: row.name, isArtisan: row.is_artisan === 1 };
+    if (row.ability !== null) tool.ability = row.ability;
+    return tool;
+  });
 }
 
 async function languages(pack: Pack): Promise<PackLanguage[]> {

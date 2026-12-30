@@ -12,6 +12,7 @@ import type {
   PackPremade,
   PackPreparedCount,
   PackSkill,
+  PackTool,
   PackSkillRef,
   PackSpecies,
   PackSpell,
@@ -298,6 +299,9 @@ function collectEveryReference(file: PackFile): ReferenceCollector {
   for (const [index, skill] of (file.skills ?? []).entries()) {
     collectSkill(references, skill, index);
   }
+  for (const [index, tool] of (file.tools ?? []).entries()) {
+    collectTool(references, tool, index);
+  }
   for (const [index, species] of (file.species ?? []).entries()) {
     collectSpecies(references, species, index);
   }
@@ -364,6 +368,16 @@ function collectSkill(references: ReferenceCollector, skill: PackSkill, index: n
     skill.ability,
     { table: 'skill', key: skill.key },
     `skills[${index}].ability`,
+  );
+}
+
+function collectTool(references: ReferenceCollector, tool: PackTool, index: number): void {
+  if (tool.ability === undefined) return;
+  references.addVocabularyReference(
+    'ability',
+    tool.ability,
+    { table: 'tool', key: tool.key },
+    `tools[${index}].ability`,
   );
 }
 

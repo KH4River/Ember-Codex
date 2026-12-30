@@ -167,6 +167,8 @@ export interface PackTool {
   key: string;
   name: string;
   isArtisan: boolean;
+  /** The ability its checks use. Without one the tool cannot be rolled. */
+  ability?: AbilityCode;
 }
 
 export interface PackLanguage {

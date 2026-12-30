@@ -219,7 +219,8 @@ function chosenCount(
   owned: readonly string[]
 ): number {
   const pool = new Set(choice.from.map((entry) => entry.ref));
-  return held.filter((ref) => pool.has(ref) && !owned.includes(ref)).length;
+  const picks = held.filter((ref) => pool.has(ref) && !owned.includes(ref)).length;
+  return picks + (choice.filled ?? 0);
 }
 
 function contentName(content: readonly ContentChoice[], ref: string): string {

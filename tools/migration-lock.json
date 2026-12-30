@@ -84,5 +84,6 @@
   "083_sheet_rules.sql": "c60e43db3caf19d91d15cca277d878c515cbdeac6e30768d5be979b91fd473f3",
   "084_own_packs.sql": "88e8936f240b5635a1aead6135b1ec3b2c597cacfea2900ed1e9f4ed0f777bfd",
   "085_condition_text_complete.sql": "65497f71b0a4b39d6d4d724e5b1fef18baa08b18e1a1e24651384f67d44f4b89",
-  "086_character_shortcuts.sql": "210034096488b40e26c7a691d4c9dcd7ac297c3f391b3e9e63f76f27ad88e93b"
+  "086_tool_ability.sql": "9560d0fefcf42da31253f662174b526df4395241f9b8f7132b19a6d2ffa49444",
+  "087_character_shortcuts.sql": "961512d4599d3342cab568e038abad50460291a2963cc6b8b0089b0b20077050"
 }

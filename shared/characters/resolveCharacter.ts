@@ -140,16 +140,23 @@ function idOf(reference: Reference): number {
   return 0;
 }
 
-function totalLevelWarning(character: Character, resolver: ReferenceResolver): void {
+async function totalLevelWarning(
+  port: DatabasePort,
+  character: Character,
+  resolver: ReferenceResolver,
+  taken: ResolvedCharacter['classes'],
+): Promise<void> {
   const total = character.classes.reduce((sum, entry) => sum + entry.level, 0);
   if (total <= 20) return;
-  const classes = character.classes
-    .map((entry) => `${entry.class} ${entry.level}`)
-    .join(', ');
+  const classes: string[] = [];
+  for (const { classId, level } of taken) {
+    const row = await port.get<{ name: string }>('SELECT name FROM class WHERE id = ?', [classId]);
+    classes.push(`${row?.name} ${level}`);
+  }
   resolver.warnings.push(
     resolver.t({
       key: 'problem.character.totalLevels',
-      values: { name: character.name, total, classes },
+      values: { name: character.name, total, classes: classes.join(', ') },
     }),
   );
 }
@@ -289,7 +296,7 @@ async function resolveAll(
   await validateVariant(port, resolver, character.name, species, variant);
   await validateBackgroundAsi(port, resolver, character, background);
   const resolvedClasses = await classes(resolver, character);
-  totalLevelWarning(character, resolver);
+  await totalLevelWarning(port, character, resolver, resolvedClasses);
   await validateProficiencies(port, resolver, character, background, resolvedClasses);
   await validateClassChoices(port, resolver, character);
   const choiceRows = await featureChoices(port, resolver, character);

@@ -248,7 +248,7 @@ function Loaded({
       />
     ),
     abilities: <AbilitiesView sheet={sheet} flow={flow} />,
-    features: <FeaturesView sheet={sheet} store={store} showInfo={setPrompt} />,
+    features: <FeaturesView sheet={sheet} store={store} showInfo={setPrompt} rollTool={flow.toolCheck} />,
     inventory: (
       <InventoryView
         sheet={sheet}

@@ -11,6 +11,7 @@ describe('destinations', () => {
       'newCharacter',
       'library',
       'content',
+      'dice',
       'backup',
       'settings',
     ]);
@@ -21,6 +22,7 @@ describe('destinations', () => {
     expect(HOME_PLACES.map((place) => place.id)).toEqual([
       'library',
       'content',
+      'dice',
       'backup',
       'settings',
     ]);

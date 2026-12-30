@@ -39,6 +39,7 @@ import { Icon } from '../ui/Icon';
 import { OptionRow, PickField } from '../ui/Pick';
 import { FeatureChoices } from './FeatureChoices';
 import { Heading, Hint, TwoWay } from './parts';
+import { Proficiencies } from './Proficiencies';
 import type { StepProps } from './useCreation';
 
 /** Species and background, one open at a time. */
@@ -187,6 +188,7 @@ function Background(props: BackgroundProps) {
         title={t('creation.background.tools')}
         lines={(detail?.tools ?? []).map((entry) => toolLabel(entry.ref, entry.name, translate))}
       />
+      <Proficiencies store={store} state={state} step="origin" />
       <Features title={t('creation.background.featuresTitle')} features={detail?.features ?? []} />
       <FeatureChoices
         inputs={backgroundFeatureChoices(state, character)}

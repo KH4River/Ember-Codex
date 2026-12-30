@@ -1,6 +1,7 @@
 import type { MessageKey } from '../i18n/en';
 import { languageLabel, toolLabel } from '../i18n/vocabulary';
 import type { CharacterIdentity } from '../models/Character';
+import type { Ref } from '../models/ContentPack';
 import type { SheetData, SheetWeaponLimit } from '../models/Sheet';
 import type { Translate } from '../packs/diagnostics';
 import { hasXpForNextLevel, xpToNextLevel } from './experience';
@@ -75,7 +76,23 @@ export function changeExperience(sheet: SheetData, amount: number): SheetData {
   };
 }
 
-/** Armour, weapons, tools and languages; an empty group is left out. */
+export interface ToolRow {
+  ref: Ref;
+  label: string;
+  canRoll: boolean;
+}
+
+/** The trained tools, each with whether it can be rolled. */
+export function toolRows(sheet: SheetData, t: Translate): ToolRow[] {
+  return sheet.training.tools.map((tool) => ({
+    ref: tool.ref,
+    label: toolLabel(tool.ref, tool.name, t),
+    canRoll: tool.ability !== null,
+  }));
+}
+
+/** Armour, weapons and languages; an empty group is left out. Tools are drawn
+ *  from `toolRows`, since they roll. */
 export function trainingRows(sheet: SheetData, t: Translate): LabelledList[] {
   const training = sheet.training;
   return [
@@ -89,10 +106,6 @@ export function trainingRows(sheet: SheetData, t: Translate): LabelledList[] {
         ...training.weaponCategories.map((code) => t({ key: WEAPON_LABELS[code] })),
         ...training.weaponLimits.map((limit) => limitedWeaponLabel(limit, t)),
       ],
-    },
-    {
-      label: t({ key: 'sheet.training.tools' }),
-      values: training.tools.map((entry) => toolLabel(entry.ref, entry.name, t)),
     },
     {
       label: t({ key: 'sheet.training.languages' }),

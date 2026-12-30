@@ -13,6 +13,7 @@ import {
   experienceText,
   identityRows,
   levelAndClass,
+  toolRows,
   trainingRows,
 } from './sheetProfile';
 
@@ -107,6 +108,32 @@ describe('trainingRows with a limited category', () => {
     expect(trainingRows(sheet, t)).toEqual([
       { label: 'Weapons', values: ['Simple melee', 'Martial melee (Finesse or Light)'] },
     ]);
+  });
+});
+
+describe('toolRows', () => {
+  const sheet = sheetWith({
+    training: {
+      armourTypes: [],
+      weaponCategories: [],
+      weaponLimits: [],
+      tools: [
+        { ref: 'my-pack/kit', name: 'Kit', ability: 'INT' },
+        { ref: 'my-pack/old-tool', name: 'Old Tool', ability: null },
+      ],
+      languages: [],
+    },
+  });
+
+  it('offers a roll only for a tool that states its ability', () => {
+    expect(toolRows(sheet, t)).toEqual([
+      { ref: 'my-pack/kit', label: 'Kit', canRoll: true },
+      { ref: 'my-pack/old-tool', label: 'Old Tool', canRoll: false },
+    ]);
+  });
+
+  it('keeps the tools out of the plain training lists', () => {
+    expect(trainingRows(sheet, t)).toEqual([]);
   });
 });
 

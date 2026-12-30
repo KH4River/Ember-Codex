@@ -243,12 +243,15 @@ export function reasonFor(
   preview: EffectRollBonus,
   preference: AdvantagePreference,
   t: Translate,
+  /** Sources that are not effects, such as the skill a tool check uses. */
+  granting: readonly string[] = [],
 ): string | null {
   if (mode === 'normal') return null;
   const label = t({ key: `advantage.mode.${mode}` });
   const sources = preview.notes
     .filter((note) => note.key === `sheet.roll.effect.${mode}`)
-    .map((note) => sourceName(note, t));
+    .map((note) => sourceName(note, t))
+    .concat(granting);
   if (sources.length > 0) {
     return t({
       key: 'advantage.reason.effects',

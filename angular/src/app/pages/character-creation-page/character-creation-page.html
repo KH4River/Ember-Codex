@@ -233,8 +233,7 @@
 
               @if (character().classes.length > 0) {
                 <app-character-creator-proficiencies
-                  [content]="content()"
-                  [plan]="proficiencyPlan()"
+                  [view]="classProficiencies()"
                   [skills]="character().skills"
                   [tools]="character().tools"
                   [ownedSkills]="ownedProficiencies().skills"
@@ -292,6 +291,16 @@
                 (backgroundChanged)="updateBackground($event)"
                 (backgroundAsiChanged)="updateBackgroundAsi($event)"
                 (originFeatsChanged)="updateOriginFeats($event)"
+              />
+
+              <app-character-creator-proficiencies
+                [view]="originProficiencies()"
+                [skills]="character().skills"
+                [tools]="character().tools"
+                [ownedSkills]="ownedProficiencies().skills"
+                [ownedTools]="ownedProficiencies().tools"
+                (skillsChanged)="updateSkills($event)"
+                (toolsChanged)="updateTools($event)"
               />
 
               @if (backgroundChoices(); as pick) {

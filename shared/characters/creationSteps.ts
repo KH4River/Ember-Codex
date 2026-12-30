@@ -14,6 +14,7 @@ import type { Translate } from './creationSources';
 import type { CreationState } from './creationStore';
 import { saveLabel, type CreationMode, type CreationSheet } from './creationSummary';
 import { equipmentProblems } from './equipment';
+import { openStepPicks, type ProficiencyStep } from './stepProficiencies';
 
 /** The desktop's tabs, in order. */
 export const CREATION_TABS = [
@@ -112,6 +113,19 @@ export function backStep(
   return 'leave';
 }
 
+function openPicks(sheet: CreationSheet, step: ProficiencyStep): number {
+  return (
+    openStepPicks(sheet, sheet.character, 'skill')[step] +
+    openStepPicks(sheet, sheet.character, 'tool')[step]
+  );
+}
+
+/** A shortfall the background opened belongs to the origin step. */
+function classStepProficiencies(sheet: CreationSheet, t: Translate): string[] {
+  if (openPicks(sheet, 'class') === 0 && openPicks(sheet, 'origin') > 0) return [];
+  return proficiencyFindings(sheet, t);
+}
+
 const FINISHED: Record<CreationStepId, (sheet: CreationSheet, t: Translate) => boolean> = {
   rules: () => true,
   class: (sheet, t) =>
@@ -122,12 +136,13 @@ const FINISHED: Record<CreationStepId, (sheet: CreationSheet, t: Translate) => b
       ...grantProblems(sheet, t),
       ...spellProblems(sheet, t),
       ...multiclassProblems(sheet, t),
-      ...proficiencyFindings(sheet, t),
+      ...classStepProficiencies(sheet, t),
     ].length === 0,
-  origin: ({ character }) =>
-    character.species !== '' &&
-    character.background !== '' &&
-    legalBackgroundAsi(character.backgroundAsi),
+  origin: (sheet) =>
+    openPicks(sheet, 'origin') === 0 &&
+    sheet.character.species !== '' &&
+    sheet.character.background !== '' &&
+    legalBackgroundAsi(sheet.character.backgroundAsi),
   abilities: ({ character, rules }, t) =>
     abilityScoreProblems(character, rules.abilityMethod, t).length === 0,
   gear: ({ character, content }, t) =>

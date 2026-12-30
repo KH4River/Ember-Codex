@@ -53,10 +53,8 @@ npm run e2e
 The config starts a static server on `http://localhost:4200` from the built
 renderer, because the unpackaged app loads the dev URL. Each run gets a fresh
 user-data directory, so one run cannot see another run's characters. The tests
-save throwaway characters through the preload bridge and assert the acceptance
-rows from the completion plan: standard actions and Unarmed Strike for a level-1
-character, Fire Bolt and Magic Missile for a wizard, and the sheet cards
-rendering.
+cover creation, level up, experience, rests and the choices changed after them,
+invocations, sheet buttons, the SRD combat rules and pack authoring.
 
 On Linux CI the same command runs under `xvfb-run`. If Electron cannot start
 (for example, no display or a missing system library), the suite fails at
@@ -83,12 +81,14 @@ The Characters page writes and reads one JSON bundle:
   "formatVersion": 1,
   "exportedAt": "2026-01-01T00:00:00.000Z",
   "characters": [],
-  "packs": []
+  "packs": [],
+  "ownPacks": []
 }
 ```
 
 `characters` holds the same character-file envelopes the single-character
 export writes, and `packs` holds the same pack files the pack export writes.
+`ownPacks` names the packs made in the app, so a restore keeps them editable.
 Restore runs the existing importers, packs first, and reports each item as added
 or refused with the importer's own reason. A pack that names content in another
 pack is retried after the round that installed its dependency. A whole-database

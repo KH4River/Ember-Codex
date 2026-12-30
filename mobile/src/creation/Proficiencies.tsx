@@ -2,34 +2,20 @@ import { View } from 'react-native';
 
 import { setDetails } from '../../../shared/characters/creationChanges';
 import {
-  skillGroup,
   toggleSkill,
   toggleTool,
-  toolGroup,
   type ProficiencyGroup,
 } from '../../../shared/characters/creationDetails';
 import { ownedProficiencies } from '../../../shared/characters/creationPools';
-import { proficiencyPlanFor, type Translate } from '../../../shared/characters/creationSources';
-import type { CreationState } from '../../../shared/characters/creationStore';
+import { stepProficiencies, type ProficiencyStep } from '../../../shared/characters/stepProficiencies';
 import { useAppearance } from '../ui/appearance';
 import { Heading, Hint, TickRow } from './parts';
 import type { StepProps } from './useCreation';
 
-export function proficiencyGroups(state: CreationState, t: Translate) {
-  const { character, content } = state;
-  const plan = proficiencyPlanFor(state, character);
-  const owned = ownedProficiencies(state, character);
-  return {
-    plan,
-    skills: skillGroup(plan, character.skills, owned.skills, content.skills, t),
-    tools: toolGroup(plan, character.tools, owned.tools, content.tools, t),
-  };
-}
-
-/** The skills and tools the class and background grant or let you choose. */
-export function Proficiencies({ store, state }: StepProps) {
+/** The skills and tools one step grants or lets you choose. */
+export function Proficiencies({ store, state, step }: StepProps & { step: ProficiencyStep }) {
   const { t, translate } = useAppearance();
-  const { plan, skills, tools } = proficiencyGroups(state, translate);
+  const { plan, skills, tools } = stepProficiencies(state, step, translate);
   const { character } = state;
   const owned = ownedProficiencies(state, character);
 
@@ -65,6 +51,9 @@ function Group({
   press: (ref: string, checked: boolean) => void;
 }) {
   const { t } = useAppearance();
+  if (group.granted.length === 0 && group.choice === null && group.other.length === 0) {
+    return null;
+  }
   return (
     <View>
       <Heading text={title} />

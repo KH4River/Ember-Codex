@@ -200,6 +200,12 @@ async function buildVocabulary() {
   return { skills, languages };
 }
 
+/** The ability a tool's checks use. Every SRD tool states one. */
+function toolAbility(row) {
+  if (row.ability === undefined) throw new Error(`tool ${row.index} states no ability`);
+  return row.ability.index.toUpperCase();
+}
+
 async function buildEquipment() {
   const rows = await mapLimit(await list('/equipment'), 8, (item) => detail(item));
 
@@ -222,6 +228,7 @@ async function buildEquipment() {
         key: row.index,
         name: row.name,
         isArtisan: categories.has('artisans-tools'),
+        ability: toolAbility(row),
       });
     }
 
@@ -990,9 +997,9 @@ const METAMAGIC_OPTIONS = [
     name: 'Seeking Spell',
     cost: 1,
     description:
-      "When you cast a spell that requires you to make an attack roll, you can spend 1 Sorcery Point to gain Advantage on that roll. You can use Seeking Spell even if you've already used a different Metamagic option during the casting of the spell.",
+      "If you make an attack roll for a spell and miss, you can spend 1 Sorcery Point to reroll the d20, and you must use the new roll. You can use Seeking Spell even if you've already used a different Metamagic option during the casting of the spell.",
     resource: 'sorcery-points',
-    effect: { attackMode: 'advantage' },
+    effect: { note: 'Reroll a missed spell attack.' },
   },
   {
     key: 'subtle-spell',

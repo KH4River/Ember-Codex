@@ -85,6 +85,22 @@ describe('built-in SRD content', () => {
     expect(monk?.n).toBe(1);
   });
 
+  it('gives an already seeded database the ability each tool uses', async () => {
+    await ensureSrdContent(port);
+    // An install from before tools had abilities, with the older bundle hash.
+    await port.run('UPDATE tool SET ability_id = NULL');
+    await port.run(
+      "UPDATE app_setting SET value = 'old' WHERE setting_key = 'srd_content_hash'",
+    );
+
+    await ensureSrdContent(port);
+
+    const without = await port.get<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM tool WHERE ability_id IS NULL',
+    );
+    expect(without?.n).toBe(0);
+  });
+
   it('finishes the first-launch bar at 100 when the language pass has nothing to do', async () => {
     const frames: ImportProgress[] = [];
     await ensureSrdContent(port, undefined, (progress) => frames.push(progress));

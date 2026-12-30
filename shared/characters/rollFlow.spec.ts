@@ -13,7 +13,7 @@ import {
   spell,
   step,
 } from '../testing/sheet-fixture';
-import { rollFlow, type Prompt } from './rollFlow';
+import { effectsWithSkill, modeWithSkill, rollFlow, type Prompt } from './rollFlow';
 import { rowButtons } from './sheetActions';
 import type { ActionCost, ActionDetail } from '../models/Sheet';
 import { createSheetStore } from './sheetStore';
@@ -555,5 +555,202 @@ describe('a feature that costs a spell slot', () => {
     flow.reaction({ ...burst, mitigation: { operation: 'half' } } as ActionDetail);
 
     expect(store.state().sheet).toBe(before);
+  });
+});
+
+describe('rollFlow tool check', () => {
+  const NATURE = 'srd/nature';
+  const MEDICINE = 'srd/medicine';
+
+  /** An INT tool, at level 1 with every ability at 10, so only the bonus of 2
+   *  shows in the total. */
+  const trained = async (
+    proficient: string[] = [],
+    preference: 'ask' | 'never' = 'never',
+    effects: SheetData['effects'] = [],
+    expert: string[] = []
+  ) => {
+    const base = sheetWith();
+    return opened({
+      character: {
+        ...base.character,
+        classes: [{ class: 'srd/wizard', level: 1, subclass: null }],
+        skills: [
+          ...proficient.map((skill) => ({ skill, proficient: true, expertise: false })),
+          ...expert.map((skill) => ({ skill, proficient: true, expertise: true })),
+        ],
+        rules: { ...base.character.rules, rollPreferences: { ability_check: preference } },
+      },
+      skills: [
+        { ref: MEDICINE, name: 'Medicine', ability: 'WIS' },
+        { ref: NATURE, name: 'Nature', ability: 'INT' },
+      ],
+      effects,
+      training: {
+        armourTypes: [],
+        weaponCategories: [],
+        weaponLimits: [],
+        tools: [
+          { ref: 'srd/kit', name: 'Kit', ability: 'INT' },
+          { ref: 'srd/old', name: 'Old Tool', ability: null },
+        ],
+        languages: [],
+      },
+    });
+  };
+
+  const hindering = {
+    ref: 'test/effect',
+    source: 'test/source',
+    name: 'Hindered',
+    speeds: [],
+    senses: [],
+    abilityModifiers: [],
+    armourClass: null,
+    rollModifiers: [
+      {
+        scope: 'ability_check',
+        ability: null,
+        kind: 'disadvantage',
+        amount: 0,
+        dice: null,
+        damageType: null,
+        trigger: null,
+        id: 0,
+        limit: 'none',
+        basis: null,
+        multiplier: { numerator: 1, denominator: 1 },
+        when: null,
+      },
+    ],
+    requiresActive: false,
+    critThreshold: null,
+    weaponProperties: [],
+    conditionModifiers: [],
+    damageModifiers: [],
+    saveProficiencies: [],
+    actionOverrides: [],
+  } as unknown as SheetData['effects'][number];
+
+  it('rolls at once with ability and proficiency when no skill can help', async () => {
+    const { flow, store } = await trained();
+
+    flow.toolCheck('srd/kit');
+
+    const { card } = expectPrompt(flow.pending(), 'result');
+    expect(card.dice).toHaveLength(1);
+    // The die lands on 11; the Proficiency Bonus adds 2.
+    expect(card.total).toBe(13);
+    expect(logged(store)).toEqual([['sheet.log.check', { action: 'Kit' }]]);
+  });
+
+  it('asks even on Never when a proficient skill could help', async () => {
+    const { flow } = await trained([MEDICINE]);
+
+    flow.toolCheck('srd/kit');
+
+    const prompt = expectPrompt(flow.pending(), 'mode');
+    expect(prompt.skills).toMatchObject([{ ref: MEDICINE, label: 'Medicine' }]);
+    expect(prompt.preselected).toBeNull();
+  });
+
+  it("opens on a skill of the tool's ability", async () => {
+    const { flow } = await trained([MEDICINE, NATURE]);
+
+    flow.toolCheck('srd/kit');
+
+    const prompt = expectPrompt(flow.pending(), 'mode');
+    expect(prompt.skills.map((skill) => skill.ref)).toEqual([NATURE, MEDICINE]);
+    expect(prompt.preselected).toBe(NATURE);
+    expect(modeWithSkill(prompt, prompt.preselected)).toBe('advantage');
+    expect(modeWithSkill(prompt, null)).toBe('normal');
+  });
+
+  it('names the skill as the reason for Advantage', async () => {
+    const { flow } = await trained([NATURE]);
+
+    flow.toolCheck('srd/kit');
+    expectPrompt(flow.pending(), 'mode').choose('advantage', NATURE);
+
+    const { card } = expectPrompt(flow.pending(), 'result');
+    expect(card.dice).toHaveLength(2);
+    expect(JSON.stringify(card)).toContain('Advantage: Nature');
+  });
+
+  it('makes a plain roll of a skill against Disadvantage', async () => {
+    const { flow } = await trained([NATURE], 'never', [hindering]);
+
+    flow.toolCheck('srd/kit');
+
+    const prompt = expectPrompt(flow.pending(), 'mode');
+    expect(modeWithSkill(prompt, NATURE)).toBe('normal');
+    expect(modeWithSkill(prompt, null)).toBe('disadvantage');
+  });
+
+  /** An effect that touches only checks with Nature. */
+  const onNature = (kind: 'disadvantage' | 'flat', amount: number) =>
+    ({
+      ...hindering,
+      rollModifiers: [
+        { ...hindering.rollModifiers[0], scope: 'skill_check', skill: 'nature', kind, amount },
+      ],
+    }) as SheetData['effects'][number];
+
+  it("takes the picked skill's own Disadvantage", async () => {
+    const { flow } = await trained([MEDICINE, NATURE], 'never', [onNature('disadvantage', 0)]);
+
+    flow.toolCheck('srd/kit');
+
+    const prompt = expectPrompt(flow.pending(), 'mode');
+    expect(modeWithSkill(prompt, NATURE)).toBe('normal');
+    expect(effectsWithSkill(prompt, NATURE)).toHaveLength(1);
+    expect(modeWithSkill(prompt, MEDICINE)).toBe('advantage');
+    expect(effectsWithSkill(prompt, MEDICINE)).toEqual([]);
+    expect(effectsWithSkill(prompt, null)).toEqual([]);
+  });
+
+  it("adds the picked skill's own bonus, and only that skill's", async () => {
+    const { flow } = await trained([NATURE], 'never', [onNature('flat', 3)]);
+    flow.toolCheck('srd/kit');
+    expectPrompt(flow.pending(), 'mode').choose('normal', NATURE);
+    expect(expectPrompt(flow.pending(), 'result').card.total).toBe(16);
+
+    flow.cancel();
+    flow.toolCheck('srd/kit');
+    expectPrompt(flow.pending(), 'mode').choose('normal', null);
+    expect(expectPrompt(flow.pending(), 'result').card.total).toBe(13);
+  });
+
+  it('doubles the Proficiency Bonus for Expertise in the picked skill', async () => {
+    const { flow } = await trained([], 'never', [], [NATURE]);
+
+    flow.toolCheck('srd/kit');
+    expectPrompt(flow.pending(), 'mode').choose('normal', NATURE);
+
+    expect(expectPrompt(flow.pending(), 'result').card.total).toBe(15);
+  });
+
+  it('names every source of Advantage, the skill with them', async () => {
+    const rage = {
+      ...hindering,
+      name: 'Rage',
+      rollModifiers: [{ ...hindering.rollModifiers[0], kind: 'advantage' }],
+    } as SheetData['effects'][number];
+    const { flow } = await trained([NATURE], 'never', [rage]);
+
+    flow.toolCheck('srd/kit');
+    expectPrompt(flow.pending(), 'mode').choose('advantage', NATURE);
+
+    const { card } = expectPrompt(flow.pending(), 'result');
+    expect(JSON.stringify(card)).toContain('Advantage: Rage, Nature');
+  });
+
+  it('does nothing for a tool without an ability or an unknown one', async () => {
+    const { flow } = await trained([NATURE]);
+
+    flow.toolCheck('srd/old');
+    flow.toolCheck('srd/none');
+
+    expect(flow.pending()).toBeNull();
   });
 });

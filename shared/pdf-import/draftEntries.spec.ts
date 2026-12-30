@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { draftItems } from './draftItems';
+import { draftBackgrounds } from './draftBackgrounds';
+import { draftItems, modelItems } from './draftItems';
 import { draftMetamagics } from './draftOptions';
 import { draftSpecies } from './draftSpecies';
+import { NO_READINGS } from './readings';
 import type { Line, PdfBook } from './types';
 
 const book: PdfBook = { pages: [], outline: [] };
@@ -51,5 +53,27 @@ describe('draftItems', () => {
   it('doubts gear with no text where its neighbours have one', () => {
     const read = draftItems(book, undefined, [...table, line('WICK (5 SP)', 14), line('It burns for an hour or for as long as you like.')]);
     expect(read.map(({ entry, status }) => [entry.name, status])).toEqual([['Wick', 'good'], ['Oil Jar', 'check']]);
+  });
+});
+
+describe('armour', () => {
+  it('keeps the Strength a suit asks for', () => {
+    const itemRows = new Map([[7, ['Heavy Armor (10 Minutes)', 'Iron Coat 16 Str 13 Disadvantage 55 lb. 75 GP']]]);
+    const [coat] = modelItems(book, { ...NO_READINGS, itemRows }, []);
+    expect(coat!.entry.armour).toMatchObject({ baseAc: 16, strength: 13 });
+  });
+});
+
+describe('draftBackgrounds', () => {
+  const featOf = (feat: string) => draftBackgrounds(book, { skills: [], items: [] }, [
+    line('EMBERWRIGHT', 14), line('Ability Scores: Strength, Wisdom, Charisma'), line(`Feat: ${feat}`),
+  ])[0]!.entry.originFeats;
+
+  it('keeps the spell list a feat is taken for', () => {
+    expect(featOf('Magic Initiate (Cleric) (see chapter 5)')).toEqual(['srd-5.2.1/magic-initiate-cleric']);
+  });
+
+  it('drops the pointer to where a feat is printed', () => {
+    expect(featOf('Alert (see chapter 5)')).toEqual(['srd-5.2.1/alert']);
   });
 });

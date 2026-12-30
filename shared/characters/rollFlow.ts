@@ -49,6 +49,7 @@ import {
   d20Request,
   isModeNote,
   planD20,
+  proficiencyBonus,
   reasonFor,
   rollScopes,
   saveModifier,
@@ -57,9 +58,11 @@ import {
   skillSlug,
   type D20Request,
 } from './sheetRolls';
+import type { EffectRollBonus } from './derive';
+import { toolCheckSkills } from './toolChecks';
 import { ABILITY_NAMES, damageLabel } from './sheetText';
 import type { MessageRef } from '../i18n/messages';
-import { skillLabel } from '../i18n/vocabulary';
+import { skillLabel, toolLabel } from '../i18n/vocabulary';
 import type { AbilityCode, Ref } from '../models/ContentPack';
 import type { AdvantagePreference, RollKind } from '../models/Advantage';
 import type { CharacterRollLogEntry } from '../models/Character';
@@ -80,6 +83,48 @@ import {
 } from './sheetSpells';
 import type { SheetStore } from './sheetStore';
 
+/** A tool check as it rolls with one skill: that skill's effects apply. */
+export interface SkillChoice {
+  ref: Ref;
+  label: string;
+  mode: RollMode;
+  effects: MessageRef[];
+}
+
+export type ModePrompt = Extract<Prompt, { kind: 'mode' }>;
+
+/** The mode selected once a skill, or no skill, is picked. */
+export function modeWithSkill(prompt: ModePrompt, skill: Ref | null): RollMode {
+  const picked = prompt.skills.find((entry) => entry.ref === skill);
+  if (picked === undefined) return prompt.suggested;
+  return picked.mode;
+}
+
+/** The effects listed once a skill, or no skill, is picked. */
+export function effectsWithSkill(prompt: ModePrompt, skill: Ref | null): MessageRef[] {
+  const picked = prompt.skills.find((entry) => entry.ref === skill);
+  if (picked === undefined) return prompt.effects;
+  return picked.effects;
+}
+
+/** Advantage and Disadvantage together are a plain roll. */
+function modeAgainst(disadvantage: boolean): RollMode {
+  if (disadvantage) return 'normal';
+  return 'advantage';
+}
+
+interface SkillOption extends SkillChoice {
+  preview: EffectRollBonus;
+  run: Throw;
+}
+
+interface Offer {
+  skills: SkillOption[];
+  preselected: Ref | null;
+}
+
+const NO_SKILLS: Offer = { skills: [], preselected: null };
+
 /** The one thing a roll is waiting for. Nothing is spent or saved until the
  *  dice are thrown. */
 export type Prompt =
@@ -98,7 +143,11 @@ export type Prompt =
       suggested: RollMode;
       /** The effects that grant advantage or disadvantage. */
       effects: MessageRef[];
-      choose: (mode: RollMode) => void;
+      /** The proficient skills a tool check can also use; empty for other rolls. */
+      skills: SkillChoice[];
+      /** The skill the prompt opens with. */
+      preselected: Ref | null;
+      choose: (mode: RollMode, skill?: Ref | null) => void;
     }
   | { kind: 'concentrationSave'; dc: number; roll: () => void }
   /** Whether the number just rolled turned the failure into a success: only
@@ -228,17 +277,34 @@ export function rollFlow(
   }
 
   /** Asks how many d20 first, when the habit and the effects disagree. */
-  function withMode(sheet: SheetData, request: D20Request, run: Throw, after?: () => void): void {
+  function withMode(
+    sheet: SheetData,
+    request: D20Request,
+    run: Throw,
+    after?: () => void,
+    offer: Offer = NO_SKILLS
+  ): void {
     const preference: AdvantagePreference =
       sheet.character.rules.rollPreferences?.[request.kind] ??
       defaultPreference(store.state().defaults, request.kind);
     const { plan, preview } = planD20(sheet, request, store.state().spent, preference);
-    function thrown(mode: RollMode): void {
-      const why = reasonFor(sheet, mode, request.kind, preview, preference, env.t);
-      throwDice(run, mode, why);
+    function thrown(mode: RollMode, skill: Ref | null = null): void {
+      const used = offer.skills.find((entry) => entry.ref === skill);
+      const granting: string[] = [];
+      if (used !== undefined && mode === 'advantage') granting.push(used.label);
+      const why = reasonFor(
+        sheet,
+        mode,
+        request.kind,
+        used?.preview ?? preview,
+        preference,
+        env.t,
+        granting
+      );
+      throwDice(used?.run ?? run, mode, why);
       after?.();
     }
-    if (!plan.ask) {
+    if (!plan.ask && offer.skills.length === 0) {
       thrown(plan.mode);
       return;
     }
@@ -248,7 +314,9 @@ export function rollFlow(
       rollKind: request.kind,
       suggested: plan.mode,
       effects: preview.notes.filter(isModeNote),
-      choose: (mode) => answer(prompt, () => thrown(mode)),
+      skills: offer.skills.map(({ ref, label, mode, effects }) => ({ ref, label, mode, effects })),
+      preselected: offer.preselected,
+      choose: (mode, skill) => answer(prompt, () => thrown(mode, skill)),
     };
     current = prompt;
   }
@@ -376,6 +444,58 @@ export function rollFlow(
     settle();
   }
 
+  /** A trained tool, with its ability and the Proficiency Bonus. A skill adds
+   *  its own effects, and its Expertise doubles the bonus. */
+  function toolCheck(ref: Ref): void {
+    const sheet = idle();
+    const tool = sheet?.training.tools.find((entry) => entry.ref === ref);
+    if (sheet === null || tool === undefined || tool.ability === null) return;
+    const ability = tool.ability;
+    const name = toolLabel(tool.ref, tool.name, env.t);
+    const label: MessageRef = { key: 'sheet.log.check', values: { action: name } };
+    const bonus = proficiencyBonus(sheet.character);
+    const modifier = abilityModifier(abilityScore(sheet, ability)) + bonus;
+    const request: D20Request = {
+      kind: checkKind('check', false),
+      label,
+      scopes: rollScopes('check'),
+      ability,
+      proficient: true,
+    };
+
+    function runWith(skill: Ref | null, total: number): Throw {
+      const roll = { label, modifier: total, kind: 'check' as const, ability, proficient: true, skill };
+      return (past, mode, spent, rollEnv) => checkRoll(past, roll, mode, spent, rollEnv);
+    }
+
+    function option(past: SheetData, skill: SkillSummary): SkillOption {
+      const withSkill: D20Request = {
+        ...request,
+        scopes: rollScopes('check', true),
+        skill: skillSlug(skill.ref),
+      };
+      const { preview } = planD20(past, withSkill, store.state().spent, 'ask');
+      let total = modifier;
+      if (skill.expertise) total += bonus;
+      return {
+        ref: skill.ref,
+        label: skillLabel(skill.ref, skill.name, env.t),
+        mode: modeAgainst(preview.disadvantage),
+        effects: preview.notes.filter(isModeNote),
+        preview,
+        run: runWith(skill.ref, total),
+      };
+    }
+
+    const trained = toolCheckSkills(tool, deriveSheet(sheet).skills);
+    const offer: Offer = {
+      skills: trained.map((skill) => option(sheet, skill)),
+      preselected: trained.find((skill) => skill.ability === ability)?.ref ?? null,
+    };
+    withMode(sheet, request, runWith(null, modifier), undefined, offer);
+    settle();
+  }
+
   /** A rest ends whatever roll was waiting; nothing was spent on it. */
   function beginRest(event: 'shortRest' | 'longRest'): void {
     saves.length = 0;
@@ -477,6 +597,7 @@ export function rollFlow(
     start,
     castWith,
     damageRoll,
+    toolCheck,
     /** A roll a spell row offers beside its cast; neither spends the slot. */
     spellExtra(extra: SpellExtra): void {
       if ('again' in extra) {
