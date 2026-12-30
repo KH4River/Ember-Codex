@@ -15,7 +15,7 @@
     @for (item of loose(); track item.index) {
       <p class="note">
         <span class="material-symbols-outlined" aria-hidden="true">flag</span>
-        <span>{{ sentence(item) }}</span>
+        <ng-container *ngTemplateOutlet="said; context: { $implicit: item }" />
         <button mat-button type="button" (click)="review.store.clearNote(item.index)">
           {{ locale.t({ key: 'review.looksRight' }) }}
         </button>
@@ -132,7 +132,7 @@
         @for (item of notesFor(field); track item.index) {
           <p class="note">
             <span class="material-symbols-outlined" aria-hidden="true">flag</span>
-            <span>{{ sentence(item) }}</span>
+            <ng-container *ngTemplateOutlet="said; context: { $implicit: item }" />
             @if (item.note.kind === 'readers-differ') {
               <button mat-button type="button" (click)="review.store.useOther(item.index)">
                 {{ locale.t({ key: 'review.useOther', values: { value: other(item.note) } }) }}
@@ -192,4 +192,12 @@
   <button mat-button type="button" (click)="change(added(list, owner))">
     {{ locale.t({ key: 'review.add' }) }}
   </button>
+</ng-template>
+
+<ng-template #said let-item>
+  @if (item.note.box) {
+    <button type="button" class="link said" (click)="showRule.emit(item.note)">{{ sentence(item) }}</button>
+  } @else {
+    <span class="said">{{ sentence(item) }}</span>
+  }
 </ng-template>

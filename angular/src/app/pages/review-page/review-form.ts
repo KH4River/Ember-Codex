@@ -36,6 +36,7 @@ export class ReviewForm {
   protected readonly icons = STATUS_ICONS;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly showPage = output<number>();
+  readonly showRule = output<DraftNote>();
   /** The JSON field last typed wrong. */
   protected readonly badJson = signal<string | null>(null);
 

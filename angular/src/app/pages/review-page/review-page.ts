@@ -7,6 +7,7 @@ import { AppMenu } from '@/components/app-menu/app-menu';
 import { LocaleService } from '@/locale/locale.service';
 import { packFile, reviewCounts } from '@/packs/review';
 import type { ReviewFilter } from '@/packs/reviewStore';
+import type { DraftNote } from '@/pdf-import/types';
 import { RulebookService } from '@/rulebook/rulebook.service';
 
 import { ReviewForm } from './review-form';
@@ -81,6 +82,10 @@ export class ReviewPage {
   protected showPage(page: number): void {
     this.sheet()?.go(page);
     this.sheet()?.focus();
+  }
+
+  protected showRule({ page, box }: DraftNote): void {
+    this.sheet()?.show(page!, box);
   }
 
   protected onKey(event: KeyboardEvent): void {

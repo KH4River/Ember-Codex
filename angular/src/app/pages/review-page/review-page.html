@@ -48,7 +48,7 @@
   @if (draft()) {
     <div class="panes">
       <app-review-list (enter)="focusForm()" />
-      <app-review-form (showPage)="showPage($event)" />
+      <app-review-form (showPage)="showPage($event)" (showRule)="showRule($event)" />
       <app-review-sheet />
     </div>
   } @else {

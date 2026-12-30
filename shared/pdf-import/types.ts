@@ -19,7 +19,7 @@ export type NoteKind =
   | 'table-feature-missing' | 'model-filled' | 'readers-differ' | 'read-once'
   | 'feature-differs';
 /** `page` is where a second reading could settle the doubt. */
-export interface DraftNote { kind: NoteKind; field: string; detail?: string; page?: number; sentence?: string }
+export interface DraftNote { kind: NoteKind; field: string; detail?: string; page?: number; sentence?: string; box?: Box }
 
 export type EntryStatus = 'good' | 'check' | 'missing';
 export interface DraftSpell {

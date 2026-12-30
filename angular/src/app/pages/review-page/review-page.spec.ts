@@ -64,6 +64,28 @@ describe('ReviewPage', () => {
     expect(element.querySelector('.title p')!.textContent).toContain('All checked');
   });
 
+  it('highlights the doubted rule on its page, on opening the entry and on a press', async () => {
+    const review = fixture.debugElement.injector.get(ReviewService);
+    const box = { x: 0.1, y: 0.2, width: 0.3, height: 0.05 };
+    review.store.open({ ...structuredClone(draft), entries: [{
+      id: 'species:0', kind: 'species', page: 3, status: 'check', entry: { key: 'ash', name: 'Ash' },
+      notes: [{ kind: 'unmapped-mechanic', field: 'features', detail: 'Glow: You glow.', page: 4, box }],
+    }] });
+    await settle();
+    const mark = () => element.querySelector<HTMLElement>('.mark');
+    expect(api.page).toHaveBeenLastCalledWith(4);
+    expect(mark()!.style.top).toBe('20%');
+
+    element.querySelector<HTMLButtonElement>('app-review-sheet button[aria-label="Next page"]')!.click();
+    await settle();
+    expect(mark()).toBeNull();
+
+    element.querySelector<HTMLButtonElement>('.note button.link')!.click();
+    await settle();
+    await settle();
+    expect(mark()!.style.top).toBe('20%');
+  });
+
   it('reads a box into a number field as a number', async () => {
     const review = fixture.debugElement.injector.get(ReviewService);
     element.querySelector<HTMLInputElement>('input[type="number"]')!.dispatchEvent(new Event('focus'));

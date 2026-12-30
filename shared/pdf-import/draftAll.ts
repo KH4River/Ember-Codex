@@ -14,6 +14,7 @@ import { draftSpells } from './draftSpells';
 import type { ItemName } from './equipment';
 import { grade } from './grade';
 import { inPageOrder } from './modelTables';
+import { placeNotes } from './placeNotes';
 import { inScriptSizes, nameNotes, nameWords, settleLines, withSettled, type NameCheck, type Named } from './names';
 import { bodySize } from './prose';
 import type { Readings } from './readings';
@@ -58,21 +59,22 @@ export function draftAll(book: PdfBook, vocabulary: PackVocabulary, readings: Re
   const { classes } = draftClasses(
     book, { ...vocabulary, spells: spellNames(spells.spells, vocabulary) }, readings, settled, { lines: seen, rules });
   const species = draftSpecies(book, own).map((one) => withNameNotes(one, traitNames(one), check));
+  const placed = (drafted: Drafted) => placeNotes(drafted, own);
   return {
     classes,
     missed: spells.missed,
     found: {
       classes: classes.map((one) => withNameNotes(asDrafted(one), one.named, check)),
       species: teamEntries(species, draftSpecies(book, seen), rules)
-        .map(withMechanics).map(withTextNotes),
+        .map(withMechanics).map(withTextNotes).map(placed),
       backgrounds: twice((from) => draftBackgrounds(book, vocabulary, from)),
       // Spells and feats check their own names, to know which to read twice.
-      feats: draftFeats(book, knownWords, readings.lines).map(checked).map(withTextNotes),
+      feats: draftFeats(book, knownWords, readings.lines).map(checked).map(withTextNotes).map(placed),
       spells: spells.spells.map(({ spell, ...read }) => withTextNotes({ entry: spell, ...read })),
       items: both([...draftItems(book, readings, own), ...draftMagicItems(book, own)],
         [...modelItems(book, readings, seen), ...draftMagicItems(book, seen)]).map(withTextNotes),
-      invocations: twice((from) => draftInvocations(book, from)).map(checked).map(withTextNotes),
-      metamagics: twice((from) => draftMetamagics(book, from)).map(checked).map(withTextNotes),
+      invocations: twice((from) => draftInvocations(book, from)).map(checked).map(withTextNotes).map(placed),
+      metamagics: twice((from) => draftMetamagics(book, from)).map(checked).map(withTextNotes).map(placed),
     },
   };
 }

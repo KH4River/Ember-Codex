@@ -6,6 +6,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 
 import type { PageBox } from '@/api/RulebookApi';
 import { LocaleService } from '@/locale/locale.service';
+import type { Box } from '@/pdf-import/types';
 import { RulebookService } from '@/rulebook/rulebook.service';
 
 import { ReviewService } from './review.service';
@@ -33,6 +34,7 @@ export class ReviewSheet {
   private readonly injector = inject(Injector);
   private readonly scroll = viewChild.required<ElementRef<HTMLElement>>('scroll');
   private readonly popover = viewChild<ElementRef<HTMLElement>>('popover');
+  private readonly ruleMark = viewChild<ElementRef<HTMLElement>>('ruleMark');
   protected readonly zooms = ZOOMS;
 
   protected readonly page = signal(1);
@@ -45,16 +47,18 @@ export class ReviewSheet {
   protected readonly otherBook = signal(false);
   protected readonly drag = signal<PageBox | null>(null);
   protected readonly reading = signal<Reading | null>(null);
+  /** Where the rule asked about stands on this page. */
+  protected readonly mark = signal<Box | null>(null);
   private start: { x: number; y: number } | null = null;
 
   protected readonly box = computed(() => this.drag() ?? this.reading()?.box ?? null);
-  private readonly entryPage = computed(() => this.review.selected()?.page);
+  private readonly entryId = computed(() => this.review.selected()?.id);
 
   constructor() {
+    // Only another entry moves the page: clearing a note stays where it is.
     effect(() => {
-      const page = this.entryPage();
-      if (page !== undefined) {
-        untracked(() => this.go(page));
+      if (this.entryId() !== undefined) {
+        untracked(() => this.showEntry());
       }
     });
     inject(DestroyRef).onDestroy(() => void this.api.closePages());
@@ -67,7 +71,26 @@ export class ReviewSheet {
     }
     this.page.set(next);
     this.reading.set(null);
+    this.mark.set(null);
     void this.load();
+  }
+
+  /** Turns to a rule and marks it, or only turns where its place is unknown. */
+  show(page: number, box?: Box): void {
+    this.go(page);
+    this.mark.set(box ?? null);
+    afterNextRender(() => this.reveal(), { injector: this.injector });
+  }
+
+  /** Also run once a turned page's picture has its height. */
+  protected reveal(): void {
+    this.ruleMark()?.nativeElement.scrollIntoView?.({ block: 'center' });
+  }
+
+  private showEntry(): void {
+    const entry = this.review.selected()!;
+    const note = entry.notes.find(({ box }) => box);
+    this.show(note?.page ?? entry.page, note?.box);
   }
 
   focus(): void {

@@ -105,7 +105,8 @@ h3 {
   color: var(--mat-sys-on-primary-container);
 }
 
-.note span:not(.material-symbols-outlined) {
+.note .said {
+  text-align: left;
   min-width: 0;
   flex: 1 1 8rem;
 }

@@ -46,7 +46,11 @@
   @if (image(); as url) {
     <div class="sheet" [style.width.%]="zoom() * 100" (pointerdown)="press($event)" (pointermove)="pull($event)"
       (pointerup)="release()">
-      <img [src]="url" [alt]="locale.t({ key: 'review.pageNumber', values: { page: page() } })" draggable="false" />
+      <img [src]="url" [alt]="locale.t({ key: 'review.pageNumber', values: { page: page() } })" draggable="false" (load)="reveal()" />
+      @if (mark(); as at) {
+        <div #ruleMark class="box mark" [style.left.%]="at.x * 100" [style.top.%]="at.y * 100"
+          [style.width.%]="at.width * 100" [style.height.%]="at.height * 100"></div>
+      }
       @if (box(); as drawn) {
         <div class="box" [style.left.%]="drawn.x * 100" [style.top.%]="drawn.y * 100"
           [style.width.%]="drawn.width * 100" [style.height.%]="drawn.height * 100"></div>
