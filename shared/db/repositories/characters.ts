@@ -27,6 +27,7 @@ import type {
 } from '../../models/Character';
 import type { ResolvedCharacter } from '../../characters/resolveCharacter';
 import type { AbilityCode } from '../../models/ContentPack';
+import type { SheetSection, SheetShortcuts } from '../../models/SheetSection';
 
 /** The character tables, read and written as one row set. Reference strings
  *  translate to ids here and nowhere else; a caller above this file never sees
@@ -343,6 +344,15 @@ async function readRollPreferences(
   };
 }
 
+/** Half a pair is no choice. */
+function shortcutPair(
+  first: SheetSection | null,
+  second: SheetSection | null,
+): { shortcuts?: SheetShortcuts } {
+  if (first === null || second === null) return {};
+  return { shortcuts: [first, second] };
+}
+
 async function writeRules(
   port: DatabasePort,
   characterId: number,
@@ -352,8 +362,9 @@ async function writeRules(
     `INSERT INTO character_rule_preference
        (character_id, hp_type, hp_roll_l1, ignore_coin_weight,
         obey_multiclass_requirements, ability_method, strict_rules,
-        allow_custom_equipment, armour_class_override, speed_override)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        allow_custom_equipment, armour_class_override, speed_override,
+        shortcut_first, shortcut_second)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       characterId,
       character.rules.hpType,
@@ -365,6 +376,8 @@ async function writeRules(
       bool(character.rules.allowCustomEquipment),
       character.rules.armourClassOverride,
       character.rules.speedOverride,
+      character.rules.shortcuts?.[0] ?? null,
+      character.rules.shortcuts?.[1] ?? null,
     ],
   );
   await writeRollPreferences(port, characterId, character.rules.rollPreferences);
@@ -902,6 +915,8 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
     allowCustomEquipment: number;
     armourClassOverride: number | null;
     speedOverride: number | null;
+    shortcutFirst: SheetSection | null;
+    shortcutSecond: SheetSection | null;
   }>(
     `SELECT hp_type AS hpType, hp_roll_l1 AS hpRollL1,
             ignore_coin_weight AS ignoreCoinWeight,
@@ -909,7 +924,8 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
             ability_method AS abilityMethod, strict_rules AS strictRules,
             allow_custom_equipment AS allowCustomEquipment,
             armour_class_override AS armourClassOverride,
-            speed_override AS speedOverride
+            speed_override AS speedOverride,
+            shortcut_first AS shortcutFirst, shortcut_second AS shortcutSecond
        FROM character_rule_preference WHERE character_id = ?`,
     [characterId],
   );
@@ -936,6 +952,7 @@ async function readRules(port: DatabasePort, characterId: number): Promise<Chara
     allowCustomEquipment: row.allowCustomEquipment === 1,
     armourClassOverride: row.armourClassOverride,
     speedOverride: row.speedOverride,
+    ...shortcutPair(row.shortcutFirst, row.shortcutSecond),
     ...(await readRollPreferences(port, characterId)),
   };
 }

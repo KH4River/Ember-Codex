@@ -6,7 +6,7 @@ import { database } from '../data/opSqlite';
 import { jsonFiles } from '../platform/jsonFiles';
 import { useAppearance } from '../ui/appearance';
 
-/** The app's attributions and those of each installed pack that declares one. */
+/** The attributions of each installed pack that declares one. */
 export function Credits() {
   const { palette, locale, t } = useAppearance();
   const [store] = useState(() => createPacksStore(database.api, jsonFiles, () => locale));
@@ -31,15 +31,6 @@ export function Credits() {
           </Text>
         </View>
       ))}
-      <View style={card}>
-        <Text style={{ color: palette.text }}>{t('settings.creditsSrd')}</Text>
-      </View>
-      <View style={card}>
-        <Text style={{ color: palette.text }}>{t('settings.creditsTranslation')}</Text>
-      </View>
-      <View style={card}>
-        <Text style={{ color: palette.text }}>{t('settings.creditsFont')}</Text>
-      </View>
     </ScrollView>
   );
 }

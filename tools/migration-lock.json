@@ -83,5 +83,6 @@
   "082_invocation_choices.sql": "57483f5f703e20cdb15bc0a12dbb163d709363dc5968e859a5dc4f15cac1cf5d",
   "083_sheet_rules.sql": "c60e43db3caf19d91d15cca277d878c515cbdeac6e30768d5be979b91fd473f3",
   "084_own_packs.sql": "88e8936f240b5635a1aead6135b1ec3b2c597cacfea2900ed1e9f4ed0f777bfd",
-  "085_condition_text_complete.sql": "65497f71b0a4b39d6d4d724e5b1fef18baa08b18e1a1e24651384f67d44f4b89"
+  "085_condition_text_complete.sql": "65497f71b0a4b39d6d4d724e5b1fef18baa08b18e1a1e24651384f67d44f4b89",
+  "086_character_shortcuts.sql": "210034096488b40e26c7a691d4c9dcd7ac297c3f391b3e9e63f76f27ad88e93b"
 }

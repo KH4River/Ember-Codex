@@ -2332,6 +2332,13 @@ expect('a petrified character is not told they are unaware',
 expect('every standard condition has a text',
   count('condition', "source_id IS NULL AND COALESCE(description, '') = ''"), 0);
 
+// 086 keeps the two sections of a sheet's bar.
+const shortcut = `UPDATE character_rule_preference SET shortcut_first = ?, shortcut_second = ?
+                  WHERE character_id = ?`;
+accepts('a character keeps two shortcuts', () => ins(shortcut, 'spells', 'character', pc));
+expectFail('a shortcut names a sheet section', () => ins(shortcut, 'notes', 'character', pc));
+accepts('the shortcuts can be left to the app', () => ins(shortcut, null, null, pc));
+
 ins(`DELETE FROM player_character WHERE id = ?`, pc);
 expect('deleting a character cascades to its rows (no orphans)',
   count('character_grant_pick'), 0);

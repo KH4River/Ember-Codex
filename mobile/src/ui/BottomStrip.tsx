@@ -2,20 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { Place } from '../navigation/stack';
+import { DESTINATIONS, type DestinationId } from '../../../shared/navigation/destinations';
+import { PLACE_OF, type Place } from '../navigation/stack';
 import { useAppearance } from './appearance';
 import { Icon } from './Icon';
 import { BottomSheet } from './Sheet';
-
-const PLACES = [
-  { screen: 'hub', label: 'mobile.hub', icon: 'home' },
-  { screen: 'characters', label: 'nav.characters', icon: 'groups' },
-  { screen: 'create', label: 'creation.crumb.new', icon: 'person_add' },
-  { screen: 'library', label: 'nav.library', icon: 'library_books' },
-  { screen: 'content', label: 'authoring.title', icon: 'construction' },
-  { screen: 'backup', label: 'nav.backup', icon: 'backup' },
-  { screen: 'settings', label: 'settings.title', icon: 'settings' },
-] as const;
 
 export interface Tile {
   label: string;
@@ -41,9 +32,9 @@ export function BottomStrip({
   const { bottom } = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  function choose(screen: (typeof PLACES)[number]['screen']) {
+  function choose(id: DestinationId) {
     setMenuOpen(false);
-    go({ name: screen });
+    go({ name: PLACE_OF[id] });
   }
 
   return (
@@ -85,17 +76,20 @@ export function BottomStrip({
           </>
         )}
         <View style={styles.tiles}>
-          {PLACES.map(({ screen, label, icon }) => (
+          {DESTINATIONS.map(({ id, label, icon }) => (
             <Pressable
-              key={screen}
+              key={id}
               accessibilityRole="button"
-              accessibilityState={{ selected: screen === current.name }}
+              accessibilityState={{ selected: PLACE_OF[id] === current.name }}
               style={[
                 styles.tile,
                 { borderColor: palette.line },
-                screen === current.name && [styles.currentTile, { borderColor: palette.primary }],
+                PLACE_OF[id] === current.name && [
+                  styles.currentTile,
+                  { borderColor: palette.primary },
+                ],
               ]}
-              onPress={() => choose(screen)}
+              onPress={() => choose(id)}
             >
               <Icon name={icon} color={palette.primary} />
               <Text style={[styles.tileText, { color: palette.text }]}>{t(label)}</Text>

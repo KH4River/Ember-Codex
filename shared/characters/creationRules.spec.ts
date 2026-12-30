@@ -15,6 +15,17 @@ import {
 const t = (message: MessageRef): string => translate(EN, message);
 
 describe('creation rules', () => {
+  it('keeps what the rules screen does not carry', () => {
+    const character = emptyCharacter('u');
+    character.rules.rollPreferences = { weapon_attack: 'always' };
+    character.rules.shortcuts = ['spells', 'inventory'];
+
+    const written = withRules(character, initialRules()).rules;
+
+    expect(written.rollPreferences).toEqual({ weapon_attack: 'always' });
+    expect(written.shortcuts).toEqual(['spells', 'inventory']);
+  });
+
   it('keeps XP under xp levelling and none under milestones', () => {
     const character = { ...emptyCharacter('u'), experiencePoints: 900 };
     expect(withRules(character, initialRules()).experiencePoints).toBe(900);

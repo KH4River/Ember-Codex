@@ -4,7 +4,7 @@ import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/rou
 import { LocaleService } from '@/locale/locale.service';
 import { DESTINATIONS, type DestinationId } from '@/navigation/destinations';
 
-const ROUTES: Record<DestinationId, { path: string; fragment?: string }> = {
+export const ROUTES: Record<DestinationId, { path: string; fragment?: string }> = {
   home: { path: '/' },
   characters: { path: '/characters' },
   newCharacter: { path: '/character/new' },

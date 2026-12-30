@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MessageRef } from '../i18n/messages';
+import { characterFixture } from '../testing/character-fixture';
 import { validateCharacterStructure } from './validateCharacter';
 
 /** The reader's sentences come from the catalogue, not from the file. A
@@ -16,5 +17,24 @@ describe('character structure messages', () => {
         translator,
       ),
     ).toThrow('[problem.validation.string]');
+  });
+});
+
+describe('character shortcuts in a file', () => {
+  const read = (shortcuts: unknown) =>
+    validateCharacterStructure({
+      format: 'ember-codex.character',
+      formatVersion: 1,
+      character: { ...characterFixture, rules: { ...characterFixture.rules, shortcuts } },
+    }).character.rules.shortcuts;
+
+  it('keeps a pair', () => {
+    expect(read(['spells', 'inventory'])).toEqual(['spells', 'inventory']);
+  });
+
+  it('reads anything else as none', () => {
+    for (const value of [undefined, ['spells'], ['spells', 'notes'], 'spells']) {
+      expect(read(value)).toBeUndefined();
+    }
   });
 });

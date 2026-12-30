@@ -8,21 +8,18 @@
   </section>
 
   <nav class="primary-tiles">
-    <a class="card tile" routerLink="/characters">
-      <span class="material-symbols-outlined" aria-hidden="true">groups</span>
-      <strong>{{ locale.t({ key: 'home.play' }) }}</strong>
-      <span class="muted">{{ locale.t({ key: 'home.playHint' }) }}</span>
-    </a>
-    <a class="card tile" routerLink="/creation">
-      <span class="material-symbols-outlined" aria-hidden="true">construction</span>
-      <strong>{{ locale.t({ key: 'home.create' }) }}</strong>
-      <span class="muted">{{ locale.t({ key: 'home.createHint' }) }}</span>
-    </a>
+    @for (door of doors; track door.id) {
+      <a class="card tile" [routerLink]="routes[door.id].path">
+        <span class="material-symbols-outlined" aria-hidden="true">{{ door.icon }}</span>
+        <strong>{{ locale.t({ key: door.label }) }}</strong>
+        <span class="muted">{{ locale.t({ key: door.hint }) }}</span>
+      </a>
+    }
   </nav>
 
   <nav class="secondary-tiles">
     @for (place of places; track place.id) {
-      <a class="card tile small" [routerLink]="place.path" [fragment]="place.fragment">
+      <a class="card tile small" [routerLink]="routes[place.id].path" [fragment]="routes[place.id].fragment">
         <span class="material-symbols-outlined" aria-hidden="true">{{ place.icon }}</span>
         <strong>{{ locale.t({ key: place.label }) }}</strong>
       </a>
