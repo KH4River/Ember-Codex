@@ -42,6 +42,8 @@ It is recommended to just run `npm run serve` or `ng serve` (in case the Angular
 | `npm run watch` | Development build in watch mode |
 | `npm run ng` | Pass anything through to the Angular CLI |
 | `npm run mobile:check` | Type-check the phone app |
+| `npm run e2e` | Playwright against the built desktop app |
+| `npm run package` | Desktop installer in `release/` |
 
 The phone app lives in `mobile/` and needs a JDK and the Android SDK. [`docs/android-setup.md`](docs/android-setup.md) covers the path from a fresh clone to an app on a phone.
 
@@ -71,7 +73,7 @@ As of writing this, all Electron logic lives within the folder `electron/`.
 | `shared/` | Platform-agnostic code imported by both shells: the schema, migrations, repositories, models, pack logic and their specs |
 | `electron/` | Main process only: window, paths, the typed database API and IPC, plus its specs |
 | `mobile/` | The React Native app for Android |
-| `docs/` | Android setup, the pack format and its sample, the interface-language guide, and the generated schema diagram |
+| `docs/` | Android setup, the phone app, distribution, the pack format and its sample, and the interface-language guide |
 | `tools/` | Verification harnesses, which are not application code |
 
 Because `angular.json` sits inside `angular/`, the npm scripts `cd angular` before calling `ng`, and running `ng` from the repository root fails with a confusing "not available when running the Angular CLI outside a workspace".
@@ -106,6 +108,14 @@ Eldritch Invocations are transcribed from the SRD's own options section by the g
 
 `source.license` and `source.attribution` record what a pack declares and the credit that comes with it, and a `CHECK` constraint prevents a pack from claiming a licence without also carrying an attribution. This only records what the source says, though. Nothing verifies the claim, and the database is local to the device with no server and no upload path.
 
+### Your own packs
+
+The app can make a pack of its own and add items, spells, feats, backgrounds, species, subclasses, classes, invocations and metamagic to it, from a blank form or from a copy of anything installed. Imported packs and the SRD are read only; copy an entry to change it. This works on desktop and on the phone.
+
+### Reading a rulebook PDF
+
+The desktop app can read a PDF and draft a pack from it, with a review screen for the entries it is unsure about. It reads the text in the file, and can check it against a local reading model. The model is not shipped with the app: it is looked for in the `reader` folder of the app's user data, or in the folder named by `EMBER_READER_DIR`, which must hold `llama-server`, `GLM-OCR-Q8_0.gguf` and `mmproj-GLM-OCR-Q8_0.gguf`. Without them only the PDF text is read.
+
 ### Spanish SRD credits — required before any release that ships it
 
 The English SRD is this repository's generation of the API data. The **Spanish rules text is not ours**: it is Wizards of the Coast's official Spanish translation of SRD 5.2.1, published under CC-BY-4.0. The bilingual index used to align that text to the pack's slugs comes from the Markdown conversion at `github.com/alex3rq/dnd-srd-markdown-espanol` (also CC-BY-4.0), which converted the official PDF; its licence asks for credit for the conversion.
@@ -135,5 +145,5 @@ The app ships black with an Ember accent. Settings separates the page **mode** (
 |---|---|
 | Content packs | Importing additional character-creation content as JSON, each pack declaring its own licence and attribution. The SRD 5.2.1 core is already built in |
 | Characters | Creating, saving and reopening characters, and moving one between databases as a JSON file |
-| Distribution | Packaged desktop builds, which the development workflow does not produce yet |
-| Mobile | The Android app is in progress. An iOS build needs macOS and Xcode to compile at all |
+| Distribution | Windows and Linux installers build with `npm run package`; see [`docs/distribution.md`](docs/distribution.md). The Android app still needs its own signing key |
+| Mobile | The Android app covers characters, sheets and packs, but not PDF reading. An iOS build needs macOS and Xcode to compile at all |

@@ -1,18 +1,20 @@
 # React Native app
 
-`mobile/` is an Android shell over `shared/`. It seeds and reads the same
-database as the other shells through three op-sqlite connections (one writes,
-one serves reads, one serves backups and
-exports), and measures whether that is fast enough.
+`mobile/` is an Android app over `shared/`. It seeds and reads the same database
+as the desktop app through three op-sqlite connections: one writes, one serves
+reads, one serves backups and exports.
 
-Its screens so far are a hub, the characters list and a character sheet, in the
-colours and language the database stores.
+It covers:
 
-The sheet keeps hit points, armour class, initiative, speed and status on top,
-with Actions and Spells under them. It takes damage and healing, rolls death
-saves, edits conditions and effects, rolls actions and casts spells, and saves
-what changes. It has no Features, Overview or Inventory view, no rests, no coins,
-no Metamagic and no editing of the character.
+- the characters list, with import, export, backup and restore;
+- creation, editing and level up;
+- the sheet, with Actions, Spells, Abilities, Features, Inventory and Character
+  views, rolls, rests and the choices that change after a rest;
+- packs: import, export, translation import, removal, and making your own packs
+  and content;
+- settings and credits.
+
+It does not read rulebook PDFs; that is desktop only.
 
 It installs as `com.embercodex.app`.
 
@@ -42,15 +44,10 @@ Windows stops a path at 260 characters. The app builds its native code in
 `mobile/.cxx` to stay under that; a clone in a much deeper folder can still
 fail the native build.
 
-## Measuring
-
-Open the app, then **Measure**, which also shows how long startup took. Each job reads a character sheet every half
-second while it runs. All but **Export with no save waiting** also ask for one
-save after a second. A save waits for another write, not for a backup.
-
 ## Gates
 
-Release builds. The phone is a OnePlus Nord CE4 Lite (CPH2621); the emulator is
+These were measured on an early build of the app, before most of its screens
+existed. Release builds. The phone is a OnePlus Nord CE4 Lite (CPH2621); the emulator is
 Android 16, x86_64, 2 GB.
 
 | Gate | Phone | Emulator | Result on the phone |
