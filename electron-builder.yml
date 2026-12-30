@@ -10,7 +10,7 @@ directories:
   output: release
 
 # Only the built output ships. The renderer is already bundled by the Angular
-# builder; the main process needs the two packages that read PDFs.
+# builder; the main process needs the packages that read PDFs.
 files:
   - package.json
   - electron/build/**
@@ -18,6 +18,13 @@ files:
   - '!node_modules/**'
   - node_modules/pdfjs-dist/**
   - node_modules/@napi-rs/**
+  - node_modules/tesseract.js/**
+  - node_modules/tesseract.js-core/**
+  # The copies with the engine written into the script are for browsers.
+  - '!node_modules/tesseract.js-core/*.wasm.js'
+  - node_modules/@tesseract.js-data/eng/4.0.0_best_int/**
+  - node_modules/@tesseract.js-data/eng/package.json
+  - node_modules/{bmp-js,idb-keyval,is-url,node-fetch,tr46,webidl-conversions,whatwg-url,regenerator-runtime,wasm-feature-detect,zlibjs}/**
 
 # The MIT licence travels with the binary, outside the asar archive.
 extraResources:

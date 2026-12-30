@@ -1,4 +1,4 @@
-import type { Line, PdfPage, TextRun } from './types';
+import type { Box, Line, PdfPage, TextRun } from './types';
 
 /** Page numbers and running heads sit in this share of the page, top and bottom. */
 const MARGIN = 0.04;
@@ -13,7 +13,7 @@ const INDENT = 6;
 
 export function assembleLines(page: PdfPage): Line[] {
   const runs = bodyText(page);
-  return splitColumns(runs, page.width / 2).flatMap((column) => columnLines(column, page.number));
+  return splitColumns(runs, page.width / 2).flatMap((column) => columnLines(column, page));
 }
 
 function bodyText({ runs, height }: PdfPage): TextRun[] {
@@ -42,15 +42,29 @@ function splitColumns(runs: TextRun[], middle: number): TextRun[][] {
   return [runs.filter((run) => run.x < middle), runs.filter((run) => run.x >= middle)];
 }
 
-function columnLines(runs: TextRun[], page: number): Line[] {
+function columnLines(runs: TextRun[], page: PdfPage): Line[] {
   const rows = groupRows(runs);
   const margin = mostCommonStart(rows);
   return rows.map((row) => ({
     text: rowText(row),
-    page,
+    page: page.number,
     indent: rowStart(row) - margin >= INDENT,
     size: Math.max(...row.map((run) => run.height)),
+    box: rowBox(row, page),
   }));
+}
+
+function rowBox(row: TextRun[], page: PdfPage): Box {
+  const left = row[0]!.x;
+  const right = Math.max(...row.map((run) => run.x + run.width));
+  const top = Math.max(...row.map((run) => run.y + run.height));
+  const foot = Math.min(...row.map((run) => run.y));
+  return {
+    x: left / page.width,
+    y: 1 - top / page.height,
+    width: (right - left) / page.width,
+    height: (top - foot) / page.height,
+  };
 }
 
 /** Top to bottom, each row left to right. */

@@ -7,7 +7,10 @@ export interface PdfPage { number: number; width: number; height: number; runs: 
 export interface OutlineEntry { title: string; page: number; depth: number }
 /** A scanned book's text was guessed from its pictures, so it may be misread. */
 export interface PdfBook { pages: PdfPage[]; outline: OutlineEntry[]; scanned?: boolean }
-export interface Line { text: string; page: number; indent: boolean; size: number }
+/** A place on a page, as shares of it from the top left. */
+export interface Box { x: number; y: number; width: number; height: number }
+export type EntryBox = Box & { page: number };
+export interface Line { text: string; page: number; indent: boolean; size: number; box?: Box }
 
 export type NoteKind =
   | 'not-found' | 'unexpected-value' | 'ocr-corrected' | 'name-differs-from-outline'
@@ -24,7 +27,14 @@ export interface DraftSpell {
   page: number;
   status: EntryStatus;
   notes: DraftNote[];
+  /** Where it stands, for reading it again on its own, and what the page's
+   *  text holds there. */
+  boxes?: EntryBox[];
+  text?: string;
 }
+/** One entry's own picture, read by the model and, more than once, by a second
+ *  reader. */
+export interface Reread { read: string; witnesses: string[] }
 export interface SpellDraft { spells: DraftSpell[]; missed: OutlineEntry[] }
 
 export interface DraftClass {

@@ -12,8 +12,8 @@ const SCALE = 2;
 export interface PdfPictures {
   pages: number;
   isScan(page: number): Promise<boolean>;
-  /** The page, or the part of it inside `box`. */
-  png(page: number, box?: PageBox): Promise<Buffer>;
+  /** The page, or the part of it inside `box`, `scale` times its own size. */
+  png(page: number, box?: PageBox, scale?: number): Promise<Buffer>;
   /** What the text layer holds inside `box`. */
   text(page: number, box: PageBox): Promise<BoxText>;
   close(): Promise<void>;
@@ -38,9 +38,9 @@ export async function openPdfPictures(data: Uint8Array): Promise<PdfPictures> {
       }
       return isScannedPage(document, number);
     },
-    async png(number, box) {
+    async png(number, box, scale = SCALE) {
       const page = await document.getPage(number);
-      const viewport = page.getViewport({ scale: SCALE });
+      const viewport = page.getViewport({ scale });
       const factory = document.canvasFactory as CanvasFactory;
       const whole = factory.create(viewport.width, viewport.height);
       await page.render({ canvas: whole.canvas as never, canvasContext: whole.context as never, viewport }).promise;

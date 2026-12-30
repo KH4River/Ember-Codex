@@ -17,7 +17,7 @@ import { inScriptSizes, nameNotes, nameWords, settleLines, withSettled, type Nam
 import { bodySize } from './prose';
 import type { Readings } from './readings';
 import { teamEntries, type TeamRules } from './teamEntries';
-import type { DraftClass, DraftEntry, DraftNote, DraftSpell, EntryStatus, Line, OutlineEntry, PdfBook } from './types';
+import type { DraftClass, DraftEntry, DraftNote, DraftSpell, EntryBox, EntryStatus, Line, OutlineEntry, PdfBook } from './types';
 
 export interface PackVocabulary { skills: string[]; items: ItemName[]; feats: ItemName[]; spells: ItemName[]; tools: PackTool[]; knownWords: Set<string> }
 
@@ -26,6 +26,7 @@ export interface Drafted {
   status: EntryStatus;
   notes: DraftNote[];
   page: number;
+  boxes?: EntryBox[];
 }
 export interface DraftedBook {
   found: Record<ReviewKind, Drafted[]>;
@@ -50,7 +51,7 @@ export function draftAll(book: PdfBook, vocabulary: PackVocabulary, readings: Re
   const both = <T>(script: DraftEntry<T>[], model: DraftEntry<T>[]) =>
     teamEntries(script.map((one) => withNameNotes(one, [], check)), model, rules);
   const twice = <T>(read: (from: Line[]) => DraftEntry<T>[]) => both(read(own), read(seen));
-  const spells = draftSpells(book, knownWords, readings.lines);
+  const spells = draftSpells(book, knownWords, readings.lines, readings.entries);
   const { classes } = draftClasses(
     book, { ...vocabulary, spells: spellNames(spells.spells, vocabulary) }, readings, settled, { lines: seen, rules });
   const species = draftSpecies(book, own).map((one) => withNameNotes(one, traitNames(one), check));

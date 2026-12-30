@@ -82,7 +82,7 @@ describe('draftClasses', () => {
     const seen = ['Hit Point Die D10 per Lamplighter level', 'Saving Throw Proficiencies Wisdom and Charisma'];
     const traits = new Map([[9, seen.map((text) => ({ text, page: 9, indent: false, size: 0 }))]]);
     const [read] = draftClasses({ pages: [page], outline: [] }, { skills: ['history'] },
-      { tables: new Map(), traits, itemRows: new Map(), lines: new Map() }).classes;
+      { tables: new Map(), traits, itemRows: new Map(), entries: new Map(), lines: new Map() }).classes;
     expect(read!.class).toMatchObject({ hitDie: 10, savingThrows: ['WIS', 'CHA'], armourTypes: [] });
     expect(read!.notes).toContainEqual({ kind: 'readers-differ', field: 'hitDie', detail: '8' });
   });

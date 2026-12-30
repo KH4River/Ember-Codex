@@ -3,7 +3,7 @@ import { levelTable, tableRowsOf, textLines, traitLines } from './modelTables';
 import { squeeze } from './prose';
 import { NO_READINGS, type Readings } from './readings';
 import { tableRows } from './tableRows';
-import type { DraftClass, DraftNote, NoteKind, PdfBook, PdfPage } from './types';
+import type { DraftClass, DraftNote, EntryBox, NoteKind, PdfBook, PdfPage } from './types';
 
 /** Doubts about what the app can hold, or already settled, that reading the
  *  page again would not change. */
@@ -11,10 +11,14 @@ const BEYOND_READING = new Set<NoteKind>(['unmapped-mechanic', 'ocr-corrected', 
 
 interface Doubted { page: number; notes: DraftNote[] }
 
-export type AskKind = 'traits' | 'table' | 'items' | 'text';
+/** `entry` is one entry's own picture read by the model, `witness` by the
+ *  second reader. */
+export type AskKind = 'traits' | 'table' | 'items' | 'text' | 'entry' | 'witness';
 /** A page the model can help with, and whether the script already doubts it. */
-export interface PageAsk { page: number; kind: AskKind; doubtful: boolean }
-export interface Answer { page: number; kind: AskKind; text: string }
+export interface PageAsk { page: number; kind: Exclude<AskKind, 'entry' | 'witness'>; doubtful: boolean }
+/** `key` names the entry where one was read on its own. */
+export interface Answer { page: number; kind: AskKind; text: string; key?: string }
+export interface EntryAsk { key: string; page: number; boxes: EntryBox[] }
 
 const TRAIT_FIELDS = ['hitDie', 'savingThrows', 'skillChoice', 'weaponCategories', 'armourTypes', 'startingEquipment'];
 const TABLE_FIELDS = ['table', 'spellSlots', 'spellcastingAbility', 'features'];
@@ -105,8 +109,31 @@ function holdsItemTable(page: PdfPage): boolean {
   return tableRows(page).filter((row) => ITEM_ROW.test(squeeze(row))).length >= ITEM_ROWS;
 }
 
+/** Doubts that stay however well an entry is read. */
+const STAYS = new Set<NoteKind>(['older-layout', 'duplicate-key', 'cut-short']);
+
+function mightClear(notes: DraftNote[]): boolean {
+  return !notes.some(({ kind, field }) => STAYS.has(kind) || (kind === 'unread-text' && field === 'table'))
+    && notes.some(({ kind }) => kind !== 'unmapped-mechanic');
+}
+
+/** The spells of a scan still in doubt, to be read one at a time: a slow
+ *  reading, so only those it might clear. */
+export function spellsToReread(book: PdfBook, vocabulary: PackVocabulary, readings: Readings): EntryAsk[] {
+  if (!book.scanned) {
+    return [];
+  }
+  const { found } = draftAll(book, vocabulary, readings);
+  return found.spells.flatMap(({ entry, status, notes, page, boxes = [] }) => {
+    if (status === 'good' || boxes.length === 0 || !mightClear(notes)) {
+      return [];
+    }
+    return [{ key: entry.key, page, boxes }];
+  });
+}
+
 export function toReadings(answers: Answer[]): Readings {
-  const readings: Readings = { tables: new Map(), traits: new Map(), itemRows: new Map(), lines: new Map() };
+  const readings: Readings = { tables: new Map(), traits: new Map(), itemRows: new Map(), lines: new Map(), entries: new Map() };
   const keep: Record<AskKind, (answer: Answer) => void> = {
     traits: ({ page, text }) => {
       readings.traits.set(page, traitLines(text, page));
@@ -123,6 +150,13 @@ export function toReadings(answers: Answer[]): Readings {
     },
     text: ({ page, text }) => {
       readings.lines.set(page, textLines(text, page));
+    },
+    entry: ({ key, text }) => {
+      readings.entries.set(key!, { read: text, witnesses: readings.entries.get(key!)?.witnesses ?? [] });
+    },
+    witness: ({ key, text }) => {
+      const { read = '', witnesses = [] } = readings.entries.get(key!) ?? {};
+      readings.entries.set(key!, { read, witnesses: [...witnesses, text] });
     },
   };
   answers.forEach((answer) => keep[answer.kind](answer));

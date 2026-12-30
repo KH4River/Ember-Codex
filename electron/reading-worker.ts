@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises';
 import type { PackFile } from '../shared/models/ContentPack';
 import type { PackVocabulary } from '../shared/pdf-import/draftAll';
 import { draftPack } from '../shared/pdf-import/draftPack';
-import { pagesToAsk, toReadings, type Answer, type AskKind, type PageAsk } from '../shared/pdf-import/readingPlan';
+import {
+  pagesToAsk, spellsToReread, toReadings, type Answer, type AskKind, type EntryAsk, type PageAsk,
+} from '../shared/pdf-import/readingPlan';
 import { slug } from '../shared/pdf-import/prose';
 import { knownWords } from '../shared/pdf-import/vocabulary';
 import type { PdfBook } from '../shared/pdf-import/types';
@@ -13,6 +15,7 @@ import type { SavedDraft } from './draft-file';
 import { openPdfPictures, type PdfPictures } from './pdf-pages';
 import { askReadingModel } from './reading-model';
 import type { WorkerMessage, WorkerRequest } from './reading-job';
+import { startWitness, type Witness } from './witness';
 
 /** Reads one rulebook in a process of its own, so the window never waits. */
 
@@ -21,7 +24,11 @@ const PROMPTS: Record<AskKind, string> = {
   table: 'Table Recognition:',
   items: 'Table Recognition:',
   text: 'Text Recognition:',
+  entry: 'Text Recognition:',
+  witness: '',
 };
+/** One entry's picture, large enough that its small print reads well. */
+const ENTRY_SCALE = 4;
 /** A page's time before any has been read. */
 const FIRST_GUESS_SECONDS = 120;
 
@@ -51,6 +58,11 @@ async function read({ path, name, modelUrl }: WorkerRequest): Promise<Omit<Saved
       const asks = await worthAsking(book, vocabulary, pictures);
       answers = await askModel(asks, pictures, modelUrl);
       unread = asks.length - answers.length;
+      const again = spellsToReread(book, vocabulary, toReadings(answers));
+      // Without the second reader every doubt simply stays.
+      if (again.length > 0) {
+        answers.push(...await readEntries(again, pictures, modelUrl));
+      }
     } finally {
       await pictures.close();
     }
@@ -100,4 +112,47 @@ async function askModel(asks: PageAsk[], pictures: PdfPictures, modelUrl: string
     }
   }
   return answers;
+}
+
+/** Each entry's own picture, read by the model and by the second reader. One
+ *  that either cannot read keeps its doubt. */
+async function readEntries(asks: EntryAsk[], pictures: PdfPictures, modelUrl: string): Promise<Answer[]> {
+  const witness = await startWitness().catch(() => null);
+  if (!witness) {
+    return [];
+  }
+  const answers: Answer[] = [];
+  const started = Date.now();
+  let each = FIRST_GUESS_SECONDS;
+  try {
+    for (const [done, ask] of asks.entries()) {
+      if (done > 0) {
+        each = (Date.now() - started) / 1000 / done;
+      }
+      const secondsLeft = Math.round(each * (asks.length - done));
+      send({ type: 'progress', stage: 'model', done, total: asks.length, secondsLeft });
+      answers.push(...await readEntry(ask, pictures, modelUrl, witness).catch(() => []));
+    }
+  } finally {
+    await witness.stop();
+  }
+  return answers;
+}
+
+async function readEntry(
+  { key, page, boxes }: EntryAsk, pictures: PdfPictures, modelUrl: string, witness: Witness,
+): Promise<Answer[]> {
+  const read: string[] = [];
+  const seen: string[][] = [];
+  for (const { page: on, ...box } of boxes) {
+    const picture = await pictures.png(on, box, ENTRY_SCALE);
+    read.push(await askReadingModel(modelUrl, PROMPTS.entry, picture));
+    seen.push(await witness.read(picture));
+  }
+  // Each way of looking at the pieces is a reading of its own.
+  const witnesses = seen[0]!.map((_, way) => seen.map((piece) => piece[way]).join('\n'));
+  return [
+    { page, kind: 'entry', key, text: read.join('\n') },
+    ...witnesses.map((text): Answer => ({ page, kind: 'witness', key, text })),
+  ];
 }

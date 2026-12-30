@@ -4,12 +4,13 @@ import { grade } from './grade';
 import { inPageOrder } from './modelTables';
 import { nameNotes, nameWords } from './names';
 import { letterDistance, slugLetters } from './prose';
+import { confirmedSpell, isConfirmed, readingLines } from './reread';
 import { findSpells, type SpellBlock, type SpellHeader } from './spellEntries';
 import { readSpellFields } from './spellFields';
 import type { SpellChange } from './spellEffects';
 import { readSpellMechanics } from './spellMechanics';
 import { teamEntries } from './teamEntries';
-import type { DraftEntry, DraftNote, DraftSpell, Line, OutlineEntry, PdfBook, SpellDraft } from './types';
+import type { DraftEntry, DraftNote, DraftSpell, Line, OutlineEntry, PdfBook, Reread, SpellDraft } from './types';
 import { unknownShare } from './vocabulary';
 
 const CLASSES = new Set([
@@ -22,6 +23,7 @@ const UNKNOWN_SHARE = 0.05;
 
 export function draftSpells(
   book: PdfBook, knownWords: Set<string>, seen: Map<number, Line[]> = new Map(),
+  rereads: Map<string, Reread> = new Map(),
 ): SpellDraft {
   const lines = bookLines(book.pages);
   const script = readSpells(lines, book, knownWords);
@@ -34,9 +36,22 @@ export function draftSpells(
   const teamed = teamEntries(script.spells.map(asEntry), model.spells.map(asEntry),
     { knownWords, scanned: book.scanned === true });
   return {
-    spells: teamed.map(({ entry, ...rest }) => ({ spell: withOwnEffects(entry), ...rest })),
+    spells: teamed.map(({ entry, ...rest }) =>
+      readAgain({ spell: withOwnEffects(entry), ...rest }, book, knownWords, rereads)),
     missed: script.missed.filter((entry) => !teamed.some((read) => isMarkedBy(read, entry))),
   };
+}
+
+/** The spell read on its own, where the other readers bear that reading out. */
+function readAgain(
+  draft: DraftSpell, book: PdfBook, knownWords: Set<string>, rereads: Map<string, Reread>,
+): DraftSpell {
+  const answer = rereads.get(draft.spell.key);
+  if (!answer || !isConfirmed(answer.read, { witnesses: answer.witnesses, text: draft.text ?? '' }, knownWords)) {
+    return draft;
+  }
+  const read = readSpells(mend(readingLines(answer.read, draft.page)), book, knownWords).spells;
+  return confirmedSpell(draft, read.map((one) => ({ ...one, spell: withOwnEffects(one.spell) })));
 }
 
 /** An effect is named for its spell, whichever reading each came from. */
@@ -85,6 +100,8 @@ function draftSpell(block: SpellBlock, knownWords: Set<string>): DraftSpell {
       ...ownEffects(spellKey(block.name), block.name, mechanics.effect),
     },
     page: block.page,
+    boxes: block.boxes,
+    text: block.text,
     status: 'good',
     notes: [
       ...block.notes, ...olderLayout(block.header), ...classes.notes, ...fields.notes, ...mechanics.notes,

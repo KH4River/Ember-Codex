@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pagesToAsk, toReadings } from './readingPlan';
+import { pagesToAsk, spellsToReread, toReadings } from './readingPlan';
 import type { PdfPage, TextRun } from './types';
 
 const run = (text: string, y: number, height = 10): TextRun => ({ text, x: 60, y, height, width: 100 });
@@ -41,6 +41,35 @@ describe('toReadings', () => {
     expect(read.itemRows.get(2)).toEqual(['Club 2 lb.']);
     expect(read.traits.get(5)!.map((line) => line.text)).toEqual(['Hit Point Die D8']);
     expect(read.tables.size).toBe(0);
+  });
+});
+
+describe('spellsToReread', () => {
+  const texts = ['EMBER LANCE', 'Level 1 Evocation (Wizard)', 'Casting Time: Action', 'Range: 60 feet',
+    'Components: V, S', 'Duration: Instantaneous', 'A lance of embers burns the target.'];
+  const book = { scanned: true, outline: [], pages: [pageOf(7, texts.map((text, i) => run(text, 700 - i * 14)))] };
+  const vocabulary = { skills: [], items: [], feats: [], spells: [], tools: [],
+    knownWords: new Set('a ember lance of embers burns the target'.split(' ')) };
+  const readings = (last: string) => toReadings([{ page: 7, kind: 'text', text: [...texts.slice(0, -1), last].join('\n') }]);
+
+  it('names the spells of a scan still in doubt, and where they stand', () => {
+    expect(spellsToReread(book, vocabulary, readings('A lance of embers.')))
+      .toMatchObject([{ key: 'ember-lance', page: 7, boxes: [{ page: 7 }] }]);
+    expect(spellsToReread(book, vocabulary, readings(texts.at(-1)!))).toEqual([]);
+    expect(spellsToReread({ ...book, scanned: false }, vocabulary, readings('A lance of embers.'))).toEqual([]);
+  });
+
+  it('leaves out a spell that no reading could clear', () => {
+    const tabled = { ...book, pages: [pageOf(7, [...texts.slice(0, -1), 'Consult the table.'].map((text, i) => run(text, 700 - i * 14)))] };
+    expect(spellsToReread(tabled, vocabulary, readings('A lance of embers.'))).toEqual([]);
+  });
+
+  it('keeps both readings of an entry under its key', () => {
+    const read = toReadings([{ page: 7, kind: 'entry', key: 'ember-lance', text: 'EMBER LANCE' },
+      { page: 7, kind: 'witness', key: 'ember-lance', text: 'EMBER LANGE' },
+      { page: 7, kind: 'witness', key: 'ember-lance', text: 'EMBER LANCF' }]);
+    expect(read.entries.get('ember-lance'))
+      .toEqual({ read: 'EMBER LANCE', witnesses: ['EMBER LANGE', 'EMBER LANCF'] });
   });
 });
 

@@ -15,6 +15,14 @@ describe('assembleLines', () => {
     expect(texts([run('body', 55, 60), run('Some Footer 5', 55, 30)])).toEqual(['body']);
   });
 
+  it('keeps where a line stands, as shares of the page from its top left', () => {
+    const [line] = assembleLines(page([run('one', 61.2, 396, 122.4, 7.92)]));
+    expect(line!.box!.x).toBeCloseTo(0.1);
+    expect(line!.box!.y).toBeCloseTo(0.49);
+    expect(line!.box!.width).toBeCloseTo(0.2);
+    expect(line!.box!.height).toBeCloseTo(0.01);
+  });
+
   it('joins the runs of one line, spacing only across a gap', () => {
     expect(texts([run('Range:', 55, 372, 30), run('150 feet', 90, 372)])).toEqual(['Range: 150 feet']);
     expect(texts([run('fi', 55, 300, 8), run('re', 63, 300, 10)])).toEqual(['fire']);

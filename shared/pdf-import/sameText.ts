@@ -25,10 +25,41 @@ export function textDifference(
   return { was: was.join(' '), now: now.join(' ') };
 }
 
+/** Whether `text` has, somewhere, this many more real words than `than` does
+ *  in the same place. */
+export function holdsMore(text: string, than: string, knownWords: Set<string>, least: number): boolean {
+  const real = (words: string[]) => words.filter((word) => isClear(word, knownWords)).length;
+  return differences(tokens(text, knownWords), tokens(than, knownWords))
+    .some(([more, instead]) => real(more) - real(instead) >= least);
+}
+
+/** The words and signs of a text, a word broken over two lines made whole. */
+export function words(text: string, knownWords: Set<string>): string[] {
+  return tokens(text.replace(/(?<=\p{L})-\s*\n\s*/gu, '').replace(/−/g, '-'), knownWords, /[\p{L}\p{N}]+|[+×÷=%]|-(?=\d)/gu);
+}
+
+/** Where `text` has words that `than` does not, in order. */
+export function unshared(text: string[], than: string[]): number[] {
+  const shared = commonLengths(text, than);
+  const found: number[] = [];
+  let [i, j] = [0, 0];
+  while (i < text.length) {
+    if (j < than.length && text[i] === than[j]) {
+      i++;
+      j++;
+    } else if (j === than.length || shared[i + 1]![j]! >= shared[i]![j + 1]!) {
+      found.push(i++);
+    } else {
+      j++;
+    }
+  }
+  return found;
+}
+
 /** The words, "ofeach" as the two a scan ran together. */
-function tokens(text: string, knownWords: Set<string>): string[] {
-  const words: string[] = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  return words.flatMap((word) => {
+function tokens(text: string, knownWords: Set<string>, mark = /[\p{L}\p{N}]+/gu): string[] {
+  const found: string[] = text.toLowerCase().match(mark) ?? [];
+  return found.flatMap((word) => {
     if (!knownWords.has(word) && word.startsWith('of') && knownWords.has(word.slice(2))) {
       return ['of', word.slice(2)];
     }

@@ -1,6 +1,7 @@
 import type { SpellSchool } from '../models/ContentPack';
 import { letterDistance } from './prose';
-import type { DraftNote, Line, OutlineEntry } from './types';
+import { entryBoxes } from './entryBox';
+import type { DraftNote, EntryBox, Line, OutlineEntry } from './types';
 
 export interface SpellHeader {
   level: number; school: SpellSchool; classes: string[]; ritual: boolean; older: boolean;
@@ -11,6 +12,9 @@ export interface SpellHeader {
 }
 export interface SpellBlock {
   name: string; page: number; header: SpellHeader; body: Line[]; notes: DraftNote[];
+  boxes: EntryBox[];
+  /** Its lines as the page's text holds them. */
+  text: string;
 }
 
 const SCHOOLS = [
@@ -51,7 +55,9 @@ export function findSpells(lines: Line[], outline: OutlineEntry[]):
   const matched = new Set<OutlineEntry>();
   const blocks = found.map((spell, index) => {
     const end = found[index + 1]?.nameStart ?? lines.length;
-    return toBlock(lines.slice(spell.nameStart, end), spell, outline, matched);
+    const block = toBlock(lines.slice(spell.nameStart, end), spell, outline, matched);
+    const own = lines.slice(spell.nameStart, end).filter((line) => line.page <= block.page + 1);
+    return { ...block, boxes: entryBoxes(own, lines[end]), text: own.map((line) => line.text).join('\n') };
   });
   return { blocks, missed: missedEntries(outline, matched, blocks) };
 }
@@ -158,7 +164,7 @@ function isCapitals(text: string): boolean {
 /** `lines` runs from this spell's name to the next one's. */
 function toBlock(
   lines: Line[], spell: FoundSpell, outline: OutlineEntry[], matched: Set<OutlineEntry>,
-): SpellBlock {
+): Omit<SpellBlock, 'boxes' | 'text'> {
   const nameLines = lines.slice(0, spell.headerStart - spell.nameStart);
   const page = nameLines[0]?.page ?? 0;
   const parsed = nameLines.map((line) => line.text).join(' ');
