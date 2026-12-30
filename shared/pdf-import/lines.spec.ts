@@ -9,6 +9,12 @@ const page = (runs: TextRun[]): PdfPage => ({ number: 7, width: 612, height: 792
 const texts = (runs: TextRun[]) => assembleLines(page(runs)).map((line) => line.text);
 
 describe('assembleLines', () => {
+  it('keeps a paragraph that runs into the foot margin, and no footer under it', () => {
+    expect(texts([run('one', 55, 45), run('two', 55, 31), run('three', 55, 17), run('Chapter 7', 55, 4)]))
+      .toEqual(['one', 'two']);
+    expect(texts([run('body', 55, 60), run('Some Footer 5', 55, 30)])).toEqual(['body']);
+  });
+
   it('joins the runs of one line, spacing only across a gap', () => {
     expect(texts([run('Range:', 55, 372, 30), run('150 feet', 90, 372)])).toEqual(['Range: 150 feet']);
     expect(texts([run('fi', 55, 300, 8), run('re', 63, 300, 10)])).toEqual(['fire']);

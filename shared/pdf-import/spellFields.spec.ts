@@ -21,6 +21,18 @@ describe('readSpellFields', () => {
     expect(result.notes).toEqual([]);
   });
 
+  it('adds up the prices where a spell takes two materials', () => {
+    const result = fields('1 hour', 'Touch', 'V, S, M (a gem worth 1,000+ GP and a jar worth 2,000+ GP)', 'Instantaneous', 'Text.');
+    expect(result.values.materialCostCp).toBe(300000);
+  });
+
+  it('leaves a price for each of several things to be checked', () => {
+    const result = fields('1 hour', 'Touch', 'V, S, M (four rods worth 50+ GP each)', 'Instantaneous', 'Text.');
+    expect(kinds(result)).toEqual(['materialCostCp:unexpected-value']);
+    const perTarget = fields('1 hour', 'Touch', 'V, S, M (one 150+ GP gem for each target)', 'Instantaneous', 'Text.');
+    expect(kinds(perTarget)).toEqual(['materialCostCp:unexpected-value']);
+  });
+
   it('keeps a wrapped material and a new paragraph', () => {
     const result = readSpellFields([
       ...body('Casting Time: Action', 'Range: Touch', 'Components: V, M (a coil of', 'copper wire)',

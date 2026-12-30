@@ -2,19 +2,36 @@ import type { Line, PdfPage, TextRun } from './types';
 
 /** Page numbers and running heads sit in this share of the page, top and bottom. */
 const MARGIN = 0.04;
+/** Below this stand only page numbers. Between it and the margin, a line that
+ *  carries on the text above it is part of that text. */
+const FOOT = 0.025;
+/** A line carries on the one this many of its heights above it. */
+const PITCH = 1.6;
 /** A page with fewer runs than this share across its middle has two columns. */
 const CROSSING_SHARE = 0.1;
 const INDENT = 6;
 
 export function assembleLines(page: PdfPage): Line[] {
-  const runs = page.runs.filter((run) => isBodyText(run, page.height));
+  const runs = bodyText(page);
   return splitColumns(runs, page.width / 2).flatMap((column) => columnLines(column, page.number));
 }
 
-function isBodyText(run: TextRun, pageHeight: number): boolean {
-  return run.text.trim() !== ''
-    && run.y >= pageHeight * MARGIN
-    && run.y <= pageHeight * (1 - MARGIN);
+function bodyText({ runs, height }: PdfPage): TextRun[] {
+  const text = runs.filter((run) => run.text.trim() !== '' && run.y <= height * (1 - MARGIN));
+  const body = text.filter((run) => run.y >= height * MARGIN);
+  const low = text.filter((run) => run.y < height * MARGIN && run.y >= height * FOOT);
+  for (const run of low.sort((a, b) => b.y - a.y)) {
+    if (body.some((above) => carriesOn(run, above))) {
+      body.push(run);
+    }
+  }
+  return body;
+}
+
+function carriesOn(run: TextRun, above: TextRun): boolean {
+  const gap = above.y - run.y;
+  return gap >= 0 && gap <= run.height * PITCH
+    && run.x < above.x + above.width && above.x < run.x + run.width;
 }
 
 function splitColumns(runs: TextRun[], middle: number): TextRun[][] {

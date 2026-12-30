@@ -129,6 +129,10 @@ function readField(field: Field, body: Line[], found: Label[], result: SpellFiel
     }
     addNote(result.notes, 'unexpected-value', field, detail);
   }
+  // How many things "each" prices is said in words, so the sum is not sure.
+  if (/(GP|SP|CP)\b.*\beach\b/.test(value.materialText ?? '')) {
+    addNote(result.notes, 'unexpected-value', 'materialCostCp');
+  }
   return value;
 }
 
@@ -196,12 +200,10 @@ function readComponents(value: string): ReadValue {
   };
 }
 
+/** What all the priced materials come to. */
 function materialCost(material: string): number {
-  const cost = /(?<amount>[\d,]+)\+?\s*(?<coin>GP|SP|CP)\b/.exec(material)?.groups;
-  if (!cost) {
-    return 0;
-  }
-  return Number(cost['amount']?.replaceAll(',', '')) * COPPER[cost['coin'] as keyof typeof COPPER];
+  return [...material.matchAll(/(?<amount>\d[\d,]*)\+?\s*(?<coin>GP|SP|CP)\b/g)].reduce((total, { groups }) =>
+    total + Number(groups!['amount']!.replaceAll(',', '')) * COPPER[groups!['coin'] as keyof typeof COPPER], 0);
 }
 
 function readDescription(lines: Line[], result: SpellFields): void {
