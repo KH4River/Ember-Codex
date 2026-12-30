@@ -30,6 +30,13 @@ describe('Homepage', () => {
       (link) => link.getAttribute('href'),
     );
 
-    expect(links).toEqual(['/characters', '/creation', '/packs', '/characters#backup', '/settings']);
+    expect(links).toEqual([
+      '/characters',
+      '/character/new',
+      '/packs',
+      '/creation',
+      '/characters#backup',
+      '/settings',
+    ]);
   });
 });
