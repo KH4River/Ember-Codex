@@ -35,6 +35,7 @@ describe('Homepage', () => {
       '/character/new',
       '/packs',
       '/creation',
+      '/dice',
       '/characters#backup',
       '/settings',
     ]);

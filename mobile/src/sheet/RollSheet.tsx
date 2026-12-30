@@ -5,6 +5,8 @@ import { signed } from '../../../shared/characters/derive';
 import {
   diceSum,
   randomFace,
+  ROLL_TICK_MS,
+  ROLL_TICKS,
   type RollDie,
   type RollDisplay,
 } from '../../../shared/characters/sheetDice';
@@ -12,9 +14,6 @@ import { useAppearance } from '../ui/appearance';
 import { Button } from '../ui/Button';
 import { Die } from '../ui/Die';
 import { useReducedMotion } from '../ui/useReducedMotion';
-
-const TICK_MS = 50;
-const TICKS = 20;
 
 /** A roll's result: the faces tumble for a second and settle on what was
  *  already rolled and written. */
@@ -59,10 +58,10 @@ export function RollSheet({
 function useTumble(): number | null {
   const reduced = useReducedMotion();
   const [tick, setTick] = useState(0);
-  const rolling = !reduced && tick < TICKS;
+  const rolling = !reduced && tick < ROLL_TICKS;
   useEffect(() => {
     if (!rolling) return;
-    const timer = setTimeout(() => setTick((past) => past + 1), TICK_MS);
+    const timer = setTimeout(() => setTick((past) => past + 1), ROLL_TICK_MS);
     return () => clearTimeout(timer);
   }, [rolling, tick]);
   if (!rolling) return null;

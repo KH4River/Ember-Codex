@@ -457,7 +457,7 @@ describe('CharacterSheetPage', () => {
     component.rollStep(bolt, bolt.steps[0]);
     const afterAttack = component.sheet()?.rollLog ?? [];
     expect(afterAttack.map((entry) => entry.label)).toEqual(['Fate Bolt attack']);
-    expect(component.rollDisplay()?.label).toBe('Fate Bolt attack');
+    expect(component.tumble.display()?.label).toBe('Fate Bolt attack');
 
     component.clearRoll();
     component.rollDamage(bolt, bolt.steps[0]);
@@ -472,7 +472,7 @@ describe('CharacterSheetPage', () => {
       'sheet.log.attack',
       'sheet.log.actionDamage',
     ]);
-    expect(component.rollDisplay()?.label).toBe('Fate Bolt damage');
+    expect(component.tumble.display()?.label).toBe('Fate Bolt damage');
   });
 
   it('writes an action and its mode for a save, not a sentence', async () => {
@@ -537,7 +537,7 @@ describe('CharacterSheetPage', () => {
     const extras = component.spellExtras(component.spellRow(wall, 1));
     component.flow().spellExtra(extras[extras.length - 1]);
 
-    expect(component.rollDisplay()?.total).toBe(5);
+    expect(component.tumble.display()?.total).toBe(5);
     expect(component.sheet()?.spellSlots).toEqual([]);
     expect(component.sheet()?.activeEffects).toEqual([]);
   });
@@ -571,7 +571,7 @@ describe('CharacterSheetPage', () => {
     expect(component.spellRow(cure, 1).heal?.text).toBe('2d8+3');
     component.flow().spellExtra(component.spellExtras(component.spellRow(cure, 1))[0]);
 
-    expect(component.rollDisplay()?.total).toBe(5);
+    expect(component.tumble.display()?.total).toBe(5);
     expect(component.sheet()?.spellSlots).toEqual([]);
   });
 
@@ -597,8 +597,8 @@ describe('CharacterSheetPage', () => {
 
     component.rollDamage(drain, drain.steps[0]);
 
-    expect(component.rollDisplay()?.total).toBe(3);
-    expect(component.rollDisplay()?.extra.map((line) => line.total)).toEqual([1]);
+    expect(component.tumble.display()?.total).toBe(3);
+    expect(component.tumble.display()?.extra.map((line) => line.total)).toEqual([1]);
   });
 
   it('adds the step bonus to a healing roll', async () => {
@@ -611,7 +611,7 @@ describe('CharacterSheetPage', () => {
 
     component.rollStep(cure, cure.steps[0]);
 
-    expect(component.rollDisplay()?.total).toBe(5);
+    expect(component.tumble.display()?.total).toBe(5);
   });
 
   it('starts a damaging concentration spell in the same press as its cast', async () => {
@@ -1976,12 +1976,12 @@ describe('CharacterSheetPage', () => {
     await seed(sheetWith({ effects: [jackOfAllTrades()] }));
 
     component.rollAbilityCheck('STR');
-    expect(component.rollDisplay()?.modifier).toBe(0);
+    expect(component.tumble.display()?.modifier).toBe(0);
 
     expect(component.derived()?.initiative).toBe(1);
     component.clearRoll();
     component.rollInitiative();
-    expect(component.rollDisplay()?.modifier).toBe(1);
+    expect(component.tumble.display()?.modifier).toBe(1);
     expect(component.sheet()?.rollLog[1]?.total).toBe(2);
   });
 
@@ -2016,7 +2016,7 @@ describe('CharacterSheetPage', () => {
 
     expect(component.derived()?.initiative).toBe(2);
     component.rollInitiative();
-    expect(component.rollDisplay()?.modifier).toBe(2);
+    expect(component.tumble.display()?.modifier).toBe(2);
   });
 
   it('sums only the kept die of two, each where it landed', async () => {
@@ -2027,7 +2027,7 @@ describe('CharacterSheetPage', () => {
     component.rollAbilityCheck('STR');
     component.confirmRoll();
 
-    const shown = component.rollDisplay();
+    const shown = component.tumble.display();
     expect(shown?.dice.map((die) => [die.value, die.kept, die.counted])).toEqual([
       [7, false, false],
       [15, true, true],
@@ -2041,7 +2041,7 @@ describe('CharacterSheetPage', () => {
 
     component.rollAbilityCheck('STR');
     expect(component.pendingRoll()?.suggested).toBe('advantage');
-    expect(component.rollDisplay()).toBeNull();
+    expect(component.tumble.display()).toBeNull();
 
     component.cancelRoll();
     expect(component.pendingRoll()).toBeNull();
@@ -2066,7 +2066,7 @@ describe('CharacterSheetPage', () => {
     component.chosenMode.set('normal');
     component.confirmRoll();
 
-    expect(component.rollDisplay()?.dice).toHaveLength(1);
+    expect(component.tumble.display()?.dice).toHaveLength(1);
     expect(component.sheet()?.rollLog[0]?.detail).toBeNull();
   });
 
@@ -2076,13 +2076,13 @@ describe('CharacterSheetPage', () => {
     await seed(sheetWith({}));
 
     component.rollAbilityCheck('STR');
-    expect(component.rollDisplay()?.dice).toHaveLength(2);
-    expect(component.rollDisplay()?.why).toContain('app default');
+    expect(component.tumble.display()?.dice).toHaveLength(2);
+    expect(component.tumble.display()?.why).toContain('app default');
 
     component.setRollPreference('ability_check', 'never');
     component.clearRoll();
     component.rollAbilityCheck('STR');
-    expect(component.rollDisplay()?.dice).toHaveLength(1);
+    expect(component.tumble.display()?.dice).toHaveLength(1);
   });
 
   function mend(overrides: Partial<ActionStep> = {}) {
@@ -2258,7 +2258,7 @@ describe('CharacterSheetPage', () => {
 
     component.rollSkill(skill);
 
-    expect(component.rollDisplay()?.modifier).toBe(1);
+    expect(component.tumble.display()?.modifier).toBe(1);
     expect(component.sheet()?.rollLog[0]?.total).toBe(2);
   });
 
@@ -2382,11 +2382,11 @@ describe('CharacterSheetPage', () => {
     expect(element.querySelector('.death-saves')).not.toBeNull();
 
     component.rollDeathSave();
-    expect(component.rolling()).toBe(true);
+    expect(component.tumble.rolling()).toBe(true);
     expect(component.sheet()?.combat.deathSaveFailures).toBe(0);
 
     vi.advanceTimersByTime(1000);
-    expect(component.rolling()).toBe(false);
+    expect(component.tumble.rolling()).toBe(false);
     expect(component.sheet()?.combat.deathSaveFailures).toBe(2);
     expect(component.deathState()).toBe('Rolling');
 
@@ -2918,17 +2918,17 @@ describe('CharacterSheetPage', () => {
 
     component.rollStep(bolt, bolt.steps[0]);
 
-    expect(component.rollDisplay()?.label).toBe('Fate Bolt attack');
-    expect(component.rollDisplay()?.dice).toEqual([{ sides: 20, value: 1 }]);
-    expect(component.rollDisplay()?.total).toBe(
+    expect(component.tumble.display()?.label).toBe('Fate Bolt attack');
+    expect(component.tumble.display()?.dice).toEqual([{ sides: 20, value: 1 }]);
+    expect(component.tumble.display()?.total).toBe(
       component.sheet()?.rollLog[0].total,
     );
-    expect(component.shownDice()).toEqual([{ sides: 20, value: 1 }]);
+    expect(component.tumble.shownDice()).toEqual([{ sides: 20, value: 1 }]);
 
     component.clearRoll();
     component.rollDamage(bolt, bolt.steps[0]);
-    expect(component.rollDisplay()?.label).toBe('Fate Bolt damage');
-    expect(component.rollDisplay()?.dice).toEqual([{ sides: 8, value: 1 }]);
+    expect(component.tumble.display()?.label).toBe('Fate Bolt damage');
+    expect(component.tumble.display()?.dice).toEqual([{ sides: 8, value: 1 }]);
   });
 
   it('adds proficiency to a save and not to a plain check', async () => {
@@ -2971,9 +2971,9 @@ describe('CharacterSheetPage', () => {
 
     component.rollDamage(bolt, bolt.steps[0]);
 
-    expect(component.rollDisplay()?.label).toBe('Fate Bolt damage');
-    expect(component.rollDisplay()?.dice).toEqual([{ sides: 8, value: 1 }]);
-    expect(component.rollDisplay()?.extra).toEqual([
+    expect(component.tumble.display()?.label).toBe('Fate Bolt damage');
+    expect(component.tumble.display()?.dice).toEqual([{ sides: 8, value: 1 }]);
+    expect(component.tumble.display()?.extra).toEqual([
       { label: 'Fire', dice: [{ sides: 6, value: 1 }], modifier: 0, total: 1 },
     ]);
   });

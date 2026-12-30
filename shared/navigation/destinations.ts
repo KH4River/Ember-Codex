@@ -6,6 +6,7 @@ export type DestinationId =
   | 'newCharacter'
   | 'library'
   | 'content'
+  | 'dice'
   | 'backup'
   | 'settings';
 
@@ -22,6 +23,7 @@ export const DESTINATIONS: readonly Destination[] = [
   { id: 'newCharacter', label: 'nav.newCharacter', icon: 'person_add' },
   { id: 'library', label: 'nav.library', icon: 'library_books' },
   { id: 'content', label: 'nav.content', icon: 'construction' },
+  { id: 'dice', label: 'nav.dice', icon: 'casino' },
   { id: 'backup', label: 'nav.backup', icon: 'backup' },
   { id: 'settings', label: 'nav.settings', icon: 'settings' },
 ];
@@ -36,7 +38,7 @@ export const HOME_DOORS: readonly HomeDoor[] = [
   { id: 'newCharacter', label: 'nav.newCharacter', hint: 'home.newCharacterHint', icon: 'person_add' },
 ];
 
-const SMALL_AT_HOME: readonly DestinationId[] = ['library', 'content', 'backup', 'settings'];
+const SMALL_AT_HOME: readonly DestinationId[] = ['library', 'content', 'dice', 'backup', 'settings'];
 
 /** The smaller buttons under them. */
 export const HOME_PLACES = DESTINATIONS.filter(({ id }) => SMALL_AT_HOME.includes(id));
