@@ -21,3 +21,10 @@ describe('readBoxed', () => {
     expect(readBoxed('items', ' \n ', 2, new Set())).toBeNull();
   });
 });
+
+describe('readBoxed a feat with a rule', () => {
+  it('doubts it as a drafted one', () => {
+    const read = readBoxed('feats', 'WINGED\nOrigin Feat\nYou gain a Fly Speed of 30 feet.', 3, new Set());
+    expect(read!.status).toBe('check');
+  });
+});

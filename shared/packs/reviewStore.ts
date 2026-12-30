@@ -1,4 +1,5 @@
 import { grade } from '../pdf-import/grade';
+import { rejudged } from '../pdf-import/rejudge';
 import type { EntryStatus } from '../pdf-import/types';
 import { REVIEW_KINDS, type ReviewDraft, type ReviewEntry, type ReviewKind } from './review';
 
@@ -70,7 +71,7 @@ export function createReviewStore(save: (draft: ReviewDraft) => void) {
     if (!one) return;
     const [field] = path.split('.') as [string];
     const open = one.notes.filter((note) => note.field !== field || PARTS.has(field));
-    replace({ ...withNotes(one, open), entry: written(one.entry, path, value), edited: true });
+    replace(rejudged({ ...withNotes(one, open), entry: written(one.entry, path, value), edited: true }, field));
   }
 
   function move(step: number): void {

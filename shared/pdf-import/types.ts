@@ -1,4 +1,4 @@
-import type { PackClass, PackSpell } from '../models/ContentPack';
+import type { PackEffect, PackClass, PackSpell } from '../models/ContentPack';
 import type { Named } from './names';
 
 /** PDF coordinates: origin bottom left, so a larger y is higher up. */
@@ -19,7 +19,7 @@ export type NoteKind =
   | 'table-feature-missing' | 'model-filled' | 'readers-differ' | 'read-once'
   | 'feature-differs';
 /** `page` is where a second reading could settle the doubt. */
-export interface DraftNote { kind: NoteKind; field: string; detail?: string; page?: number }
+export interface DraftNote { kind: NoteKind; field: string; detail?: string; page?: number; sentence?: string }
 
 export type EntryStatus = 'good' | 'check' | 'missing';
 export interface DraftSpell {
@@ -60,4 +60,6 @@ export interface DraftEntry<T> {
   page: number;
   status: EntryStatus;
   notes: DraftNote[];
+  /** Effects the entry's actions open, which the pack lists on their own. */
+  effects?: PackEffect[];
 }

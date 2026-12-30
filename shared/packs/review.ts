@@ -1,4 +1,4 @@
-import type { PackClass, PackFeature, PackFile, PackSource } from '../models/ContentPack';
+import type { PackClass, PackEffect, PackFeature, PackFile, PackSource } from '../models/ContentPack';
 import type { DraftNote, EntryStatus } from '../pdf-import/types';
 
 /** A rulebook as read, before the player lets it into the app. */
@@ -17,6 +17,8 @@ export interface ReviewEntry {
   notes: DraftNote[];
   leftOut?: boolean;
   edited?: boolean;
+  /** Effects the entry's actions open. */
+  effects?: PackEffect[];
 }
 
 export interface ReviewDraft { name: string; source: PackSource; entries: ReviewEntry[] }
@@ -35,6 +37,11 @@ export function packFile(source: PackSource, entries: ReviewEntry[]): PackFile {
     if (whole.size > 0) {
       Object.assign(file, { [kind]: [...whole.values()] });
     }
+  }
+  const opened = entries.filter((one) => one.status !== 'missing' && !one.leftOut
+    && (file[one.kind] as unknown[] | undefined)?.includes(one.entry)).flatMap((one) => one.effects ?? []);
+  if (opened.length > 0) {
+    file.effects = opened;
   }
   if (file.classes) {
     const spells = new Set((file.spells ?? []).map((spell) => spell.key));

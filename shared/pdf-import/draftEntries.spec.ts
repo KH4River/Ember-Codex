@@ -22,6 +22,52 @@ describe('draftSpecies', () => {
   });
 });
 
+describe('draftSpecies size', () => {
+  it('offers both sizes where the book gives a choice', () => {
+    const [read] = draftSpecies(book, [
+      line('SPECIES DESCRIPTIONS', 20), line('EMBERFOLK TRAITS', 14), line('Creature Type: Humanoid'),
+      line('Size: Medium (about 4-7 feet tall)'), line('or Small (about 2-4 feet tall)'), line('Speed: 30 feet'),
+      line('Glow. You shed light.'),
+    ]);
+    const [size] = read!.entry.features!;
+    expect(read!.entry.size).toBe('medium');
+    expect(size!.choices).toEqual([{
+      key: 'size', kind: 'feature_option', choose: 1,
+      options: [{ feature: 'emberfolk-size-medium' }, { feature: 'emberfolk-size-small' }],
+    }]);
+    expect(size!.options!.map((one) => one.description)).toEqual(['You are a Medium creature.', 'You are a Small creature.']);
+  });
+});
+
+describe('draftSpecies header', () => {
+  const species = (...after: Line[]) => draftSpecies(book, [
+    line('SPECIES DESCRIPTIONS', 20), line('EMBERFOLK TRAITS', 14), line('Creature Type: Humanoid'), ...after,
+    line('Glow. You shed light.'),
+  ])[0]!;
+
+  it('doubts a speed that says more than a number', () => {
+    expect(species(line('Size: Medium'), line('Speed: 30 feet, Fly 30 feet')).notes)
+      .toContainEqual({ kind: 'unread-text', field: 'speed' });
+  });
+
+  it('doubts a line that stands between the header and the first trait', () => {
+    const wings = { ...line('Wings. You can fly.'), indent: false };
+    expect(species(line('Size: Medium'), line('Speed: 30 feet'), wings).notes)
+      .toContainEqual({ kind: 'unread-text', field: 'features' });
+  });
+
+  it('takes the lead-in to the traits, however it is wrapped', () => {
+    const read = species(line('Size: Medium'), line('Speed: 30 feet'),
+      { ...line('As an Emberfolk, you have these'), indent: false }, { ...line('special traits.'), indent: false });
+    expect(read.notes).toEqual([]);
+  });
+
+  it('offers no second size for a word that only holds one', () => {
+    const read = species(line('Size: Medium (rarely smaller than 5 feet)'), line('Speed: 30 feet'));
+    expect(read.entry.features!.map((one) => one.name)).toEqual(['Glow']);
+  });
+});
+
 describe('draftMetamagics', () => {
   it('reads a cost whose colon the scan lost', () => {
     const read = draftMetamagics(book, [

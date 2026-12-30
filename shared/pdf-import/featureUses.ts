@@ -37,7 +37,7 @@ const EACH = /eachofthem/;
 /** Marks a scan leaves inside a word, and the hyphen of a broken line. */
 const SPECKS = /_|(?<=\p{L})[-­](?=\p{L})/gu;
 
-export function plainText({ description }: PackFeature): string {
+export function plainText({ description }: Pick<PackFeature, 'description'>): string {
   return squeeze(description).replace(/’/g, "'").replace(SPECKS, '');
 }
 
