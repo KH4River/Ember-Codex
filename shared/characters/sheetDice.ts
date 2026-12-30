@@ -20,6 +20,11 @@ export interface RollLine {
   total: number;
 }
 
+/** How long the faces tumble before they settle: this many new faces, this far
+ *  apart. */
+export const ROLL_TICK_MS = 50;
+export const ROLL_TICKS = 20;
+
 /** What the dice banner shows: the faces, the modifier that brings them to
  *  the total, and the number they add up to. The animation only changes the
  *  faces on screen. */

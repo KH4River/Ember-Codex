@@ -123,15 +123,6 @@ import {
   type InventoryEntry,
 } from '@/characters/sheetItems';
 import {
-  diceSum,
-  randomFace,
-  spokenPair,
-  tumbles,
-  type RollDie,
-  type RollDisplay,
-  type RollLine,
-} from '@/characters/sheetDice';
-import {
   ABILITY_NAMES,
   conditionName,
   conditionTiming,
@@ -222,6 +213,8 @@ import {
   type SpellExtra,
 } from '@/characters/sheetSpells';
 import { AppMenu } from '@/components/app-menu/app-menu';
+import { RollLayer } from '@/components/roll-layer/roll-layer';
+import { RollTumble } from '@/components/roll-layer/roll-tumble';
 
 /** The local sheet. It rolls what the content declares and tracks the state a
  *  player would otherwise keep on paper; it never decides whether an attack
@@ -259,9 +252,6 @@ const NO_CELLS: SpellCells = {
   blocked: true,
 };
 
-const ROLL_TICK_MS = 50;
-const ROLL_TICKS = 20;
-
 function viewOf(value: string | null): SheetView {
   const match = VIEW_TABS.find((tab) => tab.view === value);
   if (match === undefined) return DEFAULT_VIEW;
@@ -274,7 +264,7 @@ function viewOf(value: string | null): SheetView {
     '(document:keydown)': 'onKey($event)',
     '(window:beforeunload)': 'saveNow()',
   },
-  imports: [AppMenu, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
+  imports: [AppMenu, RollLayer, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule, RouterLink],
   templateUrl: './character-sheet-page.html',
   styleUrls: ['./character-sheet-page.scss', './sheet-header.scss', './sheet-inventory.scss'],
 })
@@ -290,9 +280,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   private readonly stored: StoredText = (key, values) => this.locale.tStored(key, values);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private rollTimer: ReturnType<typeof setInterval> | null = null;
-  /** A result the card would answer is written when the tumble settles. */
-  private rollSettled: (() => void) | null = null;
   private logClockTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly uuid = input.required<string>();
@@ -377,16 +364,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   /** The last roll, shown above every view so a cast on the Spells tab is as
    *  visible as an attack on the Combat tab. */
-  readonly rollDisplay = signal<RollDisplay | null>(null);
-  /** The faces currently on screen; the animation changes only these. */
-  readonly shownDice = signal<RollDie[]>([]);
-  /** The damage lines under the main roll, tumbling with it. */
-  readonly shownExtra = signal<RollLine[]>([]);
-  readonly rolling = signal(false);
-  /** The faces as they read, so the arithmetic on screen matches the dice
-   *  during the tumble and not only after it settles. */
-  readonly shownTotal = computed(() => diceSum(this.shownDice()));
-  readonly pairRolled = computed(() => this.shownDice().some((die) => die.kept));
+  readonly tumble = new RollTumble();
   readonly chosenSkill = linkedSignal<Ref | null>(() => this.pendingRoll()?.preselected ?? null);
   readonly chosenMode = linkedSignal<RollMode>(() => {
     const pending = this.pendingRoll();
@@ -726,10 +704,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   signed(value: number): string {
     return signed(value);
-  }
-
-  lineFaces(line: RollLine): number {
-    return diceSum(line.dice);
   }
 
   conditionName(ref: string): string {
@@ -1391,7 +1365,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
   confirmShortRest(): void {
     this.restPrompt.set(null);
     // A death save still tumbling is written before the rest, not over it.
-    this.stopRoll();
+    this.tumble.stop();
     const count = this.flow().shortRest(this.hitDice());
     this.notice.set(
       this.locale.t({ key: 'sheet.rest.shortDone', values: { count } }),
@@ -1401,7 +1375,7 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
 
   confirmLongRest(): void {
     this.restPrompt.set(null);
-    this.stopRoll();
+    this.tumble.stop();
     this.flow().longRest();
     this.notice.set(this.locale.t({ key: 'sheet.rest.longDone' }));
     this.offerRestChange('long_rest');
@@ -1511,10 +1485,6 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     return this.locale.t({ key: `advantage.kind.${kind}` });
   }
 
-  spokenPair(dice: readonly RollDie[]): string {
-    return spokenPair(dice, this.t);
-  }
-
   setRollPreference(kind: RollKind, preference: PreferenceChoice): void {
     this.update((sheet) => setRollPreference(sheet, kind, preference));
   }
@@ -1612,67 +1582,20 @@ export class CharacterSheetPage implements OnInit, OnDestroy {
     if (prompt?.kind === 'result') {
       const settled = this.heldWrite;
       this.heldWrite = null;
-      this.showRoll(prompt.card, settled ?? undefined);
+      this.tumble.show(prompt.card, settled ?? undefined);
       return;
     }
-    this.hideRoll();
-  }
-
-  /** The dice banner: the faces tumble for one second, then settle on what
-   *  the roll already produced. The animation never changes the result; a card
-   *  the tumble would answer early is written by `settled` at the end. */
-  private showRoll(display: RollDisplay, settled?: () => void): void {
-    this.stopRoll();
-    this.rollDisplay.set(display);
-    this.shownDice.set(
-      display.dice.map((die) => ({ ...die, value: randomFace(die.sides, Math.random) })),
-    );
-    this.shownExtra.set(display.extra.map((line) => tumbles(line, Math.random)));
-    this.rolling.set(true);
-    this.rollSettled = settled ?? null;
-    let ticks = 0;
-    this.rollTimer = setInterval(() => {
-      ticks += 1;
-      if (ticks >= ROLL_TICKS) {
-        this.stopRoll();
-        return;
-      }
-      this.shownDice.set(
-        display.dice.map((die) => ({ ...die, value: randomFace(die.sides, Math.random) })),
-      );
-      this.shownExtra.set(display.extra.map((line) => tumbles(line, Math.random)));
-    }, ROLL_TICK_MS);
+    this.tumble.hide();
   }
 
   clearRoll(): void {
     this.flow().cancel();
   }
 
-  private hideRoll(): void {
-    this.stopRoll();
-    this.rollDisplay.set(null);
-    this.shownDice.set([]);
-    this.shownExtra.set([]);
-  }
-
-  private stopRoll(): void {
-    if (this.rollTimer !== null) clearInterval(this.rollTimer);
-    this.rollTimer = null;
-    const display = this.rollDisplay();
-    if (display !== null) {
-      this.shownDice.set(display.dice);
-      this.shownExtra.set(display.extra);
-    }
-    this.rolling.set(false);
-    const settled = this.rollSettled;
-    this.rollSettled = null;
-    if (settled !== null) settled();
-  }
-
   /** Leaving the sheet or closing the window does not wait for the save timer. */
   saveNow(): void {
     // Stopping the tumble may write a death save, so it goes before the flush.
-    this.stopRoll();
+    this.tumble.stop();
     void this.store()
       .close(this.t)
       .then((lost) => this.reportLost(lost));

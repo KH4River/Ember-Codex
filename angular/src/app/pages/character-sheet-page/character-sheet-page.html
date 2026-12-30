@@ -660,77 +660,7 @@
     }
 
 
-  @if (rollDisplay(); as rolled) {
-    <div class="roll-layer" [class.rolling]="rolling()" (click)="clearRoll()">
-      <div
-        class="roll-card"
-        role="status"
-        aria-live="polite"
-        (click)="$event.stopPropagation()"
-      >
-        <div class="roll-dice" aria-hidden="true">
-          @for (die of shownDice(); track $index) {
-            <span
-              [class]="'die die-d' + die.sides"
-              [class.kept]="!rolling() && die.kept"
-              [class.spare]="!rolling() && pairRolled() && !die.kept"
-            >{{ die.value }}</span>
-          }
-        </div>
-        <span class="roll-label">{{ rolled.label }}</span>
-        @if (rolled.why) {
-          <span class="roll-label">
-            {{ rolled.why }}
-            @if (!rolling()) {
-              <span class="spoken">{{ spokenPair(rolled.dice) }}</span>
-            }
-          </span>
-        }
-        @if (!rolling()) {
-          <div class="roll-math">
-            @if (rolled.dice.length > 0) {
-              <span class="roll-faces">{{ shownTotal() }}</span>
-              @if (rolled.modifier !== 0) {
-                <span class="roll-modifier">{{ signed(rolled.modifier) }}</span>
-              }
-              <span class="roll-op">=</span>
-            }
-            <strong class="roll-total">{{ rolled.total }}</strong>
-          </div>
-        }
-        @for (line of shownExtra(); track $index) {
-          <div class="roll-extra">
-            <div class="roll-dice" aria-hidden="true">
-              @for (die of line.dice; track $index) {
-                <span [class]="'die die-small die-d' + die.sides">{{ die.value }}</span>
-              }
-            </div>
-            <span class="roll-label">{{ line.label }}</span>
-            @if (!rolling()) {
-              <div class="roll-math">
-                @if (line.dice.length > 0) {
-                  <span class="roll-faces">{{ lineFaces(line) }}</span>
-                  @if (line.modifier !== 0) {
-                    <span class="roll-modifier">{{ signed(line.modifier) }}</span>
-                  }
-                  <span class="roll-op">=</span>
-                }
-                <strong class="roll-total">{{ line.total }}</strong>
-              </div>
-            }
-          </div>
-        }
-        <button
-          type="button"
-          class="roll-close"
-          [attr.aria-label]="locale.t({ key: 'sheet.dismissRoll' })"
-          (click)="clearRoll()"
-        >
-          ×
-        </button>
-      </div>
-    </div>
-  }
+  <app-roll-layer [tumble]="tumble" (dismiss)="clearRoll()" />
 
   @if (!wide() && conditionInfo(); as info) {
     <div class="info-layer" (click)="closeCondition()">

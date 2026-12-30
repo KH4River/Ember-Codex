@@ -35,7 +35,7 @@ describe('AppMenu', () => {
 
     await open();
 
-    expect(element.querySelectorAll('a').length).toBe(7);
+    expect(element.querySelectorAll('a').length).toBe(8);
     expect(element.textContent).toContain('Create content');
   });
 

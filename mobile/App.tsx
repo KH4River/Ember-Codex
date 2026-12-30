@@ -22,6 +22,7 @@ import { Characters } from './src/screens/Characters';
 import { CharacterSettings } from './src/screens/CharacterSettings';
 import { Creation } from './src/screens/Creation';
 import { Credits } from './src/screens/Credits';
+import { Dice } from './src/screens/Dice';
 import { Hub } from './src/screens/Hub';
 import { ContentList } from './src/screens/ContentList';
 import { LevelUp } from './src/screens/LevelUp';
@@ -292,7 +293,7 @@ function Content({
   closeBackup,
   adopt,
 }: {
-  screen: 'hub' | 'characters' | 'backup' | 'library' | 'content' | 'credits';
+  screen: 'hub' | 'characters' | 'backup' | 'library' | 'content' | 'dice' | 'credits';
   adopt: () => Promise<void>;
   go: (place: Place) => void;
   closeBackup: () => void;
@@ -314,6 +315,9 @@ function Content({
   }
   if (screen === 'content') {
     return <ContentList />;
+  }
+  if (screen === 'dice') {
+    return <Dice />;
   }
   if (screen === 'credits') {
     return <Credits />;

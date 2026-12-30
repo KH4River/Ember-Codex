@@ -10,6 +10,7 @@ export const ROUTES: Record<DestinationId, { path: string; fragment?: string }> 
   newCharacter: { path: '/character/new' },
   library: { path: '/packs' },
   content: { path: '/creation' },
+  dice: { path: '/dice' },
   backup: { path: '/characters', fragment: 'backup' },
   settings: { path: '/settings' },
 };

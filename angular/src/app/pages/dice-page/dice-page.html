@@ -1,0 +1,102 @@
+<div class="page dice-page">
+  <header class="page-header">
+    <h1 class="page-title">{{ locale.t({ key: 'nav.dice' }) }}</h1>
+    <app-menu />
+  </header>
+
+  <div class="columns">
+    <section class="card pick">
+      <ul class="tray">
+        @for (row of rows(); track row.sides) {
+          <li class="size" [class.picked]="row.count > 0">
+            <span [class]="'die die-d' + row.sides" aria-hidden="true">{{ row.sides }}</span>
+            <span class="name">d{{ row.sides }}</span>
+            <div class="stepper">
+              <button
+                matIconButton
+                type="button"
+                [attr.aria-label]="locale.t({ key: 'dice.remove', values: { die: 'd' + row.sides } })"
+                [disabled]="row.count === 0"
+                (click)="remove(row.sides)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">remove</span>
+              </button>
+              <span class="count">{{ row.count }}</span>
+              <button
+                matIconButton
+                type="button"
+                [attr.aria-label]="locale.t({ key: 'dice.add', values: { die: 'd' + row.sides } })"
+                (click)="add(row.sides)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">add</span>
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+
+      <div class="extras">
+        <div class="modifier">
+          <span>{{ locale.t({ key: 'dice.modifier' }) }}</span>
+          <div class="stepper">
+            <button
+              matIconButton
+              type="button"
+              [attr.aria-label]="locale.t({ key: 'dice.lower' })"
+              (click)="modify(-1)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">remove</span>
+            </button>
+            <span class="count">{{ signed(state().modifier) }}</span>
+            <button
+              matIconButton
+              type="button"
+              [attr.aria-label]="locale.t({ key: 'dice.raise' })"
+              (click)="modify(1)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">add</span>
+            </button>
+          </div>
+        </div>
+
+        <form class="custom" (submit)="addCustom($event)">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>{{ locale.t({ key: 'dice.custom' }) }}</mat-label>
+            <input
+              matInput
+              inputmode="numeric"
+              [value]="sidesText()"
+              (input)="sidesText.set($any($event.target).value)"
+            />
+            <mat-hint>{{ locale.t({ key: 'dice.sides' }) }}</mat-hint>
+          </mat-form-field>
+          <button matButton="outlined" type="submit" [disabled]="!customReady()">
+            {{ locale.t({ key: 'dice.addCustom' }) }}
+          </button>
+        </form>
+      </div>
+
+      <div class="throw">
+        <span class="pool">{{ formula() }}</span>
+        <button matButton="filled" type="button" class="roll" [disabled]="formula() === ''" (click)="roll()">
+          {{ locale.t({ key: 'dice.roll' }) }}
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">{{ locale.t({ key: 'dice.history' }) }}</h2>
+      @if (logged().length > 0) {
+        <ul class="history">
+          @for (past of logged(); track past) {
+            <li>{{ rollLine(past) }}</li>
+          }
+        </ul>
+      } @else if (!tumble.rolling()) {
+        <p class="muted">{{ locale.t({ key: 'dice.empty' }) }}</p>
+      }
+    </section>
+  </div>
+</div>
+
+<app-roll-layer [tumble]="tumble" (dismiss)="tumble.hide()" />
