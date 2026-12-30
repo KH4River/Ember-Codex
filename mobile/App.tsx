@@ -19,6 +19,7 @@ import { database } from './src/data/opSqlite';
 import { back, open, replace, type Place } from './src/navigation/stack';
 import { deviceLanguages } from './src/platform/deviceLanguages';
 import { Characters } from './src/screens/Characters';
+import { CharacterSettings } from './src/screens/CharacterSettings';
 import { Creation } from './src/screens/Creation';
 import { Credits } from './src/screens/Credits';
 import { Hub } from './src/screens/Hub';
@@ -254,6 +255,9 @@ function Screens({
   }
   if (current.name === 'sheet') {
     return <Sheet key={current.uuid} uuid={current.uuid} go={go} />;
+  }
+  if (current.name === 'characterSettings') {
+    return <CharacterSettings key={current.uuid} uuid={current.uuid} go={go} />;
   }
 
   return (

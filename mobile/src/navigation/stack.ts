@@ -1,4 +1,5 @@
 import type { RestMoment } from '../../../shared/characters/choiceChange';
+import type { DestinationId } from '../../../shared/navigation/destinations';
 
 export type Place =
   | {
@@ -12,8 +13,19 @@ export type Place =
         | 'backup'
         | 'create';
     }
-  | { name: 'sheet' | 'levelUp' | 'edit'; uuid: string }
+  | { name: 'sheet' | 'levelUp' | 'edit' | 'characterSettings'; uuid: string }
   | { name: 'restChange'; uuid: string; rest?: RestMoment };
+
+/** The screen each place of the shared menu opens here. */
+export const PLACE_OF = {
+  home: 'hub',
+  characters: 'characters',
+  newCharacter: 'create',
+  library: 'library',
+  content: 'content',
+  backup: 'backup',
+  settings: 'settings',
+} as const satisfies Record<DestinationId, Place['name']>;
 
 export function open(visited: Place[], place: Place): Place[] {
   if (place.name === 'hub') {

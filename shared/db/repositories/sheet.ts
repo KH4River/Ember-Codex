@@ -3633,9 +3633,16 @@ export async function saveCombatState(
 
     await port.run(
       `UPDATE character_rule_preference
-          SET armour_class_override = ?, speed_override = ?
+          SET armour_class_override = ?, speed_override = ?,
+              shortcut_first = ?, shortcut_second = ?
         WHERE character_id = ?`,
-      [state.armourClassOverride, state.speedOverride, characterId],
+      [
+        state.armourClassOverride,
+        state.speedOverride,
+        state.shortcuts?.[0] ?? null,
+        state.shortcuts?.[1] ?? null,
+        characterId,
+      ],
     );
     await writeRollPreferences(port, characterId, state.rollPreferences);
 

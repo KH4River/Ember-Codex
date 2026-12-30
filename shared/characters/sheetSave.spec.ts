@@ -27,7 +27,12 @@ describe('toCombatSave', () => {
       character: {
         ...base.character,
         inspiration: true,
-        rules: { ...base.character.rules, armourClassOverride: 17, speedOverride: 40 },
+        rules: {
+          ...base.character.rules,
+          armourClassOverride: 17,
+          speedOverride: 40,
+          shortcuts: ['inventory', 'features'],
+        },
       },
       resources: [pool],
       actions: [action()],
@@ -53,10 +58,15 @@ describe('toCombatSave', () => {
       'rests',
       'rollLog',
       'rollPreferences',
+      'shortcuts',
       'speedOverride',
       'spellSlots',
       'uses',
     ]);
+  });
+
+  it('keeps the shortcuts', () => {
+    expect(toCombatSave(sheet).shortcuts).toEqual(['inventory', 'features']);
   });
 
   it('stores a pool as its counters only', () => {

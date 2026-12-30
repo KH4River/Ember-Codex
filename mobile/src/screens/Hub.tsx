@@ -1,14 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { Place } from '../navigation/stack';
+import { HOME_DOORS, HOME_PLACES } from '../../../shared/navigation/destinations';
+import { PLACE_OF, type Place } from '../navigation/stack';
 import { useAppearance } from '../ui/appearance';
 import { Icon } from '../ui/Icon';
-
-const SMALL = [
-  { screen: 'library', label: 'nav.library', icon: 'library_books' },
-  { screen: 'content', label: 'authoring.title', icon: 'construction' },
-  { screen: 'settings', label: 'settings.title', icon: 'settings' },
-] as const;
 
 export function Hub({ go }: { go: (place: Place) => void }) {
   const { palette, t } = useAppearance();
@@ -17,34 +12,28 @@ export function Hub({ go }: { go: (place: Place) => void }) {
       <Text accessibilityRole="header" style={[styles.brand, { color: palette.text }]}>
         Ember Codex
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        style={[styles.door, { backgroundColor: palette.card, borderColor: palette.line }]}
-        onPress={() => go({ name: 'characters' })}
-      >
-        <Icon name="play_arrow" color={palette.primary} size={48} />
-        <Text style={[styles.doorTitle, { color: palette.text }]}>{t('mobile.play')}</Text>
-        <Text style={[styles.hint, { color: palette.muted }]}>{t('mobile.playHint')}</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        style={[styles.door, { backgroundColor: palette.card, borderColor: palette.line }]}
-        onPress={() => go({ name: 'create' })}
-      >
-        <Icon name="person_add" color={palette.primary} size={48} />
-        <Text style={[styles.doorTitle, { color: palette.text }]}>{t('mobile.create')}</Text>
-        <Text style={[styles.hint, { color: palette.muted }]}>{t('mobile.createHint')}</Text>
-      </Pressable>
+      {HOME_DOORS.map(({ id, label, hint, icon }) => (
+        <Pressable
+          key={id}
+          accessibilityRole="button"
+          style={[styles.door, { backgroundColor: palette.card, borderColor: palette.line }]}
+          onPress={() => go({ name: PLACE_OF[id] })}
+        >
+          <Icon name={icon} color={palette.primary} size={48} />
+          <Text style={[styles.doorTitle, { color: palette.text }]}>{t(label)}</Text>
+          <Text style={[styles.hint, { color: palette.muted }]}>{t(hint)}</Text>
+        </Pressable>
+      ))}
       <View style={styles.smalls}>
-        {SMALL.map(({ screen, label, icon }) => (
+        {HOME_PLACES.map(({ id, label, icon }) => (
           <Pressable
-            key={screen}
+            key={id}
             accessibilityRole="button"
             style={[styles.small, { backgroundColor: palette.card, borderColor: palette.line }]}
-            onPress={() => go({ name: screen })}
+            onPress={() => go({ name: PLACE_OF[id] })}
           >
             <Icon name={icon} color={palette.primary} />
-            <Text style={{ color: palette.text }}>{t(label)}</Text>
+            <Text style={[styles.smallText, { color: palette.text }]}>{t(label)}</Text>
           </Pressable>
         ))}
       </View>
@@ -65,9 +54,10 @@ const styles = StyleSheet.create({
   },
   doorTitle: { fontSize: 24 },
   hint: { fontSize: 14 },
-  smalls: { flexDirection: 'row', gap: 12 },
+  smalls: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   small: {
-    flex: 1,
+    flexBasis: '45%',
+    flexGrow: 1,
     minHeight: 72,
     alignItems: 'center',
     justifyContent: 'center',
@@ -75,4 +65,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
   },
+  smallText: { textAlign: 'center' },
 });

@@ -1,14 +1,9 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { ROUTES } from '@/components/app-menu/app-menu';
 import { LocaleService } from '@/locale/locale.service';
-import { DESTINATIONS } from '@/navigation/destinations';
-
-const PLACES = [
-  { id: 'library', path: '/packs', fragment: undefined },
-  { id: 'backup', path: '/characters', fragment: 'backup' },
-  { id: 'settings', path: '/settings', fragment: undefined },
-] as const;
+import { HOME_DOORS, HOME_PLACES } from '@/navigation/destinations';
 
 @Component({
   selector: 'app-homepage',
@@ -18,8 +13,7 @@ const PLACES = [
 })
 export class Homepage {
   protected readonly locale = inject(LocaleService);
-  protected readonly places = PLACES.map((place) => ({
-    ...place,
-    ...DESTINATIONS.find(({ id }) => id === place.id)!,
-  }));
+  protected readonly doors = HOME_DOORS;
+  protected readonly places = HOME_PLACES;
+  protected readonly routes = ROUTES;
 }

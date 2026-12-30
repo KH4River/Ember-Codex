@@ -36,6 +36,7 @@ import type {
   ContentChoice,
   PickChange,
 } from './Character';
+import type { SheetShortcuts } from './SheetSection';
 
 export type ResourceTermKind =
   | 'constant'
@@ -1016,6 +1017,7 @@ export interface SheetCombatSave {
   armourClassOverride: number | null;
   speedOverride: number | null;
   rollPreferences?: RollPreferences;
+  shortcuts?: SheetShortcuts;
 }
 
 /** The tracker's own vocabulary, kept separate from the content model. */

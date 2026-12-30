@@ -39,11 +39,25 @@ type SheetApi = Pick<
 
 export type SheetStore = ReturnType<typeof createSheetStore>;
 
+/** The riders each character has spent, held past its sheet: a rest clears
+ *  them, not leaving the screen. Keyed by the api, which an app has one of. */
+const spentRiders = new WeakMap<SheetApi, Map<string, Spent>>();
+
+function ridersOf(api: SheetApi): Map<string, Spent> {
+  let riders = spentRiders.get(api);
+  if (riders === undefined) {
+    riders = new Map();
+    spentRiders.set(api, riders);
+  }
+  return riders;
+}
+
 /** One open sheet: what it shows, and the save that follows a change. */
 export function createSheetStore(api: SheetApi, uuid: string) {
+  const riders = ridersOf(api);
   let state: SheetState = {
     sheet: null,
-    spent: { turn: new Set(), rest: new Set() },
+    spent: riders.get(uuid) ?? { turn: new Set(), rest: new Set() },
     defaults: {},
     failure: null,
   };
@@ -152,7 +166,10 @@ export function createSheetStore(api: SheetApi, uuid: string) {
     updateGear,
     setPortrait,
     state: () => state,
-    spend: (spent: Spent) => set({ spent }),
+    spend(spent: Spent) {
+      riders.set(uuid, spent);
+      set({ spent });
+    },
     flush,
     close,
     subscribe(listener: () => void): () => void {

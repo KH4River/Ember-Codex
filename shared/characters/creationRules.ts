@@ -20,6 +20,7 @@ export function withRules(character: Character, rules: CharacterCreationRules): 
   return {
     ...character,
     rules: {
+      ...character.rules,
       hpType: rules.hpType,
       hpRollL1: rules.hpRollL1 ?? null,
       ignoreCoinWeight: rules.ignoreCoinWeight,

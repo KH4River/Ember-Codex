@@ -25,7 +25,7 @@ test.afterAll(async () => {
 test.beforeEach(async () => {
   await page.goto(`${APP_URL}/#/creation`);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Content', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create content', level: 1 })).toBeVisible();
 });
 
 const form = (): Locator => page.locator('app-entry-form');

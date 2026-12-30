@@ -225,6 +225,14 @@ describe('sheet store', () => {
     expect(api.saves[0]?.concentration?.remaining).toBe(10);
   });
 
+  it('remembers the spent riders when the sheet is opened again', async () => {
+    const { api, store } = await opened();
+    store.spend({ turn: new Set(), rest: new Set([2]) });
+
+    expect(createSheetStore(api, 'test-uuid').state().spent.rest.has(2)).toBe(true);
+    expect(createSheetStore(api, 'other-uuid').state().spent.rest.size).toBe(0);
+  });
+
   it('keeps the spent riders and tells subscribers', async () => {
     const { store } = await opened();
     const heard = vi.fn();

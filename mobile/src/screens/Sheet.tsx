@@ -1,16 +1,14 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Alert,
   AppState,
+  BackHandler,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
-  type ScrollViewInstance,
 } from 'react-native';
 
-import { deriveSheet } from '../../../shared/characters/derive';
 import { restChangeMoments, type RestMoment } from '../../../shared/characters/choiceChange';
 import { canAct } from '../../../shared/characters/sheetHp';
 import { spellStep } from '../../../shared/characters/sheetPlay';
@@ -34,12 +32,22 @@ import {
   type SheetFailure,
   type SheetStore,
 } from '../../../shared/characters/sheetStore';
-import { canCast } from '../../../shared/characters/sheetViews';
+import {
+  openSection,
+  sectionPage,
+  sheetSections,
+  shortcutsFor,
+  turnPage,
+  type PageIndex,
+} from '../../../shared/characters/sheetSections';
+import { sectionTiles } from '../../../shared/characters/sheetTiles';
 import type { MessageKey } from '../../../shared/i18n/en';
 import { PinnedBlock } from '../sheet/PinnedBlock';
 import { StatusRow } from '../sheet/StatusRow';
 import { StatusSheet } from '../sheet/StatusSheet';
-import { ViewTabs, type ViewName } from '../sheet/ViewTabs';
+import { SectionsPage } from '../sheet/SectionsPage';
+import { SwipePages } from '../sheet/SwipePages';
+import { ShortcutBar } from '../sheet/ViewTabs';
 import { useAppearance } from '../ui/appearance';
 import { FeaturesView } from '../sheet/FeaturesView';
 import { InventoryView } from '../sheet/InventoryView';
@@ -48,15 +56,14 @@ import { CharacterView } from '../sheet/CharacterView';
 import { RestSheet } from '../sheet/RestSheet';
 import { CoinSheet } from '../sheet/CoinSheet';
 import { ExperienceSheet } from '../sheet/ExperienceSheet';
-import type { RollPreferences } from '../../../shared/models/Advantage';
+import type { SheetSection, SheetShortcuts } from '../../../shared/models/SheetSection';
 import { BottomStrip, type Tile } from '../ui/BottomStrip';
 import { Button } from '../ui/Button';
 import { LoadingBar } from '../ui/LoadingBar';
 import { BottomSheet } from '../ui/Sheet';
-import { useReducedMotion } from '../ui/useReducedMotion';
 
 export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }) {
-  const { store, flow, release, sheet, failure, defaults } = useSheet(uuid);
+  const { store, flow, release, sheet, failure } = useSheet(uuid);
   if (sheet === null) {
     return (
       <>
@@ -76,7 +83,6 @@ export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }
       flow={flow}
       release={release}
       sheet={sheet}
-      defaults={defaults}
       failure={failure}
     />
   );
@@ -84,7 +90,7 @@ export function Sheet({ uuid, go }: { uuid: string; go: (place: Place) => void }
 
 /** The store of the open sheet, written out when the sheet is left or the app
  *  goes to the background. */
-function useSheet(uuid: string) {
+export function useSheet(uuid: string) {
   const [store] = useState(() => createSheetStore(database.api, uuid));
   const state = useSyncExternalStore(store.subscribe, store.state);
   const { translate, render } = useAppearance();
@@ -149,7 +155,6 @@ function Loaded({
   flow,
   release,
   sheet,
-  defaults,
   failure,
 }: {
   uuid: string;
@@ -158,13 +163,14 @@ function Loaded({
   flow: RollFlow;
   release: () => void;
   sheet: SheetData;
-  defaults: RollPreferences;
   failure: SheetFailure | null;
 }) {
-  const [open, setOpen] = useState<ViewName>('actions');
-  const [width, setWidth] = useState(0);
-  const pager = useRef<ScrollViewInstance>(null);
-  const reduced = useReducedMotion();
+  const { page, third, turn, open, showSections } = usePages();
+  const shortcuts = shortcutsFor(sheet);
+  let marked: SheetSection | 'sections' = 'sections';
+  if (page !== 2) {
+    marked = shortcuts[page];
+  }
   const [prompt, setPrompt] = useState<Prompt>(null);
   const close = () => setPrompt(null);
   const [rested, setRested] = useState<RestMoment | null>(null);
@@ -173,13 +179,9 @@ function Loaded({
   if (rolling !== null) {
     dismiss = flow.cancel;
   }
-  const views: ViewName[] = ['actions'];
-  if (canCast(sheet, deriveSheet(sheet))) {
-    views.push('spells');
-  }
-  views.push('abilities', 'features', 'inventory', 'character');
-  const { t } = useAppearance();
+  const { t, translate } = useAppearance();
   const tiles: Tile[] = [];
+  const openSettings = () => go({ name: 'characterSettings', uuid });
   // At 0 hit points there is no resting.
   if (canAct(sheet)) {
     tiles.push(
@@ -203,15 +205,8 @@ function Loaded({
       run: () => go({ name: 'levelUp', uuid }),
     });
   }
+  tiles.push({ label: t('mobile.characterSettings'), icon: 'tune', run: openSettings });
   const own = { title: t('mobile.thisCharacter'), tiles };
-
-  function choose(view: ViewName) {
-    setOpen(view);
-    pager.current?.scrollTo({
-      x: views.indexOf(view) * width,
-      animated: !reduced,
-    });
-  }
 
   function showText(name: string, body: string | null) {
     setPrompt(textInfo(name, body));
@@ -231,9 +226,61 @@ function Loaded({
     setPrompt({ damage: action, steps });
   }
 
-  function swiped(x: number) {
-    setOpen(views[Math.round(x / width)] ?? 'actions');
-  }
+  const sections: Record<SheetSection, ReactNode> = {
+    actions: (
+      <ActionsView
+        sheet={sheet}
+        store={store}
+        flow={flow}
+        showText={showText}
+        openCast={openCast}
+        openDamage={openDamage}
+      />
+    ),
+    spells: (
+      <SpellsView
+        uuid={uuid}
+        sheet={sheet}
+        store={store}
+        flow={flow}
+        showInfo={setPrompt}
+        openCast={openCast}
+      />
+    ),
+    abilities: <AbilitiesView sheet={sheet} flow={flow} />,
+    features: <FeaturesView sheet={sheet} store={store} showInfo={setPrompt} rollTool={flow.toolCheck} />,
+    inventory: (
+      <InventoryView
+        sheet={sheet}
+        store={store}
+        showInfo={setPrompt}
+        openCoins={() => setPrompt('coins')}
+      />
+    ),
+    character: (
+      <CharacterView
+        sheet={sheet}
+        store={store}
+        openExperience={() => setPrompt('experience')}
+      />
+    ),
+  };
+  const views = sheetSections(sheet).map((section) => ({
+    key: section as string,
+    page: sectionPage(shortcuts, section, third),
+    node: sections[section],
+  }));
+  views.push({
+    key: 'tiles',
+    page: sectionPage(shortcuts, null, third),
+    node: (
+      <SectionsPage
+        tiles={sectionTiles(sheet, translate)}
+        open={(section) => open(shortcuts, section)}
+        editShortcuts={openSettings}
+      />
+    ),
+  });
 
   return (
     <>
@@ -249,68 +296,15 @@ function Loaded({
             dismiss={() => setRested(null)}
           />
         )}
-        <ScrollView
-          ref={pager}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          style={styles.screen}
-          onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-          onMomentumScrollEnd={(event) => swiped(event.nativeEvent.contentOffset.x)}
-        >
-          {views.map((view) => (
-            <ScrollView key={view} style={{ width }}>
-              {view === 'actions' && (
-                <ActionsView
-                  sheet={sheet}
-                  store={store}
-                  flow={flow}
-                  showText={showText}
-                  openCast={openCast}
-                  openDamage={openDamage}
-                />
-              )}
-              {view === 'spells' && (
-                <SpellsView
-                  uuid={uuid}
-                  sheet={sheet}
-                  store={store}
-                  flow={flow}
-                  showInfo={setPrompt}
-                  openCast={openCast}
-                />
-              )}
-              {view === 'features' && (
-                <FeaturesView
-                  sheet={sheet}
-                  store={store}
-                  showInfo={setPrompt}
-                  rollTool={flow.toolCheck}
-                />
-              )}
-              {view === 'abilities' && <AbilitiesView sheet={sheet} flow={flow} />}
-              {view === 'inventory' && (
-                <InventoryView
-                  sheet={sheet}
-                  store={store}
-                  showInfo={setPrompt}
-                  openCoins={() => setPrompt('coins')}
-                />
-              )}
-              {view === 'character' && (
-                <CharacterView
-                  sheet={sheet}
-                  store={store}
-                  defaults={defaults}
-                  openExperience={() => setPrompt('experience')}
-                />
-              )}
-            </ScrollView>
-          ))}
-        </ScrollView>
+        <SwipePages current={page} turn={turn} views={views} />
       </View>
       <BottomStrip current={{ name: 'sheet', uuid }} go={go} own={own}>
-        <ViewTabs views={views} open={open} choose={choose} />
+        <ShortcutBar
+          shortcuts={shortcuts}
+          marked={marked}
+          choose={(section) => open(shortcuts, section)}
+          showSections={showSections}
+        />
       </BottomStrip>
       <BottomSheet visible={prompt !== null || rolling !== null} onClose={dismiss}>
         {rolling !== null && (
@@ -363,6 +357,47 @@ function Loaded({
   );
 }
 
+/** Which of the three pages is up, and what the third one holds. */
+function usePages() {
+  const [page, setPage] = useState<PageIndex>(0);
+  const [third, setThird] = useState<SheetSection | null>(null);
+  const [last, setLast] = useState<PageIndex>(0);
+
+  function show(next: PageIndex) {
+    if (next !== 2) {
+      setLast(next);
+    }
+    setPage(next);
+  }
+
+  // Back leaves the third page before it leaves the sheet.
+  useEffect(() => {
+    if (page !== 2) return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPage(last);
+      return true;
+    });
+    return () => listener.remove();
+  }, [page, last]);
+
+  return {
+    page,
+    third,
+    turn(step: -1 | 1) {
+      show(turnPage(page, step));
+    },
+    open(shortcuts: SheetShortcuts, section: SheetSection) {
+      const at = openSection(shortcuts, section, third);
+      setThird(at.third);
+      show(at.page);
+    },
+    showSections() {
+      setThird(null);
+      show(2);
+    },
+  };
+}
+
 const RESTED: Record<RestMoment, MessageKey> = {
   short_rest: 'sheet.rest.shortDone',
   long_rest: 'sheet.rest.longDone',
@@ -396,7 +431,7 @@ function Rested({
   );
 }
 
-function Notice({
+export function Notice({
   failure,
   uuid,
   retry,
