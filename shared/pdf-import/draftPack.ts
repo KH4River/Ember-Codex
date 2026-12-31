@@ -33,8 +33,8 @@ export function draftPack(
 
 /** What was drafted, and the spells the bookmarks name that nothing read. */
 function reviewEntries(found: Record<ReviewKind, Drafted[]>, missed: OutlineEntry[]): ReviewEntry[] {
-  const drafted = REVIEW_KINDS.flatMap((kind) => found[kind].map(({ entry, status, notes, page, effects }, i): ReviewEntry =>
-    ({ id: `${kind}:${i}`, kind, entry: { ...entry }, page, status, notes, ...(effects && { effects }) })));
+  const drafted = REVIEW_KINDS.flatMap((kind) => found[kind].map(({ entry, status, notes, page, effects, spells }, i): ReviewEntry =>
+    ({ id: `${kind}:${i}`, kind, entry: { ...entry }, page, status, notes, ...(effects && { effects }), ...(spells && { spells }) })));
   const unread = missed.map(({ title, page }, i): ReviewEntry => ({
     id: `spells:missed:${i}`, kind: 'spells', entry: { key: slug(title), name: title }, page,
     status: 'missing', notes: [{ kind: 'not-found', field: 'entry' }],

@@ -2,6 +2,7 @@ import type { PackEffect, PackFeature, PackSpecies } from '../models/ContentPack
 import type { PackAbilityAction } from '../models/Sheet';
 import { readUses } from './featureUses';
 import { grade } from './grade';
+import { clashes, effectsOf, mergeable } from './mergeParts';
 import { judge } from './selfCheck';
 import type { DraftEntry, DraftNote } from './types';
 import type { Part } from './wordings';
@@ -37,12 +38,17 @@ export function withMechanics(drafted: DraftEntry<PackSpecies>): DraftEntry<Pack
   };
 }
 
+/** What a part of a trait's sentence may give. */
+const HELD = ['sentence', 'uses', 'action', 'choice', 'effect', 'opens'];
+
 function translate(feature: PackFeature, species: string): Translated {
   // The size pick is made from the header, not from a trait's prose.
   if (feature.choices?.[0]?.key === 'size') {
     return { feature, opened: [], unread: [] };
   }
   const { parts, unread } = judge({ species, feature });
+  // A trait has nowhere to keep a cast, a swap or a spell of its own.
+  const unheld = parts.filter((part) => Object.keys(part).some((field) => !HELD.includes(field)));
   const limits = parts.filter((part) => part.uses);
   const acts = parts.filter((part) => part.action);
   const picks = parts.filter((part) => part.choice);
@@ -52,15 +58,15 @@ function translate(feature: PackFeature, species: string): Translated {
   const resource = action && limits.length === 1 ? usesOf(feature, species) : undefined;
   const whole = resource ? action : undefined;
   const choices = clashes(picks.map((part) => part.choice!.key)) ? [] : picks.map((part) => part.choice!);
-  const effects = clashes(adds.flatMap((part) => lone(part.effect!))) ? [] : adds;
+  const effects = mergeable(adds.map((part) => part.effect!)) ? adds : [];
   const lost = [
     ...(resource ? [] : limits), ...(whole ? [] : acts),
-    ...(choices.length === picks.length ? [] : picks), ...(effects.length === adds.length ? [] : adds),
+    ...(choices.length === picks.length ? [] : picks), ...(effects.length === adds.length ? [] : adds), ...unheld,
   ].map((part) => part.sentence);
   return {
     feature: {
       ...feature,
-      ...effectsOf(feature, effects),
+      ...effectsOf(feature, effects.map((part) => part.effect!)),
       ...(choices.length > 0 && { choices }),
       ...(resource && { resources: [resource] }),
       ...(whole && { actions: [{ ...whole, costs: [{ kind: 'resource', resource: resource!.key, amount: 1 }] }] }),
@@ -70,15 +76,6 @@ function translate(feature: PackFeature, species: string): Translated {
   };
 }
 
-function clashes(keys: string[]): boolean {
-  return new Set(keys).size !== keys.length;
-}
-
-/** The fields that hold one value, so two sentences cannot both set them. */
-function lone(effect: Partial<PackEffect>): string[] {
-  return Object.entries(effect).filter(([, value]) => !Array.isArray(value)).map(([field]) => field);
-}
-
 /** The effect an action opens, which the pack lists by the trait's key. */
 function openedBy({ key, name }: PackFeature, action: PackAbilityAction | undefined, parts: Read[]): PackEffect[] {
   const granted = parts.flatMap((part) => part.opens ?? []);
@@ -86,26 +83,6 @@ function openedBy({ key, name }: PackFeature, action: PackAbilityAction | undefi
     return [];
   }
   return [Object.assign({ key, name, baseValue: 0 }, ...granted) as PackEffect];
-}
-
-/** Lists of one kind add up; a lone number stands for itself. */
-function effectsOf({ key, name }: PackFeature, parts: Read[]): Pick<PackFeature, 'effects'> {
-  const effects = parts.flatMap((part) => part.effect ?? []);
-  if (effects.length === 0) {
-    return {};
-  }
-  const merged: PackEffect = { key: `${key}-effect`, name, baseValue: 0 };
-  for (const effect of effects) {
-    for (const [field, value] of Object.entries(effect)) {
-      const held = merged[field as keyof PackEffect];
-      let next: unknown = value;
-      if (Array.isArray(held)) {
-        next = [...held, ...(value as unknown[])];
-      }
-      Object.assign(merged, { [field]: next });
-    }
-  }
-  return { effects: [merged] };
 }
 
 function usesOf(feature: PackFeature, species: string) {

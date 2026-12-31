@@ -8,6 +8,7 @@ import { MatSelectModule } from '@angular/material/select';
 
 import { abilityLabel, schoolLabel } from '@/i18n/vocabulary';
 import { LocaleService } from '@/locale/locale.service';
+import { mechanicLines } from '@/packs/mechanicLines';
 import type { PackFeature, PackSubclass, SpellSchool } from '@/models/ContentPack';
 import { fieldsFor, valueAt, type Control, type Field } from '@/packs/reviewFields';
 import type { DraftNote } from '@/pdf-import/types';
@@ -41,6 +42,15 @@ export class ReviewForm {
   protected readonly badJson = signal<string | null>(null);
 
   protected readonly entry = this.review.selected;
+  /** What the entry will do on the sheet, to hold against its text. */
+  protected readonly reads = computed(() => {
+    const one = this.entry();
+    if (!one) {
+      return [];
+    }
+    return mechanicLines(one, (message) => this.locale.t(message));
+  });
+
   protected readonly fields = computed(() => {
     const one = this.entry();
     if (!one || one.status === 'missing') {
@@ -72,6 +82,14 @@ export class ReviewForm {
       key: `review.note.${note.kind}`,
       values: { field: this.review.label(note.field), value: shown(note.detail) },
     });
+  }
+
+  /** Clearing a doubt about a sentence says it changes nothing. */
+  protected dismissal({ note }: Noted): string {
+    if (note.sentence) {
+      return this.locale.t({ key: 'review.noEffect' });
+    }
+    return this.locale.t({ key: 'review.looksRight' });
   }
 
   protected other(note: DraftNote): string {

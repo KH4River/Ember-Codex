@@ -106,9 +106,10 @@ h3 {
 }
 
 .note .said {
-  text-align: left;
   min-width: 0;
   flex: 1 1 8rem;
+  color: inherit;
+  text-align: start;
 }
 
 .note .material-symbols-outlined {
@@ -120,4 +121,13 @@ h3 {
   white-space: nowrap;
   grid-template-columns: repeat(2, 1fr);
   gap: 0.5rem;
+}
+
+.reads h3 {
+  margin: 0;
+}
+
+.reads ul {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1.2rem;
 }

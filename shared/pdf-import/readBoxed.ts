@@ -4,7 +4,7 @@ import { draftSpells } from './draftSpells';
 import { textLines } from './modelTables';
 import { slug, titleCase } from './prose';
 import { grade } from './grade';
-import { checked } from './selfCheck';
+import { withRules } from './entryMechanics';
 import type { PdfBook } from './types';
 
 /** One entry from the text of a box drawn on a page. Spells and feats are read
@@ -33,7 +33,7 @@ export function readBoxed(
     const [read] = draftFeats(book, knownWords, seen);
     if (read) {
       const notes = read.notes.filter((note) => note.field !== 'entry');
-      return checked({ id, kind, page, notes, status: grade(notes), entry: { ...read.entry } });
+      return withRules(kind, { id, kind, page, notes, status: grade(notes), entry: { ...read.entry } }, []);
     }
   }
   let name = first.text;

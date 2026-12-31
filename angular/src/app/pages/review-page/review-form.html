@@ -12,12 +12,23 @@
   </header>
 
   <div class="fields">
+    @if (reads().length > 0) {
+      <section class="reads">
+        <h3>{{ locale.t({ key: 'review.read.title' }) }}</h3>
+        <ul>
+          @for (line of reads(); track $index) {
+            <li>{{ line }}</li>
+          }
+        </ul>
+      </section>
+    }
+
     @for (item of loose(); track item.index) {
       <p class="note">
         <span class="material-symbols-outlined" aria-hidden="true">flag</span>
         <ng-container *ngTemplateOutlet="said; context: { $implicit: item }" />
         <button mat-button type="button" (click)="review.store.clearNote(item.index)">
-          {{ locale.t({ key: 'review.looksRight' }) }}
+          {{ dismissal(item) }}
         </button>
       </p>
     }
@@ -146,7 +157,7 @@
               </button>
             } @else {
               <button mat-button type="button" (click)="review.store.clearNote(item.index)">
-                {{ locale.t({ key: 'review.looksRight' }) }}
+                {{ dismissal(item) }}
               </button>
             }
           </p>

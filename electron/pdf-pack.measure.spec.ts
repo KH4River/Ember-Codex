@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { runMigrations } from '../shared/db/migrate';
 import { MIGRATIONS } from '../shared/db/migrations.generated';
-import type { PackClass, PackFeature, PackFeatureChoice, PackFile, PackSpecies, PackSpell } from '../shared/models/ContentPack';
+import type { PackClass, PackFeature, PackFeat, PackFeatureChoice, PackFile, PackInvocation, PackMetamagic, PackSpecies, PackSpell } from '../shared/models/ContentPack';
 import type { ReviewEntry, ReviewKind } from '../shared/packs/review';
 import { importPack } from '../shared/packs/importPack';
 import { PackValidationError } from '../shared/packs/validatePack';
@@ -152,6 +152,34 @@ function reportTraits(entries: ReviewEntry[]): void {
   }
 }
 
+/** A feat, invocation or metamagic marked good must do what the SRD's does. A
+ *  metamagic's note is the SRD's own summary, which no book prints. */
+function ruleDifferences(entries: ReviewEntry[], srd: PackFile): string[] {
+  const does = (entry: object) => {
+    const { effects, choices, resources, freeSpells, effect } = entry as Partial<PackFeat & PackInvocation & PackMetamagic>;
+    const { note: _, ...cast } = effect ?? {};
+    return JSON.stringify({
+      effects: effects?.map(({ key: _key, name: __, ...rest }) => rest),
+      choices: choices?.map(offer),
+      resources: resources?.map(({ key: _key, name: __, ...rest }) => rest),
+      freeSpells: freeSpells?.map(({ resource, ...rest }) => ({
+        ...rest, spell: String(rest.spell).replace('srd-5.2.1/', ''), ...(resource && { resource: 'own' }),
+      })),
+      cast,
+    }).replace(/srd-5\.2\.1\//g, '');
+  };
+  return (['feats', 'invocations', 'metamagics'] as const).flatMap((kind) =>
+    entries.filter((one) => one.kind === kind && one.status === 'good').flatMap(({ entry }) => {
+      const known = (srd[kind] ?? []).find((one) => one.key === entry.key);
+      if (!known) {
+        console.log(`good ${kind} the SRD does not hold: ${entry.key}`);
+        return [];
+      }
+      const [got, wanted] = [does(entry), does(known)];
+      return got === wanted ? [] : [`${entry.key}: ${got} / ${wanted}`];
+    }));
+}
+
 /** Every entry against the SRD, then the ones marked good alone: a wrong field
  *  on one of those is what the player would never look at. */
 function reportScores(entries: ReviewEntry[], srd: PackFile): void {
@@ -207,6 +235,7 @@ describe('a pack drafted from a real book', () => {
     }
     expect(imported).toBe(true);
     expect(speciesDifferences(entries, file, srd)).toEqual([]);
+    expect(ruleDifferences(entries, srd)).toEqual([]);
     expect(Object.keys(file).length).toBeGreaterThan(3);
   }, 600000);
 });

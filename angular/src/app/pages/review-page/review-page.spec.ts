@@ -86,6 +86,22 @@ describe('ReviewPage', () => {
     expect(mark()!.style.top).toBe('20%');
   });
 
+  it('says in plain lines what was read, and lets a sentence be marked as doing nothing', async () => {
+    const review = fixture.debugElement.injector.get(ReviewService);
+    review.store.open({ ...structuredClone(draft), entries: [{
+      id: 'feats:0', kind: 'feats', page: 3, status: 'check',
+      entry: { key: 'ash', name: 'Ash', description: 'x', effects: [{ key: 'e', name: 'Ash', baseValue: 0,
+        senses: [{ kind: 'darkvision', rangeFeet: 60 }] }] },
+      notes: [{ kind: 'unmapped-mechanic', field: 'description', detail: 'You glow.', sentence: 'You glow.' }],
+    }] });
+    await settle();
+    expect(element.querySelector('.reads')!.textContent).toContain('Darkvision 60 ft');
+
+    await press('No effect on the sheet');
+
+    expect(review.store.state().draft!.entries[0]!.status).toBe('good');
+  });
+
   it('reads a box into a number field as a number', async () => {
     const review = fixture.debugElement.injector.get(ReviewService);
     element.querySelector<HTMLInputElement>('input[type="number"]')!.dispatchEvent(new Event('focus'));

@@ -1,7 +1,7 @@
 import type { PackFeature, PackSpecies } from '../models/ContentPack';
 import type { ReviewEntry } from '../packs/review';
 import { grade } from './grade';
-import { checked } from './selfCheck';
+import { withRules } from './entryMechanics';
 import { withMechanics } from './speciesMechanics';
 
 /** An entry whose text the player changed, translated and judged again, so
@@ -10,11 +10,23 @@ export function rejudged(entry: ReviewEntry, field: string): ReviewEntry {
   if (entry.kind === 'species' && field === 'features') {
     return species(unjudged(entry));
   }
-  const prose = entry.kind === 'feats' || entry.kind === 'invocations' || entry.kind === 'metamagics';
-  if (prose && field === 'description') {
-    return checked(unjudged(entry));
+  const { kind } = entry;
+  // A Metamagic's text names its price, which must still be the header's.
+  const judged = field === 'description' || (kind === 'metamagics' && field === 'cost');
+  if ((kind === 'feats' || kind === 'invocations' || kind === 'metamagics') && judged) {
+    return withRules(kind, bareProse(unjudged(entry), kind), entry.spells ?? []);
   }
   return entry;
+}
+
+/** What the translator adds to each kind, to be taken off before it runs again. */
+const ADDED = {
+  feats: ['effects', 'choices'], invocations: ['effects', 'freeSpells', 'resources'], metamagics: ['effect'],
+};
+
+function bareProse(entry: ReviewEntry, kind: keyof typeof ADDED): ReviewEntry {
+  const kept = Object.entries(entry.entry).filter(([name]) => !ADDED[kind].includes(name));
+  return { ...entry, entry: Object.fromEntries(kept) as ReviewEntry['entry'] };
 }
 
 /** Without the doubts its sentences raised. */

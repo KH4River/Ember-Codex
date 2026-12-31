@@ -18,7 +18,7 @@ import { placeNotes } from './placeNotes';
 import { inScriptSizes, nameNotes, nameWords, settleLines, withSettled, type NameCheck, type Named } from './names';
 import { bodySize } from './prose';
 import type { Readings } from './readings';
-import { checked } from './selfCheck';
+import { withRules, type ProseKind } from './entryMechanics';
 import { teamEntries, type TeamRules } from './teamEntries';
 import type { DraftClass, DraftEntry, DraftNote, DraftSpell, EntryBox, EntryStatus, Line, OutlineEntry, PdfBook } from './types';
 
@@ -30,6 +30,7 @@ export interface Drafted {
   notes: DraftNote[];
   page: number;
   effects?: PackEffect[];
+  spells?: SpellName[];
   boxes?: EntryBox[];
 }
 export interface DraftedBook {
@@ -58,6 +59,10 @@ export function draftAll(book: PdfBook, vocabulary: PackVocabulary, readings: Re
   const spells = draftSpells(book, knownWords, readings.lines, readings.entries);
   const { classes } = draftClasses(
     book, { ...vocabulary, spells: spellNames(spells.spells, vocabulary) }, readings, settled, { lines: seen, rules });
+  const listed = spellNames(spells.spells, vocabulary);
+  // The app's copy first, so leaving the book's duplicate out costs no cast.
+  const named = [...listed.filter(({ ref }) => ref.includes('/')), ...listed.filter(({ ref }) => !ref.includes('/'))];
+  const translated = (kind: ProseKind) => (drafted: Drafted) => withRules(kind, drafted, named);
   const species = draftSpecies(book, own).map((one) => withNameNotes(one, traitNames(one), check));
   const placed = (drafted: Drafted) => placeNotes(drafted, own);
   return {
@@ -69,12 +74,12 @@ export function draftAll(book: PdfBook, vocabulary: PackVocabulary, readings: Re
         .map(withMechanics).map(withTextNotes).map(placed),
       backgrounds: twice((from) => draftBackgrounds(book, vocabulary, from)),
       // Spells and feats check their own names, to know which to read twice.
-      feats: draftFeats(book, knownWords, readings.lines).map(checked).map(withTextNotes).map(placed),
+      feats: draftFeats(book, knownWords, readings.lines).map(translated('feats')).map(withTextNotes).map(placed),
       spells: spells.spells.map(({ spell, ...read }) => withTextNotes({ entry: spell, ...read })),
       items: both([...draftItems(book, readings, own), ...draftMagicItems(book, own)],
         [...modelItems(book, readings, seen), ...draftMagicItems(book, seen)]).map(withTextNotes),
-      invocations: twice((from) => draftInvocations(book, from)).map(checked).map(withTextNotes).map(placed),
-      metamagics: twice((from) => draftMetamagics(book, from)).map(checked).map(withTextNotes).map(placed),
+      invocations: twice((from) => draftInvocations(book, from)).map(translated('invocations')).map(withTextNotes).map(placed),
+      metamagics: twice((from) => draftMetamagics(book, from)).map(translated('metamagics')).map(withTextNotes).map(placed),
     },
   };
 }

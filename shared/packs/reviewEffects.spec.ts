@@ -14,3 +14,13 @@ describe('packFile', () => {
     expect(packFile(source, [{ ...entry, leftOut: true }]).effects).toBeUndefined();
   });
 });
+
+describe('packFile with a free cast of the book\'s own spell', () => {
+  it('drops the cast where the spell is left out', () => {
+    const invocation: ReviewEntry = {
+      id: 'invocations:0', kind: 'invocations', page: 1, status: 'good', notes: [],
+      entry: { key: 'b', name: 'B', freeSpells: [{ spell: 'moon-door', interval: 'at_will' }] },
+    };
+    expect(packFile(source, [invocation]).invocations![0]!.freeSpells).toEqual([]);
+  });
+});

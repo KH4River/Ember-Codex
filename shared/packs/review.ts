@@ -1,4 +1,5 @@
-import type { PackClass, PackEffect, PackFeature, PackFile, PackSource } from '../models/ContentPack';
+import type { PackClass, PackEffect, PackFeature, PackFile, PackInvocation, PackSource } from '../models/ContentPack';
+import type { SpellName } from '../pdf-import/classParts';
 import type { DraftNote, EntryStatus } from '../pdf-import/types';
 
 /** A rulebook as read, before the player lets it into the app. */
@@ -17,6 +18,8 @@ export interface ReviewEntry {
   notes: DraftNote[];
   leftOut?: boolean;
   edited?: boolean;
+  /** The spells its text was found to name, for judging an edit of it. */
+  spells?: SpellName[];
   /** Effects the entry's actions open. */
   effects?: PackEffect[];
 }
@@ -43,11 +46,27 @@ export function packFile(source: PackSource, entries: ReviewEntry[]): PackFile {
   if (opened.length > 0) {
     file.effects = opened;
   }
+  const spells = new Set((file.spells ?? []).map((spell) => spell.key));
+  if (file.invocations) {
+    file.invocations = file.invocations.map((one) => withHeldCasts(one, spells));
+  }
   if (file.classes) {
-    const spells = new Set((file.spells ?? []).map((spell) => spell.key));
     file.classes = file.classes.map((one) => withHeldSpells(one, spells));
   }
   return file;
+}
+
+/** An invocation casts the pack's own spells only where the pack holds them. */
+function withHeldCasts(one: PackInvocation, spells: Set<string>): PackInvocation {
+  if (!one.freeSpells) {
+    return one;
+  }
+  const held = one.freeSpells.filter(({ spell }) => spell.includes('/') || spells.has(spell));
+  const dropped = one.freeSpells.filter((cast) => !held.includes(cast)).map((cast) => cast.resource);
+  return {
+    ...one, freeSpells: held,
+    ...(one.resources && { resources: one.resources.filter((pool) => !dropped.includes(pool.key)) }),
+  };
 }
 
 /** A feature grants the pack's own spells only where the pack holds them. */

@@ -141,3 +141,15 @@ describe('withMechanics where sentences clash', () => {
     expect(done.status).toBe('check');
   });
 });
+
+describe('a species trait with a part it cannot hold', () => {
+  it('doubts it', () => {
+    const sentence = 'When you cast a spell, you can spend 1 Sorcery Point to cast it without any Verbal, Somatic, or '
+      + 'Material components, except Material components that are consumed by the spell or that have a cost specified in the spell.';
+    const done = withMechanics({
+      entry: { key: 'a', name: 'A', features: [{ key: 'a-b', name: 'B', level: null, description: sentence }] },
+      page: 1, status: 'good', notes: [],
+    } as never);
+    expect(done.status).toBe('check');
+  });
+});

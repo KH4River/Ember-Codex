@@ -48,3 +48,34 @@ describe('an edit on the check screen', () => {
     expect(now(store).notes.map((note) => note.sentence)).toEqual(['You gain wings.']);
   });
 });
+
+describe('an edit to an invocation', () => {
+  it('reads again a spell the entry already named, and doubts another', () => {
+    const cast = (name: string) => `You can cast ${name} without expending a spell slot.`;
+    const store = held({
+      id: 'invocations:0', kind: 'invocations', page: 1, status: 'good', notes: [],
+      spells: [{ name: 'Jump', ref: 'srd-5.2.1/jump' }],
+      entry: { key: 'a', name: 'A', description: cast('Jump'), freeSpells: [{ spell: 'srd-5.2.1/jump', interval: 'at_will' }] },
+    });
+    store.setValue('description', `${cast('Jump')} `);
+    expect(now(store).entry['freeSpells']).toEqual([{ spell: 'srd-5.2.1/jump', interval: 'at_will' }]);
+    store.setValue('description', cast('Levitate'));
+    expect(now(store).entry['freeSpells']).toBeUndefined();
+    expect(now(store).status).toBe('check');
+  });
+});
+
+describe('an edit to a metamagic\'s price', () => {
+  it('reads a metamagic again when its price changes', () => {
+    const text = 'When you cast a spell that has a casting time of an action, you can spend 2 Sorcery Points to change '
+      + 'the casting time to a Bonus Action for this casting.';
+    const store = held({
+      id: 'metamagics:0', kind: 'metamagics', page: 1, status: 'check',
+      notes: [{ kind: 'unmapped-mechanic', field: 'description', detail: text, sentence: text }],
+      entry: { key: 'a', name: 'A', description: text, cost: 1 },
+    });
+    store.setValue('cost', 2);
+    expect(now(store).status).toBe('good');
+    expect(now(store).entry['effect']).toEqual({ activation: 'bonus_action' });
+  });
+});
