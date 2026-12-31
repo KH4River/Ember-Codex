@@ -130,6 +130,16 @@ export function createReviewStore(save: (draft: ReviewDraft) => void) {
         replace(made);
       }
     },
+    /** One that cannot be accepted keeps its doubt. */
+    acceptAll(): void {
+      const one = selected();
+      if (!one) return;
+      let made = one;
+      for (const note of one.notes) {
+        made = accepted(made, made.notes.indexOf(note)) ?? made;
+      }
+      replace(made);
+    },
     reject(index: number): void {
       const one = selected();
       if (!one) return;

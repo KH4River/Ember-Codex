@@ -119,6 +119,22 @@ describe('ReviewPage', () => {
     expect(review.store.state().draft!.entries[0]!.status).toBe('good');
   });
 
+  it('accepts every proposal of an entry with one press', async () => {
+    const review = fixture.debugElement.injector.get(ReviewService);
+    const doubt = (sentence: string) => ({
+      kind: 'unmapped-mechanic' as const, field: 'description', detail: sentence, sentence, proposal: {},
+    });
+    review.store.open({ ...structuredClone(draft), entries: [{
+      id: 'feats:0', kind: 'feats', page: 3, status: 'check', entry: { key: 'ash', name: 'Ash', description: 'x' },
+      notes: [doubt('One.'), doubt('Two.')],
+    }] });
+    await settle();
+
+    await press('Accept all 2');
+
+    expect(review.store.state().draft!.entries[0]!.status).toBe('good');
+  });
+
   it('reads a box into a number field as a number', async () => {
     const review = fixture.debugElement.injector.get(ReviewService);
     element.querySelector<HTMLInputElement>('input[type="number"]')!.dispatchEvent(new Event('focus'));

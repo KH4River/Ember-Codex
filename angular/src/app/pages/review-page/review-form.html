@@ -175,6 +175,11 @@
   </div>
 
   <footer class="entry-actions">
+    @if (proposals() > 1) {
+      <button matButton="filled" type="button" class="accept-all" (click)="review.store.acceptAll()">
+        {{ locale.t({ key: 'review.acceptAll', values: { count: proposals() } }) }}
+      </button>
+    }
     <button matButton="filled" type="button" (click)="review.store.markGood()" [disabled]="one.status === 'missing'">
       {{ locale.t({ key: 'review.markGood' }) }}
     </button>

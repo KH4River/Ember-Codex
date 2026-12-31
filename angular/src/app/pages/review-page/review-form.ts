@@ -84,6 +84,8 @@ export class ReviewForm {
     });
   }
 
+  protected readonly proposals = computed(() => this.entry()?.notes.filter((note) => note.proposal).length ?? 0);
+
   protected proposal({ note }: Noted): string {
     const lines = proposalLines(this.entry()!, note, (message) => this.locale.t(message));
     return this.locale.t({ key: 'review.proposes', values: { what: lines.join(', ') } });

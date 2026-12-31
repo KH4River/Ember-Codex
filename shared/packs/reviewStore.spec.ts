@@ -147,3 +147,24 @@ describe('proposals', () => {
     expect(store.state().filter).toBe('confirm');
   });
 });
+
+describe('accept all', () => {
+  const speed = { effect: { speeds: [{ kind: 'walk' as const, speedDelta: 5 }] } };
+  const doubt = (sentence: string, proposal?: object) =>
+    ({ kind: 'unmapped-mechanic' as const, field: 'description', detail: sentence, sentence, ...(proposal && { proposal }) });
+
+  it('takes every proposal of the entry at once, and leaves a doubt without one', () => {
+    const store = createReviewStore(() => undefined);
+    store.open({
+      name: 'B', source: { key: 'b', name: 'B', version: '1', license: null, attribution: null },
+      entries: [{
+        id: 'feats:0', kind: 'feats', page: 1, status: 'check', entry: { key: 'a', name: 'A' },
+        notes: [doubt('x', speed), doubt('y'), doubt('z', {})],
+      }],
+    });
+    store.acceptAll();
+    const [done] = store.state().draft!.entries;
+    expect(done!.notes).toEqual([doubt('y')]);
+    expect((done!.entry as unknown as { effects: unknown[] }).effects).toHaveLength(1);
+  });
+});

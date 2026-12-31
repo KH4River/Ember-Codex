@@ -1770,6 +1770,7 @@ export const EN = {
   'review.read.castDuration': 'Duration times {times}',
   'review.read.castTargets': 'One more target',
   'review.read.castDamageTypes': 'Damage type may become: {types}',
+  'review.acceptAll': 'Accept all {count}',
   'review.accept': 'Accept',
   'review.reject': 'Reject',
   'review.filter.confirm': 'Confirm',

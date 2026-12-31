@@ -1779,6 +1779,7 @@ export const ES = {
   'review.read.castDuration': 'Duración multiplicada por {times}',
   'review.read.castTargets': 'Un objetivo más',
   'review.read.castDamageTypes': 'El tipo de daño puede pasar a: {types}',
+  'review.acceptAll': 'Aceptar las {count}',
   'review.accept': 'Aceptar',
   'review.reject': 'Rechazar',
   'review.filter.confirm': 'Confirmar',
