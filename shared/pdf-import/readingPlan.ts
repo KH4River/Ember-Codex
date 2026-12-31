@@ -45,11 +45,13 @@ export function pagesToAsk(book: PdfBook, vocabulary: PackVocabulary): PageAsk[]
     ...[...text].map((page): PageAsk => ({ page, kind: 'text', doubtful: true })),
     ...prose.map((page): PageAsk => ({ page, kind: 'text', doubtful: false })),
   ];
+  // A text on the last page has no next page to run on to.
+  const last = book.pages.at(-1)?.number ?? 0;
   return [
     ...forClasses,
     ...itemPages(book, found.items),
     ...plain.filter(({ page }) => !shared.has(page)).sort((a, b) => a.page - b.page),
-  ];
+  ].filter(({ page }) => page <= last);
 }
 
 /** The pages holding a name that looks misread, of any kind of entry. */
