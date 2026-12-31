@@ -1,5 +1,5 @@
 import { plainText } from './featureUses';
-import { WORDINGS, type Part, type Trait } from './wordings';
+import { LIMITS, WORDINGS, type Part, type Trait } from './wordings';
 import { squeeze } from './prose';
 
 /** After a full stop, with any bracket or quote that closes behind it. */
@@ -16,6 +16,13 @@ export function judge(trait: Trait): { parts: (Part & { sentence: string })[]; u
     parts: read.flatMap(({ sentence, part }) => (part ? [{ ...part, sentence }] : [])),
     unread: read.filter(({ part }) => !part).map(({ sentence }) => sentence),
   };
+}
+
+/** Whether a tested wording takes the sentence, so no other reading of it
+ *  is asked for. */
+export function known(sentence: string): boolean {
+  const written = squeeze(sentence).replace(/\.$/, '');
+  return [...LIMITS, ...WORDINGS.map((one) => one.says)].some((says) => says.test(written));
 }
 
 /** A heading is one only where its own text follows it. */

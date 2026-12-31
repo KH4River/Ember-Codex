@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EN } from '../i18n/en';
 import { translate, type MessageRef } from '../i18n/messages';
-import { mechanicLines } from './mechanicLines';
+import { mechanicLines, proposalLines } from './mechanicLines';
 import type { ReviewEntry, ReviewKind } from './review';
 
 const t = (message: MessageRef) => translate(EN, message);
@@ -38,5 +38,15 @@ describe('mechanicLines', () => {
       .toEqual(['Jump at will, without a spell slot']);
     expect(lines('metamagics', { key: 'a', name: 'A', effect: { activation: 'bonus_action' } }))
       .toEqual(['Casting time becomes a Bonus Action']);
+  });
+});
+
+describe('proposalLines', () => {
+  const note = (proposal: object) => ({ kind: 'unmapped-mechanic' as const, field: 'description', sentence: 'x', proposal });
+  const feat = { id: 'x', kind: 'feats', page: 1, status: 'check', notes: [], entry: { key: 'a', name: 'A' } } as ReviewEntry;
+
+  it('says what accepting would give', () => {
+    expect(proposalLines(feat, note({ effect: { speeds: [{ kind: 'walk', speedDelta: 5 }] } }), t)).toEqual(['+5 ft speed']);
+    expect(proposalLines(feat, note({}), t)).toEqual(['No effect on the sheet']);
   });
 });

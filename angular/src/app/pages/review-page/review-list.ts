@@ -5,13 +5,13 @@ import { MatSelectModule } from '@angular/material/select';
 
 import { SidePanel } from '@/components/side-panel/side-panel';
 import { LocaleService } from '@/locale/locale.service';
-import { REVIEW_KINDS, type ReviewEntry, type ReviewKind } from '@/packs/review';
+import { groupOf, REVIEW_KINDS, type ReviewEntry, type ReviewKind } from '@/packs/review';
 import type { ReviewFilter } from '@/packs/reviewStore';
 
 import { ReviewService } from './review.service';
 import { STATUS_ICONS } from './status-icons';
 
-const FILTERS: ReviewFilter[] = ['good', 'check', 'missing', 'all'];
+const FILTERS: ReviewFilter[] = ['good', 'confirm', 'check', 'missing', 'all'];
 const WIDE = 1360;
 /** Rows moved by Page Up and Page Down. */
 const PAGE_STEP = 10;
@@ -31,7 +31,6 @@ export class ReviewList {
   protected readonly review = inject(ReviewService);
   protected readonly state = this.review.state;
   protected readonly icons = STATUS_ICONS;
-  protected readonly filters = FILTERS;
   protected readonly statuses = ['good', 'check', 'missing'] as const;
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -50,8 +49,16 @@ export class ReviewList {
     .filter(({ count }) => count > 0));
   private readonly ofKind = computed(() => this.entries().filter((one) => one.kind === this.state().kind));
 
+  /** Confirm is offered only where a model has proposed something. */
+  protected readonly filters = computed(() => {
+    if (this.entries().some((one) => groupOf(one) === 'confirm') || this.state().filter === 'confirm') {
+      return FILTERS;
+    }
+    return FILTERS.filter((filter) => filter !== 'confirm');
+  });
+
   protected count(filter: ReviewFilter): number {
-    return this.ofKind().filter((one) => filter === 'all' || one.status === filter).length;
+    return this.ofKind().filter((one) => filter === 'all' || groupOf(one) === filter).length;
   }
 
   protected emptyText(): string {

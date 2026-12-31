@@ -112,6 +112,11 @@ h3 {
   text-align: start;
 }
 
+/* Its own line, so Accept and Reject stay together under it. */
+.note strong {
+  flex-basis: 100%;
+}
+
 .note .material-symbols-outlined {
   font-size: 1.1rem;
 }

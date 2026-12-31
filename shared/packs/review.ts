@@ -20,6 +20,8 @@ export interface ReviewEntry {
   edited?: boolean;
   /** The spells its text was found to name, for judging an edit of it. */
   spells?: SpellName[];
+  /** Proposals the player accepted, to put back after an edit that keeps their sentence. */
+  taken?: DraftNote[];
   /** Effects the entry's actions open. */
   effects?: PackEffect[];
 }
@@ -84,6 +86,15 @@ function withHeldSpells(one: PackClass, spells: Set<string>): PackClass {
     ...(one.subclasses && { subclasses: one.subclasses.map((subclass) =>
       ({ ...subclass, features: (subclass.features ?? []).map(held) })) }),
   };
+}
+
+/** Where the list puts an entry: one whose every doubt has a proposal only
+ *  needs the player's yes or no. */
+export function groupOf({ status, notes }: ReviewEntry): EntryStatus | 'confirm' {
+  if (status === 'check' && notes.length > 0 && notes.every((note) => note.proposal)) {
+    return 'confirm';
+  }
+  return status;
 }
 
 export function reviewCounts(entries: ReviewEntry[]): Record<EntryStatus, number> {

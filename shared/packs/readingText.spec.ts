@@ -24,3 +24,10 @@ describe('readingLines', () => {
     expect(readingLines({ ...done, unread: 2 })).toContainEqual({ key: 'rulebook.unread', values: { count: 2 } });
   });
 });
+
+describe('a reading that is asking for proposals', () => {
+  it('says how far it is', () => {
+    expect(readingLines({ status: 'running', name: 'B', stage: 'suggesting', done: 1, total: 4 }))
+      .toEqual([{ key: 'rulebook.suggesting', values: { name: 'B', done: 2, total: 4 } }]);
+  });
+});

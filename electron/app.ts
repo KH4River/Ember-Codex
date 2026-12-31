@@ -2,6 +2,9 @@ import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
 import { fork } from 'node:child_process';
 import { join } from 'node:path';
 
+import type { PackFile } from '../shared/models/ContentPack';
+import { suggested } from '../shared/pdf-import/suggest';
+import { SRD_PACK_JSON } from '../shared/srd/srdPack';
 import { enableWriteAheadLog, openDatabase, openReader } from '../shared/db/openDatabase';
 import { ensureSrdContent } from '../shared/srd/ensureSrdContent';
 
@@ -10,8 +13,8 @@ import { MainDatabaseApi } from './database-api';
 import { ElectronDatabasePort } from './database-port';
 import { registerDatabaseIpc, registerFileIpc, registerRulebookIpc } from './ipc';
 import { mainTranslate } from './messages';
-import { createReadingJob, type ReadingJob, type WorkerMessage, type WorkerRequest } from './reading-job';
-import { startReadingModel } from './reading-model';
+import { createReadingJob, type ReadingJob, type Suggester, type WorkerMessage, type WorkerRequest } from './reading-job';
+import { askSuggestionModel, startReadingModel, startSuggestionModel } from './reading-model';
 import { draftFile, type DraftFile } from './draft-file';
 import { reviewPages } from './review-pages';
 
@@ -155,9 +158,22 @@ const startWorker = (request: WorkerRequest, send: (message: WorkerMessage) => v
   return { kill: () => void worker.kill() };
 };
 
+/** Null where the suggestion model is not installed, so nothing is asked. */
+const startSuggester = (): Promise<Suggester> | null =>
+  startSuggestionModel(modelDirectory())?.then(({ url, stop }) => ({
+    stop,
+    suggest: (draft, tick) => suggested(draft, (sentence) => askSuggestionModel(url, sentence), srdSpellNames(), tick),
+  })) ?? null;
+
+function srdSpellNames(): { name: string; ref: string }[] {
+  const { spells = [] } = JSON.parse(SRD_PACK_JSON) as PackFile;
+  return spells.map(({ key, name }) => ({ name, ref: `srd-5.2.1/${key}` }));
+}
+
 const createReading = (drafts: DraftFile): ReadingJob => createReadingJob({
   drafts,
   startModel: () => startReadingModel(modelDirectory()),
+  startSuggester,
   startWorker,
   onChange: (state) => {
     for (const win of BrowserWindow.getAllWindows()) {

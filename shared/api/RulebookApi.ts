@@ -7,7 +7,7 @@ export type ReadingState =
   | {
     status: 'running';
     name: string;
-    stage: 'opening' | 'scripts' | 'model';
+    stage: 'opening' | 'scripts' | 'model' | 'suggesting';
     done: number;
     total: number;
     /** Known once the reading model has pages to work through. */

@@ -12,7 +12,7 @@
     </mat-form-field>
 
     <div class="filters" role="group" [attr.aria-label]="locale.t({ key: 'review.filterLabel' })">
-      @for (filter of filters; track filter) {
+      @for (filter of filters(); track filter) {
         <button type="button" [attr.aria-pressed]="state().filter === filter" (click)="review.store.setFilter(filter)">
           {{ review.statusLabel(filter) }} <span>{{ count(filter) }}</span>
         </button>

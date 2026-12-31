@@ -2,21 +2,37 @@ import type { PackFeature, PackSpecies } from '../models/ContentPack';
 import type { ReviewEntry } from '../packs/review';
 import { grade } from './grade';
 import { withRules } from './entryMechanics';
+import { accepted } from './proposals';
+import type { DraftNote } from './types';
 import { withMechanics } from './speciesMechanics';
 
 /** An entry whose text the player changed, translated and judged again, so
  *  nothing stays that the old words gave and nothing new passes unread. */
 export function rejudged(entry: ReviewEntry, field: string): ReviewEntry {
   if (entry.kind === 'species' && field === 'features') {
-    return species(unjudged(entry));
+    return takenAgain(species(unjudged(entry)), entry.taken);
   }
   const { kind } = entry;
   // A Metamagic's text names its price, which must still be the header's.
   const judged = field === 'description' || (kind === 'metamagics' && field === 'cost');
   if ((kind === 'feats' || kind === 'invocations' || kind === 'metamagics') && judged) {
-    return withRules(kind, bareProse(unjudged(entry), kind), entry.spells ?? []);
+    return takenAgain(withRules(kind, bareProse(unjudged(entry), kind), entry.spells ?? []), entry.taken);
   }
   return entry;
+}
+
+/** The player's yes holds for as long as the sentence it answered does. */
+function takenAgain(entry: ReviewEntry, taken: DraftNote[] = []): ReviewEntry {
+  let made: ReviewEntry = { ...entry, taken: undefined };
+  for (const answered of taken) {
+    const at = made.notes.findIndex((note) => note.detail === answered.detail);
+    if (at < 0) {
+      continue;
+    }
+    const notes = made.notes.map((note, i) => (i === at ? { ...note, proposal: answered.proposal } : note));
+    made = accepted({ ...made, notes }, at) ?? made;
+  }
+  return made;
 }
 
 /** What the translator adds to each kind, to be taken off before it runs again. */

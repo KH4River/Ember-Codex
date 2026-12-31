@@ -1,5 +1,6 @@
 import type { PackEffect, PackClass, PackSpell } from '../models/ContentPack';
 import type { Named } from './names';
+import type { Part } from './wordings';
 
 /** PDF coordinates: origin bottom left, so a larger y is higher up. */
 export interface TextRun { text: string; x: number; y: number; width: number; height: number }
@@ -19,7 +20,7 @@ export type NoteKind =
   | 'table-feature-missing' | 'model-filled' | 'readers-differ' | 'read-once'
   | 'feature-differs';
 /** `page` is where a second reading could settle the doubt. */
-export interface DraftNote { kind: NoteKind; field: string; detail?: string; page?: number; sentence?: string; box?: Box }
+export interface DraftNote { kind: NoteKind; field: string; detail?: string; page?: number; sentence?: string; box?: Box; proposal?: Part }
 
 export type EntryStatus = 'good' | 'check' | 'missing';
 export interface DraftSpell {

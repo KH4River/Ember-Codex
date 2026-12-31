@@ -1,12 +1,13 @@
 import { grade } from '../pdf-import/grade';
+import { accepted } from '../pdf-import/proposals';
 import { rejudged } from '../pdf-import/rejudge';
 import type { EntryStatus } from '../pdf-import/types';
-import { REVIEW_KINDS, type ReviewDraft, type ReviewEntry, type ReviewKind } from './review';
+import { groupOf, REVIEW_KINDS, type ReviewDraft, type ReviewEntry, type ReviewKind } from './review';
 
 /** Notes on one of many parts, which a change to another part leaves open. */
 const PARTS = new Set(['features', 'subclasses']);
 
-export type ReviewFilter = EntryStatus | 'all';
+export type ReviewFilter = EntryStatus | 'confirm' | 'all';
 
 export interface ReviewState {
   draft: ReviewDraft | null;
@@ -22,7 +23,7 @@ export type ReviewStore = ReturnType<typeof createReviewStore>;
 export function rowsOf({ draft, kind, filter, search }: ReviewState): ReviewEntry[] {
   const wanted = search.trim().toLowerCase();
   return (draft?.entries ?? [])
-    .filter((one) => one.kind === kind && (filter === 'all' || one.status === filter))
+    .filter((one) => one.kind === kind && (filter === 'all' || groupOf(one) === filter))
     .filter((one) => one.entry.name.toLowerCase().includes(wanted))
     .sort((a, b) => a.page - b.page);
 }
@@ -100,9 +101,20 @@ export function createReviewStore(save: (draft: ReviewDraft) => void) {
     /** Starts on the first kind with something to check. */
     open(draft: ReviewDraft): void {
       const held = REVIEW_KINDS.filter((kind) => draft.entries.some((one) => one.kind === kind));
-      const doubted = held.find((kind) => draft.entries.some((one) => one.kind === kind && one.status === 'check'));
+      const holds = (group: ReviewFilter) => (kind: ReviewKind) =>
+        draft.entries.some((one) => one.kind === kind && groupOf(one) === group);
       set({ draft, selected: null });
-      show({ kind: doubted ?? held[0] ?? 'classes', filter: 'check' });
+      const doubted = held.find(holds('check'));
+      if (doubted) {
+        show({ kind: doubted, filter: 'check' });
+        return;
+      }
+      const offered = held.find(holds('confirm'));
+      if (offered) {
+        show({ kind: offered, filter: 'confirm' });
+        return;
+      }
+      show({ kind: held[0] ?? 'classes', filter: 'check' });
     },
     select: (id: string) => set({ selected: id }),
     setKind: (kind: ReviewKind) => show({ kind, search: '' }),
@@ -111,6 +123,25 @@ export function createReviewStore(save: (draft: ReviewDraft) => void) {
     move,
     setValue,
     clearNote,
+    accept(index: number): void {
+      const one = selected();
+      const made = one && accepted(one, index);
+      if (made) {
+        replace(made);
+      }
+    },
+    reject(index: number): void {
+      const one = selected();
+      if (!one) return;
+      const notes = one.notes.map((note, i) => {
+        if (i !== index) {
+          return note;
+        }
+        const { proposal: _, ...doubt } = note;
+        return doubt;
+      });
+      replace({ ...one, notes });
+    },
     useOther(index: number): void {
       const note = selected()?.notes[index];
       if (note?.detail === undefined) return;

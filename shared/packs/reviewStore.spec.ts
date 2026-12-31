@@ -102,3 +102,48 @@ describe('createReviewStore', () => {
     expect(store.state().selected).toBe('new');
   });
 });
+
+describe('proposals', () => {
+  const doubt = (sentence: string, proposal?: object) =>
+    ({ kind: 'unmapped-mechanic' as const, field: 'description', detail: sentence, sentence, ...(proposal && { proposal }) });
+  const speed = { effect: { speeds: [{ kind: 'walk' as const, speedDelta: 5 }] } };
+  const feat = (id: string, notes: object[]) =>
+    ({ id, kind: 'feats' as const, page: 1, status: 'check' as const, notes, entry: { key: id, name: id } });
+  const opened = () => {
+    const store = createReviewStore(() => undefined);
+    store.open({
+      name: 'B', source: { key: 'b', name: 'B', version: '1', license: null, attribution: null },
+      entries: [feat('a', [doubt('x', speed)]), feat('b', [doubt('y')])] as never,
+    });
+    return store;
+  };
+
+  it('keeps those only to be confirmed apart from those to check', () => {
+    const store = opened();
+    expect(rowsOf(store.state()).map((one) => one.id)).toEqual(['b']);
+    store.setFilter('confirm');
+    expect(rowsOf(store.state()).map((one) => one.id)).toEqual(['a']);
+  });
+
+  it('accepts one, and a rejected one leaves its doubt to check', () => {
+    const store = opened();
+    store.setFilter('confirm');
+    store.accept(0);
+    expect(store.state().draft!.entries[0]!.status).toBe('good');
+    const again = opened();
+    again.setFilter('confirm');
+    again.reject(0);
+    expect(again.state().draft!.entries[0]!.notes).toEqual([doubt('x')]);
+    again.setFilter('check');
+    expect(rowsOf(again.state()).map((one) => one.id)).toEqual(['a', 'b']);
+  });
+
+  it('opens on those to confirm where nothing is to check', () => {
+    const store = createReviewStore(() => undefined);
+    store.open({
+      name: 'B', source: { key: 'b', name: 'B', version: '1', license: null, attribution: null },
+      entries: [feat('a', [doubt('x', speed)])] as never,
+    });
+    expect(store.state().filter).toBe('confirm');
+  });
+});

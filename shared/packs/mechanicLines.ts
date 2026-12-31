@@ -5,7 +5,9 @@ import type { PackAbilityAction, PackResource } from '../models/Sheet';
 import { ACTIVATION_LABELS, RELATION_LABELS, SENSE_LABELS, SPEED_LABELS, TRAIT_LABELS } from '../characters/sheetText';
 import { abilityLabel, skillLabel } from '../i18n/vocabulary';
 import type { Translate } from './diagnostics';
-import type { ReviewEntry } from './review';
+import type { ReviewEntry, ReviewKind } from './review';
+import { applied } from '../pdf-import/proposals';
+import type { DraftNote } from '../pdf-import/types';
 
 /** What an entry will do on the sheet, in lines to hold against its text. */
 
@@ -19,6 +21,20 @@ interface Mechanics {
   actions?: PackAbilityAction[];
   freeSpells?: PackInvocationSpell[];
   effect?: PackMetamagicEffect;
+}
+
+/** What accepting a note's proposal would add, shown on an entry of its own. */
+export function proposalLines(entry: ReviewEntry, { proposal }: DraftNote, t: Translate): string[] {
+  const made = applied({ key: entry.entry.key, name: entry.entry.name }, proposal ?? {});
+  let kind: ReviewKind = 'feats';
+  if (proposal?.cast) {
+    kind = 'metamagics';
+  }
+  const lines = made ? mechanicLines({ ...entry, kind, effects: [], entry: made as unknown as ReviewEntry['entry'] }, t) : [];
+  if (lines.length > 0) {
+    return lines;
+  }
+  return [t({ key: 'review.noEffect' })];
 }
 
 export function mechanicLines(entry: ReviewEntry, t: Translate): string[] {

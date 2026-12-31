@@ -8,7 +8,7 @@ import { MatSelectModule } from '@angular/material/select';
 
 import { abilityLabel, schoolLabel } from '@/i18n/vocabulary';
 import { LocaleService } from '@/locale/locale.service';
-import { mechanicLines } from '@/packs/mechanicLines';
+import { mechanicLines, proposalLines } from '@/packs/mechanicLines';
 import type { PackFeature, PackSubclass, SpellSchool } from '@/models/ContentPack';
 import { fieldsFor, valueAt, type Control, type Field } from '@/packs/reviewFields';
 import type { DraftNote } from '@/pdf-import/types';
@@ -82,6 +82,11 @@ export class ReviewForm {
       key: `review.note.${note.kind}`,
       values: { field: this.review.label(note.field), value: shown(note.detail) },
     });
+  }
+
+  protected proposal({ note }: Noted): string {
+    const lines = proposalLines(this.entry()!, note, (message) => this.locale.t(message));
+    return this.locale.t({ key: 'review.proposes', values: { what: lines.join(', ') } });
   }
 
   /** Clearing a doubt about a sentence says it changes nothing. */

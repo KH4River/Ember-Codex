@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { SavedDraft } from './draft-file';
-import { createReadingJob, type WorkerMessage, type WorkerRequest } from './reading-job';
+import { createReadingJob, type Suggester, type WorkerMessage, type WorkerRequest } from './reading-job';
 
 const result: Omit<SavedDraft, 'path'> = {
   draft: {
@@ -16,11 +16,13 @@ const summary = { name: 'Lamps', good: 0, check: 1, missing: 0, modelUsed: true,
 function setup(
   startModel = vi.fn(async () => ({ url: 'http://model', stop: vi.fn() })),
   saved: SavedDraft | null = null,
+  startSuggester: () => Promise<Suggester> | null = () => null,
 ) {
   const workers: { request: WorkerRequest; send: (message: WorkerMessage) => void; kill: () => void }[] = [];
   const drafts = { read: vi.fn(() => saved), write: vi.fn(), remove: vi.fn() };
   const job = createReadingJob({
     startModel,
+    startSuggester,
     startWorker: (request, send) => {
       const worker = { request, send, kill: vi.fn() };
       workers.push(worker);
@@ -97,5 +99,42 @@ describe('a reading job', () => {
     await job.start('Lamps.pdf');
     workers[0]!.send({ type: 'error', message: 'not a PDF' });
     expect(job.state()).toEqual({ status: 'failed', name: 'Lamps', message: 'not a PDF' });
+  });
+});
+
+describe('a reading job with a suggestion model', () => {
+  const proposed = { ...result.draft, name: 'Proposed' };
+  const suggester = () => {
+    const stop = vi.fn();
+    const suggest = vi.fn(async (_draft: unknown, tick: (done: number, total: number) => void) => {
+      tick(1, 2);
+      return proposed;
+    });
+    return { stop, suggest, start: vi.fn(() => Promise.resolve({ stop, suggest })) };
+  };
+
+  it('asks it once the book is read, then keeps the proposals', async () => {
+    const model = suggester();
+    const { job, workers, drafts } = setup(undefined, null, model.start);
+    await job.start('Lamps.pdf');
+    workers[0]!.send({ type: 'done', result });
+    expect(drafts.write).toHaveBeenCalledWith({ ...result, path: 'Lamps.pdf' });
+    await vi.waitFor(() => expect(job.state().status).toBe('done'));
+    expect(drafts.write).toHaveBeenLastCalledWith({ ...result, draft: proposed, path: 'Lamps.pdf' });
+    expect(model.stop).toHaveBeenCalled();
+  });
+
+  it('keeps the book and skips the proposals when cancelled while it is asking', async () => {
+    const stop = vi.fn();
+    const start = vi.fn(() => Promise.resolve({ stop, suggest: () => new Promise<never>(() => undefined) }));
+    const { job, workers, drafts } = setup(undefined, null, start);
+    await job.start('Lamps.pdf');
+    workers[0]!.send({ type: 'done', result });
+    await vi.waitFor(() => expect(start).toHaveBeenCalled());
+    await Promise.resolve();
+    job.clear();
+    expect(stop).toHaveBeenCalled();
+    expect(drafts.remove).not.toHaveBeenCalled();
+    expect(job.state()).toEqual({ status: 'done', ...summary });
   });
 });

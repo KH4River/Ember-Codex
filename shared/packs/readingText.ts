@@ -23,6 +23,9 @@ function runningLine({ name, stage, done, total, secondsLeft }: Of<'running'>): 
     const minutes = Math.ceil((secondsLeft ?? 0) / 60);
     return { key: 'rulebook.model', values: { name, done: done + 1, total, minutes } };
   }
+  if (stage === 'suggesting') {
+    return { key: 'rulebook.suggesting', values: { name, done: Math.min(done + 1, total), total } };
+  }
   if (stage === 'scripts') {
     return { key: 'rulebook.scripts', values: { name } };
   }

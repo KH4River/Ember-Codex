@@ -144,7 +144,15 @@
           <p class="note">
             <span class="material-symbols-outlined" aria-hidden="true">flag</span>
             <ng-container *ngTemplateOutlet="said; context: { $implicit: item }" />
-            @if (item.note.kind === 'readers-differ') {
+            @if (item.note.proposal) {
+              <strong>{{ proposal(item) }}</strong>
+              <button mat-button type="button" (click)="review.store.accept(item.index)">
+                {{ locale.t({ key: 'review.accept' }) }}
+              </button>
+              <button mat-button type="button" (click)="review.store.reject(item.index)">
+                {{ locale.t({ key: 'review.reject' }) }}
+              </button>
+            } @else if (item.note.kind === 'readers-differ') {
               <button mat-button type="button" (click)="review.store.useOther(item.index)">
                 {{ locale.t({ key: 'review.useOther', values: { value: other(item.note) } }) }}
               </button>

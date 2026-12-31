@@ -65,7 +65,24 @@ describe('an edit to an invocation', () => {
   });
 });
 
-describe('an edit to a metamagic\'s price', () => {
+describe('an edit after the player answered', () => {
+  it('keeps an accepted proposal while its sentence still stands', () => {
+    const sentence = 'You are 5 feet quicker.';
+    const store = held({
+      id: 'feats:0', kind: 'feats', page: 1, status: 'check',
+      notes: [{ kind: 'unmapped-mechanic', field: 'description', detail: sentence, sentence,
+        proposal: { effect: { speeds: [{ kind: 'walk', speedDelta: 5 }] } } }],
+      entry: { key: 'a', name: 'A', description: sentence },
+    });
+    store.accept(0);
+    store.setValue('description', `${sentence} `);
+    expect(now(store).status).toBe('good');
+    expect(now(store).entry['effects']).toHaveLength(1);
+    store.setValue('description', 'You are 10 feet quicker.');
+    expect(now(store).status).toBe('check');
+    expect(now(store).entry['effects']).toBeUndefined();
+  });
+
   it('reads a metamagic again when its price changes', () => {
     const text = 'When you cast a spell that has a casting time of an action, you can spend 2 Sorcery Points to change '
       + 'the casting time to a Bonus Action for this casting.';
