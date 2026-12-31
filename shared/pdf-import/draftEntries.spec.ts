@@ -123,3 +123,17 @@ describe('draftBackgrounds', () => {
     expect(featOf('Alert (see chapter 5)')).toEqual(['srd-5.2.1/alert']);
   });
 });
+
+describe('draftSpecies on a reading that lost its chapter headings', () => {
+  const on = (page: number, text: string) => ({ ...line(text), page });
+  const read = (span?: number) => draftSpecies(book, [
+    line('SPECIES DESCRIPTIONS', 20), line('EMBERFOLK TRAITS', 14), line('Creature Type: Humanoid'), line('Size: Medium'),
+    line('Speed: 30 feet'), line('Glow. You shed light.'), on(8, 'Warmth. You feel no cold.'),
+    on(9, 'Alert. You are never surprised.'),
+  ], span)[0]!.entry.features!.map((one) => one.name);
+
+  it('keeps every page unless told how far a species reaches', () => {
+    expect(read()).toEqual(['Glow', 'Warmth', 'Alert']);
+    expect(read(1)).toEqual(['Glow', 'Warmth']);
+  });
+});

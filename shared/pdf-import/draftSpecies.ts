@@ -14,10 +14,13 @@ const VARIANTS = /ancestry|lineage|legacy/i;
 /** The line that opens the traits, which says nothing of the species. */
 const LEAD_IN = /^(?:asan?[\p{L}-]+,)?youhavethesespecialtraits\.$/u;
 
-export function draftSpecies(book: PdfBook, lines = bookLines(book.pages)): DraftEntry<PackSpecies>[] {
+/** `span` is how many pages past its name a species may run, for a reading
+ *  whose next chapter has no heading to end it. */
+export function draftSpecies(book: PdfBook, lines = bookLines(book.pages), span = Infinity): DraftEntry<PackSpecies>[] {
   const entries = sectionEntries(lines, /^speciesdescriptions$/,
     ({ body }) => body.some((line) => /^creaturetype:/.test(squeeze(line.text))));
-  return entries.map((entry) => draftOne(entry, book.outline));
+  return entries.map(({ name, body }) =>
+    draftOne({ name, body: body.filter((line) => line.page <= name.page + span) }, book.outline));
 }
 
 function draftOne({ name, body }: NamedEntry, outline: OutlineEntry[]): DraftEntry<PackSpecies> {

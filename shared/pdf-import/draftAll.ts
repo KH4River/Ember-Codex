@@ -40,6 +40,10 @@ export interface DraftedBook {
   missed: OutlineEntry[];
 }
 
+/** The model reads only some pages and misses chapter headings, so its copy of
+ *  a species ends a page after its name. */
+const MODEL_SPECIES_SPAN = 1;
+
 /** Every reader's entries, each name checked and each entry read twice where
  *  the model read its page. */
 export function draftAll(book: PdfBook, vocabulary: PackVocabulary, readings: Readings): DraftedBook {
@@ -70,7 +74,7 @@ export function draftAll(book: PdfBook, vocabulary: PackVocabulary, readings: Re
     missed: spells.missed,
     found: {
       classes: classes.map((one) => withNameNotes(asDrafted(one), one.named, check)),
-      species: teamEntries(species, draftSpecies(book, seen), rules)
+      species: teamEntries(species, draftSpecies(book, seen, MODEL_SPECIES_SPAN), rules)
         .map(withMechanics).map(withTextNotes).map(placed),
       backgrounds: twice((from) => draftBackgrounds(book, vocabulary, from)),
       // Spells and feats check their own names, to know which to read twice.
