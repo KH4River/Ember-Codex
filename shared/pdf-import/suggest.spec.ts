@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { groupOf, type ReviewDraft, type ReviewEntry } from '../packs/review';
 import { accepted } from './proposals';
-import { proposalFrom, suggested } from './suggest';
+import { proposalFrom, suggested, SUGGEST_SCHEMA } from './suggest';
 
 const answer = (kind: string, numbers: number[] = [], words: string[] = []) => ({ kind, numbers, words });
 const SPELLS = [{ name: 'Jump', ref: 'srd-5.2.1/jump' }];
@@ -143,8 +143,33 @@ describe('suggested on two doubts that cannot both be taken', () => {
 });
 
 describe('a proposed cantrip pick', () => {
+  it('is left out when the sentence offers more than one list', () => {
+    const sentence = 'You learn two cantrips of your choice from the Cleric, Druid, or Wizard spell list.';
+    expect(proposalFrom(sentence, answer('cantrip_choice', [2], ['cleric']), [])).toBeUndefined();
+  });
+
   it('adds no swap the sentence does not give', () => {
     const part = proposalFrom('You learn two Wizard cantrips.', answer('cantrip_choice', [2], ['wizard']), []);
     expect(part!.choice).not.toHaveProperty('change');
+  });
+});
+
+describe('"no effect" on a sentence that may give a use or an action', () => {
+  it.each([
+    'Once you use it, you can\'t do so again until you finish a Long Rest.',
+    'You can take the Dash action as a Bonus Action.',
+    'You gain that many Temporary Hit Points.',
+    'You can spend 1 point to do it.',
+    'You can use it a number of times equal to your bonus.',
+    'You can take a Reaction to add your bonus.',
+  ])('is not proposed: %s', (sentence) => {
+    expect(proposalFrom(sentence, answer('none'), [])).toBeUndefined();
+  });
+});
+
+describe('a sentence the model has no kind for', () => {
+  it('can be answered "other", which proposes nothing', () => {
+    expect(SUGGEST_SCHEMA.properties.kind.enum).toContain('other');
+    expect(proposalFrom('You know an old song.', answer('other'), [])).toBeUndefined();
   });
 });

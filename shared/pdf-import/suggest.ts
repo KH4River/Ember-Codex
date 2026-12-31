@@ -41,6 +41,15 @@ const CLASSES = ['bard', 'cleric', 'druid', 'sorcerer', 'warlock', 'wizard'];
 const SENSES = ['darkvision', 'truesight', 'tremorsense', 'magicaldarkness'] as const;
 const DAMAGE_TYPES = DAMAGE.split('|');
 
+/** A sheet keeps limited uses and actions, which the model has no kind for,
+ *  so a sentence that speaks of one is never proposed as doing nothing. */
+const USE_OR_ACTION = /\b(bonus action|magic action|as a reaction|take a reaction|long rest|short rest|hit points?|number of times|once you use|again until|spend \d)/i;
+
+/** A pick from one of several lists has no single list to keep. */
+function offersSeveral(text: string): boolean {
+  return CLASSES.filter((name) => new RegExp(`\\b${name}\\b`, 'i').test(text)).length > 1;
+}
+
 /** A number counts only where the sentence writes it, in digits or as a count. */
 function written(text: string, value: number): boolean {
   const word = COUNT_WORDS[value - 1];
@@ -68,6 +77,13 @@ const plus = (part: Part) => () => part;
 
 function choice(one: PackFeatureChoice): Part {
   return { choice: one };
+}
+
+function nothing({ text }: Sentence): Part | undefined {
+  if (USE_OR_ACTION.test(text)) {
+    return undefined;
+  }
+  return {};
 }
 
 function sense(said: Sentence): Part | undefined {
@@ -122,7 +138,9 @@ function spellCast(said: Sentence, interval: 'at_will' | 'long_rest'): Part | un
 }
 
 const KINDS: Record<string, Kind> = {
-  none: { means: 'the sentence changes nothing that is written on the sheet', part: plus({}) },
+  none: { means: 'the sentence changes nothing that is written on the sheet', part: nothing },
+  other: { means: 'changes the sheet in a way no kind below says: a proficiency or training, a spell known or prepared, a new action or reaction, limited uses, a pick between options',
+    part: () => undefined },
   speed_bonus: { lasting: true, means: 'walking Speed goes up; numbers: [feet]',
     part: counted((feet) => ({ effect: { speeds: [{ kind: 'walk', speedDelta: feet }] } })) },
   swim_speed: { lasting: true, needs: /swim/i, means: 'gains a Swim Speed equal to Speed',
@@ -170,7 +188,7 @@ const KINDS: Record<string, Kind> = {
   cantrip_choice: { means: 'learns cantrips of choice from a class list; numbers: [how many]; words: [class]', part: (said) => {
     const [list] = named(said, CLASSES) ?? [];
     const count = said.numbers[0];
-    if (!list || count === undefined) {
+    if (!list || count === undefined || offersSeveral(said.text)) {
       return undefined;
     }
     return choice({ key: 'cantrips', kind: 'spell', choose: count, spellClass: `srd-5.2.1/${list}`,
@@ -194,7 +212,7 @@ const KINDS: Record<string, Kind> = {
 
 export const SUGGEST_SYSTEM = `You read one sentence of tabletop rules and say what it changes on a character sheet.
 Only lasting changes and picks count. Anything about what happens during play, in some situation or for some time, is "none".
-Copy numbers exactly from the sentence. Answer "none" whenever you are not sure.
+Copy numbers exactly from the sentence. Answer "other" whenever you are not sure.
 Kinds:
 ${Object.entries(KINDS).map(([kind, { means }]) => `- ${kind}: ${means}`).join('\n')}`;
 
